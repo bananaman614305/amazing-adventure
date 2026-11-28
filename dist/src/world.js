@@ -39,8 +39,7 @@ import { spraySpawns, sprayGlowLevel, sprayDrop, sprayEnabled, SPRAY_COUNT,
 import { mistSpawns, mistOpacity, mistDrift, mistEnabled, MIST_COUNT,
   MIST_MAX_OPACITY } from './mist.js';
 import { raindropSpawns, raindropPosition, rainIntensityAt, weatherSchedule,
-  rainEnabled, WEATHER_COUNT, WEATHER_MIN_SPEED, WEATHER_MAX_SPEED,
-  WEATHER_DRIFT, WEATHER_MIN_LENGTH, WEATHER_MAX_LENGTH } from './weather.js';
+  rainEnabled, WEATHER_COUNT } from './weather.js';
 import { hazeSpawns, hazeOpacity, hazeDrift, hazeEnabled, HAZE_COUNT,
   HAZE_MAX_OPACITY } from './haze.js';
 import { rippleSpawns, rippleRing, rippleGlowLevel, ripplesEnabled,
@@ -61,6 +60,7 @@ import { bleedDecals, bleedStrength, bleedEnabled, BLEED_WALL_LIFT, BLEED_MIN_RA
 import { roomGlowDecals, roomGlowStrength, roomGlowEnabled, ROOMGLOW_RECESS } from './roomglow.js';
 import { roomToneFor, roomToneSpread as roomToneSpreadOf } from './roomtone.js';
 import { wetStreakDecals, wetStreakStrength, wetStreakEnabled, WETSTREAK_LIFT } from './wetstreak.js';
+import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness } from './wetness.js';
 import { lampHalos, lampHaloStrength, lampHaloEnabled, lampHaloSpread as lampHaloSpreadOf } from './lamphalo.js';
 import { plazaKerbSpec, lanePlinthSpec, kerbEnabled, plinthEnabled, PLAZA_KERB_MAJOR, PLAZA_KERB_TUBE, PLAZA_KERB_SEGMENTS, PLAZA_KERB_TUBE_SEGMENTS } from './kerb.js';
 import { WALL_TRIM, wallTrimLayout, wallTrimEnabled } from './walltrim.js';
@@ -597,6 +597,8 @@ export function buildWorld(renderer) {
   const plazaMaterial = new THREE.MeshStandardMaterial({
     color: plazaBase.color, roughness: plazaBase.roughness, metalness: plazaBase.metalness
   });
+  plazaMaterial.userData.wetBaseRoughness = plazaBase.roughness;
+  plazaMaterial.userData.wetBaseColor = plazaMaterial.color.clone();
   const plaza = new THREE.Mesh(
     new THREE.CircleGeometry(9, 48),
     plazaMaterial
@@ -3235,6 +3237,8 @@ export function buildWorld(renderer) {
       // The lane is 8 x 8.5 m; a 2 m tile puts ~30 cobbles across the width,
       // a believable worn-lane scale distinct from the plaza's block paving.
       applyTextureFamily(laneFloorMaterial, textures, 4, 4.25, 2);
+      laneFloorMaterial.userData.wetBaseRoughness = laneFloorMaterial.roughness;
+      laneFloorMaterial.userData.wetBaseColor = laneFloorMaterial.color.clone();
       assetState.cobble = 'textured';
       assetState.cobbleDetail = {
         maps: ['map', 'normalMap', 'roughnessMap'].filter((k) => textures[k])
@@ -3822,6 +3826,12 @@ export function buildWorld(renderer) {
       plazaMaterial.aoMap.channel = PLAZA_AO_MAP_CHANNEL;
     }
     assetState.plazaFloor = 'textured';
+    // Round 123: remember the dressed finish as the wetness baseline, so the
+    // wet-ground pass can re-derive from the clock without clobbering the maps.
+    if (plazaMaterial) {
+      plazaMaterial.userData.wetBaseRoughness = plazaMaterial.roughness;
+      plazaMaterial.userData.wetBaseColor = plazaMaterial.color.clone();
+    }
     assetState.plazaFloorDetail = {
       maps: ['map', 'normalMap', 'roughnessMap'].filter((k) => textures[k]),
       aoMap: Boolean(aoTexture),
@@ -5647,10 +5657,11 @@ export function buildWorld(renderer) {
       const spawn = rainSpawnsList[i];
       const p = raindropPosition(spawn, time);
       _rnPos.set(p.x, p.y, p.z);
-      // faster drops read longer; the authored spawn size is the base length.
-      const speedT = Math.min(1, Math.max(0,
-        (spawn.speed - WEATHER_MIN_SPEED) / (WEATHER_MAX_SPEED - WEATHER_MIN_SPEED)));
-      const length = WEATHER_MIN_LENGTH + speedT * (WEATHER_MAX_LENGTH - WEATHER_MIN_LENGTH);
+      // Round 123: use the authored length instead of re-deriving it here. The
+      // pure module already ties faster drops to shorter streaks (see
+      // raindropSpawns), and the old copy had the sign backwards, so fast drops
+      // drew the longest streaks -- the opposite of what the module documents.
+      const length = spawn.size;
       _rnScale.set(0.012, length, 1);
       _rnMatrix.compose(_rnPos, _rnQuat, _rnScale);
       rainMesh.setMatrixAt(i, _rnMatrix);
@@ -5665,6 +5676,40 @@ export function buildWorld(renderer) {
     rainMesh.visible = schedule.raining && rainSpawnsList.length > 0
       && rainEnabled(tier);
   }
+
+  // Round 123: wet ground. The two stone floors already exist, so wetting them
+  // is a roughness + tint write with no new geometry or draw call. The authored
+  // base roughness and base colour are captured in userData at build time and
+  // refreshed when textures dress the material, so paintWetFloor can re-derive
+  // the finish from the exact clock on every call, including a forced clock or a
+  // tier flip, without clobbering the maps.
+  function wetBaseRoughness(material, fallback) {
+    const v = material && material.userData && material.userData.wetBaseRoughness;
+    return Number.isFinite(v) ? v : fallback;
+  }
+  function wetBaseColor(material, fallback) {
+    const c = material && material.userData && material.userData.wetBaseColor;
+    return c && c.isColor ? c : new THREE.Color(fallback);
+  }
+
+  function paintWetFloor(seconds, tier = environment.quality) {
+    if (!wetnessEnabled(tier)) return;
+    if (plazaMaterial) {
+      const baseR = wetBaseRoughness(plazaMaterial, 0.88);
+      const baseC = wetBaseColor(plazaMaterial, plazaMaterial.color.getHex());
+      const finish = wetFloorFinish(seconds, baseR);
+      plazaMaterial.roughness = finish.roughness;
+      plazaMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+    }
+    if (laneFloorMaterial) {
+      const baseR = wetBaseRoughness(laneFloorMaterial, 0.93);
+      const baseC = wetBaseColor(laneFloorMaterial, laneFloorMaterial.color.getHex());
+      const finish = wetFloorFinish(seconds, baseR);
+      laneFloorMaterial.roughness = finish.roughness;
+      laneFloorMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+    }
+  }
+  paintWetFloor(0, 'full');
   paintRain(0, 'full');
 
   let rainTime = 0;
@@ -7010,6 +7055,17 @@ export function buildWorld(renderer) {
       const t = Number.isFinite(seconds) ? seconds : 0;
       environment.weatherClock = t;
       paintRain(t, environment.quality);
+      paintWetFloor(t, environment.quality);
+    },
+    get wetness() {
+      return surfaceWetness(environment.weatherClock);
+    },
+    paintWetFloor(seconds) {
+      const t = Number.isFinite(seconds) ? seconds : 0;
+      paintWetFloor(t, environment.quality);
+    },
+    get wetFloorOn() {
+      return wetnessEnabled(environment.quality);
     },
     get weatherIntensity() {
       return rainIntensityAt(environment.weatherClock);
