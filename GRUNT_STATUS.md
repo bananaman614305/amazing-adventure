@@ -19,25 +19,26 @@ module `src/wetness.js` turns recent rain history into a wetness fraction
 (always true -- material write only, no draw call). `src/world.js` records
 base roughness/colour on the plaza and lane floor materials and paints them
 via `paintWetFloor`; tint is skipped on white-base (textured) stone so it is
-not double-tinted. Three new browser checks sample real `plaza-floor` and
-`lane-floor` meshes at t=15 (wet) and t=60 (dry) and verify the finish runs
-on both tiers. `placeRain()` length derivation fixed to use `spawn.size`
-directly. `syncPhase()` already painted weather on phase changes; the frame
-loop now also calls `environment.paintWeather(clockSeconds)` every frame so the
-shower and the damp ground follow the clock during ordinary play rather than
-freezing per phase.
+not double-tinted. The lane-floor mesh is now named `lane-floor` so the
+browser check can sample it. The frame loop in `src/main.js` now also calls
+`environment.paintWeather(clockSeconds)` every frame so the shower and the
+damp ground follow the clock during ordinary play rather than freezing per
+phase (syncPhase returns early when the phase is unchanged).
 
-Checks: `node --test tests/*.test.mjs` 1730/1730 passed (wetness 12/12,
-weather 14/14); `npm run release:manifest` reports 182 required files, all
-present; desktop browser suite 257/257 before abort on prior build, re-run
-pending after the tint fix; mobile suite pending. Commits: cb2a45c (wetness
-module + integration), f0fdd98 (dist rebuild), ec62bcb (double-tint fix),
-plus the clock-propagation fix and this checkpoint.
+Checks at exact HEAD ac5f406: `node --test tests/*.test.mjs` 1730/1730 passed
+(wetness 12/12, weather 14/14); `npm run release:manifest` reports 182
+required files, all present; desktop browser suite 417/417 checks passed
+including the three new wet-floor checks (plaza and lane roughness 0.841 wet
+vs 1.0 dry, wetness 0.353 vs 0, finish on both tiers), no console errors.
+Mobile suite hung at the npm banner on this host again (same as Round 122);
+not yet green. Commits: cb2a45c, f0fdd98, ec62bcb, 5ace311, e69d46b,
+46425c6, ac5f406.
 
 ## Next steps
-1. Re-run the full desktop browser suite to completion after the tint fix so the
-   three Round 123 wet-floor checks actually execute and pass.
-2. Run the mobile suite (`npm run test:mobile`) once for Round 123 and record
-   the result.
-3. Rebuild `dist/` after the clock-propagation fix, commit sources then `dist/`,
-   and refresh `/worker/state/outbox/publish.json` to the final Round 123 HEAD.
+1. Re-run the mobile suite (`npm run test:mobile`) for Round 123 on a fresh
+   host attempt and record the result; if it hangs again, note the host
+   limitation and keep it as a known gap.
+2. Refresh `/worker/state/outbox/publish.json` to final HEAD ac5f406 with
+   actual checks, evidence, limitations and dependencies.
+3. Continue the graphics-realism priority with the next distinct beat (e.g.
+   phase-aware surface reflectance or puddle response to the new rain pulse).
