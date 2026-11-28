@@ -38,6 +38,9 @@ import { spraySpawns, sprayGlowLevel, sprayDrop, sprayEnabled, SPRAY_COUNT,
   SPRAY_MAX_OPACITY } from './spray.js';
 import { mistSpawns, mistOpacity, mistDrift, mistEnabled, MIST_COUNT,
   MIST_MAX_OPACITY } from './mist.js';
+import { raindropSpawns, raindropPosition, rainIntensityAt, weatherSchedule,
+  rainEnabled, WEATHER_COUNT, WEATHER_MIN_SPEED, WEATHER_MAX_SPEED,
+  WEATHER_DRIFT, WEATHER_MIN_LENGTH, WEATHER_MAX_LENGTH } from './weather.js';
 import { hazeSpawns, hazeOpacity, hazeDrift, hazeEnabled, HAZE_COUNT,
   HAZE_MAX_OPACITY } from './haze.js';
 import { rippleSpawns, rippleRing, rippleGlowLevel, ripplesEnabled,
@@ -5593,6 +5596,87 @@ export function buildWorld(renderer) {
     placeMist(mistTime);
   }
 
+  // --- Light rain (rain-field) -------------------------------------------
+  // One instanced field of thin vertical streaks falling through the courtyard,
+  // giving the world live weather rather than only the evidence of past rain.
+  const rainSpawnsList = rainEnabled('full') ? raindropSpawns({ count: WEATHER_COUNT }) : [];
+
+  // A soft vertical gradient for each drop: bright in the middle, fading at both
+  // ends, so a streak reads as a drop in motion rather than a hard-edged line.
+  function createRainTexture(size = 32) {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const g = ctx.createLinearGradient(0, 0, 0, size);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.4, 'rgba(255,255,255,0.85)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 2, size);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  const rainGeometry = new THREE.PlaneGeometry(1, 1);
+  const rainMaterial = new THREE.MeshBasicMaterial({
+    color: 0xbcd6ea, transparent: true, opacity: 0,
+    map: createRainTexture(), alphaTest: 0.01,
+    depthWrite: false, side: THREE.DoubleSide, fog: true
+  });
+  rainMaterial.name = 'RainField';
+  const rainMesh = new THREE.InstancedMesh(
+    rainGeometry, rainMaterial, Math.max(1, rainSpawnsList.length)
+  );
+  rainMesh.name = 'rain-field';
+  rainMesh.count = rainSpawnsList.length;
+  rainMesh.frustumCulled = false;
+  scene.add(rainMesh);
+
+  const _rnMatrix = new THREE.Matrix4();
+  const _rnPos = new THREE.Vector3();
+  const _rnScale = new THREE.Vector3();
+  const _rnQuat = new THREE.Quaternion();
+
+  function placeRain(time) {
+    for (let i = 0; i < rainSpawnsList.length; i += 1) {
+      const spawn = rainSpawnsList[i];
+      const p = raindropPosition(spawn, time);
+      _rnPos.set(p.x, p.y, p.z);
+      // faster drops read longer; the authored spawn size is the base length.
+      const speedT = Math.min(1, Math.max(0,
+        (spawn.speed - WEATHER_MIN_SPEED) / (WEATHER_MAX_SPEED - WEATHER_MIN_SPEED)));
+      const length = WEATHER_MIN_LENGTH + speedT * (WEATHER_MAX_LENGTH - WEATHER_MIN_LENGTH);
+      _rnScale.set(0.012, length, 1);
+      _rnMatrix.compose(_rnPos, _rnQuat, _rnScale);
+      rainMesh.setMatrixAt(i, _rnMatrix);
+    }
+    rainMesh.instanceMatrix.needsUpdate = true;
+  }
+  placeRain(0);
+
+  function paintRain(seconds, tier = 'full') {
+    const schedule = weatherSchedule(seconds);
+    rainMaterial.opacity = Math.min(0.38, schedule.intensity * 0.6);
+    rainMesh.visible = schedule.raining && rainSpawnsList.length > 0
+      && rainEnabled(tier);
+  }
+  paintRain(0, 'full');
+
+  let rainTime = 0;
+  function updateRain(dt) {
+    if (!rainEnabled(environment.quality)) return;
+    if (!rainSpawnsList.length) return;
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    rainTime += step;
+    if (!rainMesh.visible) return;
+    placeRain(rainTime);
+  }
+
   // --- Mid-level haze (ground-haze) ---------------------------------------
   // A second, higher, larger, fainter layer above the ground mist, giving
   // depth to the middle distance. One instanced draw call.
@@ -6915,6 +6999,30 @@ export function buildWorld(renderer) {
     get hazeOn() {
       return hazeEnabled(environment.quality);
     },
+    // Round 122: light rain. `weatherClock` is the exact clock seconds last
+    // painted, so a tier flip can re-derive the pulse without remembering a
+    // stale phase. `paintWeather(seconds)` is called from main.js on every
+    // clock change, including harness setClock().
+    rain: rainMesh,
+    rainCount: rainSpawnsList.length,
+    weatherClock: 0,
+    paintWeather(seconds) {
+      const t = Number.isFinite(seconds) ? seconds : 0;
+      environment.weatherClock = t;
+      paintRain(t, environment.quality);
+    },
+    get weatherIntensity() {
+      return rainIntensityAt(environment.weatherClock);
+    },
+    get weatherSchedule() {
+      return weatherSchedule(environment.weatherClock);
+    },
+    updateRain(dt) {
+      updateRain(dt);
+    },
+    get rainOn() {
+      return rainEnabled(environment.quality);
+    },
     // Round 94: fountain ripples.
     ripples: rippleMesh,
     rippleCount: rippleInstances.length,
@@ -7237,6 +7345,9 @@ export function buildWorld(renderer) {
       if (environment.paintSpray) environment.paintSpray(environment.phase);
       if (environment.paintMist) environment.paintMist(environment.phase);
       if (environment.paintHaze) environment.paintHaze(environment.phase);
+      // Rain is clock-shaped, not just phase-shaped: re-derive from the exact
+      // seconds last painted so a tier flip cannot freeze a pulse mid-shower.
+      environment.paintWeather(environment.weatherClock);
       if (environment.paintRipples) environment.paintRipples(environment.phase);
       if (environment.paintMoths) environment.paintMoths(environment.phase);
       if (environment.paintPuddles) environment.paintPuddles(environment.phase);

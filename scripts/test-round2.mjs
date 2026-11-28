@@ -5976,6 +5976,79 @@ try {
       phases: r105env.phases
     }));
 
+  // --- Round 122: clock-shaped light rain ------------------------------------
+  // The shower is not just phase-shaped: it pulses over the 180-second cycle
+  // and drops entirely on low. This block pins quality and adaptivity, samples
+  // the real named `rain-field` mesh at a wet and a dry clock, then flips the
+  // tier at the same clock so only paintWeather can explain the change.
+  const r122 = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const env = api.environment;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    const startClock = api.getClock();
+    api.quality.setAdaptive(false);
+    api.quality.set('full');
+    const byName = (name) => { let f = null; api.scene.traverse((o) => { if (o.name === name) f = o; }); return f; };
+    const rain = byName('rain-field');
+    const sample = () => rain ? {
+      count: rain.count,
+      visible: rain.visible,
+      opacity: Number(rain.material.opacity),
+      materialName: rain.material.name || null,
+      intensity: env.weatherIntensity,
+      schedule: env.weatherSchedule,
+      clock: env.weatherClock
+    } : null;
+    // t=15 is the day pulse peak (base 0.25); t=60 is the sine's dry crossing.
+    api.setClock(15);
+    const wet = sample();
+    const matrixBefore = rain ? Float32Array.from(rain.instanceMatrix.array) : null;
+    if (env.updateRain) env.updateRain(0.5);
+    let moved = false;
+    if (rain && matrixBefore) {
+      const after = rain.instanceMatrix.array;
+      for (let k = 0; k < after.length; k += 1) {
+        if (Math.abs(after[k] - matrixBefore[k]) > 1e-9) { moved = true; break; }
+      }
+    }
+    api.setClock(60);
+    const dry = sample();
+    // Back to a wet clock and flip tiers without changing the clock.
+    api.setClock(15);
+    api.quality.set('low');
+    const low = sample();
+    const lowOn = env.rainOn;
+    api.quality.set('full');
+    const restored = sample();
+    api.quality.set(startTier);
+    if (startAdaptive) api.quality.setAdaptive(true);
+    api.setClock(startClock.seconds);
+    return {
+      wet, dry, moved,
+      low, lowOn, restored,
+      start: { tier: startTier, adaptive: startAdaptive },
+      end: { tier: api.quality.tier, adaptive: api.quality.adaptive }
+    };
+  });
+  checks.check('light rain field exists and falls',
+    r122.wet && r122.wet.count === 80 && r122.wet.materialName === 'RainField' &&
+      r122.moved === true,
+    JSON.stringify({ wet: r122.wet, moved: r122.moved }));
+  checks.check('rain follows the clock pulse and its schedule',
+    r122.wet && r122.wet.visible === true && r122.wet.intensity > 0 &&
+      r122.wet.schedule && r122.wet.schedule.raining === true &&
+      r122.dry && r122.dry.intensity === 0 && r122.dry.visible === false &&
+      r122.dry.opacity === 0,
+    JSON.stringify({ wet: r122.wet, dry: r122.dry }));
+  checks.check('rain drops on the low tier and full restores the current clock',
+    r122.low && r122.low.visible === false && r122.lowOn === false &&
+      r122.restored && r122.restored.visible === true &&
+      r122.restored.intensity === r122.wet.intensity &&
+      r122.restored.clock === r122.wet.clock,
+    JSON.stringify({ low: r122.low, lowOn: r122.lowOn, restored: r122.restored }));
+  await capture(page, 'round122-rain.png');
+
   // --- Round 106: no shingle strip may intersect a gutter box -----------------
   // Round 105's gutter clash audit measured 22 shingle strips (11 per house
   // roof) poking ~7 cm through HouseGutter_front/back because the gutter sat
