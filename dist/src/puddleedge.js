@@ -65,7 +65,8 @@ export function puddleEdgeAlpha(x, y) {
   const xx = finiteNumber(x) ? x : 0;
   const yy = finiteNumber(y) ? y : 0;
   const r = Math.hypot(xx, yy);
-  if (!Number.isFinite(r)) return 1;
+  // A hypot overflow means the sample is far outside the disc, not inside it.
+  if (!Number.isFinite(r)) return 0;
   if (r <= PUDDLE_EDGE_CORE) return 1;
   const theta = Math.atan2(yy, xx);
   const rim = puddleEdgeRimRadius(theta);
