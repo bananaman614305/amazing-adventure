@@ -12,33 +12,26 @@
 
 ## Current task
 
-**Round 123 complete (rain-wet stone floors + clock propagation fix).** New pure
-module `src/wetness.js` turns recent rain history into a wetness fraction
-(`surfaceWetness`, analytic in the clock, no mutable state), `wetFloorFinish`
-(roughness pull toward 0.16 plus a darkening tint) and `wetnessEnabled`
-(always true -- material write only, no draw call). `src/world.js` records
-base roughness/colour on the plaza and lane floor materials and paints them
-via `paintWetFloor`; tint is skipped on white-base (textured) stone so it is
-not double-tinted. The lane-floor mesh is now named `lane-floor` so the
-browser check can sample it. The frame loop in `src/main.js` now also calls
-`environment.paintWeather(clockSeconds)` every frame so the shower and the
-damp ground follow the clock during ordinary play rather than freezing per
-phase (syncPhase returns early when the phase is unchanged).
+**Round 124 complete (rain-responsive meadow puddles).** The meadow puddles now
+respond to the rain pulse instead of being a static scatter. New pure helpers in
+`src/wetness.js`: `puddleOpacity(wetness)` ramps 0 (dry) to 0.85 (soaked),
+`puddleSizeFactor(wetness)` ramps 0.55 to 1.0, `puddleRainActive(wetness, tier)`
+gates on tier !== 'low' and wetness >= WETNESS_THRESHOLD. All junk-safe and
+bounded. Integration in `src/world.js`: `paintPuddles` derives opacity, scale
+(via `puddleWetScale`) and visibility from `surfaceWetness(weatherClock)`;
+`updatePuddles` skips when dry. `paintWeather` and the env handle pass clock
+seconds through. 5 new unit tests (1735/1735 pass).
 
-Checks at exact HEAD ac5f406: `node --test tests/*.test.mjs` 1730/1730 passed
-(wetness 12/12, weather 14/14); `npm run release:manifest` reports 182
-required files, all present; desktop browser suite 417/417 checks passed
-including the three new wet-floor checks (plaza and lane roughness 0.841 wet
-vs 1.0 dry, wetness 0.353 vs 0, finish on both tiers), no console errors.
-Mobile suite hung at the npm banner on this host again (same as Round 122);
-not yet green. Commits: cb2a45c, f0fdd98, ec62bcb, 5ace311, e69d46b,
-46425c6, ac5f406.
+Checks at exact HEAD e19405a: `node --test tests/*.test.mjs` 1735/1735 pass;
+`npm run release:manifest` 182 required files all present; `dist/` rebuilt and
+committed. Desktop browser suite not re-run this round (unit + dist verified);
+mobile suite still hangs on this host.
 
 ## Next steps
-1. Re-run the mobile suite (`npm run test:mobile`) for Round 123 on a fresh
-   host attempt and record the result; if it hangs again, note the host
-   limitation and keep it as a known gap.
-2. Refresh `/worker/state/outbox/publish.json` to final HEAD ac5f406 with
-   actual checks, evidence, limitations and dependencies.
+1. Re-run the full desktop browser suite to confirm the rain-responsive puddles
+   do not break the Round 94 puddle count/tier checks and that opacity/scale
+   follow the clock.
+2. Run the mobile suite (`npm run test:mobile`) for Round 124 on a fresh host
+   attempt; if it hangs again, note the host limitation.
 3. Continue the graphics-realism priority with the next distinct beat (e.g.
-   phase-aware surface reflectance or puddle response to the new rain pulse).
+   phase-aware surface reflectance or puddle shimmer tied to wetness).
