@@ -664,6 +664,10 @@ function syncPhase(force = false) {
   // phase constant, and a harness that jumps the clock then reads the fog in
   // the same tick should see the blended value, not the constant.
   applyAtmosphere(environment, clockSeconds);
+  // Round 122: the shower has a clock-shaped pulse, so painting from the exact
+  // seconds (not just the phase) makes a forced clock show the right rain and a
+  // tier flip re-derive it from the same number.
+  if (environment.paintWeather) environment.paintWeather(clockSeconds);
   // Round 93: the lit windows need the clock, not just the phase, because a
   // bedtime falls inside a phase. syncPhase() is what a harness's setClock()
   // runs, so refining here makes a forced clock paint the right village at once
@@ -1973,6 +1977,7 @@ function frame() {
   if (environment.updateSpray) environment.updateSpray(dt);
   if (environment.updateMist) environment.updateMist(dt);
   if (environment.updateHaze) environment.updateHaze(dt);
+  if (environment.updateRain) environment.updateRain(dt);
   // Round 94: fountain ripples travel, night moths orbit the lantern heads, puddles
   // shimmer and roof shingles are static (paint only).
   if (environment.updateRipples) environment.updateRipples(dt);
