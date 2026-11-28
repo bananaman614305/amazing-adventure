@@ -29,18 +29,20 @@ checks in `scripts/test-round2.mjs` sample the real `wet-streak` mesh at t=138
 Also updated the Round 115 streak checks to sample a wet night (t=138) because
 the streak now correctly stays hidden on dry stone.
 
-Sources committed at `d555dbc`; dist rebuilt and committed at `0f442d0`.
+Sources committed at `d555dbc`; dist rebuilt and committed at `0f442d0`;
+checkpoint at `a144270`, which is also the exact head in publish.json.
 Browser verification is blocked by host CPU contention: several full desktop
-runs stalled in `waitForBoot` (two 30-second chunks logged, then no progress),
-and orphaned SwiftShader/server processes had to be killed. A quick boot probe
-with the same harness showed the game API present and no page errors, so the
-early TDZ regression is resolved. Desktop and mobile results remain unverified.
+runs and the Round 125 mobile run stalled in `waitForBoot` (the mobile run logged
+a 30-second chunk and then made no progress), and orphaned SwiftShader/server
+processes had to be killed. A quick boot probe with the same harness showed the
+game API present and no page errors, so the early TDZ regression is resolved.
+Desktop and mobile results remain unverified this round.
 
 ## Next steps
 1. Re-run the full desktop browser suite on a quiet host: confirm the three new
    wet-streak checks and the updated Round 115 checks pass, and that the Round 94
    puddle count/tier checks still hold.
-2. Run the mobile suite (`npm run test:mobile`) for Round 125; if it hangs as in
-   Round 124, record the host limitation.
+2. Mobile was attempted for Round 125 and hung in `waitForBoot` on this host;
+   only retry when the host is quieter.
 3. Continue the graphics-realism priority with the next distinct beat once the
    browser verifications are settled.
