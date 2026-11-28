@@ -740,6 +740,7 @@ export function buildWorld(renderer) {
     0.02,
     (LANE.minZ + LANE.maxZ) / 2
   );
+  laneFloor.name = 'lane-floor';
   laneFloor.receiveShadow = true;
   scene.add(laneFloor);
 
