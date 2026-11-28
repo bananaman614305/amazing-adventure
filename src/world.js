@@ -6125,16 +6125,16 @@ export function buildWorld(renderer) {
   placeSplashes(0, splashSpawnsList.length);
 
   let splashTime = 0;
-  function paintSplashes(seconds, tier = environment.quality) {
+  function paintSplashes(seconds, tier = environment.quality, phaseId = environment.phase) {
     const w = surfaceWetness(seconds);
     const schedule = weatherSchedule(seconds);
     const intensity = Math.max(w, schedule.raining ? schedule.intensity : 0);
     const visible = splashVisible(intensity, tier);
-    splashMaterial.uniforms.uGlow.value = splashGlowLevel(environment.phase);
+    splashMaterial.uniforms.uGlow.value = splashGlowLevel(phaseId);
     splashMesh.visible = visible && splashInstances.length > 0;
     if (visible) placeSplashes(splashTime, splashDensity(intensity, splashSpawnsList.length));
   }
-  paintSplashes(0, 'full');
+  paintSplashes(0, 'full', 'day');
 
   function updateSplashes(dt) {
     if (!splashMesh.visible) return;
@@ -7240,7 +7240,7 @@ export function buildWorld(renderer) {
       // away without waiting for the next phase boundary.
       paintWetStreak(environment.phase, nightFraction(environment.weatherClock), environment.quality, t);
       if (paintPuddles) paintPuddles(environment.phase, environment.quality, t);
-      paintSplashes(t, environment.quality);
+      paintSplashes(t, environment.quality, environment.phase);
     },
     get wetness() {
       return surfaceWetness(environment.weatherClock);
@@ -7268,7 +7268,8 @@ export function buildWorld(renderer) {
     splashes: splashMesh,
     splashCount: splashInstances.length,
     paintSplashes(seconds) {
-      paintSplashes(Number.isFinite(seconds) ? seconds : environment.weatherClock, environment.quality);
+      paintSplashes(Number.isFinite(seconds) ? seconds : environment.weatherClock,
+        environment.quality, environment.phase);
     },
     updateSplashes(dt) {
       updateSplashes(dt);
@@ -7606,7 +7607,7 @@ export function buildWorld(renderer) {
       if (environment.paintRipples) environment.paintRipples(environment.phase);
       if (environment.paintMoths) environment.paintMoths(environment.phase);
       if (environment.paintPuddles) environment.paintPuddles(environment.phase);
-      if (environment.paintSplashes) environment.paintSplashes(environment.weatherClock, environment.quality);
+      if (environment.paintSplashes) environment.paintSplashes(environment.weatherClock);
       if (environment.paintShingles) environment.paintShingles(environment.phase);
       if (environment.paintRoofEdge) environment.paintRoofEdge();
       if (environment.paintWallsTrim) environment.paintWallsTrim();
