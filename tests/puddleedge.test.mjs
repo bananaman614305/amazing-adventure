@@ -59,6 +59,10 @@ test('junk inputs are safe', () => {
     assert.ok(Number.isFinite(r));
   }
   assert.equal(puddleEdgeAlpha(NaN, NaN), 1);
+  // An overflowed hypot must be treated as far outside, like any large finite r.
+  assert.equal(puddleEdgeAlpha(Number.MAX_VALUE, Number.MAX_VALUE), 0);
+  assert.equal(puddleEdgeAlpha(1e308, 1e308), 0);
+  assert.equal(puddleEdgeRimRadius(1e308), PUDDLE_EDGE_CORE + PUDDLE_EDGE_FEATHER);
 });
 
 test('texture has size*size finite entries in [0,1]', () => {
