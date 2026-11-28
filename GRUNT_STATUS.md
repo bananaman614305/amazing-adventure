@@ -12,34 +12,22 @@
 
 ## Current task
 
-**Round 126 complete in source; browser suite still unverified (rain splash rings
-and ragged puddle edges).** Two pure modules: `src/splash.js` deterministically
-places 28 impact sites inside the plaza and expands two thin fading rings per
-active site from recent-rain intensity; `src/puddleedge.js` produces a seeded
-64x64 soft/ragged edge profile. Together they add 43 unit cases (focused suite
-53/53 with the manifest checks). `src/world.js` renders the rings as a named
-`rain-splash` InstancedMesh with a `RainSplash` ShaderMaterial that is dropped on
-the `low` tier, and bakes the pure edge profile into the puddle material's
-green-channel alphaMap. Clock repaints and tier flips re-derive visibility. A
-second build-time TDZ was fixed by passing `tier` and `phaseId` explicitly into
-`paintSplashes`, matching the Round 125 pattern.
-
-Three browser checks were added in `scripts/test-round2.mjs`: ring geometry and
-expansion, wet/dry/low visibility, and baked alphaMap pixels, with a saved
-`round126-rain-splash.png` screenshot. Sources committed at `243f178`, dist at
-`07f61e3`, TDZ fix at `cee8bb1` and the rebuilt dist at `70a2c83`. Full unit
-suite `1783/1783` exit 0 after the final dist rebuild. A same-harness boot probe
-after the TDZ fix returned `{"splash":true,"splashCount":56,
-"splashVisible":true,"alphaMap":true,"puddleCount":18}` with no page errors.
-The full desktop suite produced no checks and was stopped after 10+ minutes on
-this host, the same CPU/SwiftShader contention that blocked Rounds 125 and 126;
-the desktop and mobile results remain unverified.
+**Round 127 in progress: far treeline silhouette (integrated; verification pending).**
+New pure `src/treeline.js` (17 tests) places 48 seeded dark-triangle crowns on
+a ring at radius 108 m, just inside the horizon ridge, with per-phase
+tint/opacity and junk-safe exports. Integrated into `src/world.js` as a named
+`sky-treeline` mesh (BufferGeometry from treelineArray, MeshBasicMaterial
+`Treeline`), painted in applyPhase and re-derived on tier flips; two browser
+checks added (existence/vertex count/material, phase tint+opacity change).
+Sources committed at f8540b6; dist rebuild is blocked by the dirty tree
+(GRUNT_STATUS.md edit). Round 126 fully verified (desktop 423/423, mobile
+183/184 with one host-contention fps reading, unit 1800/1800; trusted
+verifications tests/browser/mobile all exit 0 at eadf394). Trusted release
+channel still blocked by host infrastructure; PR-only fallback in use.
 
 ## Next steps
-1. Retry the full desktop browser suite on a quieter host to confirm the three
-   Round 126 checks and no console errors; kill orphaned Chrome/server processes
-   first if the previous run left any.
-2. If desktop passes, run the mobile suite once; continue to defer it if the
-   host is still contended.
-3. After browser results are settled, pick the next graphics-realism chunk and
-   keep the round pattern (pure module, tests, integration, dist, checks).
+1. Commit the GRUNT_STATUS.md update, rebuild dist, run the unit suite, and run
+   one desktop browser pass to confirm the two new treeline checks and no
+   console errors.
+2. If green, update GRUNT_STATUS.md with evidence, refresh publish.json at the
+   new head, and end the turn.
