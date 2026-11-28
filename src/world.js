@@ -60,7 +60,7 @@ import { bleedDecals, bleedStrength, bleedEnabled, BLEED_WALL_LIFT, BLEED_MIN_RA
 import { roomGlowDecals, roomGlowStrength, roomGlowEnabled, ROOMGLOW_RECESS } from './roomglow.js';
 import { roomToneFor, roomToneSpread as roomToneSpreadOf } from './roomtone.js';
 import { wetStreakDecals, wetStreakStrength, wetStreakEnabled, WETSTREAK_LIFT } from './wetstreak.js';
-import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness } from './wetness.js';
+import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive } from './wetness.js';
 import { lampHalos, lampHaloStrength, lampHaloEnabled, lampHaloSpread as lampHaloSpreadOf } from './lamphalo.js';
 import { plazaKerbSpec, lanePlinthSpec, kerbEnabled, plinthEnabled, PLAZA_KERB_MAJOR, PLAZA_KERB_TUBE, PLAZA_KERB_SEGMENTS, PLAZA_KERB_TUBE_SEGMENTS } from './kerb.js';
 import { WALL_TRIM, wallTrimLayout, wallTrimEnabled } from './walltrim.js';
@@ -6058,7 +6058,7 @@ export function buildWorld(renderer) {
       // a puddle that lands on the terrace must lie on the slab, not 1.2 m below
       // it. surfaceHeightAt is the one place that knows the paved surfaces.
       _pPos.set(spawn.x, surfaceHeightAt(spawn.x, spawn.z) + PUDDLE_WATER_Y, spawn.z);
-      const sc = spawn.size * (1 + wobble * 0.05);
+      const sc = spawn.size * puddleWetScale * (1 + wobble * 0.05);
       _pScale.set(sc, 1, sc);
       _pMatrix.compose(_pPos, _pFlat, _pScale);
       puddleMesh.setMatrixAt(i, _pMatrix);
@@ -6069,18 +6069,25 @@ export function buildWorld(renderer) {
 
   // Same tier-as-parameter pattern as paintRipples: the build-time call comes
   // before the environment handle is initialised.
-  function paintPuddles(phaseId, tier = environment.quality) {
+  let puddleWetScale = 1;
+  function paintPuddles(phaseId, tier = environment.quality, seconds) {
     const gloss = puddleGloss(phaseId);
     const dark = puddleDarkness(phaseId);
     puddleMaterial.roughness = 1 - gloss * 0.9;
     puddleMaterial.color.setRGB(dark, dark, dark + 0.05);
-    puddleMesh.visible = puddleSpawnsList.length > 0 && puddlesEnabled(tier);
+    const wc = Number.isFinite(seconds) ? seconds
+      : ((typeof environment !== 'undefined' && environment) ? environment.weatherClock : 0);
+    const wetness = surfaceWetness(wc);
+    puddleMaterial.opacity = puddleOpacity(wetness);
+    puddleWetScale = puddleSizeFactor(wetness);
+    puddleMesh.visible = puddleSpawnsList.length > 0 && puddlesEnabled(tier) && puddleRainActive(wetness, tier);
   }
-  paintPuddles('day', 'full');
+  paintPuddles('day', 'full', 0);
 
   let puddleTime = 0;
   function updatePuddles(dt) {
     if (!puddlesEnabled(environment.quality)) return;
+    if (!puddleRainActive(surfaceWetness(environment.weatherClock), environment.quality)) return;
     if (!puddleSpawnsList.length) return;
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     puddleTime += step;
@@ -7065,6 +7072,7 @@ export function buildWorld(renderer) {
       environment.weatherClock = t;
       paintRain(t, environment.quality);
       paintWetFloor(t, environment.quality);
+      if (paintPuddles) paintPuddles(environment.phase, environment.quality, t);
     },
     get wetness() {
       return surfaceWetness(environment.weatherClock);
@@ -7116,7 +7124,7 @@ export function buildWorld(renderer) {
     puddles: puddleMesh,
     puddleCount: puddleSpawnsList.length,
     paintPuddles(phaseId) {
-      paintPuddles(phaseId, environment.quality);
+      paintPuddles(phaseId, environment.quality, environment.weatherClock);
     },
     updatePuddles(dt) {
       updatePuddles(dt);

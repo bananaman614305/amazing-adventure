@@ -10,7 +10,9 @@ import {
   WETNESS_LOOKBACK_SECONDS, WETNESS_SAMPLES, WETNESS_DRY_TAU,
   WETNESS_GAIN, WETNESS_MIN_ROUGHNESS, WETNESS_ROUGHNESS_DROP,
   WETNESS_TINT_DROP, WETNESS_THRESHOLD,
-  surfaceWetness, wetFloorFinish, wetnessEnabled
+  PUDDLE_WET_OPACITY, PUDDLE_DRY_OPACITY, PUDDLE_WET_SCALE, PUDDLE_DRY_SCALE,
+  surfaceWetness, wetFloorFinish, wetnessEnabled,
+  puddleOpacity, puddleSizeFactor, puddleRainActive
 } from '../src/wetness.js';
 
 test('the authored constants are the ones the world relies on', () => {
@@ -22,6 +24,10 @@ test('the authored constants are the ones the world relies on', () => {
   assert.equal(WETNESS_ROUGHNESS_DROP, 0.45);
   assert.equal(WETNESS_TINT_DROP, 0.14);
   assert.equal(WETNESS_THRESHOLD, 0.02);
+  assert.equal(PUDDLE_WET_OPACITY, 0.85);
+  assert.equal(PUDDLE_DRY_OPACITY, 0);
+  assert.equal(PUDDLE_WET_SCALE, 1);
+  assert.equal(PUDDLE_DRY_SCALE, 0.55);
 });
 
 test('the bands are ordered and stay inside their stated limits', () => {
@@ -125,4 +131,50 @@ test('wetFloorFinish tint range', () => {
     assert.ok(f.tint >= 1 - WETNESS_TINT_DROP - 1e-9);
     assert.ok(f.tint <= 1 + 1e-9);
   }
+});
+test('puddleOpacity is bounded and junk-safe', () => {
+  for (let w = -2; w <= 2; w += 0.1) {
+    const v = puddleOpacity(w);
+    assert.ok(Number.isFinite(v));
+    assert.ok(v >= 0 && v <= 0.85 + 1e-9);
+  }
+  assert.equal(puddleOpacity(NaN), 0);
+  assert.equal(puddleOpacity(Infinity), 0);
+  assert.equal(puddleOpacity('x'), 0);
+  assert.equal(puddleOpacity(null), 0);
+  assert.equal(puddleOpacity(undefined), 0);
+  assert.equal(puddleOpacity({}), 0);
+  assert.equal(puddleOpacity([]), 0);
+});
+
+test('puddleOpacity rises with wetness', () => {
+  const dry = puddleOpacity(0);
+  const wet = puddleOpacity(1);
+  assert.ok(wet > dry);
+  assert.equal(dry, 0);
+  assert.ok(Math.abs(wet - 0.85) < 1e-9);
+});
+
+test('puddleSizeFactor is bounded and junk-safe', () => {
+  for (let w = -2; w <= 2; w += 0.1) {
+    const v = puddleSizeFactor(w);
+    assert.ok(Number.isFinite(v));
+    assert.ok(v >= 0.55 - 1e-9 && v <= 1 + 1e-9);
+  }
+  assert.equal(puddleSizeFactor(NaN), 0.55);
+  assert.equal(puddleSizeFactor(Infinity), 0.55);
+  assert.equal(puddleSizeFactor('x'), 0.55);
+});
+
+test('puddleSizeFactor rises with wetness', () => {
+  assert.ok(puddleSizeFactor(1) > puddleSizeFactor(0));
+});
+
+test('puddleRainActive gates on tier and wetness', () => {
+  assert.equal(puddleRainActive(0.35, 'full'), true);
+  assert.equal(puddleRainActive(0.35, 'low'), false);
+  assert.equal(puddleRainActive(0, 'full'), false);
+  assert.equal(puddleRainActive(NaN, 'full'), false);
+  assert.equal(puddleRainActive(0.35, null), true);
+  assert.equal(puddleRainActive(0.35, undefined), true);
 });
