@@ -60,6 +60,18 @@ export const WETNESS_TINT_DROP = 0.14;
 /** Wetness below which the ground counts as dry. */
 export const WETNESS_THRESHOLD = 0.02;
 
+/** Opacity a puddle wears when the ground is fully soaked. */
+export const PUDDLE_WET_OPACITY = 0.85;
+
+/** Opacity a puddle wears when the ground is dry. */
+export const PUDDLE_DRY_OPACITY = 0.0;
+
+/** Scale factor a puddle wears when the ground is fully soaked. */
+export const PUDDLE_WET_SCALE = 1.0;
+
+/** Scale factor a puddle wears when the ground is dry. */
+export const PUDDLE_DRY_SCALE = 0.55;
+
 function finiteNumber(value) {
   return typeof value === 'number' && Number.isFinite(value);
 }
@@ -141,6 +153,34 @@ export function wetFloorFinish(seconds, baseRoughness) {
  * glossy-dry under a shower that just passed, which reads as a bug rather than
  * a performance saving, so it stays on.
  */
+/**
+ * The opacity a rain puddle should wear at this wetness, in [0, 1].
+ */
+export function puddleOpacity(wetness) {
+  const w = finiteNumber(wetness) ? Math.min(1, Math.max(0, wetness)) : 0;
+  const value = PUDDLE_DRY_OPACITY + (PUDDLE_WET_OPACITY - PUDDLE_DRY_OPACITY) * w;
+  if (!Number.isFinite(value)) return PUDDLE_DRY_OPACITY;
+  return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * The scale factor a rain puddle should wear at this wetness, in [0, 1].
+ */
+export function puddleSizeFactor(wetness) {
+  const w = finiteNumber(wetness) ? Math.min(1, Math.max(0, wetness)) : 0;
+  const value = PUDDLE_DRY_SCALE + (PUDDLE_WET_SCALE - PUDDLE_DRY_SCALE) * w;
+  if (!Number.isFinite(value)) return PUDDLE_DRY_SCALE;
+  return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Whether a rain puddle field should be visible at this wetness and tier.
+ */
+export function puddleRainActive(wetness, tier) {
+  const w = finiteNumber(wetness) ? wetness : 0;
+  return tier !== 'low' && w >= WETNESS_THRESHOLD;
+}
+
 export function wetnessEnabled(tier) {
   return true;
 }
