@@ -5699,14 +5699,22 @@ export function buildWorld(renderer) {
       const baseC = wetBaseColor(plazaMaterial, plazaMaterial.color.getHex());
       const finish = wetFloorFinish(seconds, baseR);
       plazaMaterial.roughness = finish.roughness;
-      plazaMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+      // Textured stone is white-based (the maps carry the albedo), so tinting
+      // it would break the "not double-tinted" invariant and read as a
+      // discoloured map. Only the flat fallback colour (non-white) gets the
+      // wet darkening; textured stone shows wetness through roughness alone.
+      if (baseC.getHex() !== 0xffffff) {
+        plazaMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+      }
     }
     if (laneFloorMaterial) {
       const baseR = wetBaseRoughness(laneFloorMaterial, 0.93);
       const baseC = wetBaseColor(laneFloorMaterial, laneFloorMaterial.color.getHex());
       const finish = wetFloorFinish(seconds, baseR);
       laneFloorMaterial.roughness = finish.roughness;
-      laneFloorMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+      if (baseC.getHex() !== 0xffffff) {
+        laneFloorMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+      }
     }
   }
   paintWetFloor(0, 'full');
