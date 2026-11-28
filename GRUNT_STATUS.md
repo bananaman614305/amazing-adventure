@@ -12,20 +12,34 @@
 
 ## Current task
 
-**Round 127 in progress: far treeline silhouette (integrated; verification pending).**
-New pure `src/treeline.js` (17 tests) places 48 seeded dark-triangle crowns on
-a ring at radius 108 m, just inside the horizon ridge, with per-phase
-tint/opacity and junk-safe exports. Integrated into `src/world.js` as a named
-`sky-treeline` mesh (BufferGeometry from treelineArray, MeshBasicMaterial
-`Treeline`), painted in applyPhase and re-derived on tier flips; two browser
-checks added (existence/vertex count/material, phase tint+opacity change).
-Sources committed at f8540b6; dist rebuild is blocked by the dirty tree
-(GRUNT_STATUS.md edit). Round 126 fully verified (desktop 423/423, mobile
-183/184 with one host-contention fps reading, unit 1800/1800; trusted
-verifications tests/browser/mobile all exit 0 at eadf394). Trusted release
-channel still blocked by host infrastructure; PR-only fallback in use.
+## Current task
+
+**Round 127 verified green; mobile settled (184/184). Next chunk pending.**
+Far treeline silhouette pure module + integration committed at 70279c7 (clean).
+Unit suite 1800/1800 exit 0. Trusted verifications at HEAD 70279c7: tests
+8c4f3ca8 exit 0, browser b9e837ff exit 0, mobile d0ade083 exit 0 (184/184
+checks passed, no console errors; host fps readings low as documented). publish.json
+still points at Round 126 head 092be25 and needs a refresh to 70279c7 with the
+Round 127 body. Trusted release channel remains blocked by host infrastructure;
+PR-only fallback in use. Standing priority: graphics realism (round 128).
 
 ## Next steps
+1. Refresh publish.json at HEAD 70279c7 with a Round 127 body (treeline +
+   puddle overflow guard) and end the turn.
+2. Choose the next graphics-realism chunk (round 128). Candidate: per-phase fog
+   density matched to the daynight exposure curve, or terrain variation map via
+   Kaggle. Begin the round pattern: pure module, unit tests, world.js
+   integration, manifest, browser checks, dist rebuild, checkpoint.
+
+1. Poll trusted mobile verification d0ade083-6e0b-44b1-9270-f90710ec63e8; if it
+   fails again and host load permits, run one local mobile suite, otherwise
+   document the limitation.
+2. On mobile result, refresh publish.json at HEAD 70279c7 with Round 127 body and
+   end the turn.
+3. Choose the next graphics-realism chunk (round 128) and begin the round
+   pattern: pure module, unit tests, world.js integration, manifest, browser
+   checks, dist rebuild, checkpoint.
+
 1. Commit the GRUNT_STATUS.md update, rebuild dist, run the unit suite, and run
    one desktop browser pass to confirm the two new treeline checks and no
    console errors.
