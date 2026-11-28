@@ -12,25 +12,32 @@
 
 ## Current task
 
-**Round 122 complete (clock-shaped light rain).** New pure module `src/weather.js`
-decides an intermittent, phase-weighted shower over the 180-second cycle, seeded
-drop spawns and fall positions. `src/world.js` turns it into one instanced
-`rain-field` of thin gradient streaks; `paintWeather(seconds)` repaints from the
-exact clock so a tier flip restores the current pulse. Rain drops on the low tier.
-Three new browser checks cover field/fall, pulse/dry crossing and tier restore.
+**Round 123 complete (rain-wet stone floors + clock propagation fix).** New pure
+module `src/wetness.js` turns recent rain history into a wetness fraction
+(`surfaceWetness`, analytic in the clock, no mutable state), `wetFloorFinish`
+(roughness pull toward 0.16 plus a darkening tint) and `wetnessEnabled`
+(always true -- material write only, no draw call). `src/world.js` records
+base roughness/colour on the plaza and lane floor materials and paints them
+via `paintWetFloor`; tint is skipped on white-base (textured) stone so it is
+not double-tinted. Three new browser checks sample real `plaza-floor` and
+`lane-floor` meshes at t=15 (wet) and t=60 (dry) and verify the finish runs
+on both tiers. `placeRain()` length derivation fixed to use `spawn.size`
+directly. `syncPhase()` already painted weather on phase changes; the frame
+loop now also calls `environment.paintWeather(clockSeconds)` every frame so the
+shower and the damp ground follow the clock during ordinary play rather than
+freezing per phase.
 
-Checks at exact HEAD f50cb82: `node --test tests/*.test.mjs` **1718/1718 passed**;
-desktop browser suite **414/414 checks passed** with rain evidence at t=15
-`{"count":80,"visible":true,"opacity":0.15,"intensity":0.25}` and t=60 dry
-`{"visible":false,"opacity":0,"intensity":0}`, low-tier `visible:false`, full
-restored `visible:true`; no console errors. `dist/` rebuilt and committed.
-Mobile suite in progress.
+Checks: `node --test tests/*.test.mjs` 1730/1730 passed (wetness 12/12,
+weather 14/14); `npm run release:manifest` reports 182 required files, all
+present; desktop browser suite 257/257 before abort on prior build, re-run
+pending after the tint fix; mobile suite pending. Commits: cb2a45c (wetness
+module + integration), f0fdd98 (dist rebuild), ec62bcb (double-tint fix),
+plus the clock-propagation fix and this checkpoint.
 
 ## Next steps
-1. Finish Round 122 mobile verification; if green, refresh `publish.json` to
-   final commit HEAD and record the result here.
-2. Round 123: continue the graphics-realism priority with the next distinct
-   beat (e.g. phase-aware surface reflectance or a wet-ground response that
-   follows the new rain pulse).
-3. Keep rounds 101-122 batched for `grunt-release` while the host commit cap
-   blocks it; keep `publish.json` current per round.
+1. Re-run the full desktop browser suite to completion after the tint fix so the
+   three Round 123 wet-floor checks actually execute and pass.
+2. Run the mobile suite (`npm run test:mobile`) once for Round 123 and record
+   the result.
+3. Rebuild `dist/` after the clock-propagation fix, commit sources then `dist/`,
+   and refresh `/worker/state/outbox/publish.json` to the final Round 123 HEAD.
