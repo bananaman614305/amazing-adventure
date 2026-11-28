@@ -1959,6 +1959,9 @@ function frame() {
   if (environment.updateMeadow) environment.updateMeadow(dt);
   // Round 91: the bunting and banner cloth flutter once per frame (full tier).
   if (environment.updateFlutter) environment.updateFlutter(dt);
+  // Round 128: the tree canopies lean and turn in the same wind field (full
+  // tier only -- setQuality puts them back upright on low).
+  if (environment.updateCanopies) environment.updateCanopies(dt);
   // Round 91: the night firefly field drifts and blinks once per frame.
   if (environment.updateFireflies) environment.updateFireflies(dt);
   // Round 92: the daytime bird flock orbits and flaps, and the chimney columns
