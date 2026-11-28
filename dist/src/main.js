@@ -1938,6 +1938,11 @@ function frame() {
   // phase boundary. applyPhase() still sets the baseline (so a single forced
   // phase looks right immediately); this keeps it breathing between keyframes.
   applyAtmosphere(environment, clockSeconds);
+  // Round 123: rain is clock-shaped and wetness follows it, so the shower and
+  // the damp stone must repaint every frame. syncPhase() returns early when the
+  // phase is unchanged, so without this the rain froze at one pulse per phase
+  // and the ground never dried between showers.
+  if (environment.paintWeather) environment.paintWeather(clockSeconds);
   // Round 75: the fountain's ripples travel. One call, after the phase has
   // settled so a phase jump cannot leave the surface on the wrong tick.
   if (environment.updateWater) environment.updateWater(dt);
