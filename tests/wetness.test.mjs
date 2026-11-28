@@ -12,7 +12,8 @@ import {
   WETNESS_TINT_DROP, WETNESS_THRESHOLD,
   PUDDLE_WET_OPACITY, PUDDLE_DRY_OPACITY, PUDDLE_WET_SCALE, PUDDLE_DRY_SCALE,
   surfaceWetness, wetFloorFinish, wetnessEnabled,
-  puddleOpacity, puddleSizeFactor, puddleRainActive
+  puddleOpacity, puddleSizeFactor, puddleRainActive,
+  wetStreakOpacity, wetStreakVisible
 } from '../src/wetness.js';
 
 test('the authored constants are the ones the world relies on', () => {
@@ -177,4 +178,67 @@ test('puddleRainActive gates on tier and wetness', () => {
   assert.equal(puddleRainActive(NaN, 'full'), false);
   assert.equal(puddleRainActive(0.35, null), true);
   assert.equal(puddleRainActive(0.35, undefined), true);
+});
+
+// Wet streaks on the rain-darkened stone are a pure fade: their opacity is the
+// authored phase strength scaled by how wet the ground is, and they only draw
+// above the low tier. These tests pin the fade to its bounds, its junk
+// fallbacks, its monotonicity and its exact endpoints.
+
+test('wetStreakOpacity is bounded and junk-safe', () => {
+  // Across the whole wetness range and a spread of phase strengths the result
+  // must stay a finite number inside [0,1].
+  for (let w = -2; w <= 2; w += 0.1) {
+    for (const s of [0, 0.25, 0.5, 1, 2]) {
+      const v = wetStreakOpacity(w, s);
+      assert.ok(Number.isFinite(v));
+      assert.ok(v >= 0 && v <= 1);
+    }
+  }
+  // Non-finite or non-numeric wetness reads as dry, so opacity is 0.
+  for (const junk of [NaN, Infinity, -Infinity, 'x', null, undefined, {}, []]) {
+    assert.equal(wetStreakOpacity(junk, 0.6), 0);
+  }
+  // A junk phase strength reads as 0, so opacity is 0 whatever the wetness.
+  for (const junk of [NaN, Infinity, -Infinity, 'x', null, undefined, {}, []]) {
+    assert.equal(wetStreakOpacity(0.8, junk), 0);
+  }
+});
+
+test('wetStreakOpacity rises with wetness and with phase strength', () => {
+  // More wetness means a stronger streak at a fixed phase strength.
+  assert.ok(wetStreakOpacity(1, 0.5) > wetStreakOpacity(0.2, 0.5));
+  // A stronger authored phase means a stronger streak at a fixed wetness.
+  assert.ok(wetStreakOpacity(0.8, 0.9) > wetStreakOpacity(0.8, 0.3));
+});
+
+test('wetStreakOpacity hits its exact endpoints', () => {
+  // Bone dry ground shows no streak at all, whatever the phase strength.
+  assert.equal(wetStreakOpacity(0, 0.7), 0);
+  // Fully wet ground shows the streak at exactly the phase strength.
+  assert.equal(wetStreakOpacity(1, 0.7), 0.7);
+  assert.ok(Math.abs(wetStreakOpacity(1, 0.42) - 0.42) < 1e-12);
+});
+
+test('wetStreakVisible gates on tier and threshold', () => {
+  // Full tier above the threshold draws; low tier never does.
+  assert.equal(wetStreakVisible(0.5, 'full'), true);
+  assert.equal(wetStreakVisible(0.5, 'low'), false);
+  // Full tier at or below the dry threshold stays hidden.
+  assert.equal(wetStreakVisible(0, 'full'), false);
+  // A non-finite wetness can never clear the threshold.
+  assert.equal(wetStreakVisible(NaN, 'full'), false);
+  // Exactly at the threshold counts as wet.
+  assert.equal(wetStreakVisible(WETNESS_THRESHOLD, 'full'), true);
+});
+
+test('the wet streak helpers are deterministic', () => {
+  for (const w of [0, 0.1, 0.5, 0.9, 1]) {
+    for (const s of [0, 0.3, 0.8]) {
+      assert.equal(wetStreakOpacity(w, s), wetStreakOpacity(w, s));
+    }
+  }
+  for (const tier of ['full', 'low']) {
+    assert.equal(wetStreakVisible(0.5, tier), wetStreakVisible(0.5, tier));
+  }
 });

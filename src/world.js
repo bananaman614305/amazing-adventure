@@ -60,7 +60,8 @@ import { bleedDecals, bleedStrength, bleedEnabled, BLEED_WALL_LIFT, BLEED_MIN_RA
 import { roomGlowDecals, roomGlowStrength, roomGlowEnabled, ROOMGLOW_RECESS } from './roomglow.js';
 import { roomToneFor, roomToneSpread as roomToneSpreadOf } from './roomtone.js';
 import { wetStreakDecals, wetStreakStrength, wetStreakEnabled, WETSTREAK_LIFT } from './wetstreak.js';
-import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive } from './wetness.js';
+import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive, wetStreakOpacity, wetStreakVisible } from './wetness.js';
+import { nightFraction } from './daynight.js';
 import { lampHalos, lampHaloStrength, lampHaloEnabled, lampHaloSpread as lampHaloSpreadOf } from './lamphalo.js';
 import { plazaKerbSpec, lanePlinthSpec, kerbEnabled, plinthEnabled, PLAZA_KERB_MAJOR, PLAZA_KERB_TUBE, PLAZA_KERB_SEGMENTS, PLAZA_KERB_TUBE_SEGMENTS } from './kerb.js';
 import { WALL_TRIM, wallTrimLayout, wallTrimEnabled } from './walltrim.js';
@@ -5101,14 +5102,23 @@ export function buildWorld(renderer) {
   wetStreakMesh.instanceMatrix.needsUpdate = true;
   if (wetStreakMesh.instanceColor) wetStreakMesh.instanceColor.needsUpdate = true;
 
-  function paintWetStreak(phaseId, night, tier = environment.quality) {
+  // Round 125: the streak is a reflection in the stone, so a dry plaza cannot
+  // show one however brightly the lamp burns. The recent-rain wetness scales
+  // the phase-authored strength and gates the draw, exactly as it does for the
+  // puddles. `seconds` is optional because the build-time paint runs before
+  // `environment` exists; once it does, the weather clock is the fallback so a
+  // phase-only repaint still knows how wet the ground is.
+  function paintWetStreak(phaseId, night, tier = environment.quality, seconds) {
     const coarse = (phaseId === 'dusk' ? 0.18 : phaseId === 'night' ? 0.62 : 0);
     const n = Number.isFinite(night) ? Math.min(1, Math.max(0, night)) : coarse;
     const strength = wetStreakStrength(phaseId, n);
-    wetStreakMaterial.opacity = strength;
-    wetStreakMesh.visible = wetStreakSpawnsList.length > 0 && wetStreakEnabled(tier) && strength > 0;
+    const w = Number.isFinite(seconds) ? surfaceWetness(seconds)
+      : surfaceWetness((typeof environment !== 'undefined' && environment) ? environment.weatherClock : 0);
+    wetStreakMaterial.opacity = wetStreakOpacity(w, strength);
+    wetStreakMesh.visible = wetStreakSpawnsList.length > 0
+      && wetStreakEnabled(tier) && wetStreakVisible(w, tier) && strength > 0;
   }
-  paintWetStreak('day', 0, 'full');
+  paintWetStreak('day', 0, 'full', 0);
 
 
 
@@ -6050,6 +6060,10 @@ export function buildWorld(renderer) {
   const _pFlat = new THREE.Quaternion();
   _pFlat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 
+  // `placePuddles()` reads puddleWetScale, so the binding must exist before the
+  // first call. The build-time paint below seeds its real value.
+  let puddleWetScale = 1;
+
   function placePuddles(time) {
     for (let i = 0; i < puddleSpawnsList.length; i += 1) {
       const spawn = puddleSpawnsList[i];
@@ -6069,7 +6083,6 @@ export function buildWorld(renderer) {
 
   // Same tier-as-parameter pattern as paintRipples: the build-time call comes
   // before the environment handle is initialised.
-  let puddleWetScale = 1;
   function paintPuddles(phaseId, tier = environment.quality, seconds) {
     const gloss = puddleGloss(phaseId);
     const dark = puddleDarkness(phaseId);
@@ -7072,6 +7085,10 @@ export function buildWorld(renderer) {
       environment.weatherClock = t;
       paintRain(t, environment.quality);
       paintWetFloor(t, environment.quality);
+      // The streaks are clock-shaped as well as phase-shaped: repaint them from
+      // the exact seconds so a shower makes them appear and drying takes them
+      // away without waiting for the next phase boundary.
+      paintWetStreak(environment.phase, nightFraction(environment.weatherClock), environment.quality, t);
       if (paintPuddles) paintPuddles(environment.phase, environment.quality, t);
     },
     get wetness() {
@@ -7299,7 +7316,9 @@ export function buildWorld(renderer) {
     wetStreak: wetStreakMesh,
     wetStreakCount: wetStreakSpawnsList.length,
     paintWetStreak(phaseId, night) {
-      paintWetStreak(phaseId, night, environment.quality);
+      // Harness calls usually pass only a phase; the weather clock still knows
+      // how wet the stone is, so derive the streak fade from that clock.
+      paintWetStreak(phaseId, night, environment.quality, environment.weatherClock);
     },
     get wetStreakOn() {
       return wetStreakEnabled(environment.quality);

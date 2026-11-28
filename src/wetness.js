@@ -184,3 +184,38 @@ export function puddleRainActive(wetness, tier) {
 export function wetnessEnabled(tier) {
   return true;
 }
+
+// The plaza lamp streaks are a mirror on the stone: a dry slab scatters the
+// lamp light in every direction and shows no long reflection at all, while rain
+// leaves a slick film that lets the lamp smear along the paving. Round 125 ties
+// the streak to the same recent-rain wetness the floors and puddles use, so the
+// reflection fades in as a shower soaks the stone and fades out as it dries.
+// Two pure decisions keep that story testable without a GPU.
+
+/**
+ * The opacity a lamp streak should wear for a given wetness and phase strength.
+ *
+ * The authored phase strength sets how bright a lit lamp's streak may be; the
+ * wetness scales it because the stone, not the lamp, decides whether there is
+ * anything to reflect. Dry ground gives exactly zero. Junk input reads as dry,
+ * and the result is always finite and inside [0, 1].
+ */
+export function wetStreakOpacity(wetness, phaseStrength) {
+  if (!finiteNumber(wetness) || !finiteNumber(phaseStrength)) return 0;
+  const w = Math.min(1, Math.max(0, wetness));
+  const value = phaseStrength * w;
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(1, Math.max(0, value));
+}
+
+/**
+ * Whether a lamp streak field should draw at this wetness and tier.
+ *
+ * It is an extra additive quad per lamp, so the low tier drops it: there the
+ * floors still darken for the rain, but the mirroring slabs do not cost a draw
+ * call. The threshold also hides the field on the first trace of damp, before
+ * the stone is slick enough to mirror anything. Junk wetness reads as dry.
+ */
+export function wetStreakVisible(wetness, tier) {
+  return tier !== 'low' && Number.isFinite(wetness) && wetness >= WETNESS_THRESHOLD;
+}

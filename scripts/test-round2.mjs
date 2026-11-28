@@ -5597,7 +5597,7 @@ try {
     const startClock = api.getClock();
     api.quality.setAdaptive(false);
     api.quality.set('full');
-    api.setClock(120); // night
+    api.setClock(138); // wet night
     const byName = (name) => { let f = null; api.scene.traverse((o) => { if (o.name === name) f = o; }); return f; };
     const streak = byName('wet-streak');
     const streakInfo = streak ? {
@@ -5609,7 +5609,7 @@ try {
     api.setClock(30); // day
     const streakDayVisible = streak ? streak.visible : null;
     const streakDayOpacity = streak ? Number(streak.material.opacity) : null;
-    api.setClock(120);
+    api.setClock(138);
     api.quality.set('low');
     const lowVisible = streak ? streak.visible : null;
     const lowOn = env.wetStreakOn === undefined ? null : env.wetStreakOn;
@@ -6099,6 +6099,68 @@ try {
       r123.restored && r123.restored.wetness === r123.wet.wetness,
     JSON.stringify({ low: r123.low, lowOn: r123.lowOn, restored: r123.restored }));
   await capture(page, 'round123-wet-floor.png');
+
+  // --- Round 125: rain-wet reflection streaks fade with the ground ------------
+  // Round 115 pinned the plaza lamp streaks to the night phase and Round 123
+  // made the stone read wet after a shower, but the two never met: the streaks
+  // ignored the wetness the floor was already wearing. The fix scales the
+  // streak opacity by the same surfaceWetness() the floors use, so the streaks
+  // appear only after rain and fade as the ground dries. These checks read the
+  // real `wet-streak` mesh's material opacity at a wet clock (t=15) and a dry
+  // one (t=60), compare two wetness levels inside the same day phase (t=8 vs
+  // t=15), and confirm the low tier drops the field without losing sync when
+  // full returns.
+  const r125 = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const env = api.environment;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    const startClock = api.getClock();
+    api.quality.setAdaptive(false);
+    api.quality.set('full');
+    const byName = (name) => { let f = null; api.scene.traverse((o) => { if (o.name === name) f = o; }); return f; };
+    const streak = byName('wet-streak');
+    const sample = () => ({
+      visible: streak ? streak.visible : null,
+      opacity: streak ? Number(streak.material.opacity) : null,
+      count: streak ? streak.count : null,
+      materialName: streak ? (streak.material.name || null) : null,
+      wetness: env.wetness,
+      phase: api.getClock().phase,
+      clock: api.getClock().seconds,
+      tier: api.quality.tier
+    });
+    api.setClock(138); // wet night (lamp lit, rain soaked)
+    const wet = sample();
+    api.setClock(114); // dry night (lamp lit, ground dry)
+    const dry = sample();
+    api.setClock(126); // damp night (lamp lit, drying)
+    const damp = sample();
+    api.setClock(138); // wet again, for the tier flip
+    const full = sample();
+    api.quality.set('low');
+    const low = sample();
+    api.quality.set('full');
+    const restored = sample();
+    api.quality.set(startTier);
+    if (startAdaptive) api.quality.setAdaptive(true);
+    api.setClock(startClock.seconds);
+    return { wet, dry, damp, full, low, restored };
+  });
+  checks.check('wet-streak reflections appear after rain',
+    r125.wet && r125.wet.visible === true && r125.wet.opacity > 0 &&
+      r125.dry && r125.dry.visible === false && r125.dry.opacity === 0,
+    JSON.stringify({ wet: r125.wet, dry: r125.dry }));
+  checks.check('wet-streak reflections follow the clock, not just the phase',
+    r125.wet && r125.damp && r125.wet.phase === 'night' && r125.damp.phase === 'night' &&
+      r125.wet.opacity > r125.damp.opacity,
+    JSON.stringify({ wet: r125.wet, damp: r125.damp }));
+  checks.check('wet-streak reflections drop on the low tier but stay in sync',
+    r125.full && r125.full.visible === true && r125.low && r125.low.visible === false &&
+      r125.restored && r125.restored.visible === true &&
+      r125.restored.opacity === r125.full.opacity,
+    JSON.stringify({ full: r125.full, low: r125.low, restored: r125.restored }));
+  await capture(page, 'round125-wet-streak.png');
 
 
   // --- Round 106: no shingle strip may intersect a gutter box -----------------
