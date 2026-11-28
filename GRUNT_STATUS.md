@@ -18,8 +18,8 @@ bright streak even when the paving was bone dry. New pure helpers in
 `src/wetness.js`: `wetStreakOpacity(wetness, phaseStrength)` scales the authored
 phase strength by clamped wetness, and `wetStreakVisible(wetness, tier)` gates
 the field on tier and WETNESS_THRESHOLD; both junk-safe and bounded. Five new
-unit cases in `tests/wetness.test.mjs` (wetness suite 22/22, full unit suite
-1739/1740 with the expected stale-dist failure pending a committed rebuild).
+unit cases in `tests/wetness.test.mjs` (wetness suite 22/22; full unit suite
+1740/1740 green after the dist rebuild).
 `src/world.js` integration: `paintWetStreak` now takes clock seconds, re-derived
 from `weatherClock` on phase-only repaints; `paintWeather` repaints streaks from
 the exact seconds; the TDZ on `puddleWetScale` exposed by the first browser boot
@@ -29,6 +29,7 @@ checks in `scripts/test-round2.mjs` sample the real `wet-streak` mesh at t=138
 Also updated the Round 115 streak checks to sample a wet night (t=138) because
 the streak now correctly stays hidden on dry stone.
 
+Sources committed at `d555dbc`; dist rebuilt and committed at `0f442d0`.
 Browser verification is blocked by host CPU contention: several full desktop
 runs stalled in `waitForBoot` (two 30-second chunks logged, then no progress),
 and orphaned SwiftShader/server processes had to be killed. A quick boot probe
@@ -39,7 +40,7 @@ early TDZ regression is resolved. Desktop and mobile results remain unverified.
 1. Re-run the full desktop browser suite on a quiet host: confirm the three new
    wet-streak checks and the updated Round 115 checks pass, and that the Round 94
    puddle count/tier checks still hold.
-2. Commit sources (including this checkpoint), rebuild `dist/`, commit it, then
-   run the full unit suite again for the committed-preview check.
-3. Run the mobile suite (`npm run test:mobile`) for Round 125; if it hangs as in
+2. Run the mobile suite (`npm run test:mobile`) for Round 125; if it hangs as in
    Round 124, record the host limitation.
+3. Continue the graphics-realism priority with the next distinct beat once the
+   browser verifications are settled.
