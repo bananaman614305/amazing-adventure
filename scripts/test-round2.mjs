@@ -6269,6 +6269,50 @@ try {
     JSON.stringify(r127b));
   await capture(page, 'round127-treeline.png');
 
+  // --- Round 128: tree canopies lean and turn in the wind -------------------
+  const r128 = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const env = api.environment;
+    await api.assetsReady();
+    const targets = env.canopySwayTargets || [];
+    // Pin the full tier so the sway pass is definitely enabled, remember the
+    // previous tier and adaptive flag, then restore them afterwards.
+    const prevTier = api.quality.tier;
+    const prevAdaptive = api.quality.adaptive;
+    api.quality.set('full');
+    // Drive a few frames and capture the quaternion of the first tree before
+    // and after, so a change is proof the pass ran rather than a static read.
+    const first = targets[0] ? targets[0].group : null;
+    const before = first ? first.quaternion.clone() : null;
+    for (let i = 0; i < 30; i += 1) {
+      env.updateCanopies(1 / 30);
+    }
+    const after = first ? first.quaternion.clone() : null;
+    const moved = before && after
+      ? (Math.abs(before.x - after.x) + Math.abs(before.y - after.y) +
+         Math.abs(before.z - after.z) + Math.abs(before.w - after.w)) > 1e-4
+      : false;
+    const count = targets.length;
+    const on = env.canopiesOn;
+    // Low tier must stop the sway and put the tree back upright.
+    api.quality.set('low');
+    const lowOn = env.canopiesOn;
+    env.updateCanopies(1 / 30);
+    const upright = first ? Math.abs(first.quaternion.w) > 0.999999 : false;
+    // Restore tier first (set() pins adaptive off), then reinstate the adaptive
+    // flag, matching the order the other quality checks in this file use.
+    api.quality.set(prevTier);
+    api.quality.setAdaptive(prevAdaptive);
+    return { count, on, moved, lowOn, upright };
+  });
+  checks.check('every tree canopy is registered as a sway target',
+    r128.count === 3,
+    JSON.stringify({ count: r128.count }));
+  checks.check('tree canopies lean in the wind on the full tier and stop upright on low',
+    r128.on === true && r128.moved === true && r128.lowOn === false && r128.upright === true,
+    JSON.stringify(r128));
+  await capture(page, 'round128-canopy-sway.png');
+
 
   // --- Round 106: no shingle strip may intersect a gutter box -----------------
   // Round 105's gutter clash audit measured 22 shingle strips (11 per house

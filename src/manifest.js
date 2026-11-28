@@ -48,6 +48,7 @@ export const REQUIRED_FILES = [
   'src/cloudpassers.js',
   'src/horizon.js',
   'src/treeline.js',
+  'src/canopysway.js',
   'src/scatter.js',
   'src/tuft.js',
   'src/wind.js',

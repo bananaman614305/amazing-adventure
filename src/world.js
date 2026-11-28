@@ -15,6 +15,8 @@ import { passerFootprints, passerAltitude, passerDrift, passerOpacity }
 import { horizonRibbonArray, horizonRibbonColors, horizonTint, horizonOpacity,
   horizonFootTint } from './horizon.js';
 import { treelineArray, treelineTint, treelineOpacity, treelineEnabled } from './treeline.js';
+import { canopyswayPhase, canopyswayLean, canopyswayTwist,
+  canopyswayAxis, canopyswayEnabled } from './canopysway.js';
 import { scatterPoints, SCATTER_SEED } from './scatter.js';
 import { windDirection, windPhase, windSway, windStrength } from './wind.js';
 import { tuftGeometry, tuftPhaseTint, tuftLeanAngle, tuftLeanAxis,
@@ -1434,6 +1436,10 @@ export function buildWorld(renderer) {
   treeGroup.name = 'trees';
   scene.add(treeGroup);
   const treeStandins = [];
+  // Round 128: each upgraded tree-model group leans and turns in the shared
+  // wind field. The trunk bends with the crown (a real tree flexes at the
+  // base), so the whole group is the sway target; the collider is separate.
+  const canopySwayTargets = [];
   for (const spot of TREE_SPOTS) {
     const standin = new THREE.Group();
     standin.name = 'tree-standin';
@@ -3061,6 +3067,13 @@ export function buildWorld(renderer) {
         group.scale.setScalar(spot.scale);
         treeGroup.add(group);
         propGroups.push({ group, tile: 1.2 });
+        // Register the whole group as a sway target with its own seeded phase,
+        // so a gust crosses the trees at slightly different instants rather
+        // than leaning them as one rigid row.
+        canopySwayTargets.push({
+          group,
+          phase: canopyswayPhase(canopySwayTargets.length)
+        });
       }
       assetState.trees = 'model';
       assetState.treeDetail = {
@@ -7059,6 +7072,37 @@ export function buildWorld(renderer) {
     }
   }
 
+  // Round 128: the tree canopies lean and turn in the same wind field. One
+  // quaternion write per tree per frame, full tier only (setQuality re-derives
+  // the enable flag). The lean axis is the horizontal downwind axis, so the
+  // crown tips rather than being pressed into the ground; the twist is about
+  // the vertical trunk axis. The base quaternion is identity (the authored
+  // group rotation is zero), so the motion is composed directly.
+  let canopyTime = 0;
+  const canopyAxis = canopyswayAxis(windDirection());
+  const canopyBase = new THREE.Quaternion();
+  const canopyLeanQ = new THREE.Quaternion();
+  const canopyTwistQ = new THREE.Quaternion();
+  const canopyYAxis = new THREE.Vector3(0, 1, 0);
+  function updateCanopies(dt) {
+    if (!canopyswayEnabled(environment.quality)) return;
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    canopyTime += step;
+    const wind = windStrength(canopyTime, 0);
+    for (let i = 0; i < canopySwayTargets.length; i += 1) {
+      const target = canopySwayTargets[i];
+      const lean = canopyswayLean(canopyTime, target.phase, wind);
+      const twist = canopyswayTwist(canopyTime, target.phase, wind);
+      canopyLeanQ.setFromAxisAngle(
+        { x: canopyAxis.x, y: canopyAxis.y, z: canopyAxis.z }, lean
+      );
+      canopyTwistQ.setFromAxisAngle(canopyYAxis, twist);
+      target.group.quaternion.copy(canopyBase)
+        .multiply(canopyLeanQ)
+        .multiply(canopyTwistQ);
+    }
+  }
+
   /** Paints the meadow for a phase. The baked colours are daylight; the phase
    *  tint is a material colour multiplier, so a phase change is one write. */
   function paintMeadow(phaseId) {
@@ -7182,6 +7226,16 @@ export function buildWorld(renderer) {
     },
     get flutterOn() {
       return flutterEnabled(environment.quality);
+    },
+    // Round 128: the tree canopies lean and turn in the shared wind field.
+    // `canopySwayTargets` lets a browser check count the swaying trees;
+    // `updateCanopies` is the per-frame pass; `canopiesOn` reports the tier.
+    canopySwayTargets,
+    updateCanopies(dt) {
+      updateCanopies(dt);
+    },
+    get canopiesOn() {
+      return canopyswayEnabled(environment.quality);
     },
     // Round 92: the daytime bird flock. Two InstancedMeshes (one per wing) so a
     // browser check can count the flock by name; `paintBirds` is called from
@@ -7598,6 +7652,16 @@ export function buildWorld(renderer) {
       // and that is exactly the cost the low tier exists to drop. A still meadow
       // still reads as grass.
       meadowSwayEnabled = !low;
+      // Round 128: on the low tier the canopies stop swaying. A canopy frozen
+      // mid-lean would read as a tree growing crooked, so a flip to low puts
+      // every tree back upright (identity rotation) rather than leaving the
+      // last full-tier frame's lean in place. A flip back to full resumes the
+      // shared wind from the running clock.
+      if (low) {
+        for (const target of canopySwayTargets) {
+          target.group.quaternion.identity();
+        }
+      }
       // Round 91: the firefly field drops its per-frame drift+blink on low, but
       // keeps its visibility decision in applyPhase (paintFireflies). Re-derive
       // visibility from the current phase so a tier flip never leaves a stale field.
