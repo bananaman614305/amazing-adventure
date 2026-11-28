@@ -6048,6 +6048,58 @@ try {
       r122.restored.clock === r122.wet.clock,
     JSON.stringify({ low: r122.low, lowOn: r122.lowOn, restored: r122.restored }));
   await capture(page, 'round122-rain.png');
+  // --- Round 123: rain-wet stone floors -------------------------------------
+  const r123 = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const env = api.environment;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    const startClock = api.getClock();
+    api.quality.setAdaptive(false);
+    api.quality.set('full');
+    const byName = (name) => { let f = null; api.scene.traverse((o) => { if (o.name === name) f = o; }); return f; };
+    const plaza = byName('plaza-floor');
+    const lane = byName('lane-floor');
+    const sample = () => ({
+      plazaRoughness: plaza ? Number(plaza.material.roughness) : null,
+      plazaColor: plaza ? plaza.material.color.getHexString() : null,
+      laneRoughness: lane ? Number(lane.material.roughness) : null,
+      laneColor: lane ? lane.material.color.getHexString() : null,
+      wetness: env.wetness,
+      wetFloorOn: env.wetFloorOn,
+      clock: env.weatherClock
+    });
+    api.setClock(15);
+    const wet = sample();
+    api.setClock(60);
+    const dry = sample();
+    api.setClock(15);
+    api.quality.set('low');
+    const low = sample();
+    const lowOn = env.wetFloorOn;
+    api.quality.set('full');
+    const restored = sample();
+    api.quality.set(startTier);
+    if (startAdaptive) api.quality.setAdaptive(true);
+    api.setClock(startClock.seconds);
+    return { wet, dry, low, lowOn, restored };
+  });
+  checks.check('wet floors darken and gloss after rain',
+    r123.wet && r123.wet.plazaRoughness !== null && r123.wet.laneRoughness !== null &&
+      r123.wet.wetness > r123.dry.wetness &&
+      r123.wet.plazaRoughness < r123.dry.plazaRoughness &&
+      r123.wet.laneRoughness < r123.dry.laneRoughness,
+    JSON.stringify({ wet: r123.wet, dry: r123.dry }));
+  checks.check('wet floors dry out after the shower passes',
+    r123.dry && r123.dry.wetness < r123.wet.wetness &&
+      r123.dry.plazaRoughness >= r123.wet.plazaRoughness - 1e-9,
+    JSON.stringify({ wet: r123.wet, dry: r123.dry }));
+  checks.check('wet floor finish runs on every tier',
+    r123.low && r123.low.wetFloorOn === true && r123.lowOn === true &&
+      r123.restored && r123.restored.wetness === r123.wet.wetness,
+    JSON.stringify({ low: r123.low, lowOn: r123.lowOn, restored: r123.restored }));
+  await capture(page, 'round123-wet-floor.png');
+
 
   // --- Round 106: no shingle strip may intersect a gutter box -----------------
   // Round 105's gutter clash audit measured 22 shingle strips (11 per house

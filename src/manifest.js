@@ -81,6 +81,7 @@ export const REQUIRED_FILES = [
   'src/mist.js',
   'src/haze.js',
   'src/weather.js',
+  'src/wetness.js',
   'src/rope.js',
   'src/housing.js',
   'src/sacktie.js',
