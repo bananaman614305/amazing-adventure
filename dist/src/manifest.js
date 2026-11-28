@@ -61,6 +61,8 @@ export const REQUIRED_FILES = [
   'src/ripples.js',
   'src/moths.js',
   'src/puddles.js',
+  'src/puddleedge.js',
+  'src/splash.js',
   'src/shingles.js',
   'src/roofedge.js',
   'src/wildflowers.js',
