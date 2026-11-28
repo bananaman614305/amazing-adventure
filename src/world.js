@@ -47,6 +47,10 @@ import { rippleSpawns, rippleRing, rippleGlowLevel, ripplesEnabled,
 import { mothSpawns, mothFlight, mothGlowLevel, mothsEnabled, MOTH_COUNT } from './moths.js';
 import { puddleSpawns, puddleGloss, puddleDarkness, puddleShimmer, puddlesEnabled,
   PUDDLE_COUNT, PUDDLE_WATER_Y, PUDDLE_CLEAR_RADIUS } from './puddles.js';
+import { puddleEdgeTexture, puddleEdgeEnabled, PUDDLE_EDGE_SIZE } from './puddleedge.js';
+import { splashSpawns, splashRing, splashDensity, splashVisible, splashGlowLevel,
+  SPLASH_COUNT, SPLASH_MAX_RADIUS, SPLASH_RINGS_PER_SITE, SPLASH_GROUND_LIFT,
+  SPLASH_MAX_OPACITY } from './splash.js';
 import { shingleSpawns, shingleGlowLevel, shinglesEnabled } from './shingles.js';
 import { roofEdgeSpans, roofEdgeEnabled } from './roofedge.js';
 import { wildflowerSpawns, wildflowerSway, wildflowerGlowLevel, wildflowersEnabled,
@@ -6031,6 +6035,117 @@ export function buildWorld(renderer) {
     placeMoths(mothTime);
   }
 
+  // --- Round 126: rain splash rings on the courtyard floor ---------------
+  // One instanced mesh of small flat rings, staggered across the paving. The
+  // pure module decides where they land, how fast they expand and when they
+  // fade; the world owns the shader and the per-frame instance writes.
+  const splashSpawnsList = splashSpawns({
+    count: SPLASH_COUNT,
+    circles: [
+      { x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z, radius: PUDDLE_CLEAR_RADIUS },
+      ...LANE_PROPS.map((prop) => ({ x: prop.x, z: prop.z, radius: Math.max(prop.width, prop.depth) / 2 + 0.6 }))
+    ]
+  });
+  const splashInstanceCount = splashSpawnsList.length * SPLASH_RINGS_PER_SITE;
+  const splashGeometry = new THREE.PlaneGeometry(1, 1);
+  const splashBandArray = new Float32Array(Math.max(1, splashInstanceCount));
+  const splashAlphaArray = new Float32Array(Math.max(1, splashInstanceCount));
+  const splashBandAttr = new THREE.InstancedBufferAttribute(splashBandArray, 1);
+  const splashAlphaAttr = new THREE.InstancedBufferAttribute(splashAlphaArray, 1);
+  splashBandAttr.setUsage(THREE.DynamicDrawUsage);
+  splashAlphaAttr.setUsage(THREE.DynamicDrawUsage);
+  splashGeometry.setAttribute('aBand', splashBandAttr);
+  splashGeometry.setAttribute('aAlpha', splashAlphaAttr);
+
+  const SPLASH_RING_AT = 0.85;
+  const splashMaterial = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(0xdbe8f2) }, uGlow: { value: 1 }, uRingAt: { value: SPLASH_RING_AT } },
+    vertexShader: [
+      'attribute float aBand;', 'attribute float aAlpha;',
+      'varying vec2 vUv;', 'varying float vBand;', 'varying float vAlpha;',
+      'void main() {',
+      '  vUv = uv;', '  vBand = aBand;', '  vAlpha = aAlpha;',
+      '  vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);',
+      '  gl_Position = projectionMatrix * mvPosition;', '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform vec3 uColor;', 'uniform float uGlow;', 'uniform float uRingAt;',
+      'varying vec2 vUv;', 'varying float vBand;', 'varying float vAlpha;',
+      'void main() {',
+      '  float d = length(vUv - vec2(0.5)) * 2.0;',
+      '  float band = max(vBand, 0.0005);',
+      '  float a = 1.0 - smoothstep(band * 0.5, band, abs(d - uRingAt));',
+      '  a *= vAlpha * uGlow;',
+      '  if (a <= 0.002) discard;',
+      '  gl_FragColor = vec4(uColor, a);', '}'
+    ].join('\n'),
+    transparent: true, depthWrite: false, side: THREE.DoubleSide
+  });
+  splashMaterial.name = 'RainSplash';
+  const splashMesh = new THREE.InstancedMesh(splashGeometry, splashMaterial, Math.max(1, splashInstanceCount));
+  splashMesh.name = 'rain-splash';
+  splashMesh.count = splashInstanceCount;
+  splashMesh.frustumCulled = false;
+  scene.add(splashMesh);
+
+  const _splMatrix = new THREE.Matrix4();
+  const _splPos = new THREE.Vector3();
+  const _splScale = new THREE.Vector3();
+  const _splQuat = new THREE.Quaternion();
+  _splQuat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+
+  const splashInstances = [];
+  for (let i = 0; i < splashSpawnsList.length; i += 1) {
+    for (let k = 0; k < SPLASH_RINGS_PER_SITE; k += 1) {
+      splashInstances.push({ spawn: splashSpawnsList[i], ring: k });
+    }
+  }
+
+  function placeSplashes(time, visibleCount) {
+    for (let i = 0; i < splashInstances.length; i += 1) {
+      const { spawn, ring } = splashInstances[i];
+      const r = splashRing(spawn, ring, time);
+      _splPos.set(r.x, surfaceHeightAt(r.x, r.z) + SPLASH_GROUND_LIFT, r.z);
+      const radius = r.radius > 0.0001 ? r.radius : 0.0001;
+      const half = radius / SPLASH_RING_AT;
+      _splScale.setScalar(half * 2);
+      _splMatrix.compose(_splPos, _splQuat, _splScale);
+      splashMesh.setMatrixAt(i, _splMatrix);
+      const span = radius / SPLASH_RING_AT;
+      splashBandArray[i] = Math.min(0.5, span > 0 ? (r.band * 0.5) / span : 0);
+      // Sites beyond the intensity-driven density are hidden by alpha=0, so
+      // one draw call still covers the whole authored field.
+      const site = Math.floor(i / SPLASH_RINGS_PER_SITE);
+      splashAlphaArray[i] = site < visibleCount ? Math.min(1, r.alpha / SPLASH_MAX_OPACITY) : 0;
+    }
+    splashMesh.instanceMatrix.needsUpdate = true;
+    splashBandAttr.needsUpdate = true;
+    splashAlphaAttr.needsUpdate = true;
+  }
+  placeSplashes(0, splashSpawnsList.length);
+
+  let splashTime = 0;
+  function paintSplashes(seconds, tier = environment.quality) {
+    const w = surfaceWetness(seconds);
+    const schedule = weatherSchedule(seconds);
+    const intensity = Math.max(w, schedule.raining ? schedule.intensity : 0);
+    const visible = splashVisible(intensity, tier);
+    splashMaterial.uniforms.uGlow.value = splashGlowLevel(environment.phase);
+    splashMesh.visible = visible && splashInstances.length > 0;
+    if (visible) placeSplashes(splashTime, splashDensity(intensity, splashSpawnsList.length));
+  }
+  paintSplashes(0, 'full');
+
+  function updateSplashes(dt) {
+    if (!splashMesh.visible) return;
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    splashTime += step;
+    const w = surfaceWetness(environment.weatherClock);
+    const schedule = weatherSchedule(environment.weatherClock);
+    const intensity = Math.max(w, schedule.raining ? schedule.intensity : 0);
+    placeSplashes(splashTime, splashDensity(intensity, splashSpawnsList.length));
+  }
+
   // --- Meadow puddles after rain ---------------------------------------
   const puddleKeepOuts = [
     { x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z, radius: PUDDLE_CLEAR_RADIUS },
@@ -6039,9 +6154,38 @@ export function buildWorld(renderer) {
   const puddleSpawnsList = puddlesEnabled('full')
     ? puddleSpawns({ count: PUDDLE_COUNT, circles: puddleKeepOuts })
     : [];
+  // Round 126: bake the pure edge profile onto a small canvas once. alphaMap
+  // reads the GREEN channel, so write the profile into RGB (not the canvas
+  // alpha) with an opaque A; Three samples .g directly.
+  function createPuddleEdgeTexture(size = PUDDLE_EDGE_SIZE) {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const image = ctx.createImageData(size, size);
+    const alphas = puddleEdgeTexture(size);
+    for (let i = 0; i < alphas.length; i += 1) {
+      const v = Math.round(255 * alphas[i]);
+      image.data[i * 4] = v;
+      image.data[i * 4 + 1] = v;
+      image.data[i * 4 + 2] = v;
+      image.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.NoColorSpace; // linear data, not an albedo map
+    texture.needsUpdate = true;
+    return texture;
+  }
+
   const puddleGeometry = new THREE.PlaneGeometry(1, 1);
   const puddleMaterial = new THREE.MeshStandardMaterial({
     color: 0xffffff, transparent: true, opacity: 1, roughness: 0.05, metalness: 0.6,
+    // `environment` does not exist yet at build time, so pass the literal tier
+    // here just as the paint functions pass their explicit build-time tier.
+    alphaMap: puddleEdgeEnabled('full') ? createPuddleEdgeTexture() : null,
     side: THREE.DoubleSide, fog: true
   });
   puddleMaterial.name = 'Puddle';
@@ -6094,6 +6238,12 @@ export function buildWorld(renderer) {
     puddleMaterial.opacity = puddleOpacity(wetness);
     puddleWetScale = puddleSizeFactor(wetness);
     puddleMesh.visible = puddleSpawnsList.length > 0 && puddlesEnabled(tier) && puddleRainActive(wetness, tier);
+    // The profile is static and cheap, so it stays on at every tier; re-derive
+    // here so a tier flip can never leave a stale alphaMap attached.
+    if (puddleEdgeEnabled(tier) && !puddleMaterial.alphaMap) {
+      puddleMaterial.alphaMap = createPuddleEdgeTexture();
+      puddleMaterial.needsUpdate = true;
+    }
   }
   paintPuddles('day', 'full', 0);
 
@@ -7090,6 +7240,7 @@ export function buildWorld(renderer) {
       // away without waiting for the next phase boundary.
       paintWetStreak(environment.phase, nightFraction(environment.weatherClock), environment.quality, t);
       if (paintPuddles) paintPuddles(environment.phase, environment.quality, t);
+      paintSplashes(t, environment.quality);
     },
     get wetness() {
       return surfaceWetness(environment.weatherClock);
@@ -7112,6 +7263,18 @@ export function buildWorld(renderer) {
     },
     get rainOn() {
       return rainEnabled(environment.quality);
+    },
+    // Round 126: rain splash rings on the paving.
+    splashes: splashMesh,
+    splashCount: splashInstances.length,
+    paintSplashes(seconds) {
+      paintSplashes(Number.isFinite(seconds) ? seconds : environment.weatherClock, environment.quality);
+    },
+    updateSplashes(dt) {
+      updateSplashes(dt);
+    },
+    get splashesOn() {
+      return splashMesh.visible;
     },
     // Round 94: fountain ripples.
     ripples: rippleMesh,
@@ -7443,6 +7606,7 @@ export function buildWorld(renderer) {
       if (environment.paintRipples) environment.paintRipples(environment.phase);
       if (environment.paintMoths) environment.paintMoths(environment.phase);
       if (environment.paintPuddles) environment.paintPuddles(environment.phase);
+      if (environment.paintSplashes) environment.paintSplashes(environment.weatherClock, environment.quality);
       if (environment.paintShingles) environment.paintShingles(environment.phase);
       if (environment.paintRoofEdge) environment.paintRoofEdge();
       if (environment.paintWallsTrim) environment.paintWallsTrim();

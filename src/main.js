@@ -1988,6 +1988,8 @@ function frame() {
   if (environment.updateRipples) environment.updateRipples(dt);
   if (environment.updateMoths) environment.updateMoths(dt);
   if (environment.updatePuddles) environment.updatePuddles(dt);
+  // Round 126: rain splash rings expand and fade from their impact sites.
+  if (environment.updateSplashes) environment.updateSplashes(dt);
   // Round 95: the wildflower and reed clumps sway in the same wind field. Both
   // are per-frame instanced passes and both stop on the low tier.
   if (environment.updateWildflowers) environment.updateWildflowers(dt);

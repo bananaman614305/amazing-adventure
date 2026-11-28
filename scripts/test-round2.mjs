@@ -6162,6 +6162,77 @@ try {
     JSON.stringify({ full: r125.full, low: r125.low, restored: r125.restored }));
   await capture(page, 'round125-wet-streak.png');
 
+  // --- Round 126: rain splash rings and soft puddle rims -----------------
+  // The new splash field is one instanced mesh of flat rings over the paving;
+  // its visibility follows rain intensity (or recent wetness), it expands
+  // between frames, and it drops on the low tier. The puddle alphaMap is the
+  // baked pure profile: its corners are zero and its centre is fully opaque.
+  const r126 = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const env = api.environment;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    const startClock = api.getClock();
+    api.quality.setAdaptive(false);
+    api.quality.set('full');
+    const byName = (name) => { let f = null; api.scene.traverse((o) => { if (o.name === name) f = o; }); return f; };
+    const splash = byName('rain-splash');
+    const puddles = byName('meadow-puddles');
+    const sampleSplash = () => ({
+      visible: splash ? splash.visible : null,
+      count: splash ? splash.count : null,
+      glow: splash && splash.material.uniforms ? Number(splash.material.uniforms.uGlow.value) : null
+    });
+    api.setClock(138); // wet shower
+    const wet = sampleSplash();
+    let moved = false;
+    if (splash && env.updateSplashes) {
+      const before = Float32Array.from(splash.instanceMatrix.array);
+      env.updateSplashes(0.5);
+      for (let k = 0; k < splash.instanceMatrix.array.length; k += 1) {
+        if (Math.abs(splash.instanceMatrix.array[k] - before[k]) > 1e-9) { moved = true; break; }
+      }
+    }
+    api.setClock(114); // dry
+    const dry = sampleSplash();
+    api.setClock(138);
+    const full = sampleSplash();
+    api.quality.set('low');
+    const low = sampleSplash();
+    api.quality.set('full');
+    const restored = sampleSplash();
+    const alphaMap = puddles && puddles.material ? puddles.material.alphaMap : null;
+    let alphaCorner = null;
+    let alphaCentre = null;
+    if (alphaMap && alphaMap.image && alphaMap.image.getContext) {
+      const ctx = alphaMap.image.getContext('2d');
+      const n = alphaMap.image.width;
+      alphaCorner = ctx.getImageData(0, 0, 1, 1).data[1] / 255;
+      alphaCentre = ctx.getImageData(n / 2 | 0, n / 2 | 0, 1, 1).data[1] / 255;
+    }
+    api.quality.set(startTier);
+    if (startAdaptive) api.quality.setAdaptive(true);
+    api.setClock(startClock.seconds);
+    return {
+      wet, dry, full, low, restored, moved,
+      splashName: splash ? splash.material.name : null,
+      puddleAlphaMap: !!alphaMap, alphaCorner, alphaCentre
+    };
+  });
+  checks.check('rain splash rings exist and expand over time',
+    r126.wet && r126.wet.visible === true && r126.wet.count === 56 &&
+      r126.splashName === 'RainSplash' && r126.moved === true,
+    JSON.stringify({ wet: r126.wet, moved: r126.moved, name: r126.splashName }));
+  checks.check('rain splash rings follow the shower and the tier',
+    r126.dry && r126.dry.visible === false && r126.full && r126.full.visible === true &&
+      r126.low && r126.low.visible === false && r126.restored && r126.restored.visible === true,
+    JSON.stringify({ dry: r126.dry, full: r126.full, low: r126.low, restored: r126.restored }));
+  checks.check('puddle alphaMap is baked from the pure soft-edge profile',
+    r126.puddleAlphaMap === true && r126.alphaCorner === 0 &&
+      r126.alphaCentre === 1,
+    JSON.stringify({ alphaMap: r126.puddleAlphaMap, corner: r126.alphaCorner, centre: r126.alphaCentre }));
+  await capture(page, 'round126-rain-splash.png');
+
 
   // --- Round 106: no shingle strip may intersect a gutter box -----------------
   // Round 105's gutter clash audit measured 22 shingle strips (11 per house
