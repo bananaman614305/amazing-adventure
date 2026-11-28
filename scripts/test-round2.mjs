@@ -6233,6 +6233,42 @@ try {
     JSON.stringify({ alphaMap: r126.puddleAlphaMap, corner: r126.alphaCorner, centre: r126.alphaCentre }));
   await capture(page, 'round126-rain-splash.png');
 
+  // --- Round 127: far treeline silhouette -----------------------------------
+  const r127 = await page.evaluate(() => {
+    const api = window.amazingAdventure;
+    const env = api.environment;
+    const tl = env.treeline;
+    const mat = tl ? tl.material : null;
+    return {
+      name: tl ? tl.name : null,
+      count: tl && tl.geometry ? tl.geometry.attributes.position.count : 0,
+      materialName: mat ? mat.name : null,
+      visible: tl ? tl.visible : false,
+      tintDay: mat ? mat.color.getHex() : null,
+    };
+  });
+  // drive phase flips
+  const r127b = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const env = api.environment;
+    const tl = env.treeline;
+    const mat = tl.material;
+    api.setClock(0); env.paintTreeline('day');
+    const dayOp = mat.opacity; const dayTint = mat.color.getHex();
+    env.paintTreeline('night');
+    const nightOp = mat.opacity; const nightTint = mat.color.getHex();
+    env.paintTreeline('day');
+    return { dayOp, dayTint, nightOp, nightTint, visible: tl.visible };
+  });
+  checks.check('far treeline silhouette exists with many crowns',
+    r127.name === 'sky-treeline' && r127.count >= 48 * 3 &&
+      r127.materialName === 'Treeline' && r127.visible === true,
+    JSON.stringify({ name: r127.name, verts: r127.count, mat: r127.materialName, visible: r127.visible }));
+  checks.check('far treeline silhouette changes tint and opacity by phase',
+    r127b.dayTint !== r127b.nightTint && r127b.dayOp !== r127b.nightOp,
+    JSON.stringify(r127b));
+  await capture(page, 'round127-treeline.png');
+
 
   // --- Round 106: no shingle strip may intersect a gutter box -----------------
   // Round 105's gutter clash audit measured 22 shingle strips (11 per house

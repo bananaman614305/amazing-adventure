@@ -14,6 +14,7 @@ import { passerFootprints, passerAltitude, passerDrift, passerOpacity }
   from './cloudpassers.js';
 import { horizonRibbonArray, horizonRibbonColors, horizonTint, horizonOpacity,
   horizonFootTint } from './horizon.js';
+import { treelineArray, treelineTint, treelineOpacity, treelineEnabled } from './treeline.js';
 import { scatterPoints, SCATTER_SEED } from './scatter.js';
 import { windDirection, windPhase, windSway, windStrength } from './wind.js';
 import { tuftGeometry, tuftPhaseTint, tuftLeanAngle, tuftLeanAxis,
@@ -505,6 +506,34 @@ export function buildWorld(renderer) {
     horizonColors.needsUpdate = true;
   }
   paintHorizon('day');
+
+  // --- Far treeline silhouette --------------------------------------------
+  // A band of dark triangles just inside the horizon ridge, one draw call, so
+  // the eye has a second scale to read distance against beyond the ridge. The
+  // pure module owns count, placement and per-phase look; here we just upload
+  // the buffer and repaint colour/opacity on phase flips.
+  const treelineGeometry = new THREE.BufferGeometry();
+  const treelinePositions = new THREE.BufferAttribute(treelineArray(), 3);
+  treelineGeometry.setAttribute('position', treelinePositions);
+  const treelineMaterial = new THREE.MeshBasicMaterial({
+    color: treelineTint('day'), transparent: true,
+    opacity: treelineOpacity('day'), depthWrite: false, fog: true,
+    side: THREE.DoubleSide
+  });
+  treelineMaterial.name = 'Treeline';
+  const treelineMesh = new THREE.Mesh(treelineGeometry, treelineMaterial);
+  treelineMesh.name = 'sky-treeline';
+  treelineMesh.renderOrder = 0;
+  treelineMesh.frustumCulled = false;
+  scene.add(treelineMesh);
+
+  function paintTreeline(phaseId, tier) {
+    const t = tier || ((typeof environment !== 'undefined' && environment) ? environment.quality : 'full') || 'full';
+    treelineMaterial.color.setHex(treelineTint(phaseId));
+    treelineMaterial.opacity = treelineOpacity(phaseId);
+    treelineMesh.visible = treelineEnabled(t);
+  }
+  paintTreeline('day', 'full');
 
   const zenithColor = new THREE.Color(0x6fa8dc);
   const horizonColor = new THREE.Color(0x9fc4e8);
@@ -7054,6 +7083,12 @@ export function buildWorld(renderer) {
     },
     paintHorizon,
     horizonRidge,
+    // Round 127: the far treeline band. One mesh, findable by name; painted
+    // from applyPhase and re-derived on tier flips like the ridge.
+    treeline: treelineMesh,
+    paintTreeline(phaseId) {
+      paintTreeline(phaseId, environment.quality);
+    },
     sunDisc,
     starField,
     moonDisc,
@@ -7613,6 +7648,7 @@ export function buildWorld(renderer) {
       if (environment.paintWallsTrim) environment.paintWallsTrim();
       if (environment.paintWildflowers) environment.paintWildflowers(environment.phase);
       if (environment.paintReeds) environment.paintReeds(environment.phase);
+      if (environment.paintTreeline) environment.paintTreeline(environment.phase, environment.quality);
       if (environment.paintMoss) environment.paintMoss(environment.phase);
       if (environment.paintContactShadows) environment.paintContactShadows(environment.phase);
       if (environment.paintKerb) environment.paintKerb();
@@ -7921,6 +7957,9 @@ export function applyPhase(environment, phaseId, laneLit = true) {
   }
   if (environment.paintHorizon) {
     environment.paintHorizon(phaseId);
+  }
+  if (environment.paintTreeline) {
+    environment.paintTreeline(phaseId);
   }
   if (environment.paintMeadow) {
     environment.paintMeadow(phaseId);
