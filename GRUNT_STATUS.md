@@ -12,37 +12,34 @@
 
 ## Current task
 
-**Round 125 in progress (rain-wet lamp reflection streaks).** After the Round 124
-puddles, the plaza lamp streaks were still phase-only: a lamp at night threw a
-bright streak even when the paving was bone dry. New pure helpers in
-`src/wetness.js`: `wetStreakOpacity(wetness, phaseStrength)` scales the authored
-phase strength by clamped wetness, and `wetStreakVisible(wetness, tier)` gates
-the field on tier and WETNESS_THRESHOLD; both junk-safe and bounded. Five new
-unit cases in `tests/wetness.test.mjs` (wetness suite 22/22; full unit suite
-1740/1740 green after the dist rebuild).
-`src/world.js` integration: `paintWetStreak` now takes clock seconds, re-derived
-from `weatherClock` on phase-only repaints; `paintWeather` repaints streaks from
-the exact seconds; the TDZ on `puddleWetScale` exposed by the first browser boot
-was fixed by declaring the binding before `placePuddles(0)`. Three new browser
-checks in `scripts/test-round2.mjs` sample the real `wet-streak` mesh at t=138
-(wet night), t=114 (dry night), t=126 (drying night) and across a tier flip.
-Also updated the Round 115 streak checks to sample a wet night (t=138) because
-the streak now correctly stays hidden on dry stone.
+**Round 126 complete in source; browser suite still unverified (rain splash rings
+and ragged puddle edges).** Two pure modules: `src/splash.js` deterministically
+places 28 impact sites inside the plaza and expands two thin fading rings per
+active site from recent-rain intensity; `src/puddleedge.js` produces a seeded
+64x64 soft/ragged edge profile. Together they add 43 unit cases (focused suite
+53/53 with the manifest checks). `src/world.js` renders the rings as a named
+`rain-splash` InstancedMesh with a `RainSplash` ShaderMaterial that is dropped on
+the `low` tier, and bakes the pure edge profile into the puddle material's
+green-channel alphaMap. Clock repaints and tier flips re-derive visibility. A
+second build-time TDZ was fixed by passing `tier` and `phaseId` explicitly into
+`paintSplashes`, matching the Round 125 pattern.
 
-Sources committed at `d555dbc`; dist rebuilt and committed at `0f442d0`;
-checkpoint at `a144270`, which is also the exact head in publish.json.
-Browser verification is blocked by host CPU contention: several full desktop
-runs and the Round 125 mobile run stalled in `waitForBoot` (the mobile run logged
-a 30-second chunk and then made no progress), and orphaned SwiftShader/server
-processes had to be killed. A quick boot probe with the same harness showed the
-game API present and no page errors, so the early TDZ regression is resolved.
-Desktop and mobile results remain unverified this round.
+Three browser checks were added in `scripts/test-round2.mjs`: ring geometry and
+expansion, wet/dry/low visibility, and baked alphaMap pixels, with a saved
+`round126-rain-splash.png` screenshot. Sources committed at `243f178`, dist at
+`07f61e3`, TDZ fix at `cee8bb1` and the rebuilt dist at `70a2c83`. Full unit
+suite `1783/1783` exit 0 after the final dist rebuild. A same-harness boot probe
+after the TDZ fix returned `{"splash":true,"splashCount":56,
+"splashVisible":true,"alphaMap":true,"puddleCount":18}` with no page errors.
+The full desktop suite produced no checks and was stopped after 10+ minutes on
+this host, the same CPU/SwiftShader contention that blocked Rounds 125 and 126;
+the desktop and mobile results remain unverified.
 
 ## Next steps
-1. Re-run the full desktop browser suite on a quiet host: confirm the three new
-   wet-streak checks and the updated Round 115 checks pass, and that the Round 94
-   puddle count/tier checks still hold.
-2. Mobile was attempted for Round 125 and hung in `waitForBoot` on this host;
-   only retry when the host is quieter.
-3. Continue the graphics-realism priority with the next distinct beat once the
-   browser verifications are settled.
+1. Retry the full desktop browser suite on a quieter host to confirm the three
+   Round 126 checks and no console errors; kill orphaned Chrome/server processes
+   first if the previous run left any.
+2. If desktop passes, run the mobile suite once; continue to defer it if the
+   host is still contended.
+3. After browser results are settled, pick the next graphics-realism chunk and
+   keep the round pattern (pure module, tests, integration, dist, checks).
