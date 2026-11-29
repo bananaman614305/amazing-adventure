@@ -50,6 +50,7 @@ import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } fro
 import { WALK_SPEED_EXPORT } from './player.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
+import { stateChanges } from './statechanges.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import {
@@ -277,8 +278,10 @@ function announceInteractable(interactable) {
   if (label) announce(interactableAnnouncement(interactable));
 }
 
-// Quest and coin changes are announced by diffing the state around a mutating
-// action, because those are the only places progression actually happens.
+// Quest, coin, item and standing changes are announced by diffing the state
+// around a mutating action, because those are the only places progression
+// actually happens. Item and standing wording comes from statechanges.js, the
+// same module the describe key uses, so the two can never disagree.
 function withAnnouncements(mutate) {
   const before = snapshotForAnnouncements();
   const result = mutate();
@@ -288,6 +291,7 @@ function withAnnouncements(mutate) {
   }
   const coins = coinAnnouncement(before, after);
   if (coins) announce(coins);
+  for (const change of stateChanges(before, after)) announce(change.text);
   return result;
 }
 
@@ -295,7 +299,11 @@ function withAnnouncements(mutate) {
 function snapshotForAnnouncements() {
   return {
     quests: { ...state.quests },
-    flags: { ...state.flags }
+    flags: { ...state.flags },
+    // Arrays and the reputation table are copied the same way: a mutation that
+    // replaces or edits them in place must not be visible to `before`.
+    inventory: [...(Array.isArray(state.inventory) ? state.inventory : [])],
+    reputation: { ...(state.reputation || {}) }
   };
 }
 const continueButton = $('continue');
@@ -1094,7 +1102,9 @@ function interactables() {
         distance,
         label: 'take the toll ledger',
         run: () => {
-          const result = recoverLedger(state);
+          // Pickups are a state change too: wrapping them gives the live region
+          // the item's name instead of leaving a blind player to guess.
+          const result = withAnnouncements(() => recoverLedger(state));
           toast(result.message);
           if (result.changed) {
             refreshHUD();
@@ -1113,7 +1123,7 @@ function interactables() {
         distance,
         label: 'pick up the brass key',
         run: () => {
-          const result = pickUpKey(state);
+          const result = withAnnouncements(() => pickUpKey(state));
           toast(result.message);
           if (result.changed) cue('pickup');
           if (result.changed) {
