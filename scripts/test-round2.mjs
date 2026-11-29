@@ -6888,6 +6888,7 @@ try {
       // the crown's footprint, and the full tier must reset every lobe to 1 so a
       // flip back never leaves one oversized.
       const visibleScales = [];
+      let lobeOffsets = 0;
       for (const entry of env.treeModels) {
         entry.group.traverse((o) => {
           if (!o.isMesh) return;
@@ -6897,6 +6898,11 @@ try {
               lobes += 1;
               visibleScales.push(Number(o.scale.x.toFixed(3)));
             }
+            // The lobes carry their authored offsets in their vertices, so the
+            // mesh position is only a correction for the low tier's single-lobe
+            // growth. Any visible lobe with a non-zero position while the tier
+            // is full means that correction was not reset.
+            if (o.visible && o.position.lengthSq() > 1e-12) lobeOffsets += 1;
           }
           if (o.name.startsWith('TreeBranch')) {
             totalBranches += 1;
@@ -6904,7 +6910,7 @@ try {
           }
         });
       }
-      return { lobes, branches, totalLobes, totalBranches, visibleScales };
+      return { lobes, branches, totalLobes, totalBranches, visibleScales, lobeOffsets };
     };
     const state = typeof api.assetState === 'function' ? api.assetState() : api.assetState;
     const detail = state && state.treeDetail ? { ...state.treeDetail } : null;
@@ -6961,12 +6967,15 @@ try {
   checks.check('flipping back to full restores the whole crown',
     v2Loaded && treeDetail.backToFull.lobes === 21 &&
       treeDetail.backToFull.branches === 12 &&
-      treeDetail.backToFull.visibleScales.every((s) => s === 1),
+      treeDetail.backToFull.visibleScales.every((s) => s === 1) &&
+      treeDetail.backToFull.lobeOffsets === 0,
     JSON.stringify(treeDetail.backToFull));
   checks.check('the single low-tier lobe keeps the crown footprint without overshooting it',
     v2Loaded && treeDetail.atLow.visibleScales.length === 3 &&
-      treeDetail.atLow.visibleScales.every((s) => s >= 1 && s <= 1.5),
-    JSON.stringify({ low: treeDetail.atLow.visibleScales }));
+      treeDetail.atLow.visibleScales.every((s) => s >= 1 && s <= 1.5) &&
+      treeDetail.atLow.lobeOffsets === 3,
+    JSON.stringify({ low: treeDetail.atLow.visibleScales,
+                     offsets: treeDetail.atLow.lobeOffsets }));
   checks.check('the tier the check found is restored afterwards',
     treeDetail.restored.lobes === treeDetail.expectedRestored.lobes &&
       treeDetail.restored.branches === treeDetail.expectedRestored.branches,
