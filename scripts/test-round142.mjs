@@ -22,6 +22,12 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForBoot(page);
   await new Promise((r) => setTimeout(r, 600));
+  // Remember the boot quality state so the temporary pin can be undone exactly;
+  // adaptive's default varies by host, so it must be observed, not assumed.
+  const originalQuality = await page.evaluate(() => {
+    const q = window.amazingAdventure.quality;
+    return { tier: q.tier, adaptive: q.adaptive };
+  });
   await page.evaluate(() => {
     const a = window.amazingAdventure;
     if (a.quality.setAdaptive) a.quality.setAdaptive(false);
@@ -68,6 +74,12 @@ try {
     const out = {};
     for (const name of ['contact-shadows', 'border-wall-shadow-band']) {
       const mesh = window.amazingAdventure.scene.getObjectByName(name);
+      // A missing field is a structural failure, not an exception: report it so
+      // the check can FAIL with evidence instead of aborting the whole run.
+      if (!mesh || !mesh.instanceMatrix) {
+        out[name] = { instances: 0, minRatio: null, maxRatio: null, missing: true };
+        continue;
+      }
       const raw = mesh.instanceMatrix.array;
       let minRatio = Infinity; let maxRatio = -Infinity; let n = 0;
       for (let i = 0; i < mesh.count; i += 1) {
@@ -79,6 +91,10 @@ try {
       out[name] = { instances: n, minRatio: Math.round(minRatio * 1000) / 1000, maxRatio: Math.round(maxRatio * 1000) / 1000 };
     }
     const spill = window.amazingAdventure.scene.getObjectByName('window-spill');
+    if (!spill || !spill.instanceMatrix) {
+      out['window-spill'] = { instances: 0, maxInPlaneDiff: null, missing: true };
+      return out;
+    }
     const raw = spill.instanceMatrix.array;
     let maxDiff = 0;
     for (let i = 0; i < spill.count; i += 1) {
@@ -91,19 +107,30 @@ try {
     return out;
   });
   check('contact-shadows squash lands on local X (ratio < 1 somewhere)',
-    squashCheck['contact-shadows'].minRatio < 0.999, squashCheck['contact-shadows']);
+    !squashCheck['contact-shadows'].missing && squashCheck['contact-shadows'].minRatio < 0.999,
+    squashCheck['contact-shadows']);
   check('border-wall-shadow-band squash lands on local X (ratio < 1 somewhere)',
-    squashCheck['border-wall-shadow-band'].minRatio < 0.999, squashCheck['border-wall-shadow-band']);
+    !squashCheck['border-wall-shadow-band'].missing && squashCheck['border-wall-shadow-band'].minRatio < 0.999,
+    squashCheck['border-wall-shadow-band']);
   check('window-spill keeps equal in-plane axes (no squash)',
-    squashCheck['window-spill'].maxInPlaneDiff < 0.001, squashCheck['window-spill']);
+    !squashCheck['window-spill'].missing && squashCheck['window-spill'].maxInPlaneDiff < 0.001,
+    squashCheck['window-spill']);
 
   await page.screenshot({ path: resolve(outDir, 'round142-decals.png') });
 
-  // Restore quality state (adaptive was true at boot on this host).
-  await page.evaluate(() => {
-    const a = window.amazingAdventure;
-    if (a.quality.setAdaptive) a.quality.setAdaptive(true);
+  // Put back the observed boot values instead of assuming adaptive was on; that
+  // default varies by host and the temporary pin must not leak past this run.
+  await page.evaluate((b) => {
+    window.amazingAdventure.quality.set(b.tier);
+    window.amazingAdventure.quality.setAdaptive(b.adaptive);
+  }, originalQuality);
+  const restoredQuality = await page.evaluate(() => {
+    const q = window.amazingAdventure.quality;
+    return { tier: q.tier, adaptive: q.adaptive };
   });
+  check('quality tier and adaptive flag restored',
+    restoredQuality.tier === originalQuality.tier && restoredQuality.adaptive === originalQuality.adaptive,
+    JSON.stringify({ originalQuality, restoredQuality }));
 } catch (e) {
   runError = e;
   lines.push(`RUN ERROR ${e.message}`);
