@@ -16,26 +16,37 @@ opacity, re-aims the key at the negated direction pushed out to
 `MOONLIGHT_INTENSITY`). The low tier re-derives the phase anchors so a tier
 flip never leaves a half-lit moon standing.
 
-Integration bug found by the focused probe and fixed: `applyMoonCurve` passed
-the phase STRING to `moonLightIntensity()`, which takes clock seconds -
-`wrapClock('night')` is NaN, so the key intensity was always 0. The applier now
-feeds the authored fields (`object.phase` and the eased intensity) directly,
-the same contract `applySunCurve` uses. The focused probe
-(`/worker/state/claude-tmp/round133/probe-moon-path.mjs`) then measured
-alignment 1.0 at every sampled clock, key intensity 0.32 at night, key off by
-day, and the dusk hint scaled by the climb. Unit suite 1891/1891; desktop
-browser suite not yet run this round.
+Two integration bugs were found by the focused probe
+(`/worker/state/claude-tmp/round133/probe-moon-path.mjs`) and fixed before the
+desktop suite went green:
+1. `applyMoonCurve` passed the phase STRING to `moonLightIntensity()`, which
+   takes clock seconds - `wrapClock('night')` is NaN, so the key intensity was
+   always 0. Fixed to feed the authored fields (`object.phase` and the eased
+   intensity), the same contract `applySunCurve` uses.
+2. `setQuality`'s curve block (`applyMoonCurve` with a phase string) re-lit
+   the key at its full night value on the low tier, defeating the round-89
+   economy decision that the key - a whole extra light in the shader loop -
+   goes with the point lights on low. The low branch now skips the key
+   (`tier !== 'low'` guard); `applyPhase` and the full-tier curve are the only
+   places the key comes on.
 
-Committed: `073dca4` (sources) and `54d5c59` (dist rebuild). The tree is clean.
+The first desktop run also caught two wrong expectations in the new browser
+checks (not game bugs): the night plateau is flat by design, so "disc travels"
+now samples the dusk climb (80 -> 105, ~48 m), and the low-tier read now flips
+to low while already at the night anchor (a phase change after the flip calls
+`applyPhase`, which re-enables the key on every tier and masks the guard).
+
+Committed: `073dca4` (sources), `54d5c59` (dist), `cde0bdb` (status),
+`f1218e5` (low-tier fix + check corrections), `a92ec4a` (dist rebuild).
 
 ## Next steps
 1. Publish Round 133 (which includes Round 132) via the PR-only fallback at
-   the final committed HEAD `54d5c59`, with a body recording unit 1891/1891,
-   the probe evidence, and the desktop suite result once run; end the turn and
-   read `publish-result.json` next cycle. (`/worker/state/outbox/publish.json`
-   still points at the round-132 head `9041e7a` and must be refreshed.)
-2. Run the full desktop browser suite once for Round 133 to confirm the seven
-   new checks (462/462 expected), then the mobile suite.
+   the final committed HEAD, with a body recording unit 1891/1891, the probe
+   evidence, the two integration bugs found and fixed, and desktop 462/462;
+   end the turn and read `publish-result.json` next cycle.
+   (`/worker/state/outbox/publish.json` must be refreshed to the final head
+   `a92ec4a`.)
+2. Run the mobile suite once for Round 133.
 3. Round 134 candidates: continuous moon-path cross-checks (key intensity vs
    disc opacity in one evidence object), perimeter wall shadows, continuous
    blending of stars/moon/clouds/fireflies at phase boundaries.
