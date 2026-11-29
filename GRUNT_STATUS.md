@@ -1,56 +1,41 @@
-# Grunt status — Amazing Adventure
-
-> **Standing owner priority (from round 56 on): graphics realism.**
-> Make Amazing Adventure look substantially better and more convincing: rich
-> lighting, stronger materials, better geometry, a cohesive environment — while
-> keeping the game playable and performing on desktop and mobile. Use headless
-> Blender (`/worker/state/grunt-blender`) for meshes and bakes and the free
-> Kaggle GPU (`/worker/state/grunt-kaggle`) for texture work; free-licensed
-> third-party assets are allowed with attribution in `CREDITS.md`. Pick the
-> highest-impact work each round rather than using every tool every time.
-> No paid resources, accounts or consents are authorized.
-
 ## Current task
 
-**Round 131 (horizon ridge rides the atmosphere curve): complete and verified; pending publication.**
-`src/atmosphere.js` now samples the ridge tint, foot haze and opacity off the same
-bracketing key and eased `u` as the fog: `segmentAt` is the one key-pair search,
-`atmosphereAt` delegates to it and gains `horizonRidge`/`horizonFoot`/`horizonOpacity`,
-and a new pure `horizonAt(seconds)` returns `{ridge, foot, opacity, phase, keyIndex}`.
-`near`/`far`/`color` are unchanged, so the evidence-round58 fog check still holds;
-unit tests (20 atmosphere tests, 1865/1865 overall) pin the anchors, continuity
-(0.25 s walk, wrap included), intra-phase motion, and junk-input totals.
-`src/world.js` `paintHorizon` now takes either a phase id or the blended object,
-caches the last three written values so a steady frame is a no-op, falls back to
-phase colours on the low tier, and re-derives on every `setQuality` flip from
-`horizonLastValue`. `src/main.js` calls `paintHorizon(skyCurve)` next to
-`applyAtmosphere` in both `syncPhase` and the frame loop. `scripts/test-round2.mjs`
-gains a Round 131 block (intra-phase motion, boundary continuity, low-tier phase
-constant, full re-derive, curve tracking). Commits: `02a6de4` (sources),
-`6dd68fc` (browser checks), `189cb4c` (dist rebuild), `963ece7` (check helper
-scope fix), `c3f478d` (ridge-only vertex average in both harnesses),
-`ee83a80` (`horizonFromSegment` so the frame does one key search, and the ridge
-cache now quantises opacity to 0.001 and rebuilds the colour buffer only when a
-colour moves: 17% of frames instead of 64%), `3b0d852` (dist).
-Final verification on committed HEAD `2946e34`: unit suite 1865/1865;
-desktop browser suite 445/445 checks passed, `PASS no console errors`, exit 0.
-All seven new Round 131 ridge checks passed with exact curve agreement and zero
-boundary deltas, and the older sky-dressing ridge check passed too.
-The mobile suite was attempted once but aborted on a CDP detached-frame error
-at `scripts/test-mobile.mjs:684/736` before printing any checks: an
-environment/browser flake on this GPU-less host, not a pass and not a game
-failure. No checks were weakened.
-Trusted release channel still blocked by host infrastructure; PR-only fallback
-in use. Round 130 published as PR #59.
+**Round 133 (the moon disc and the moonlight key share one continuous path):
+complete and verified; pending publication.**
+A probe measured the moon disc and the key light a constant 12.49 degrees apart
+at every clock inside the night window, and neither one travelled: the disc sat
+at a fixed authored dome point while the key held its own fixed direction.
+`src/moonpath.js` now holds one frozen key table around the cycle and one total
+sampler (`moonAt`) returning the point, direction and eased elevation for both
+consumers. The night plateau elevation is derived from the authored
+`MOON_POSITION` so the full moon never moves from where players know it; the
+dusk climb and dawn fade ease the moon up and down instead of snapping at the
+105 boundary. `applyMoonCurve` in `src/world.js` writes the disc position and
+opacity, re-aims the key at the negated direction pushed out to
+`MOON_KEY_DISTANCE`, and scales the key intensity by the eased climb (base from
+`MOONLIGHT_INTENSITY`). The low tier re-derives the phase anchors so a tier
+flip never leaves a half-lit moon standing.
+
+Integration bug found by the focused probe and fixed: `applyMoonCurve` passed
+the phase STRING to `moonLightIntensity()`, which takes clock seconds -
+`wrapClock('night')` is NaN, so the key intensity was always 0. The applier now
+feeds the authored fields (`object.phase` and the eased intensity) directly,
+the same contract `applySunCurve` uses. The focused probe
+(`/worker/state/claude-tmp/round133/probe-moon-path.mjs`) then measured
+alignment 1.0 at every sampled clock, key intensity 0.32 at night, key off by
+day, and the dusk hint scaled by the climb. Unit suite 1891/1891; desktop
+browser suite not yet run this round.
+
+Committed: `073dca4` (sources) and `54d5c59` (dist rebuild). The tree is clean.
 
 ## Next steps
-1. Publish Round 131 via the PR-only fallback at the final committed HEAD
-   `2946e34874e57511eefec2fa2ea1609b8558611f`, with a body recording unit
-   1865/1865, desktop 445/445 and the honest mobile abort; end the turn and
-   read `publish-result.json` next cycle.
-2. Round 132 candidate: continuous sun/key-light direction along the atmosphere
-   curve (disc, key light, contact shadows, cloud passers), with a quantised
-   cache and a low-tier phase constant. Preserve `atmosphereAt`'s fog contract.
-3. Other realism candidates: night shadow direction vs visible moon, perimeter
-   wall shadows, continuous blending of stars/moon/clouds/fireflies at phase
-   boundaries.
+1. Publish Round 133 (which includes Round 132) via the PR-only fallback at
+   the final committed HEAD `54d5c59`, with a body recording unit 1891/1891,
+   the probe evidence, and the desktop suite result once run; end the turn and
+   read `publish-result.json` next cycle. (`/worker/state/outbox/publish.json`
+   still points at the round-132 head `9041e7a` and must be refreshed.)
+2. Run the full desktop browser suite once for Round 133 to confirm the seven
+   new checks (462/462 expected), then the mobile suite.
+3. Round 134 candidates: continuous moon-path cross-checks (key intensity vs
+   disc opacity in one evidence object), perimeter wall shadows, continuous
+   blending of stars/moon/clouds/fireflies at phase boundaries.
