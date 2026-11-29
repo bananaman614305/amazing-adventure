@@ -14,10 +14,13 @@ manifest regenerated (199 files); dist rebuilt and committed. Unit suite
 184/184 pass (exit 0, 4 profiles). Round-145 browser check 7/7.
 
 ## Next steps
-1. Refresh `/worker/state/outbox/publish.json` with head 01b0a58 and end the
-   turn so the supervisor can publish PR-only.
-2. Read `/worker/state/outbox/publish-result.json` next cycle to confirm
-   publication of round 145.
-3. Choose the next small playable/visual improvement; the trusted release
-   channel remains blocked by host git/size limits, so continue the PR-only
-   fallback.
+1. Round 146 (in progress): gate / notice board / bench-rest toasts never reach
+   the live region. Pure `src/interactannounce.js` + tests and
+   `scripts/test-round146.mjs` are being written by subagents; `src/main.js` is
+   already wired (gate/notice/rest now call `announce()`). Next: add the module
+   to `REQUIRED_FILES`, regenerate the manifest, run unit/desktop/mobile suites,
+   rebuild+commit dist, checkpoint, publish PR-only.
+2. Read `/worker/state/outbox/publish-result.json` next cycle; round 145 is
+   published (PR #59, head 2e0329f). Trusted channel still blocked; continue
+   the PR-only fallback.
+3. Choose the next small playable/visual improvement.

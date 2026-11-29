@@ -24,7 +24,7 @@ import {
 import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js';
 import { reputationView, npcTier } from './factions.js';
 import {
-  GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, noticeText, LEDGER_SPOT, JOB_BOARD,
+  GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, LEDGER_SPOT, JOB_BOARD,
   LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
   laneLanternsAtDawn, lightLaneLanterns, WICKS_SPOT, wicksActive, wicksHint
 } from './areas.js';
@@ -53,6 +53,7 @@ import { describeState, questChanges, coinAnnouncement, interactableAnnouncement
 import { stateChanges } from './statechanges.js';
 import { choreAnnouncement } from './choreannounce.js';
 import { phaseAnnouncement } from './phaseannounce.js';
+import { gateAnnouncement, noticeAnnouncement, restAnnouncement } from './interactannounce.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import {
@@ -1151,11 +1152,12 @@ function interactables() {
       distance: gateDistance,
       label: gateHint(state),
       run: () => {
-        if (isGateOpen(state)) {
-          toast('The north gate stands open. The market lane is beyond.');
-        } else {
-          toast('Locked. Halden keeps the brass key — and he tends to lose it.');
-        }
+        const open = isGateOpen(state);
+        const line = gateAnnouncement(open);
+        toast(line);
+        // The gate's answer is the whole point of walking up to it, and the toast
+        // vanishes in three seconds; give the live region the same sentence.
+        announce(line);
       }
     });
   }
@@ -1168,7 +1170,9 @@ function interactables() {
       distance: boardDistance,
       label: 'read the notice board',
       run: () => {
-        toast(noticeText(state, npcTier(state, 'halden').id));
+        const line = noticeAnnouncement(state, npcTier(state, 'halden').id);
+        toast(line);
+        announce(line);
       }
     });
   }
@@ -1293,7 +1297,11 @@ function nightLightWork() {
 function restOnBench() {
   clockSeconds = nextPhaseStart(clockSeconds);
   syncPhase(true);
-  toast(`You rest a while. It is now ${clockLabel(clockSeconds)}.`);
+  const line = restAnnouncement(clockSeconds);
+  toast(line);
+  // Resting jumps the clock, which is exactly the kind of change a blind player
+  // cannot see; speak the new time through the same live region.
+  announce(line);
   refreshHUD();
   autoSave();
 }
