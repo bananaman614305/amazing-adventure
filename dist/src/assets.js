@@ -1478,6 +1478,107 @@ export async function loadTree({ THREE, loadGlb, url = TREE_ASSET, fetchImpl = f
 }
 
 /**
+ * The richer modelled tree (round 130).
+ *
+ * tree.glb is one tapered cylinder under one sphere; every tree in the treeline
+ * reads as the same stamp. tree_v2.glb instead splits the crown into seven
+ * overlapping lobes hung off four branches, which is exactly the silhouette
+ * src/treelayout.js lays out in pure numbers. This loader is the asset half of
+ * that contract: it insists the model actually carries those parts, and refuses
+ * one that outgrew the colliders the game already registers for trees.
+ */
+export const TREE_V2_ASSET = 'assets/tree_v2.glb';
+
+/**
+ * Authored size of the richer tree, mirroring the pure layout module.
+ *
+ * `canopyRadius`, `canopyLobes` and `branches` are the same numbers
+ * src/treelayout.js exports as TREE_LAYOUT_CANOPY_RADIUS,
+ * TREE_CANOPY_CLUSTER_COUNT and TREE_BRANCH_COUNT; the unit tests assert that
+ * equality so this loader and the pure module cannot drift apart. The loader
+ * reads this object to refuse a model whose crown outgrew the stand-in sphere
+ * the player already walks around -- a tree fat enough to poke past it would
+ * clip through its own collider. The trunk numbers mirror the taper too: a
+ * 0.26 m base radius under a 2.6 m trunk.
+ */
+export const TREE_V2_MODEL_SIZE = {
+  trunkRadius: 0.26,
+  trunkHeight: 2.6,
+  canopyRadius: 1.35,
+  canopyLobes: 7,
+  branches: 4
+};
+
+/**
+ * Loads the richer tree GLB. Same never-throws contract as loadTree, but it
+ * checks the model's shape as well as its extent: the crown is only "richer" if
+ * the seven lobes and four branches the layout module budgets for are really
+ * present. The trunk must fit the 0.5 m collider (as loadTree requires); the
+ * canopy may overhang it, but not past TREE_V2_MODEL_SIZE.canopyRadius plus a
+ * 0.05 m tolerance. The returned footprint is the trunk's, the part the
+ * collider governs, so the world can place the tree exactly as it places the
+ * stand-in.
+ */
+export async function loadTreeV2({ THREE, loadGlb, url = TREE_V2_ASSET, fetchImpl = fetch } = {}) {
+  try {
+    const response = await fetchImpl(url);
+    if (!response.ok) {
+      return { ok: false, reason: `status ${response.status}`, url };
+    }
+    const buffer = await response.arrayBuffer();
+    const meshes = loadGlb(buffer, THREE);
+
+    const trunkMeshes = meshes.filter((m) => m.name === 'TreeTrunk');
+    if (trunkMeshes.length === 0) {
+      return { ok: false, reason: 'tree v2 model missing TreeTrunk', url };
+    }
+
+    // Count every lobe by prefix rather than checking for the seven exact names:
+    // a re-authored model may number or suffix its lobes differently, and the
+    // layout contract is about how many there are, not what each is called.
+    const canopyMeshes = meshes.filter(
+      (m) => typeof m.name === 'string' && m.name.startsWith('TreeCanopy'));
+    if (canopyMeshes.length < TREE_V2_MODEL_SIZE.canopyLobes) {
+      return {
+        ok: false, reason: 'tree v2 model missing canopy lobes', url,
+        canopyLobes: canopyMeshes.length
+      };
+    }
+
+    const branchMeshes = meshes.filter(
+      (m) => typeof m.name === 'string' && m.name.startsWith('TreeBranch'));
+    if (branchMeshes.length < TREE_V2_MODEL_SIZE.branches) {
+      return {
+        ok: false, reason: 'tree v2 model missing branches', url,
+        branches: branchMeshes.length
+      };
+    }
+
+    const trunkFootprint = fountainFootprint(trunkMeshes);
+    const trunkReach = trunkFootprint
+      ? Math.max(Math.abs(trunkFootprint.minX), Math.abs(trunkFootprint.maxX),
+                 Math.abs(trunkFootprint.minZ), Math.abs(trunkFootprint.maxZ))
+      : Infinity;
+    if (trunkReach > 0.5) {
+      return { ok: false, reason: 'tree trunk exceeds its collider', footprint: trunkFootprint, url };
+    }
+
+    const canopyFootprint = fountainFootprint(canopyMeshes);
+    const canopyReach = canopyFootprint
+      ? Math.max(Math.abs(canopyFootprint.minX), Math.abs(canopyFootprint.maxX),
+                 Math.abs(canopyFootprint.minZ), Math.abs(canopyFootprint.maxZ))
+      : Infinity;
+    if (canopyReach > TREE_V2_MODEL_SIZE.canopyRadius + 0.05) {
+      return { ok: false, reason: 'tree canopy exceeds its collider', footprint: canopyFootprint, url };
+    }
+
+    return { ok: true, meshes, footprint: trunkFootprint, url, bytes: buffer.byteLength };
+  } catch (error) {
+    return { ok: false, reason: String(error && error.message ? error.message : error), url };
+  }
+}
+
+/**
  * Loads the crate GLB. Same contract: never throws, refuses a model whose
  * footprint exceeds the collider (1.2 x 1.2, so a 0.6 half-extent).
  */

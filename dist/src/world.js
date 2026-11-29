@@ -17,6 +17,8 @@ import { horizonRibbonArray, horizonRibbonColors, horizonTint, horizonOpacity,
 import { treelineArray, treelineTint, treelineOpacity, treelineEnabled } from './treeline.js';
 import { canopyswayPhase, canopyswayLean, canopyswayTwist,
   canopyswayAxis, canopyswayEnabled } from './canopysway.js';
+import { treeDetailBudget, treeTrunkTaper, treeCanopyRadius }
+  from './treelayout.js';
 import { scatterPoints, SCATTER_SEED } from './scatter.js';
 import { windDirection, windPhase, windSway, windStrength } from './wind.js';
 import { tuftGeometry, tuftPhaseTint, tuftLeanAngle, tuftLeanAxis,
@@ -97,7 +99,8 @@ import {
   COBBLE_TEXTURE_FILES, GRASS_TEXTURE_FILES, PLAZA_FLOOR_TEXTURE_FILES,
   PLAZA_FLOOR_V2_TEXTURE_FILES, plazaFloorRepeat,
   PLAZA_TEXTURE_SPAN_METERS, PLAZA_TEXTURE_TILE_METERS, projectBoxGeometry,
-  TREE_ASSET, TREE_MODEL_SIZE, loadTree, BARK_TEXTURE_FILES, LAMP_TEXTURE_FILES,
+  TREE_ASSET, TREE_MODEL_SIZE, loadTree, TREE_V2_ASSET, TREE_V2_MODEL_SIZE,
+  loadTreeV2, BARK_TEXTURE_FILES, LAMP_TEXTURE_FILES,
   CLOTH_TEXTURE_FILES,
   PLAZA_AO_MAP_CHANNEL, plazaAoMapIntensity, createPlazaAoTexture,
   applyContactDarkeningGeometry,
@@ -1442,25 +1445,43 @@ export function buildWorld(renderer) {
   // wind field. The trunk bends with the crown (a real tree flexes at the
   // base), so the whole group is the sway target; the collider is separate.
   const canopySwayTargets = [];
+  // Round 130: the upgraded trees are the modelled tree_v2 GLB, whose canopy
+  // lobes and branches are placed by src/treelayout.js. The tier budget is a
+  // visibility decision at runtime rather than a rebuild: hiding a lobe costs
+  // no draw call, and the authored geometry stays one GLB for both tiers. Each
+  // entry remembers its lobe and branch meshes so setQuality() can re-derive
+  // the detail from the budget without guessing at names.
+  const treeModels = [];
+  let treeModelSet = null;
+  // The stand-in is the fallback the game keeps if the GLB never arrives. Its
+  // taper and crown radius come from the same pure module the model is built
+  // from, so the fallback and the model have the same silhouette instead of the
+  // stand-in quietly shrinking or widening when the asset loads.
+  const treeTaper = treeTrunkTaper();
+  const treeCrownRadius = treeCanopyRadius();
   for (const spot of TREE_SPOTS) {
     const standin = new THREE.Group();
     standin.name = 'tree-standin';
     standin.userData = { treeStandin: true };
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(TREE_MODEL_SIZE.trunkRadius, TREE_MODEL_SIZE.trunkRadius * 1.15, TREE_MODEL_SIZE.trunkHeight, 7),
+      new THREE.CylinderGeometry(treeTaper.topRadius, treeTaper.bottomRadius, treeTaper.height, treeTaper.segments),
       new THREE.MeshStandardMaterial({ color: 0x6b4728, roughness: 0.9 })
     );
-    trunk.position.y = TREE_MODEL_SIZE.trunkHeight / 2;
+    trunk.position.y = treeTaper.height / 2;
     trunk.castShadow = true;
     trunk.receiveShadow = true;
     standin.add(trunk);
     const canopy = new THREE.Mesh(
-      new THREE.SphereGeometry(TREE_MODEL_SIZE.canopyRadius, 8, 6),
+      new THREE.SphereGeometry(treeCrownRadius, 8, 6),
       new THREE.MeshStandardMaterial({ color: 0x4c8533, roughness: 0.85 })
     );
-    canopy.position.y = TREE_MODEL_SIZE.trunkHeight + TREE_MODEL_SIZE.canopyRadius * 0.5;
+    canopy.position.y = treeTaper.height + treeCrownRadius * 0.5;
     canopy.castShadow = true;
     standin.add(canopy);
+    // Kept on the group so dressStandinsForTier() can swap in cheaper geometry
+    // when the tier drops; a stand-in only shows when the GLB never arrived.
+    standin.userData.trunkMesh = trunk;
+    standin.userData.canopyMesh = canopy;
     standin.position.set(spot.x, 0, spot.z);
     standin.scale.setScalar(spot.scale);
     treeGroup.add(standin);
@@ -2494,6 +2515,70 @@ export function buildWorld(renderer) {
     });
   }
 
+  // Round 130: the bark maps, once loaded, so a tree model that lands after the
+  // bark pass can still be dressed. Null until the maps arrive.
+  let barkTextures = null;
+
+  /**
+   * Dresses every tree wood mesh that is in the scene with the bark family, and
+   * returns how many it changed. Idempotent: a mesh already carrying `BarkWood`
+   * is skipped, so calling it again after a late model load only touches the
+   * new meshes. The trunk and, in the round 130 model, its branches share one
+   * authored material, so matching on the mesh name is what keeps the branches
+   * from being left as bare flat brown beside a barked trunk. The canopy keeps
+   * its flat green.
+   */
+  function dressTreeWood() {
+    const textures = barkTextures;
+    if (!textures || !textures.anyLoaded) return 0;
+    const isTreeWood = (name) =>
+      name === 'TreeTrunk' ||
+      (typeof name === 'string' && name.startsWith('TreeBranch'));
+    let dressed = 0;
+    for (const { group } of propGroups) {
+      // Only tree groups carry tree wood.
+      let isTree = false;
+      group.traverse((m) => { if (m.isMesh && isTreeWood(m.name)) isTree = true; });
+      if (!isTree) continue;
+      group.traverse((mesh) => {
+        if (!mesh.isMesh || !isTreeWood(mesh.name)) return;
+        if (mesh.userData.propFamily === 'bark') return;
+        if (!mesh.geometry.getAttribute('uv')) {
+          projectBoxGeometry({ THREE, geometry: mesh.geometry, tileMeters: 1.2 });
+        }
+        // Tree trunks get the same near-ground darkening as dressed props:
+        // without it a bark-textured trunk meets the grass with a hard seam.
+        applyContactDarkeningGeometry({ THREE, geometry: mesh.geometry });
+        const material = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.85,
+          metalness: 0,
+          // The near-ground darkening is baked into the geometry's `color`
+          // attribute, so it costs nothing per frame and stays on at every
+          // tier (round 105). setQuality re-derives the flag anyway, so a tier
+          // flip cannot leave this material behind.
+          vertexColors: true
+        });
+        for (const [key, texture] of Object.entries(textures)) {
+          if (!texture || key === 'anyLoaded') continue;
+          const copy = texture.clone();
+          copy.needsUpdate = true;
+          copy.wrapS = THREE.RepeatWrapping;
+          copy.wrapT = THREE.RepeatWrapping;
+          copy.repeat.set(1, 1);
+          material[key] = copy;
+        }
+        material.name = 'BarkWood';
+        mesh.material = material;
+        // Same marker the generic prop pass sets: this mesh is dressed, so an
+        // audit can tell it apart from a bark-named material nothing touched.
+        mesh.userData.propFamily = 'bark';
+        dressed += 1;
+      });
+    }
+    return dressed;
+  }
+
   function upgradeBark() {
     if (!canLoadAssets({
       hasFetch: typeof fetch === 'function',
@@ -2508,54 +2593,17 @@ export function buildWorld(renderer) {
         assetState.bark = 'flat';
         return assetState;
       }
-      // Dress the trunk meshes only. The canopy keeps its flat green.
-      let dressed = 0;
-      for (const { group } of propGroups) {
-        // Only tree groups carry a trunk mesh.
-        let isTree = false;
-        group.traverse((m) => { if (m.isMesh && m.name === 'TreeTrunk') isTree = true; });
-        if (!isTree) continue;
-        group.traverse((mesh) => {
-          if (!mesh.isMesh || mesh.name !== 'TreeTrunk') return;
-          const source = mesh.material;
-          if (!mesh.geometry.getAttribute('uv')) {
-            projectBoxGeometry({ THREE, geometry: mesh.geometry, tileMeters: 1.2 });
-          }
-          // Tree trunks get the same near-ground darkening as dressed props:
-          // without it a bark-textured trunk meets the grass with a hard seam.
-          applyContactDarkeningGeometry({ THREE, geometry: mesh.geometry });
-          const material = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            roughness: 0.85,
-            metalness: 0,
-            // The near-ground darkening is baked into the geometry's `color`
-            // attribute, so it costs nothing per frame and stays on at every
-            // tier (round 105). setQuality re-derives the flag anyway, so a tier
-            // flip cannot leave this material behind.
-            vertexColors: true
-          });
-          for (const [key, texture] of Object.entries(textures)) {
-            if (!texture || key === 'anyLoaded') continue;
-            const copy = texture.clone();
-            copy.needsUpdate = true;
-            copy.wrapS = THREE.RepeatWrapping;
-            copy.wrapT = THREE.RepeatWrapping;
-            copy.repeat.set(1, 1);
-            material[key] = copy;
-          }
-          material.name = 'BarkWood';
-          mesh.material = material;
-          // Same marker the generic prop pass sets: this mesh is dressed, so an
-          // audit can tell it apart from a bark-named material nothing touched.
-          mesh.userData.propFamily = 'bark';
-          dressed += 1;
-        });
-      }
-      assetState.bark = dressed > 0 ? 'textured' : 'flat';
-      assetState.barkDetail = { dressed };
       // Register for the generic prop pass, which consults this to decide whether
       // a name that matches several families (BarkWood) has a loaded one to use.
       familyTextures.bark = textures;
+      // Round 130: the tree model and the bark maps load in the same parallel
+      // batch, so the model can land after this pass has already walked the
+      // prop groups. Keeping the texture set on the handle lets placeTreeModel()
+      // dress whatever arrived late instead of leaving a fresh model flat.
+      barkTextures = textures;
+      const dressed = dressTreeWood();
+      assetState.bark = dressed > 0 ? 'textured' : 'flat';
+      assetState.barkDetail = { dressed };
       return assetState;
     });
   }
@@ -3036,6 +3084,114 @@ export function buildWorld(renderer) {
     });
   }
 
+  /**
+   * Rebuilds the stand-in trees for a tier. The stand-in is only on screen when
+   * the GLB never loaded, and rebuilding it here rather than at construction
+   * time keeps the low tier honest about the segment budget src/treelayout.js
+   * documents: a tier flip changes the actual vertex count, not just a flag.
+   * Three trees of a few dozen vertices is cheap enough to rebuild on a flip,
+   * and the geometry is disposed so repeated flips cannot leak buffers.
+   */
+  function dressStandinsForTier(tier) {
+    // Once the model is on screen the stand-ins are hidden, so rebuilding their
+    // geometry on every flip would be work nobody sees. They keep the full
+    // stand-in shape for the fallback case only.
+    if (treeModelSet) return;
+    const budget = treeDetailBudget(tier);
+    for (const standin of treeStandins) {
+      const trunk = standin.userData.trunkMesh;
+      const canopy = standin.userData.canopyMesh;
+      if (!trunk || !canopy) continue;
+      trunk.geometry.dispose();
+      trunk.geometry = new THREE.CylinderGeometry(
+        treeTaper.topRadius, treeTaper.bottomRadius, treeTaper.height,
+        budget.segments);
+      canopy.geometry.dispose();
+      // The stand-in is one lobe whatever the budget says, so it only borrows
+      // the ring count: fewer rings is fewer triangles on the same silhouette.
+      canopy.geometry = new THREE.SphereGeometry(
+        treeCrownRadius, Math.max(5, budget.canopyRings + 2),
+        Math.max(3, budget.canopyRings));
+    }
+  }
+
+  /**
+   * Applies a tier's detail budget to the loaded model. The GLB carries the
+   * whole tree at every tier, so the reduction is visibility rather than a
+   * rebuild: the budget's lobe and branch counts decide which children draw.
+   * That keeps one authored model and still drops the draw calls the low tier
+   * cannot afford. Called from upgradeTree() once the model lands and again from
+   * setQuality(), so a tier flip always re-derives the state instead of
+   * remembering the last one.
+   */
+  function applyTreeDetail(tier) {
+    const budget = treeDetailBudget(tier);
+    for (const entry of treeModels) {
+      entry.canopyMeshes.forEach((mesh, i) => {
+        mesh.visible = i < budget.clusters;
+      });
+      for (const mesh of entry.branchMeshes) {
+        mesh.visible = budget.branches > 0;
+      }
+    }
+    dressStandinsForTier(tier);
+    if (assetState.treeDetail && typeof assetState.treeDetail === 'object') {
+      assetState.treeDetail.tier = tier === 'full' ? 'full' : 'low';
+      assetState.treeDetail.visibleLobes = budget.clusters;
+      assetState.treeDetail.visibleBranches = budget.branches;
+    }
+    return budget;
+  }
+
+  // Swaps the stand-in groups for one loaded model family. Shared by the v2 and
+  // v1 paths because the only difference is which meshes arrived; the placement,
+  // prop registration and sway wiring are identical either way.
+  function placeTreeModel(result) {
+    for (let i = 0; i < TREE_SPOTS.length; i += 1) {
+      const spot = TREE_SPOTS[i];
+      const standin = treeStandins[i];
+      if (standin) standin.visible = false;
+      const group = new THREE.Group();
+      group.name = 'tree-model';
+      const canopyMeshes = [];
+      const branchMeshes = [];
+      for (const { name, geometry, material } of result.meshes) {
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.name = name;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+        if (typeof name === 'string' && name.startsWith('TreeCanopy')) {
+          canopyMeshes.push(mesh);
+        } else if (typeof name === 'string' && name.startsWith('TreeBranch')) {
+          branchMeshes.push(mesh);
+        }
+      }
+      group.position.set(spot.x, 0, spot.z);
+      group.scale.setScalar(spot.scale);
+      treeGroup.add(group);
+      propGroups.push({ group, tile: 1.2 });
+      treeModels.push({ group, canopyMeshes, branchMeshes });
+      // Register the whole group as a sway target with its own seeded phase,
+      // so a gust crosses the trees at slightly different instants rather
+      // than leaning them as one rigid row.
+      canopySwayTargets.push({
+        group,
+        phase: canopyswayPhase(canopySwayTargets.length)
+      });
+    }
+    treeModelSet = true;
+    // If the bark maps beat the model here, the earlier pass had no tree wood
+    // to dress. Dress the new meshes now and keep the recorded state truthful.
+    if (barkTextures && barkTextures.anyLoaded) {
+      const dressed = dressTreeWood();
+      if (dressed > 0) {
+        assetState.bark = 'textured';
+        assetState.barkDetail = { dressed };
+      }
+    }
+  }
+
   function upgradeTree() {
     if (!canLoadAssets({
       hasFetch: typeof fetch === 'function',
@@ -3045,45 +3201,48 @@ export function buildWorld(renderer) {
       assetState.trees = 'unavailable';
       return Promise.resolve(assetState);
     }
-    return loadTree({ THREE, loadGlb }).then((result) => {
-      if (!result.ok) {
-        assetState.trees = 'stand-ins';
-        assetState.treeDetail = result.reason;
+    // Round 130: the richer modelled tree is tried first, and the older single
+    // lobe model is kept as the fallback rather than deleted -- a browser that
+    // fails to parse the new GLB still gets a modelled tree instead of the
+    // stand-in, and the state records which one is really on screen.
+    return loadTreeV2({ THREE, loadGlb }).then((v2) => {
+      if (v2.ok) {
+        placeTreeModel(v2);
+        assetState.trees = 'model';
+        assetState.treeDetail = {
+          variant: 'v2',
+          parts: v2.meshes.length,
+          bytes: v2.bytes,
+          instances: TREE_SPOTS.length,
+          lobes: TREE_V2_MODEL_SIZE.canopyLobes,
+          branches: TREE_V2_MODEL_SIZE.branches
+        };
+        applyTreeDetail(environment.quality);
         return assetState;
       }
-      // Replace each stand-in group with the model, scaled to its spot.
-      for (let i = 0; i < TREE_SPOTS.length; i += 1) {
-        const spot = TREE_SPOTS[i];
-        const standin = treeStandins[i];
-        if (standin) standin.visible = false;
-        const group = new THREE.Group();
-        group.name = 'tree-model';
-        for (const { name, geometry, material } of result.meshes) {
-          const mesh = new THREE.Mesh(geometry, material);
-          mesh.name = name;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          group.add(mesh);
+      assetState.treeDetail = { v2Rejected: v2.reason };
+      return loadTree({ THREE, loadGlb }).then((v1) => {
+        if (!v1.ok) {
+          assetState.trees = 'stand-ins';
+          assetState.treeDetail = {
+            v2Rejected: v2.reason,
+            v1Rejected: v1.reason
+          };
+          applyTreeDetail(environment.quality);
+          return assetState;
         }
-        group.position.set(spot.x, 0, spot.z);
-        group.scale.setScalar(spot.scale);
-        treeGroup.add(group);
-        propGroups.push({ group, tile: 1.2 });
-        // Register the whole group as a sway target with its own seeded phase,
-        // so a gust crosses the trees at slightly different instants rather
-        // than leaning them as one rigid row.
-        canopySwayTargets.push({
-          group,
-          phase: canopyswayPhase(canopySwayTargets.length)
-        });
-      }
-      assetState.trees = 'model';
-      assetState.treeDetail = {
-        parts: result.meshes.length,
-        bytes: result.bytes,
-        instances: TREE_SPOTS.length
-      };
-      return assetState;
+        placeTreeModel(v1);
+        assetState.trees = 'model';
+        assetState.treeDetail = {
+          variant: 'v1',
+          v2Rejected: v2.reason,
+          parts: v1.meshes.length,
+          bytes: v1.bytes,
+          instances: TREE_SPOTS.length
+        };
+        applyTreeDetail(environment.quality);
+        return assetState;
+      });
     });
   }
 
@@ -7247,6 +7406,20 @@ export function buildWorld(renderer) {
     // `canopySwayTargets` lets a browser check count the swaying trees;
     // `updateCanopies` is the per-frame pass; `canopiesOn` reports the tier.
     canopySwayTargets,
+    // Round 130: the modelled tree's per-tree lobe and branch meshes, so a
+    // browser check can count what is actually drawing rather than trusting a
+    // flag. `applyTreeDetail` re-derives visibility from a tier's budget and is
+    // what setQuality() calls; `treeBudget` exposes the pure decision.
+    treeModels,
+    applyTreeDetail(tier) {
+      return applyTreeDetail(tier);
+    },
+    treeBudget(tier) {
+      return treeDetailBudget(tier);
+    },
+    get treeModelLoaded() {
+      return treeModelSet === true;
+    },
     updateCanopies(dt) {
       updateCanopies(dt);
     },
@@ -7678,6 +7851,11 @@ export function buildWorld(renderer) {
           target.group.quaternion.identity();
         }
       }
+      // Round 130: the modelled tree carries seven lobes and four branches at
+      // full detail; the low tier may draw one lobe and no branches. Re-derived
+      // from the tier every flip, so going back to full restores the whole
+      // crown without needing to remember what was hidden.
+      applyTreeDetail(environment.quality);
       // Round 91: the firefly field drops its per-frame drift+blink on low, but
       // keeps its visibility decision in applyPhase (paintFireflies). Re-derive
       // visibility from the current phase so a tier flip never leaves a stale field.
