@@ -12,10 +12,11 @@ Comments in src/world.js, src/contactshadows.js and src/wallshadows.js corrected
 `scripts/test-round138.mjs` gained two checks: contact decals align with the
 sun line (min dot 1.000000) and the wall band is flat with its squash in the
 ground plane (169/169 flat, ratio 0.402..0.997). `scripts/test-round137.mjs`
-was corrected to read column 1 for the aim check. Full unit suite: 1928/1928
-pass. Round 138/139 focused browser suite: 6/6 PASS. dist rebuilt and
-committed (digest 9ec4e146...). Commit 02657ce. publish.json written with
-head 02657ce; publish-result.json reports published as PR #59.
+aim/fullField checks read column 0 (the long axis, which carries the width
+after the scale swap). Full unit suite: 1928/1928 pass. Round 137 focused
+browser suite: 8/8 PASS. Round 138 focused browser suite: 6/6 PASS. dist
+rebuilt and committed (digest 9ec4e146...). Commit 7941173. publish.json
+written with head 7941173; publish-result.json reports published as PR #59.
 Mobile suite: attempted on this host, hung with no output (consistent with the
 host boot timeout pattern noted for previous rounds); recorded as a host
 limitation, not a game failure. No game code changed by the mobile run.
