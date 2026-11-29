@@ -12,19 +12,21 @@
 
 ## Current task
 
-**Round 128 (tree canopy wind sway): pure module, integration and browser checks
-written; verification pending.** `src/canopysway.js` + 20 unit tests (seeded
-per-tree phase, bounded lean/twist from the shared wind field, junk-safe, full
-tier only) are in place; `world.js` sways each upgraded tree-model group and
-resets it upright on low, and `main.js` calls the per-frame pass. Manifest and
-release-manifest regenerated. Focused tests 30/30 pass. Two browser checks were
-added after the Round 127 block. Round 127 was fully verified and published as
-PR #59 at fd04d42 (desktop 425/425, mobile 184/184, unit 1800/1800). Trusted
-release channel is blocked by host infrastructure; PR-only fallback in use.
+**Round 128 (tree canopy wind sway): verified green.** `src/canopysway.js` +
+20 unit tests (seeded per-tree phase, bounded lean/twist from the shared wind
+field, junk-safe, full tier only) landed; `world.js` sways each upgraded
+tree-model group and resets it upright on low, `main.js` calls the per-frame
+pass, manifest + release-manifest regenerated. Unit suite 1820/1820 exit 0 at
+HEAD 101ce5d. Desktop browser 427/427 pass (both new canopy checks pass, no
+console errors). Mobile 184/184 pass, no console errors (profiles iPhone 13
+10fps · Pixel 7 1.1fps · iPhone SE 1.7fps · iPhone 13 landscape 1.1fps).
+Round 127 published as PR #59 at fd04d42. Trusted release channel blocked by
+host infrastructure; PR-only fallback in use.
 
 ## Next steps
-1. Finish reviewing the Round 128 browser checks, commit sources, rebuild dist
-   from a clean tree, run the full unit suite, then one desktop browser suite to
-   confirm the new checks and no console errors.
-2. Update this checkpoint with exact evidence, write publish.json at the final
-   committed head, and end the turn.
+1. Write publish.json at HEAD 101ce5d with a Round 128 body, end the turn, and
+   read publish-result.json next cycle.
+2. Choose the next graphics-realism chunk (round 129): candidate per-phase fog
+   density matched to the daynight exposure curve, or terrain variation map via
+   Kaggle. Begin the round pattern: pure module, unit tests, world.js
+   integration, manifest, browser checks, dist rebuild, checkpoint.
