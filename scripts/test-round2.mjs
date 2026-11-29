@@ -4583,11 +4583,18 @@ try {
   const vecDelta = (a, b) => a && b
     ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
     : null;
-  checks.check('the moon disc is out at the night anchor and hidden by day',
-    mc.night105.coreOpacity === 1 && mc.night105.discDir !== null &&
+  // Since round 136 the disc's opacity blends across the dusk->night boundary,
+  // so 105 is the eased midpoint (0.65), not full night. Full opacity belongs to
+  // the night interior; the midpoint is checked separately so the blend cannot
+  // silently drift to a hard cut or to a stuck half-lit disc.
+  checks.check('the moon disc is out at the night interior and hidden by day',
+    mc.night120.coreOpacity === 1 && mc.night120.discDir !== null &&
       mc.day10.coreOpacity === 0 && mc.day10.discDir !== null,
-    JSON.stringify({ nightOpacity: mc.night105.coreOpacity,
+    JSON.stringify({ nightOpacity: mc.night120.coreOpacity,
                      dayOpacity: mc.day10.coreOpacity }));
+  checks.check('the dusk-to-night boundary crosses at a blended midpoint',
+    mc.night105.coreOpacity > 0.3 && mc.night105.coreOpacity < 1,
+    JSON.stringify({ midpoint105: mc.night105.coreOpacity }));
   checks.check('the moon disc and the key light share one direction at night',
     mc.night105.alignment !== null && mc.night105.alignment > 0.999 &&
       mc.night120.alignment > 0.999 && mc.night150.alignment > 0.999,
