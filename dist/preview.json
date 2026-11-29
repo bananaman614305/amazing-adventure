@@ -3,10 +3,10 @@
   "version": "0.3.0",
   "build": "A living world",
   "entryPoint": "index.html",
-  "workingTreeClean": true,
+  "workingTreeClean": false,
   "fileCount": 194,
-  "sourceDigest": "607a1d24f283a902245867fdf0ccadeae6d06f1b56e8b676e410dd6af183088c",
-  "digest": "607a1d24f283a902245867fdf0ccadeae6d06f1b56e8b676e410dd6af183088c",
+  "sourceDigest": "f9b2c71276d8bc8ba684ed6972bdf4c2056b84dd98343ed5d327f68097b36442",
+  "digest": "f9b2c71276d8bc8ba684ed6972bdf4c2056b84dd98343ed5d327f68097b36442",
   "files": [
     "assets/banner.glb",
     "assets/barrel.glb",

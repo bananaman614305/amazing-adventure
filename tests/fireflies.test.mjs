@@ -11,8 +11,9 @@ import assert from 'node:assert/strict';
 import {
   FIREFLY_SEED, FIREFLY_COUNT, FIREFLY_TINT,
   FIREFLY_MIN_RADIUS, FIREFLY_MAX_RADIUS, FIREFLY_HEIGHT,
-  FIREFLY_PHASE_GLOW, FIREFLY_BLINK_PERIOD,
-  fireflyGlowLevel, fireflySpawns, fireflyBlink, fireflyDrift, fireflyEnabled
+  FIREFLY_PHASE_GLOW, FIREFLY_BLINK_PERIOD, FIREFLY_BLEND_WINDOW,
+  fireflyGlowLevel, fireflySpawns, fireflyBlink, fireflyDrift, fireflyEnabled,
+  fireflyGlowLevelAt
 } from '../src/fireflies.js';
 
 test('the authored constants are the ones the world relies on', () => {
@@ -224,5 +225,32 @@ test('fireflyEnabled is false only for the low tier', () => {
   assert.equal(fireflyEnabled('full'), true);
   for (const junk of [undefined, null, 'LOW', 'high', 42, {}, []]) {
     assert.equal(fireflyEnabled(junk), true);
+  }
+});
+
+test('fireflyGlowLevelAt equals the phase value at mid-phase', () => {
+  assert.ok(Math.abs(fireflyGlowLevelAt(35) - fireflyGlowLevel('day')) < 1e-9);
+  assert.ok(Math.abs(fireflyGlowLevelAt(87.5) - fireflyGlowLevel('dusk')) < 1e-9);
+  assert.ok(Math.abs(fireflyGlowLevelAt(142.5) - fireflyGlowLevel('night')) < 1e-9);
+  assert.ok(Math.abs(fireflyGlowLevelAt(35) - 0) < 1e-9);
+  assert.ok(Math.abs(fireflyGlowLevelAt(87.5) - 0.45) < 1e-9);
+  assert.ok(Math.abs(fireflyGlowLevelAt(142.5) - 1) < 1e-9);
+});
+
+test('fireflyGlowLevelAt is continuous across each boundary', () => {
+  assert.ok(Math.abs(fireflyGlowLevelAt(69.9) - fireflyGlowLevelAt(70.1)) < 0.05);
+  assert.ok(Math.abs(fireflyGlowLevelAt(104.9) - fireflyGlowLevelAt(105.1)) < 0.05);
+  assert.ok(Math.abs(fireflyGlowLevelAt(179.9) - fireflyGlowLevelAt(0.1)) < 0.05);
+});
+
+test('fireflyGlowLevelAt never produces NaN on junk input', () => {
+  assert.equal(fireflyGlowLevelAt(NaN), 0);
+  assert.ok(Number.isFinite(fireflyGlowLevelAt(Infinity)));
+  assert.ok(Number.isFinite(fireflyGlowLevelAt(-Infinity)));
+});
+
+test('fireflyGlowLevelAt is deterministic', () => {
+  for (const t of [0, 35, 70, 80, 105, 150, 179.9, 180, 360]) {
+    assert.equal(fireflyGlowLevelAt(t), fireflyGlowLevelAt(t));
   }
 });

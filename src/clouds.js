@@ -14,6 +14,9 @@
 // Positions are deterministic (seeded) so a screenshot taken twice looks the
 // same and a save never changes the sky. There is no Math.random in the sim.
 
+import { phaseAt, wrapClock } from './daynight.js';
+import { mixHex } from './atmosphere.js';
+
 /** How many cloud discs the layer carries. A dozen or so is enough to break up
  *  the dome without turning the sky into soup on a phone. */
 export const CLOUD_COUNT = 14;
@@ -28,6 +31,16 @@ export const CLOUD_MAX_ELEVATION = 0.6;
 
 /** Seed for the position generator. Fixed so the layer is identical every run. */
 export const CLOUD_SEED = 0x7c3aed;
+
+/**
+ * Half-width of a cloud fade window, in seconds. Clouds do not step at a phase
+ * boundary any more than stars do; they blend across the window so the dome
+ * never pops between day, dusk and night. Twelve seconds out of a 180-second
+ * cycle is long enough to read as a fade and short enough to stay imperceptible
+ * in play. Matches STAR_BLEND_WINDOW so the two layers cross their boundaries in
+ * step.
+ */
+export const CLOUD_BLEND_WINDOW = 12;
 
 /**
  * A small deterministic PRNG (mulberry32). Returns a function yielding 0..1.
@@ -114,4 +127,76 @@ export function cloudSize(index) {
  */
 export function cloudDrift(index, time) {
   return 0.1 * Math.sin(time * 0.05 + index * 1.7);
+}
+
+/**
+ * Which phase boundary (if any) the clock is currently crossing, and how far
+ * through the crossing it is. The boundary at 180 wraps around to 0, so early-
+ * morning clocks are mapped forward into the window before measuring progress.
+ * Returns {from, to, u} with u eased 0..1 across the window, or null outside
+ * every window so callers can fall back to the plain phase value. This mirrors
+ * the star field's transition so both layers fade on the same schedule.
+ */
+function cloudTransition(seconds, window = CLOUD_BLEND_WINDOW) {
+  const t = wrapClock(seconds);
+  const half = window / 2;
+  const trans = [
+    { at: 70, from: 'day', to: 'dusk' },
+    { at: 105, from: 'dusk', to: 'night' },
+    { at: 180, from: 'night', to: 'day' },
+  ];
+  for (const tr of trans) {
+    let dist = Math.abs(t - tr.at);
+    if (tr.at === 180) dist = Math.min(Math.abs(t - 180), t);
+    if (dist < half) {
+      let pos = t;
+      if (tr.at === 180 && t < half) pos = t + 180;
+      const start = tr.at - half;
+      const end = tr.at + half;
+      const raw = (pos - start) / (end - start);
+      const u = Math.min(1, Math.max(0, raw));
+      const eased = u * u * (3 - 2 * u);
+      return { from: tr.from, to: tr.to, u: eased };
+    }
+  }
+  return null;
+}
+
+/**
+ * Layer opacity for an absolute clock time, blending across phase boundaries
+ * instead of stepping. Halfway through a boundary window the value is eased
+ * from the outgoing phase's opacity to the incoming one; outside windows it is
+ * exactly the current phase's opacity. A non-finite clock reads as day (the
+ * brightest clouds), so this never returns NaN.
+ */
+export function cloudOpacityAt(seconds, window = CLOUD_BLEND_WINDOW) {
+  if (!Number.isFinite(seconds)) {
+    // A junk clock reads as day, so the layer is at its authored daylight
+    // opacity rather than NaN or stuck mid-fade at the wrap boundary.
+    return cloudOpacity('day');
+  }
+  const tr = cloudTransition(seconds, window);
+  if (tr === null) {
+    return cloudOpacity(phaseAt(wrapClock(seconds)).id);
+  }
+  const a = cloudOpacity(tr.from);
+  const b = cloudOpacity(tr.to);
+  return a + (b - a) * tr.u;
+}
+
+/**
+ * Layer tint for an absolute clock time, blending across phase boundaries as a
+ * 0xRRGGBB int. Outside a window it is exactly the current phase's colour; inside
+ * one it is mixHex() from the outgoing phase to the incoming one by the eased u.
+ * A non-finite clock reads as day white, so this never returns NaN.
+ */
+export function cloudColorAt(seconds, window = CLOUD_BLEND_WINDOW) {
+  if (!Number.isFinite(seconds)) {
+    return cloudColor('day');
+  }
+  const tr = cloudTransition(seconds, window);
+  if (tr === null) {
+    return cloudColor(phaseAt(wrapClock(seconds)).id);
+  }
+  return mixHex(cloudColor(tr.from), cloudColor(tr.to), tr.u);
 }

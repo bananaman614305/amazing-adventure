@@ -28,6 +28,8 @@
 // the motion be pinned by unit tests. Every export is total -- it guards junk
 // input and no call can produce NaN.
 
+import { phaseAt, wrapClock } from './daynight.js';
+
 /** Seed for the field generator. Fixed so every run builds the same field. */
 export const FIREFLY_SEED = 0x3c9d21;
 
@@ -51,6 +53,13 @@ export const FIREFLY_PHASE_GLOW = Object.freeze({ day: 0, dusk: 0.45, night: 1 }
 
 /** The blink period in seconds. Exposed so tests can state periodicity plainly. */
 export const FIREFLY_BLINK_PERIOD = 2.4;
+
+/**
+ * Half-width of a firefly glow blend window, in seconds. Fireflies do not step
+ * at a phase boundary; they blend across the window so the field never pops
+ * between night and day.
+ */
+export const FIREFLY_BLEND_WINDOW = 12;
 
 /** A small deterministic PRNG (mulberry32). Copied from the other pure modules
  *  rather than imported, so `fireflies.js` stays independent of them. */
@@ -82,6 +91,52 @@ export function fireflyGlowLevel(phaseId) {
   return Object.prototype.hasOwnProperty.call(FIREFLY_PHASE_GLOW, phaseId)
     ? FIREFLY_PHASE_GLOW[phaseId]
     : FIREFLY_PHASE_GLOW.day;
+}
+
+/**
+ * Which phase boundary (if any) the clock is currently crossing, and how far
+ * through the crossing it is. Mirrors stars.js starTransition, adapted names.
+ */
+function fireflyTransition(seconds, window = FIREFLY_BLEND_WINDOW) {
+  const t = wrapClock(seconds);
+  const half = window / 2;
+  const trans = [
+    { at: 70, from: 'day', to: 'dusk' },
+    { at: 105, from: 'dusk', to: 'night' },
+    { at: 180, from: 'night', to: 'day' },
+  ];
+  for (const tr of trans) {
+    let dist = Math.abs(t - tr.at);
+    if (tr.at === 180) dist = Math.min(Math.abs(t - 180), t);
+    if (dist < half) {
+      let pos = t;
+      if (tr.at === 180 && t < half) pos = t + 180;
+      const start = tr.at - half;
+      const end = tr.at + half;
+      const raw = (pos - start) / (end - start);
+      const u = Math.min(1, Math.max(0, raw));
+      const eased = u * u * (3 - 2 * u);
+      return { from: tr.from, to: tr.to, u: eased };
+    }
+  }
+  return null;
+}
+
+/**
+ * Glow level for an absolute clock time, blending across phase boundaries.
+ */
+export function fireflyGlowLevelAt(seconds, window = FIREFLY_BLEND_WINDOW) {
+  if (!Number.isFinite(seconds)) {
+    return fireflyGlowLevel(phaseAt(wrapClock(0)).id);
+  }
+  // Guard: wrapClock returns 0 for non-finite; handled above. Total: never NaN.
+  const tr = fireflyTransition(seconds, window);
+  if (tr === null) {
+    return fireflyGlowLevel(phaseAt(wrapClock(seconds)).id);
+  }
+  const a = fireflyGlowLevel(tr.from);
+  const b = fireflyGlowLevel(tr.to);
+  return a + (b - a) * tr.u;
 }
 
 /**

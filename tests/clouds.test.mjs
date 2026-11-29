@@ -7,8 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CLOUD_COUNT, CLOUD_FIELD_RADIUS, CLOUD_SEED, CLOUD_MIN_ELEVATION,
-  CLOUD_MAX_ELEVATION, CLOUD_PHASE_OPACITY, CLOUD_BASE_COLOR,
-  mulberry32, cloudPositions, cloudOpacity, cloudColor, cloudSize, cloudDrift
+  CLOUD_MAX_ELEVATION, CLOUD_PHASE_OPACITY, CLOUD_BASE_COLOR, CLOUD_BLEND_WINDOW,
+  mulberry32, cloudPositions, cloudOpacity, cloudColor, cloudSize, cloudDrift,
+  cloudOpacityAt, cloudColorAt
 } from '../src/clouds.js';
 
 test('constants are numbers and sensible', () => {
@@ -114,5 +115,62 @@ test('cloudDrift is smooth: neighbouring times differ only slightly', () => {
       const b = cloudDrift(i, t + dt);
       assert.ok(Math.abs(a - b) < 0.01, 'drift never jumps between close times');
     }
+  }
+});
+
+test('CLOUD_BLEND_WINDOW is a positive number of seconds', () => {
+  assert.equal(CLOUD_BLEND_WINDOW, 12);
+  assert.ok(CLOUD_BLEND_WINDOW > 0);
+});
+
+test('cloudOpacityAt matches the phase value at mid-phase', () => {
+  // Each phase's midpoint sits far from every boundary window, so the blend
+  // helper must reduce to the plain per-phase opacity there.
+  assert.ok(Math.abs(cloudOpacityAt(35) - cloudOpacity('day')) < 1e-9);
+  assert.ok(Math.abs(cloudOpacityAt(87.5) - cloudOpacity('dusk')) < 1e-9);
+  assert.ok(Math.abs(cloudOpacityAt(142.5) - cloudOpacity('night')) < 1e-9);
+  assert.equal(cloudOpacityAt(35), 0.55);
+});
+
+test('cloudOpacityAt is continuous across phase boundaries', () => {
+  // A twelve-second window means a 0.2 s straddle of the boundary moves the
+  // eased opacity by well under 0.05 -- no pop between phases.
+  assert.ok(Math.abs(cloudOpacityAt(69.9) - cloudOpacityAt(70.1)) < 0.05, 'day->dusk');
+  assert.ok(Math.abs(cloudOpacityAt(104.9) - cloudOpacityAt(105.1)) < 0.05, 'dusk->night');
+  assert.ok(Math.abs(cloudOpacityAt(179.9) - cloudOpacityAt(0.1)) < 0.05, 'night->day wrap');
+});
+
+test('cloudOpacityAt is total for junk input', () => {
+  assert.equal(cloudOpacityAt(NaN), cloudOpacity('day'));
+  assert.equal(cloudOpacityAt(NaN), 0.55);
+  assert.equal(cloudOpacityAt(Infinity), cloudOpacity('day'));
+  assert.ok(Number.isFinite(cloudOpacityAt(-Infinity)));
+  // Wrapping the clock keeps a far-out time on the cycle, never NaN.
+  assert.ok(Number.isFinite(cloudOpacityAt(100000)));
+});
+
+test('cloudColorAt returns the phase colour away from boundaries', () => {
+  assert.equal(cloudColorAt(35), cloudColor('day'));
+  assert.equal(cloudColorAt(87.5), cloudColor('dusk'));
+  assert.equal(cloudColorAt(142.5), cloudColor('night'));
+});
+
+test('cloudColorAt returns a finite hex int everywhere, including boundaries', () => {
+  const probes = [0, 64, 69.9, 70, 70.1, 99, 104.9, 105, 105.1, 174, 179.9, 180, 0.1];
+  for (const t of probes) {
+    const c = cloudColorAt(t);
+    assert.equal(typeof c, 'number', `cloudColorAt(${t}) is a number`);
+    assert.ok(Number.isInteger(c), `cloudColorAt(${t}) is an int`);
+    assert.ok(c >= 0 && c <= 0xffffff, `cloudColorAt(${t}) is a valid hex`);
+    assert.equal(c, cloudColorAt(t), 'deterministic for the same input');
+  }
+  assert.equal(cloudColorAt(NaN), cloudColor('day'));
+  assert.ok(Number.isInteger(cloudColorAt(NaN)));
+});
+
+test('cloud blending helpers are deterministic across calls', () => {
+  for (const t of [0, 35, 69.9, 70.1, 87.5, 142.5, 179.9]) {
+    assert.equal(cloudOpacityAt(t), cloudOpacityAt(t));
+    assert.equal(cloudColorAt(t), cloudColorAt(t));
   }
 });

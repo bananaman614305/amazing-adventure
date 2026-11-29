@@ -9,7 +9,7 @@ import { quantiseSun, sameSun } from './sunpath.js';
 import { glassHaloDescriptor, glassHaloStrength, glassHaloEnabled } from './glasshalo.js';
 import { CLOUD_COUNT, CLOUD_FIELD_RADIUS, CLOUD_SEED, cloudPositions,
   CLOUD_PHASE_OPACITY, cloudOpacity, CLOUD_BASE_COLOR, cloudColor,
-  cloudSize, cloudDrift } from './clouds.js';
+  cloudSize, cloudDrift, cloudOpacityAt, cloudColorAt, CLOUD_BLEND_WINDOW } from './clouds.js';
 import { MOONLIGHT_COLOR, MOONLIGHT_INTENSITY, moonlightIntensity } from './moonlight.js';
 import { cloudDapple, raisePointToCloud, CLOUD_SHADOW_STRENGTH } from './cloudshadow.js';
 import { passerFootprints, passerAltitude, passerDrift, passerOpacity }
@@ -28,7 +28,7 @@ import { tuftGeometry, tuftPhaseTint, tuftLeanAngle, tuftLeanAxis,
 import { flutterAmount, flutterPhase, flutterMotion, flutterEnabled,
   FLUTTER_SEED, FLUTTER_MAX_YAW, FLUTTER_MAX_ROLL, FLUTTER_MAX_BILLOW } from './flutter.js';
 import { fireflySpawns, fireflyGlowLevel, fireflyBlink, fireflyDrift,
-  fireflyEnabled, FIREFLY_TINT, FIREFLY_COUNT, FIREFLY_MIN_RADIUS, FIREFLY_MAX_RADIUS } from './fireflies.js';
+  fireflyEnabled, FIREFLY_TINT, FIREFLY_COUNT, FIREFLY_MIN_RADIUS, FIREFLY_MAX_RADIUS, fireflyGlowLevelAt } from './fireflies.js';
 import { birdFlock, birdFlight, birdHeading, birdGlowLevel, birdsEnabled,
   BIRD_COUNT, BIRD_WING_AMPLITUDE } from './birds.js';
 import { chimneySpawns, smokePuff, smokeGlowLevel, chimneyEnabled,
@@ -650,6 +650,25 @@ export function buildWorld(renderer) {
   function paintClouds(phaseId) {
     const op = cloudOpacity(phaseId);
     const col = cloudColor(phaseId);
+    for (const m of cloudMeshes) {
+      m.material.color.setHex(col);
+      m.material.opacity = op;
+    }
+    cloudGroup.visible = op > 0;
+  }
+
+  // Round 135: the cloud layer blends opacity and tint across phase boundaries
+  // instead of stepping, so the dome never pops between day, dusk and night.
+  let cloudClock = 0;
+  function paintCloudsAt(seconds) {
+    const t = Number.isFinite(seconds) ? seconds : 0;
+    environment.cloudClock = t;
+    const op = environment.quality === 'low'
+      ? cloudOpacity(phaseAt(t).id)
+      : cloudOpacityAt(t);
+    const col = environment.quality === 'low'
+      ? cloudColor(phaseAt(t).id)
+      : cloudColorAt(t);
     for (const m of cloudMeshes) {
       m.material.color.setHex(col);
       m.material.opacity = op;
@@ -4514,7 +4533,9 @@ export function buildWorld(renderer) {
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     if (step === 0 && fireflyTime === 0 && fireflyInstances.length === 0) return;
     fireflyTime += step;
-    const glow = fireflyGlowLevel(environment.phase);
+    const glow = environment.quality === 'low'
+      ? fireflyGlowLevel(environment.phase)
+      : fireflyGlowLevelAt(environment.fireflyClock);
     // One pass, one setMatrixAt per instance: the drift moves the quad and the
     // blink shrinks it toward nothing. Scaling is the cheap per-instance fade an
     // InstancedMesh gives us without a custom shader — a firefly at scale ~0 is
@@ -4535,6 +4556,18 @@ export function buildWorld(renderer) {
 
   function paintFireflies(phaseId) {
     const glow = fireflyGlowLevel(phaseId);
+    fireflyMesh.visible = glow > 0 && fireflyInstances.length > 0;
+    fireflyMaterial.opacity = Math.max(0.05, glow);
+  }
+
+  // Round 135: the firefly field's glow blends across phase boundaries.
+  let fireflyClock = 0;
+  function paintFirefliesAt(seconds) {
+    const t = Number.isFinite(seconds) ? seconds : 0;
+    environment.fireflyClock = t;
+    const glow = environment.quality === 'low'
+      ? fireflyGlowLevel(phaseAt(t).id)
+      : fireflyGlowLevelAt(t);
     fireflyMesh.visible = glow > 0 && fireflyInstances.length > 0;
     fireflyMaterial.opacity = Math.max(0.05, glow);
   }
@@ -7549,6 +7582,11 @@ export function buildWorld(renderer) {
     paintSun,
     paintMoon,
     paintClouds,
+    // Round 135: cloud opacity + tint blend across phase boundaries.
+    cloudClock: 0,
+    paintCloudsAt(seconds) {
+      paintCloudsAt(seconds);
+    },
     moonHalo: moonHaloMesh,
     paintMoonHalo(phaseId, night) {
       paintMoonHalo(phaseId, night, environment.quality);
@@ -7690,6 +7728,11 @@ export function buildWorld(renderer) {
     fireflyCount: fireflyInstances.length,
     paintFireflies(phaseId) {
       paintFireflies(phaseId);
+    },
+    // Round 135: firefly glow blends across phase boundaries.
+    fireflyClock: 0,
+    paintFirefliesAt(seconds) {
+      paintFirefliesAt(seconds);
     },
     updateFireflies(dt) {
       updateFireflies(dt);
@@ -8132,6 +8175,9 @@ export function buildWorld(renderer) {
       // Round 134: re-derive the star field's blended opacity on a tier flip so
       // a struggling phone never leaves a mid-fade dome standing.
       if (environment.paintStars) environment.paintStars(environment.starClock);
+      // Round 135: re-derive the cloud layer's blended opacity + tint on a tier
+      // flip so a struggling phone never leaves a mid-fade cloud deck.
+      if (environment.paintCloudsAt) environment.paintCloudsAt(environment.cloudClock);
       // Plaza AO only multiplies indirect light and is a static texture sample
       // on existing UVs, so round 105 keeps it on at every tier. It is still
       // re-derived here rather than left alone, so a flip back from low restores
@@ -8160,10 +8206,9 @@ export function buildWorld(renderer) {
       // from the tier every flip, so going back to full restores the whole
       // crown without needing to remember what was hidden.
       applyTreeDetail(environment.quality);
-      // Round 91: the firefly field drops its per-frame drift+blink on low, but
-      // keeps its visibility decision in applyPhase (paintFireflies). Re-derive
-      // visibility from the current phase so a tier flip never leaves a stale field.
-      if (environment.paintFireflies) environment.paintFireflies(environment.phase);
+      // Round 91/135: re-derive firefly visibility from the blended clock so a
+      // tier flip never leaves a stale field.
+      if (environment.paintFirefliesAt) environment.paintFirefliesAt(environment.fireflyClock);
       // Round 92: the bird flock and the chimney smoke are per-frame passes over
       // instanced quads, so both stop on the low tier. Like the fireflies they
       // re-derive their visibility from the current phase, so a flip can never
