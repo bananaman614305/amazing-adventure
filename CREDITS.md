@@ -427,3 +427,13 @@ its procedural stand-in or flat colour and stays fully playable.
 ## Round 129 additions
 
 - `assets/textures/terrain_v3_{albedo,normal,rough}.webp` — `art/kaggle/terrain_variation.py`, run on the private Kaggle notebook (Tesla T4, CuPy backend, 5.7 s). Procedural weathered-flagstone terrain variation tile at 1024x1024: seam ratios albedo [0.057, 0.073], normal [1.257, 1.088], rough [0.108, 0.117] (all under the 3.0 tileability threshold). Converted to WebP (quality 90, lossy) by the conversion note `art/kaggle/terrain_variation_to_webp.py`. Shipped sizes 19,170 / 104,636 / 24,984 bytes. Original licence: original work for this project, CC0-equivalent (fully procedural; no outside images, datasets or models).
+
+### Round 130 addition
+
+- `assets/tree_v2.glb` — `art/blender/make_tree_v2.py`. 640 tris, 12 meshes
+  (TreeTrunk, TreeBranch0..TreeBranch3, TreeCanopy0..TreeCanopy6), 2 materials
+  (Trunk/Canopy), 44.1 KB. Trunk tapered cone (bottom 0.26, top 0.16, height 2.6,
+  8 sides), 4 tapered branches and 7 uv-sphere canopy lobes (u=8, v=6) placed from
+  `src/treelayout.js` (`treeTrunkTaper`, `treeBranches`, `treeCanopyClusters`
+  with `TREE_LAYOUT_SEED`), so the model and the pure module cannot drift. Same
+  licence as the game (generated, not downloaded).
