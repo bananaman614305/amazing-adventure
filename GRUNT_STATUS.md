@@ -27,11 +27,14 @@ phase colours on the low tier, and re-derives on every `setQuality` flip from
 `applyAtmosphere` in both `syncPhase` and the frame loop. `scripts/test-round2.mjs`
 gains a Round 131 block (intra-phase motion, boundary continuity, low-tier phase
 constant, full re-derive, curve tracking). Commits: `02a6de4` (sources),
-`6dd68fc` (browser checks), `189cb4c` (dist rebuild). The first desktop run reached
-250/250 checks with no console errors, then aborted with `channelDelta is not
-defined`: the helper had been defined inside `page.evaluate` but used in Node
-scope. It is now defined in Node scope (uncommitted fix) and one full desktop
-re-run is in progress. Mobile not run.
+`6dd68fc` (browser checks), `189cb4c` (dist rebuild), `963ece7` (check helper
+scope fix), `c3f478d` (ridge-only vertex average in both harnesses),
+`ee83a80` (`horizonFromSegment` so the frame does one key search, and the ridge
+cache now quantises opacity to 0.001 and rebuilds the colour buffer only when a
+colour moves: 17% of frames instead of 64%), `3b0d852` (dist).
+The first desktop run reached 250/250 with no console errors before aborting on
+the helper-scope bug; a second full desktop run is in flight on the final tree.
+Unit suite on the final tree: 1865/1865. Mobile not run.
 Trusted release channel still blocked by host infrastructure; PR-only fallback
 in use. Round 130 published as PR #59.
 
