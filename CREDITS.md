@@ -423,3 +423,7 @@ its procedural stand-in or flat colour and stays fully playable.
   the north terrace a readable silhouette. Authored by `art/blender/make_terrace_detail.py`
   (168 triangles), flat Principled materials `TerraceTimber`, `TerraceTimberDark`,
   `TerraceStone`, `TerraceSoil`; no outside images or models, no textures.
+
+## Round 129 additions
+
+- `assets/textures/terrain_v3_{albedo,normal,rough}.webp` — `art/kaggle/terrain_variation.py`, run on the private Kaggle notebook (Tesla T4, CuPy backend, 5.7 s). Procedural weathered-flagstone terrain variation tile at 1024x1024: seam ratios albedo [0.057, 0.073], normal [1.257, 1.088], rough [0.108, 0.117] (all under the 3.0 tileability threshold). Converted to WebP (quality 90, lossy) by the conversion note `art/kaggle/terrain_variation_to_webp.py`. Shipped sizes 19,170 / 104,636 / 24,984 bytes. Original licence: original work for this project, CC0-equivalent (fully procedural; no outside images, datasets or models).
