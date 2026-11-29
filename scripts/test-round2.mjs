@@ -4128,6 +4128,99 @@ try {
                      minY: sd.day.ridgeMinY, dayTint: sd.day.ridgeTint,
                      nightTint: sd.night.ridgeTint, dayOpacity: sd.day.ridgeOpacity,
                      nightOpacity: sd.night.ridgeOpacity }));
+
+  // Round 131: the ridge tint rides the same continuous fog curve as the air
+  // in front of it, so it moves inside a phase and does not step at a
+  // boundary. The ridge is vertex-coloured (ridge line -> foot), so the tint is
+  // read by averaging the ridge-line vertices; the curve is read from
+  // api.atmosphere().horizonRidge. The low tier falls back to the phase
+  // constant, which is re-derived on a tier flip.
+  const horizonBlend = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    api.quality.set('full');
+    const byName = (name) => {
+      let found = null;
+      api.scene.traverse((o) => { if (o.name === name) found = o; });
+      return found;
+    };
+    const channelDelta = (a, b) => Math.max(
+      Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)),
+      Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)),
+      Math.abs((a & 255) - (b & 255))
+    );
+    const readRidge = () => {
+      const ridge = byName('sky-horizon');
+      const col = ridge ? ridge.geometry.getAttribute('color') : null;
+      let r = 0, g = 0, b = 0, n = 0;
+      if (col) {
+        for (let i = 0; i < col.count; i += 1) {
+          if (i % 6 < 2) continue;
+          r += col.getX(i); g += col.getY(i); b += col.getZ(i); n += 1;
+        }
+      }
+      const toHex = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255);
+      return {
+        phase: api.getClock().phase,
+        painted: n ? (toHex(r / n) << 16) | (toHex(g / n) << 8) | toHex(b / n) : null,
+        opacity: ridge ? ridge.material.opacity : null,
+        curve: api.atmosphere().horizonRidge,
+        curveOpacity: api.atmosphere().horizonOpacity
+      };
+    };
+    const sample = (seconds) => {
+      api.setClock(seconds);
+      return readRidge();
+    };
+    const dusk70 = sample(70);
+    const dusk88 = sample(88);
+    const dusk100 = sample(100);
+    const pre70 = sample(69.9);
+    const post70 = sample(70.1);
+    const pre105 = sample(104.9);
+    const post105 = sample(105.1);
+    api.setClock(100);
+    api.quality.set('low');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const low = readRidge();
+    api.quality.set('full');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const restored = readRidge();
+    api.quality.set(startTier);
+    if (startAdaptive) api.quality.setAdaptive(true);
+    return { dusk70, dusk88, dusk100, pre70, post70, pre105, post105, low, restored };
+  });
+  const hb = horizonBlend;
+  checks.check('the ridge is dusk at 70s, 88s and 100s (same phase)',
+    hb.dusk70.phase === 'dusk' && hb.dusk88.phase === 'dusk' && hb.dusk100.phase === 'dusk',
+    JSON.stringify({ phases: [hb.dusk70.phase, hb.dusk88.phase, hb.dusk100.phase] }));
+  checks.check('the ridge tint tracks the curve at 70s, 88s and 100s',
+    hb.dusk70.painted !== null && hb.dusk88.painted !== null && hb.dusk100.painted !== null &&
+      channelDelta(hb.dusk70.painted, hb.dusk70.curve) <= 2 &&
+      channelDelta(hb.dusk88.painted, hb.dusk88.curve) <= 2 &&
+      channelDelta(hb.dusk100.painted, hb.dusk100.curve) <= 2,
+    JSON.stringify({ painted: [hb.dusk70.painted, hb.dusk88.painted, hb.dusk100.painted],
+                     curve: [hb.dusk70.curve, hb.dusk88.curve, hb.dusk100.curve] }));
+  checks.check('the ridge moves inside one phase (70s tint vs 100s)',
+    channelDelta(hb.dusk70.painted, hb.dusk100.painted) >= 8,
+    JSON.stringify({ from: hb.dusk70.painted, to: hb.dusk100.painted,
+                     delta: channelDelta(hb.dusk70.painted, hb.dusk100.painted) }));
+  checks.check('no ridge step across the dusk boundary (69.9s vs 70.1s)',
+    channelDelta(hb.pre70.painted, hb.post70.painted) <= 3,
+    JSON.stringify({ before: hb.pre70.painted, after: hb.post70.painted,
+                     delta: channelDelta(hb.pre70.painted, hb.post70.painted) }));
+  checks.check('no ridge step across the night boundary (104.9s vs 105.1s)',
+    channelDelta(hb.pre105.painted, hb.post105.painted) <= 3,
+    JSON.stringify({ before: hb.pre105.painted, after: hb.post105.painted,
+                     delta: channelDelta(hb.pre105.painted, hb.post105.painted) }));
+  checks.check('the low tier repaints the dusk phase constant, not the last blend',
+    hb.low.phase === 'dusk' && hb.low.painted === 0x6b5a72,
+    JSON.stringify({ painted: hb.low.painted, expected: 0x6b5a72 }));
+  checks.check('flipping back to full re-derives the blended ridge',
+    hb.restored.painted !== null &&
+      channelDelta(hb.restored.painted, hb.restored.curve) <= 2,
+    JSON.stringify({ painted: hb.restored.painted, curve: hb.restored.curve }));
   checks.check('the moonlight key lights the plaza at night and is off by day',
     sd.night.moonLight.visible === true && sd.night.moonLight.intensity > 0.2 &&
       sd.day.moonLight.visible === false && sd.day.moonLight.intensity === 0 &&
