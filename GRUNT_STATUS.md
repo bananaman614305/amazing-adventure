@@ -1,6 +1,8 @@
 ## Current task
 
-**Round 144 (speak the standing change from the lane-lamp and wick chores): complete at exact head ca300bf76b9e114cf7ef9f4d8667ead749e94b25.**
+**Round 144 (speak the standing change from the lane-lamp and wick chores):
+complete at exact head 54883ad67418d78742d6184c3f97a4435481b1d8, published as
+PR #59.**
 Added pure `src/choreannounce.js` and `tests/choreannounce.test.mjs` (11 tests, all
 pass) plus `scripts/test-round144.mjs` (9 checks, all pass). `choreAnnouncement`
 derives the standing sentence from the same before/after reputation diff the
@@ -18,10 +20,11 @@ Desktop browser suite: 464 PASS, 0 FAIL. Playthrough: 15 coins, 3 items, story
 complete, epilogue present.
 
 ## Next steps
-1. Refresh `/worker/state/outbox/publish.json` with head ca300bf and end the turn
-   so the supervisor can publish PR-only.
-2. Read `/worker/state/outbox/publish-result.json` next cycle to confirm
-   publication of round 144.
-3. Choose the next small playable/visual improvement; the trusted release
+1. Round 145 (in progress): `syncPhase` in `src/main.js` toasts the dusk and
+   dawn transitions but never passes them to `announce()`, so a screen-reader
+   player never hears the day change. Add pure `src/phaseannounce.js` + tests,
+   wire it into `syncPhase`, manifest, browser check, suites, dist.
+2. Read `/worker/state/outbox/publish-result.json` next cycle; the trusted
    channel remains blocked by host git/size limits, so continue the PR-only
-   fallback.
+   fallback (`publish.json` + end turn).
+3. Choose the next small playable/visual improvement.

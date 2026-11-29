@@ -52,6 +52,7 @@ import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
 import { stateChanges } from './statechanges.js';
 import { choreAnnouncement } from './choreannounce.js';
+import { phaseAnnouncement } from './phaseannounce.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import {
@@ -714,11 +715,16 @@ function syncPhase(force = false) {
   // The drone shifts root and level with the time of day.
   sound.setPhase(phase.id);
   if (started && phase.id === 'dusk') {
-    toast(laneLanternsShouldGlow(state, phase.id)
-      ? 'Dusk. The lane lanterns are burning.'
-      : 'Dusk. The plaza lamps are lit; the lane lanterns are still dark.');
+    const line = phaseAnnouncement('dusk', { laneLanternsShouldGlow: laneLanternsShouldGlow(state, phase.id) });
+    toast(line);
+    // The toast is the sighted player's only cue that the day has turned, and it
+    // is never sent to the live region, so a blind player crosses the boundary
+    // in silence. Speak the same sentence the toast shows.
+    announce(line);
   } else if (started && (dawn.reset || wicksDawn.reset)) {
-    toast(dawn.reset ? dawn.message : 'Dawn. The plaza lanterns are out; the wick round is walked for tonight.');
+    const line = phaseAnnouncement('dawn', { dawnReset: dawn.reset, wicksReset: wicksDawn.reset });
+    toast(line);
+    announce(line);
   }
 }
 
