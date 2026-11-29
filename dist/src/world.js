@@ -7113,7 +7113,7 @@ export function buildWorld(renderer) {
       if (!object) {
         sunLastDir = null;
         paintSun(look.sunColor, sunDiskIntensity(phase), look.sunPosition);
-        setSunBase(look.sunIntensity);
+        if (environment.setSunBase) environment.setSunBase(look.sunIntensity);
         sun.color.setHex(look.sunColor);
         const aim = environment.shadowCentre || { x: 0, z: 0 };
         sun.position.set(
@@ -7135,7 +7135,7 @@ export function buildWorld(renderer) {
     sun.color.setHex(colour);
     // The dapple re-writes sun.intensity from this base every frame, so the
     // curve must move the BASE rather than the dappled result.
-    setSunBase(intensity);
+    if (environment.setSunBase) environment.setSunBase(intensity);
     const aim = environment.shadowCentre || { x: 0, z: 0 };
     sun.position.set(point[0] + aim.x, point[1], point[2] + aim.z);
     // Re-aim the whole contact-shadow field only on a real direction change;
