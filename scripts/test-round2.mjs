@@ -6916,10 +6916,16 @@ try {
     api.quality.set(previousTier);
     api.quality.setAdaptive(previousAdaptive);
     const restored = countVisible();
+    // What the restored tier should be drawing: the full crown unless the suite
+    // found the game already on the low tier, in which case one lobe and no
+    // branches. Comparing to atFull alone would fail a legitimate low-tier run.
+    const expectedRestored = previousTier === 'low'
+      ? { lobes: 3, branches: 0 }
+      : { lobes: 21, branches: 12 };
 
     return {
       loaded: env.treeModelLoaded,
-      trees, detail, atFull, atLow, backToFull, restored,
+      trees, detail, atFull, atLow, backToFull, restored, expectedRestored,
       full, low, junk, previousTier
     };
   });
@@ -6941,9 +6947,11 @@ try {
       treeDetail.backToFull.branches === 12,
     JSON.stringify(treeDetail.backToFull));
   checks.check('the tier the check found is restored afterwards',
-    treeDetail.restored.lobes === treeDetail.atFull.lobes &&
-      treeDetail.restored.branches === treeDetail.atFull.branches,
-    JSON.stringify({ restored: treeDetail.restored, tier: treeDetail.previousTier }));
+    treeDetail.restored.lobes === treeDetail.expectedRestored.lobes &&
+      treeDetail.restored.branches === treeDetail.expectedRestored.branches,
+    JSON.stringify({ restored: treeDetail.restored,
+                     expected: treeDetail.expectedRestored,
+                     tier: treeDetail.previousTier }));
   checks.check('the tree budget is a pure decision that treats junk as low',
     treeDetail.full.clusters === 7 && treeDetail.full.branches === 4 &&
       treeDetail.low.clusters === 1 && treeDetail.low.branches === 0 &&
