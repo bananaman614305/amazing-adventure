@@ -1,10 +1,10 @@
 ## Current task
 
 **Round 136 (continuous blend of the moon disc opacity across phase
-boundaries): pure module, tests, world.js/main.js wiring, focused browser suite,
-dist rebuild all committed. Unit suite 1914/1915 pass (the only failure is the
-usual dist-staleness check which is resolved by the rebuild commit). Round 136
-focused browser suite is running in the background on this host.**
+boundaries): complete. Pure module, tests, world.js/main.js wiring, focused
+browser suite (13 PASS / 0 FAIL), and dist rebuild all committed. Unit suite
+1914/1915 pass (the only failure is the dist-staleness check resolved by the
+rebuild commit). Publish requested via PR-only fallback at HEAD 5a89936.**
 `src/moonpath.js` gained `MOON_DISC_BLEND_WINDOW` (12) and
 `moonDiscOpacityAt(seconds, window)` blending the disc opacity (day 0 / dusk 0.3
 / night 1) across the 70, 105 and 180(wrap) boundaries on the same 12s
@@ -20,10 +20,9 @@ is published as PR #59 (head 6889564); the host-side release channel remains
 blocked (needs-supervision.json, blocked_infrastructure).
 
 ## Next steps
-1. Collect the Round 136 focused browser suite result when it exits; fix any
-   failing check before publishing.
+1. Read /worker/state/outbox/publish-result.json next cycle to confirm the
+   Round 136 PR number and head.
 2. Run the mobile suite once (expect the host boot timeout, record if it
    repeats) and record the result.
-3. Publish Round 136 via the PR-only fallback at the final committed HEAD, body
-   recording unit 1914/1915, desktop focused-suite count, and the mobile boot
-   limitation.
+3. Round 137 candidate: perimeter wall shadows (the next item from the
+   long-running candidate list).
