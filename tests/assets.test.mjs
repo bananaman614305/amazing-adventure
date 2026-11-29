@@ -1975,6 +1975,85 @@ test('loadTreeV2 accepts a well-formed model and reports its bytes', async () =>
   assert.ok(result.footprint.height >= 2.6);
 });
 
+test('the shipped tree_v2 GLB parses into the parts the layout module budgets for', async () => {
+  const file = join(ROOT, 'assets/tree_v2.glb');
+  assert.ok(existsSync(file), 'the asset is committed');
+  const bytes = readFileSync(file);
+  assert.ok(bytes.byteLength >= 20 * 1024,
+    `the file is real geometry (${bytes.byteLength} bytes)`);
+
+  // glbToMeshes needs real bounds for the loader's footprint checks, and the
+  // shared fake stubs computeBoundingBox. A local geometry gives this test the
+  // actual extents the model describes.
+  class BoundsGeometry {
+    constructor() { this.attributes = {}; }
+    setAttribute(n, a) { this.attributes[n] = a; }
+    setIndex(a) { this.index = a; }
+    computeVertexNormals() {}
+    computeBoundingSphere() {}
+    computeBoundingBox() {
+      const p = this.attributes.position.array;
+      const min = { x: Infinity, y: Infinity, z: Infinity };
+      const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+      for (let i = 0; i < p.length; i += 3) {
+        min.x = Math.min(min.x, p[i]); max.x = Math.max(max.x, p[i]);
+        min.y = Math.min(min.y, p[i + 1]); max.y = Math.max(max.y, p[i + 1]);
+        min.z = Math.min(min.z, p[i + 2]); max.z = Math.max(max.z, p[i + 2]);
+      }
+      this.boundingBox = { min, max };
+    }
+  }
+  const extendedFake = { ...fakeTHREE, BufferGeometry: BoundsGeometry };
+  const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const meshes = glbToMeshes(parseGlb(arrayBuffer), extendedFake);
+  const names = meshes.map((m) => m.name);
+
+  assert.deepEqual(names.filter((n) => n === 'TreeTrunk').length, 1);
+  assert.deepEqual(
+    names.filter((n) => n.startsWith('TreeBranch')).sort(),
+    ['TreeBranch0', 'TreeBranch1', 'TreeBranch2', 'TreeBranch3']);
+  assert.deepEqual(
+    names.filter((n) => n.startsWith('TreeCanopy')).sort(),
+    Array.from({ length: TREE_CANOPY_CLUSTER_COUNT }, (_, i) => `TreeCanopy${i}`).sort());
+
+  // The loader accepts the shipped bytes, which is the real contract: the model
+  // the repo ships must pass the loader the game actually calls.
+  const result = await loadTreeV2({
+    THREE: extendedFake,
+    loadGlb: (buffer) => glbToMeshes(parseGlb(buffer), extendedFake),
+    fetchImpl: async () => okResponse(arrayBuffer)
+  });
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.bytes, bytes.byteLength);
+  // float32 round-trips the authored 2.6 a hair under, hence the tolerance.
+  assert.ok(result.footprint.height >= 2.5999 && result.footprint.height <= 4.5,
+    `trunk tall enough to carry the crown (${result.footprint.height})`);
+
+  // The authored triangle budget is what keeps three of these cheap on a phone.
+  let triangles = 0;
+  for (const mesh of meshes) {
+    triangles += mesh.geometry.index
+      ? mesh.geometry.index.array.length / 3
+      : mesh.geometry.attributes.position.array.length / 3;
+  }
+  assert.ok(triangles <= 1500, `the model stays inside its triangle ceiling (${triangles})`);
+  assert.ok(triangles >= 300, `the model has real crown detail (${triangles})`);
+
+  // Every lobe sits above the trunk base and inside the collider's radius, which
+  // is what lets the player walk under the crown without clipping through it.
+  for (const mesh of meshes) {
+    if (!mesh.name.startsWith('TreeCanopy')) continue;
+    const box = mesh.geometry.boundingBox;
+    // A lobe centre sits 0.3-1.1 above the 2.6 m trunk top with a radius up to
+    // 0.85, so its lowest point is 2.05 m at worst: still well above eye height.
+    assert.ok(box.min.y >= 2.0, `${mesh.name} hangs above the trunk top`);
+    const reach = Math.max(Math.abs(box.min.x), Math.abs(box.max.x),
+                           Math.abs(box.min.z), Math.abs(box.max.z));
+    assert.ok(reach <= TREE_LAYOUT_CANOPY_RADIUS + 0.05,
+      `${mesh.name} stays inside the canopy collider (${reach.toFixed(3)})`);
+  }
+});
+
 test('the tree v2 authored size cannot drift from the pure layout module', () => {
   // The loader refuses a model against these numbers, while treelayout.js decides
   // where the lobes and branches go. If the two ever disagree the loader would

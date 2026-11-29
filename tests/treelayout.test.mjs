@@ -191,3 +191,61 @@ test('an unknown or junk tier gets the conservative low budget', () => {
 test('the canopy radius is total for any argument', () => {
   for (const value of JUNK) assert.equal(treeCanopyRadius(value), 1.35);
 });
+
+// The Blender model copies these numbers rather than importing the module, so
+// the copy is the one place they can drift. This test reads the script and
+// holds it to the pure module, so a change here that is not re-exported there
+// fails the suite instead of silently shipping a model whose lobes sit where
+// the module no longer says they do.
+test('the Blender tree script mirrors the pure layout constants', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(
+    new URL('../art/blender/make_tree_v2.py', import.meta.url), 'utf8');
+  const rows = (name) => {
+    const match = source.match(new RegExp(`${name} = \\[([\\s\\S]*?)\\]`));
+    assert.ok(match, `${name} not found in make_tree_v2.py`);
+    return match[1].trim().split('\n').map((line) => {
+      const numbers = line.replace(/#.*/, '').match(/-?\d+\.\d+(?:e-?\d+)?/g);
+      return numbers ? numbers.map(Number) : null;
+    }).filter(Boolean);
+  };
+  const TRUNK = (key) => {
+    const match = source.match(new RegExp(`${key} = ([0-9.]+)`));
+    assert.ok(match, `${key} not found in make_tree_v2.py`);
+    return Number(match[1]);
+  };
+
+  const clusters = rows('CANOPY_CLUSTERS');
+  assert.equal(clusters.length, TREE_CANOPY_CLUSTER_COUNT);
+  const expectedClusters = treeCanopyClusters();
+  for (let i = 0; i < clusters.length; i += 1) {
+    assert.equal(clusters[i].length, 4);
+    const [x, y, z, radius] = clusters[i];
+    assert.ok(Math.abs(x - expectedClusters[i].x) < 1e-9, `cluster ${i} x drifted`);
+    assert.ok(Math.abs(y - expectedClusters[i].y) < 1e-9, `cluster ${i} y drifted`);
+    assert.ok(Math.abs(z - expectedClusters[i].z) < 1e-9, `cluster ${i} z drifted`);
+    assert.ok(Math.abs(radius - expectedClusters[i].radius) < 1e-9,
+      `cluster ${i} radius drifted`);
+  }
+
+  const branches = rows('BRANCHES');
+  assert.equal(branches.length, TREE_BRANCH_COUNT);
+  const expectedBranches = treeBranches();
+  for (let i = 0; i < branches.length; i += 1) {
+    assert.equal(branches[i].length, 4);
+    const [yaw, pitch, length, radius] = branches[i];
+    assert.ok(Math.abs(yaw - expectedBranches[i].yaw) < 1e-9, `branch ${i} yaw drifted`);
+    assert.ok(Math.abs(pitch - expectedBranches[i].pitch) < 1e-9, `branch ${i} pitch drifted`);
+    assert.ok(Math.abs(length - expectedBranches[i].length) < 1e-9,
+      `branch ${i} length drifted`);
+    assert.ok(Math.abs(radius - expectedBranches[i].radius) < 1e-9,
+      `branch ${i} radius drifted`);
+  }
+
+  const taper = treeTrunkTaper();
+  assert.ok(Math.abs(TRUNK('TRUNK_BOTTOM_R') - taper.bottomRadius) < 1e-9);
+  assert.ok(Math.abs(TRUNK('TRUNK_TOP_R') - taper.topRadius) < 1e-9);
+  assert.ok(Math.abs(TRUNK('TRUNK_HEIGHT') - taper.height) < 1e-9);
+  assert.equal(TRUNK('TRUNK_SEGMENTS'), taper.segments);
+  assert.ok(Math.abs(TRUNK('CANOPY_FOOTPRINT_LIMIT') - TREE_LAYOUT_CANOPY_RADIUS) < 1e-9);
+});
