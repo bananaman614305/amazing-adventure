@@ -1,23 +1,23 @@
 ## Current task
 
-**Round 141 (work board extracted to a pure module): complete at exact head a5026140e13123b7b669389ce35c29867912092f.**
-New `src/workboard.js` is the single decision layer behind the plaza board:
-slip order, cost sentence, faction name, pay at standing, availability. It reuses
-`repair.js`'s `JOBS`, `canWork` and `payFor`, so the board and NPC offers can
-never drift. `dialogue.js`'s `workMenu` now reads slips from it (board uses
-`workBoard`, NPCs use `workSlip` per job) and `JOB_BOARD_SPEAKER` quotes
-`WORK_BOARD_INTRO`. Added to `REQUIRED_FILES` and manifest regenerated
-(197 required files). New `tests/workboard.test.mjs` holds the contract: slip
-order, cost wording, pay scaling across tiers, availability, junk-input
-totality, determinism. New `scripts/test-round141.mjs` drives the real board:
-opens as a board (not a person), quotes the shared intro, lists the three slips
-in order, Carry spends 2 coins without moving the clock and raises trade, Sweep
-advances the clock and raises keepers, an unaffordable Carry slip stays on the
-board with its canWork reason, quality restored. Unit suite: 1939/1939 pass.
-dist rebuilt and committed. publish.json still points at the stale Round 140
-head 0f15c72 and needs refreshing to a502614 this cycle.
+**Round 142 (repeatable decal audit): complete, pending final commit.**
+Round 142 closes the long-standing decal audit next step without changing game
+sources. `scripts/test-round142.mjs` boots the real page, pins quality, and
+audits the instance matrices of all seven instanced ground decal fields:
+`window-spill`, `border-wall-shadow-band`, `contact-shadows`, `courtyard-moss`,
+`meadow-puddles`, `ground-cloud-shadows` and `rain-splash`. It checks that
+every normal is world-up, that contact and border-wall squash lands on local X,
+that window-spill keeps equal in-plane axes, saves `round142-decals.png`, and
+restores the observed boot quality and adaptive flag. First browser run: 10/10
+PASS, no page errors, about 31 s. A later edit adds missing-mesh guards so a
+structural regression becomes a FAIL with evidence, records/restores both boot
+quality values, and verifies the restore. Committed as f83659b2 (the first
+audit script commit was a3e6ed0); the improved browser run is 11/11 PASS,
+including quality restore, exit 0. No source change means no dist rebuild is
+needed. Unit suite after the edit: 1939/1939 pass (exit 0); the full mobile
+suite is running separately and has not reported yet.
 
 ## Next steps
-1. Refresh `/worker/state/outbox/publish.json` with head a502614, commit and end the turn so the supervisor can publish PR-only.
-2. Read `/worker/state/outbox/publish-result.json` next cycle to confirm publication.
-3. Choose the next small playable/visual improvement after the work-board extraction; the decal-field audit browser check is still open if desired.
+1. Record the mobile suite result when it finishes, update this checkpoint with the exact final head and publication state, refresh publish.json and end the turn for PR-only publication.
+2. Begin the next small playable/visual improvement, choosing from the pure-module candidates surveyed this cycle (inventory/reputation change announcements or journal ordering).
+3. Keep the trusted release channel's host git/size blockage in mind; use the PR-only fallback if it remains unavailable.
