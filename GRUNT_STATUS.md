@@ -1,23 +1,19 @@
 ## Current task
 
-**Round 142 (repeatable decal audit): complete, pending final commit.**
-Round 142 closes the long-standing decal audit next step without changing game
-sources. `scripts/test-round142.mjs` boots the real page, pins quality, and
-audits the instance matrices of all seven instanced ground decal fields:
-`window-spill`, `border-wall-shadow-band`, `contact-shadows`, `courtyard-moss`,
-`meadow-puddles`, `ground-cloud-shadows` and `rain-splash`. It checks that
-every normal is world-up, that contact and border-wall squash lands on local X,
-that window-spill keeps equal in-plane axes, saves `round142-decals.png`, and
-restores the observed boot quality and adaptive flag. First browser run: 10/10
-PASS, no page errors, about 31 s. A later edit adds missing-mesh guards so a
-structural regression becomes a FAIL with evidence, records/restores both boot
-quality values, and verifies the restore. Committed as f83659b2 (the first
-audit script commit was a3e6ed0); the improved browser run is 11/11 PASS,
-including quality restore, exit 0. No source change means no dist rebuild is
-needed. Unit suite after the edit: 1939/1939 pass (exit 0); the full mobile
-suite is running separately and has not reported yet.
+**Round 143 (announce inventory and standing changes): complete at exact head 14d4ce8e5167fb397045151c5094e105b06e2378.**
+Added pure `src/statechanges.js` and `tests/statechanges.test.mjs` (13 tests, all
+pass) plus `scripts/test-round143.mjs` (10 checks, all pass). `stateChanges`
+emits gain/loss/reputation entries with exact wording, `carriedItems` and
+`standingSummary` feed both the `describe()` key and the transition
+announcements, and `withAnnouncements()` in `src/main.js` now diffs inventory
+and reputation (with snapshot copies of both) on top of quest/coin changes.
+`announce.describeState` speaks carrying/standing lines, dropping empty ones so
+there are no double spaces. Added to `REQUIRED_FILES` and manifest regenerated
+(198 required files); dist rebuilt and committed. Unit suite at this head:
+1955/1955 pass (exit 0). Mobile suite: 184/184 pass (exit 0, 4 profiles).
+Browser audit: Round 143 10/10 pass, no page errors, quality restored.
 
 ## Next steps
-1. Record the mobile suite result when it finishes, update this checkpoint with the exact final head and publication state, refresh publish.json and end the turn for PR-only publication.
-2. Begin the next small playable/visual improvement, choosing from the pure-module candidates surveyed this cycle (inventory/reputation change announcements or journal ordering).
-3. Keep the trusted release channel's host git/size blockage in mind; use the PR-only fallback if it remains unavailable.
+1. Refresh `/worker/state/outbox/publish.json` with head 14d4ce8, commit the checkpoint and end the turn so the supervisor can publish PR-only.
+2. Read `/worker/state/outbox/publish-result.json` next cycle to confirm publication.
+3. Choose the next small playable/visual improvement; the trusted release channel remains blocked by host git/size limits, so continue the PR-only fallback.
