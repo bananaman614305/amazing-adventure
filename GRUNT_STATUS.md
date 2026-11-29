@@ -1,13 +1,27 @@
 ## Current task
 
-**Round 137 (perimeter wall shadows): integration applied, verification in
-flight. Round 136 published via the PR-only fallback (head eb7113a, clean tree;
-publish.json corrected and re-submitted, awaiting the supervisor's retry and
-the PR number). Round 137 adds a soft dark ground band along the five
-border-wall runs — one instanced draw call of flat translucent quads, no
-lights — because the wall boxes currently cast no shadow (addBox defaults
-castShadow=false) and a 2048-texel shadow map fails at a wall base exactly
-the way it fails at the props' feet.
+**Round 137 (perimeter wall shadows): complete and verified.** Pure module
+(src/wallshadows.js), 13 unit tests, world.js integration (border-wall-shadows
+group + border-wall-shadow-band InstancedMesh, 169 decals, yaw·flat composition),
+manifest + dist rebuild. Focused browser evidence: 8/8 PASS (surface, decal
+count 169, courtyard turf, aim along the day sun, flat + aimed for all 169,
+per-phase opacity day 0.55/dusk 0.35/night 0.18, low-tier drop with restore).
+Unit suite 1928/1928 pass. Commits c5d5f9e (sources) + 2113f59 (dist).
+Round 136 published via PR-only fallback (head eb7113a, clean tree); publish.json
+corrected and re-submitted, awaiting the supervisor's retry and PR number.
+Round 137 to be published via the same PR-only fallback this cycle.
+
+Quaternion finding (matters for the shipped game): THREE's Quaternion.multiply
+is left-to-right operator composition (verified numerically against the vendored
+r160 module: copy(r1).multiply(r2) applies r1 after r2). For a ground decal
+the correct order is yaw.multiply(flat) — flat.multiply(yaw) puts the decal
+normal horizontal, i.e. the decal stands on edge. My wall block uses
+yaw.multiply(flat). The contact shadows (round 96) use copy(_csFlat)
+.multiply(_csYaw) = flat.multiply(yaw), which by the same math stands the
+prop-foot smudges on edge — a latent visual bug, NOT yet confirmed in the
+browser (ground-truth probe died on a slow Chrome launch). Next round
+candidate: fix placeContactShadows to yaw·flat composition and verify the
+contact decals lie flat; do not mix that fix into this round.
 
 Done: (1) src/wallshadows.js pure module, authored by a subagent and finished
 by me — wallShadowRuns / wallShadowDecals(runs, gateGate) / WALL_SHADOW_PHASE_OPACITY
@@ -66,13 +80,14 @@ is published as PR #59 (head 6889564); the host-side release channel remains
 blocked (needs-supervision.json, blocked_infrastructure).
 
 ## Next steps
-1. Read /worker/state/outbox/publish-result.json to confirm the Round 136 PR
-   number and head.
-2. Round 137: finish the browser evidence (test-round137.mjs result), run the
-   full unit suite once more, run the desktop browser suite, rebuild dist,
-   commit, update this file, publish via the PR-only fallback.
-3. Round 138 candidate: fix the contact-shadows quaternion order
-   (placeContactShadows uses flat.multiply(yaw), which stands the decals on
-   edge) and verify the prop smudges lie flat in the browser.
+1. Publish Round 137 via the PR-only fallback: write
+   /worker/state/outbox/publish.json (branch grunt/round72-bunting-felt, base
+   main, title, body with checks/evidence/limitations, head = 2113f59) and end
+   the turn so the supervisor pushes without force.
+2. Read /worker/state/outbox/publish-result.json next cycle to confirm the
+   Round 136 and 137 PR numbers/heads.
+3. Round 138 candidate: fix placeContactShadows quaternion order
+   (flat.multiply(yaw) → yaw.multiply(flat)) and verify the prop smudges lie
+   flat in the browser.
 4. Run the mobile suite once (expect the host boot timeout, record if it
    repeats) and record the result.
