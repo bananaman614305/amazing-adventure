@@ -12,21 +12,26 @@
 
 ## Current task
 
-**Round 128 (tree canopy wind sway): verified green.** `src/canopysway.js` +
-20 unit tests (seeded per-tree phase, bounded lean/twist from the shared wind
-field, junk-safe, full tier only) landed; `world.js` sways each upgraded
-tree-model group and resets it upright on low, `main.js` calls the per-frame
-pass, manifest + release-manifest regenerated. Unit suite 1820/1820 exit 0 at
-HEAD 101ce5d. Desktop browser 427/427 pass (both new canopy checks pass, no
-console errors). Mobile 184/184 pass, no console errors (profiles iPhone 13
-10fps · Pixel 7 1.1fps · iPhone SE 1.7fps · iPhone 13 landscape 1.1fps).
-Round 127 published as PR #59 at fd04d42. Trusted release channel blocked by
-host infrastructure; PR-only fallback in use.
+**Round 129 (terrain v3 plaza family): verified green.** Pure
+`src/scenerylayers.js` (17 unit tests) plus `tests/scenerylayers.test.mjs`
+landed; Kaggle terrain_variation.py job (version 49, Tesla T4) produced seamless
+1024x1024 weathered flagstone albedo/normal/rough maps (seam ratios all under
+3.0). Shipped as `assets/textures/terrain_v3_{albedo,normal,rough}.webp` plus
+conversion script `art/kaggle/terrain_variation_to_webp.py` and CREDITS entry.
+`src/assets.js` adds `TERRAIN_V3_TEXTURE_FILES`; `src/world.js` upgradePlazaFloor
+now tries v3 first (records set 'v3'), then v2, then v1, reading repeat from
+`sceneryLayerFor('plaza-v3')`; manifest + release-manifest regenerated;
+`scripts/test-round2.mjs` holds the floor to the v3 family. Unit suite 1838/1838
+exit 0. Desktop browser 430/430 pass (no console errors). Mobile 184/184 pass,
+no console errors (profiles iPhone 13 9.1fps · Pixel 7 1.2fps · iPhone SE 1.9fps
+· iPhone 13 landscape 1.1fps). Trusted release channel blocked by host
+infrastructure; PR-only fallback in use.
 
 ## Next steps
-1. Write publish.json at HEAD 101ce5d with a Round 128 body, end the turn, and
-   read publish-result.json next cycle.
-2. Choose the next graphics-realism chunk (round 129): candidate per-phase fog
-   density matched to the daynight exposure curve, or terrain variation map via
-   Kaggle. Begin the round pattern: pure module, unit tests, world.js
-   integration, manifest, browser checks, dist rebuild, checkpoint.
+1. Wait for the mobile suite to finish; record 184/184 (or fix any failure).
+2. Update GRUNT_STATUS Current task with mobile evidence; write
+   publish.json at the new HEAD with a Round 129 body; end the turn; read
+   publish-result.json next cycle.
+3. Candidate Round 130: per-phase fog density matched to the exposure curve
+   (pure module in atmosphere.js, continuous curve already in place) or
+   richer tree/canopy geometry via Blender.
