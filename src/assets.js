@@ -62,6 +62,25 @@ export const PLAZA_FLOOR_V2_TEXTURE_FILES = {
 };
 
 /**
+ * The third-generation plaza/ground flagstone family (round 129).
+ *
+ * A separate family from the plaza v1/v2 sets because it comes from a different
+ * generator: art/kaggle/terrain_variation.py makes weathered flagstone with moss
+ * and wet patches rather than the re-authored regular courses of v2 or the
+ * round-61 paving, and its outputs are seam-checked for edge-to-edge tiling.
+ * Keeping three distinct URLs matters twice: a browser check can prove which
+ * generation actually dressed the floor instead of seeing one silently replace
+ * another, and the older sets stay on disk as documented fallbacks when a v3
+ * file is missing. The paths mirror SCENERYLAYERS_TERRAIN_V3_FILES in the pure
+ * scenerylayers module; this object is the loader's source of truth.
+ */
+export const TERRAIN_V3_TEXTURE_FILES = {
+  map: 'assets/textures/terrain_v3_albedo.webp',
+  normalMap: 'assets/textures/terrain_v3_normal.webp',
+  roughnessMap: 'assets/textures/terrain_v3_rough.webp'
+};
+
+/**
  * The roof shingles' own tile family.
  *
  * The shingles are an InstancedMesh of a 1 x 1 m box, each instance scaled to

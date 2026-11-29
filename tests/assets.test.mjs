@@ -19,6 +19,7 @@ import {
   CLOTH_TEXTURE_FILES, FELT_TEXTURE_FILES, FELT_FAMILY, BUNTING_TILE_METERS,
   WATER_TEXTURE_FILES, WATER_TILE_METERS,
   PLAZA_FLOOR_V2_TEXTURE_FILES, PLAZA_TEXTURE_TILE_METERS,
+  TERRAIN_V3_TEXTURE_FILES,
   PLAZA_TEXTURE_SPAN_METERS, plazaFloorRepeat, ROOF_SHINGLE_TEXTURE_FILES,
   PLAZA_AO_MAP_CHANNEL, plazaAoMapIntensity, plazaAoMapIntensityForQuality,
   createPlazaAoTexture, contactDarkeningColors, applyContactDarkeningGeometry,
@@ -164,15 +165,41 @@ test('the plaza spans 18 m at a 3 m tile, so the repeat is 6x6 and stays total',
     'textureRepeat guards non-finite input the way plazaFloorRepeat relies on');
 });
 
-test('every shipped plaza flagstone map, both generations, is on disk', () => {
+test('every shipped plaza flagstone map, all three generations, is on disk', () => {
   // The manifest test only forces src/ files to be listed, so a texture path that
   // is named but never shipped would 404 at runtime and show up as a silently
-  // flat plaza. Both generations are checked because the v2 path falls back to
-  // the round-61 set, and that fallback is only real if its files exist too.
+  // flat plaza. All three generations are checked because the v3 and v2 paths
+  // fall back to the older sets, and a fallback is only real if its files exist.
   for (const url of [...Object.values(PLAZA_FLOOR_TEXTURE_FILES),
-    ...Object.values(PLAZA_FLOOR_V2_TEXTURE_FILES)]) {
+    ...Object.values(PLAZA_FLOOR_V2_TEXTURE_FILES),
+    ...Object.values(TERRAIN_V3_TEXTURE_FILES)]) {
     assert.ok(existsSync(new URL(`../${url}`, import.meta.url)), `${url} exists`);
     assert.ok(url.endsWith('.webp'), `${url} ships as WebP, not PNG`);
+  }
+});
+
+test('the terrain v3 family names exactly the three terrain_v3 webp maps and is its own object', () => {
+  // The third-generation set is a separate family, not an alias: a regression
+  // pointing TERRAIN_V3_TEXTURE_FILES at the v1/v2 object would make the browser
+  // check unable to tell the generations apart and v3 would silently render the
+  // old maps. Assert both the exact paths and object identity.
+  assert.deepEqual(TERRAIN_V3_TEXTURE_FILES, {
+    map: 'assets/textures/terrain_v3_albedo.webp',
+    normalMap: 'assets/textures/terrain_v3_normal.webp',
+    roughnessMap: 'assets/textures/terrain_v3_rough.webp'
+  });
+  assert.deepEqual(Object.keys(TERRAIN_V3_TEXTURE_FILES).sort(),
+    ['map', 'normalMap', 'roughnessMap']);
+  assert.notEqual(TERRAIN_V3_TEXTURE_FILES, PLAZA_FLOOR_TEXTURE_FILES,
+    'v3 must be a distinct object, not an alias of the round-61 family');
+  assert.notEqual(TERRAIN_V3_TEXTURE_FILES, PLAZA_FLOOR_V2_TEXTURE_FILES,
+    'v3 must be distinct from the v2 family too');
+  // And no map may be shared with either older set.
+  const v1 = new Set(Object.values(PLAZA_FLOOR_TEXTURE_FILES));
+  const v2 = new Set(Object.values(PLAZA_FLOOR_V2_TEXTURE_FILES));
+  for (const url of Object.values(TERRAIN_V3_TEXTURE_FILES)) {
+    assert.equal(v1.has(url), false, `${url} is a v3 map, not a reused round-61 one`);
+    assert.equal(v2.has(url), false, `${url} is a v3 map, not a reused v2 one`);
   }
 });
 

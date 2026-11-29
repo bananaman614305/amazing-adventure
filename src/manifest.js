@@ -97,6 +97,7 @@ export const REQUIRED_FILES = [
   'src/glasshalo.js',
   'src/water.js',
   'src/assets.js',
+  'src/scenerylayers.js',
   'assets/fountain.glb',
   'assets/barrel.glb',
   'assets/stall.glb',
@@ -129,6 +130,11 @@ export const REQUIRED_FILES = [
   'assets/textures/plaza_floor_v2_albedo.webp',
   'assets/textures/plaza_floor_v2_normal.webp',
   'assets/textures/plaza_floor_v2_rough.webp',
+  // Round 129: the third-generation weathered flagstone family from the Kaggle
+  // terrain job. The world tries these maps first and falls back to v2/v1.
+  'assets/textures/terrain_v3_albedo.webp',
+  'assets/textures/terrain_v3_normal.webp',
+  'assets/textures/terrain_v3_rough.webp',
   'assets/textures/wood_albedo.webp',
   'assets/textures/wood_normal.webp',
   'assets/textures/wood_rough.webp',
