@@ -6884,12 +6884,19 @@ try {
       let branches = 0;
       let totalLobes = 0;
       let totalBranches = 0;
+      // Scales of the visible lobes: the low tier grows its single lobe to keep
+      // the crown's footprint, and the full tier must reset every lobe to 1 so a
+      // flip back never leaves one oversized.
+      const visibleScales = [];
       for (const entry of env.treeModels) {
         entry.group.traverse((o) => {
           if (!o.isMesh) return;
           if (o.name.startsWith('TreeCanopy')) {
             totalLobes += 1;
-            if (o.visible) lobes += 1;
+            if (o.visible) {
+              lobes += 1;
+              visibleScales.push(Number(o.scale.x.toFixed(3)));
+            }
           }
           if (o.name.startsWith('TreeBranch')) {
             totalBranches += 1;
@@ -6897,11 +6904,19 @@ try {
           }
         });
       }
-      return { lobes, branches, totalLobes, totalBranches };
+      return { lobes, branches, totalLobes, totalBranches, visibleScales };
     };
     const state = typeof api.assetState === 'function' ? api.assetState() : api.assetState;
     const detail = state && state.treeDetail ? { ...state.treeDetail } : null;
     const trees = env.treeModels.length;
+    // Each loaded model group must be one of the sway targets the frame loop
+    // moves, or the tree would load but stand frozen while its neighbours lean.
+    const modelGroups = new Set(env.treeModels.map((entry) => entry.group));
+    const swayTargets = env.canopySwayTargets.length;
+    let swayGroupsAreModels = 0;
+    for (const target of env.canopySwayTargets) {
+      if (modelGroups.has(target.group)) swayGroupsAreModels += 1;
+    }
     const full = env.treeBudget('full');
     const low = env.treeBudget('low');
     const junk = env.treeBudget('junk');
@@ -6926,6 +6941,7 @@ try {
     return {
       loaded: env.treeModelLoaded,
       trees, detail, atFull, atLow, backToFull, restored, expectedRestored,
+      swayTargets, swayGroupsAreModels,
       full, low, junk, previousTier
     };
   });
@@ -6944,8 +6960,13 @@ try {
     JSON.stringify({ low: treeDetail.atLow, budget: treeDetail.low }));
   checks.check('flipping back to full restores the whole crown',
     v2Loaded && treeDetail.backToFull.lobes === 21 &&
-      treeDetail.backToFull.branches === 12,
+      treeDetail.backToFull.branches === 12 &&
+      treeDetail.backToFull.visibleScales.every((s) => s === 1),
     JSON.stringify(treeDetail.backToFull));
+  checks.check('the single low-tier lobe keeps the crown footprint without overshooting it',
+    v2Loaded && treeDetail.atLow.visibleScales.length === 3 &&
+      treeDetail.atLow.visibleScales.every((s) => s >= 1 && s <= 1.5),
+    JSON.stringify({ low: treeDetail.atLow.visibleScales }));
   checks.check('the tier the check found is restored afterwards',
     treeDetail.restored.lobes === treeDetail.expectedRestored.lobes &&
       treeDetail.restored.branches === treeDetail.expectedRestored.branches,
@@ -6957,10 +6978,11 @@ try {
       treeDetail.low.clusters === 1 && treeDetail.low.branches === 0 &&
       treeDetail.junk.clusters === 1 && treeDetail.junk.branches === 0,
     JSON.stringify({ full: treeDetail.full, low: treeDetail.low, junk: treeDetail.junk }));
-  checks.check('each modelled tree is still a canopy sway target',
-    v2Loaded && api.colliders !== undefined &&
-      treeDetail.trees === 3,
-    JSON.stringify({ trees: treeDetail.trees }));
+  checks.check('each modelled tree is registered as a canopy sway target',
+    v2Loaded && treeDetail.swayTargets === 3 &&
+      treeDetail.swayGroupsAreModels === 3,
+    JSON.stringify({ swayTargets: treeDetail.swayTargets,
+                     swayGroupsAreModels: treeDetail.swayGroupsAreModels }));
 
   await capture(page, 'round130-tree-v2.png');
 
