@@ -59,7 +59,8 @@ import {
 } from './state.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
-import { JOBS, canWork, work, payFor } from './repair.js';
+import { JOBS, work } from './repair.js';
+import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -115,27 +116,25 @@ function refusalNode(state, npcId, name, flavour) {
  * choice of who to work for meaningful.
  */
 export function workMenu(state, npcId, name, intro = '“Work is work. Pick something.”') {
-  const jobs = Object.values(JOBS);
-  const choices = jobs.map((job) => {
-    const allowed = canWork(job, state);
-    const pays = payFor(job, state);
-    const costBits = [];
-    if (job.cost?.coins) costBits.push(`${job.cost.coins} coin${job.cost.coins === 1 ? '' : 's'}`);
-    if (job.cost?.time) costBits.push('the rest of the hour');
-    const cost = costBits.length ? `costs ${costBits.join(' and ')}` : 'costs nothing but time';
+  // The board and the NPCs read the same slips, so a job's price and pay can
+  // never drift between the two. The board posts in reading order; an NPC
+  // offers whatever JOBS contains, which is the same set today.
+  const slips = npcId === null
+    ? workBoard(state)
+    : Object.values(JOBS).map((job) => workSlip(job, state)).filter(Boolean);
+  const choices = slips.map((slip) => {
+    const job = JOBS[slip.id];
     return {
-      label: allowed.ok
-        ? `${job.title} (${cost}) — ${FACTIONS[job.factionId].name} +${pays}`
-        : `${job.title} — ${allowed.reason}`,
+      label: slip.label,
       // A job the player cannot afford stays visible but does nothing, so the
       // reason is the feedback rather than a silently missing option.
-      do: () => (allowed.ok ? doJob(state, job.id) : { changed: false, message: allowed.reason }),
-      next: () => (allowed.ok
+      do: () => (slip.available ? doJob(state, slip.id) : { changed: false, message: slip.reason }),
+      next: () => (slip.available
         ? node(name, jobDoneLine(job, state), [
             { label: 'Anything else?', next: () => workMenu(state, npcId, name) },
             end('That is enough for now')
           ])
-        : node(name, allowed.reason, [
+        : node(name, slip.reason, [
             { label: 'Something else?', next: () => workMenu(state, npcId, name) },
             end('Leave')
           ]))
@@ -963,8 +962,7 @@ export const JOB_BOARD_SPEAKER = {
   id: 'job_board',
   name: 'The Work Board',
   talk(state) {
-    return workMenu(state, null, 'The Work Board',
-      'Tacked to the board are three slips, each with a job and what it pays. Nobody is watching who takes one down.');
+    return workMenu(state, null, 'The Work Board', WORK_BOARD_INTRO);
   }
 };
 

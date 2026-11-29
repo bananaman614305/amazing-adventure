@@ -30,6 +30,7 @@ export const REQUIRED_FILES = [
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',
+  'src/workboard.js',
   'src/audio.js',
   'src/epilogue.js',
   'src/announce.js',

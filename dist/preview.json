@@ -4,9 +4,9 @@
   "build": "A living world",
   "entryPoint": "index.html",
   "workingTreeClean": true,
-  "fileCount": 195,
-  "sourceDigest": "8ced768895404e591d467a67443707dd0cbaf05aebc6606e15ccdabb12172d22",
-  "digest": "8ced768895404e591d467a67443707dd0cbaf05aebc6606e15ccdabb12172d22",
+  "fileCount": 196,
+  "sourceDigest": "7e4fcb0b4f30fb7fd3a3b4142e37b34f19a821c62747340d1a56b058868c1239",
+  "digest": "7e4fcb0b4f30fb7fd3a3b4142e37b34f19a821c62747340d1a56b058868c1239",
   "files": [
     "assets/banner.glb",
     "assets/barrel.glb",
@@ -200,6 +200,7 @@
     "src/windowbleed.js",
     "src/windows.js",
     "src/woodprop.js",
+    "src/workboard.js",
     "src/world.js",
     "vendor/THREE-LICENSE.txt",
     "vendor/three.module.min.js"
