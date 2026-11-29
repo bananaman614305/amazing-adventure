@@ -4145,11 +4145,6 @@ try {
       api.scene.traverse((o) => { if (o.name === name) found = o; });
       return found;
     };
-    const channelDelta = (a, b) => Math.max(
-      Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)),
-      Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)),
-      Math.abs((a & 255) - (b & 255))
-    );
     const readRidge = () => {
       const ridge = byName('sky-horizon');
       const col = ridge ? ridge.geometry.getAttribute('color') : null;
@@ -4192,6 +4187,11 @@ try {
     return { dusk70, dusk88, dusk100, pre70, post70, pre105, post105, low, restored };
   });
   const hb = horizonBlend;
+  const channelDelta = (a, b) => Math.max(
+    Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)),
+    Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)),
+    Math.abs((a & 255) - (b & 255))
+  );
   checks.check('the ridge is dusk at 70s, 88s and 100s (same phase)',
     hb.dusk70.phase === 'dusk' && hb.dusk88.phase === 'dusk' && hb.dusk100.phase === 'dusk',
     JSON.stringify({ phases: [hb.dusk70.phase, hb.dusk88.phase, hb.dusk100.phase] }));

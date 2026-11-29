@@ -12,7 +12,7 @@
 
 ## Current task
 
-**Round 131 (horizon ridge rides the atmosphere curve): implemented and committed; desktop browser run did not finish this cycle.**
+**Round 131 (horizon ridge rides the atmosphere curve): implemented; first desktop run reached 250/250 checks then aborted on a check-harness bug, now fixed and re-running.**
 `src/atmosphere.js` now samples the ridge tint, foot haze and opacity off the same
 bracketing key and eased `u` as the fog: `segmentAt` is the one key-pair search,
 `atmosphereAt` delegates to it and gains `horizonRidge`/`horizonFoot`/`horizonOpacity`,
@@ -27,9 +27,11 @@ phase colours on the low tier, and re-derives on every `setQuality` flip from
 `applyAtmosphere` in both `syncPhase` and the frame loop. `scripts/test-round2.mjs`
 gains a Round 131 block (intra-phase motion, boundary continuity, low-tier phase
 constant, full re-derive, curve tracking). Commits: `02a6de4` (sources),
-`6dd68fc` (browser checks), `189cb4c` (dist rebuild). The desktop browser suite
-was launched but did not print a count before the cycle ended (hung at boot on
-this host); it was killed and no game failure was observed. Mobile not run.
+`6dd68fc` (browser checks), `189cb4c` (dist rebuild). The first desktop run reached
+250/250 checks with no console errors, then aborted with `channelDelta is not
+defined`: the helper had been defined inside `page.evaluate` but used in Node
+scope. It is now defined in Node scope (uncommitted fix) and one full desktop
+re-run is in progress. Mobile not run.
 Trusted release channel still blocked by host infrastructure; PR-only fallback
 in use. Round 130 published as PR #59.
 
