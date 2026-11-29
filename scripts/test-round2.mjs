@@ -4551,6 +4551,14 @@ try {
         a.discPos[2] - b.discPos[2]
       );
     };
+    // Re-set the clock to the night anchor BEFORE the tier flip: the block's
+    // last sample left the clock at day 10, and the low-tier re-derive must be
+    // read at the phase it is meant to represent. The clock is set while full so
+    // no phase change fires after the flip (a phase change would call
+    // applyPhase, which re-enables the key on every tier and would mask the
+    // low-tier economy guard).
+    api.setClock(150);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     api.quality.set('low');
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const low = readMoon();
@@ -4561,8 +4569,11 @@ try {
     if (startAdaptive) api.quality.setAdaptive(true);
     return {
       night105, night120, night150, dusk80, day10,
+      // The climb delta (80 -> 105) is the eased travel this round adds: the
+      // night plateau keys all hold the authored elevation, so 105 -> 150 is
+      // flat by design.
+      discDelta80_105: discDelta(dusk80, night105),
       discDelta105_150: discDelta(night105, night150),
-      discDelta105_120: discDelta(night105, night120),
       curve105: curve(105),
       curve120: curve(120),
       low, restored
@@ -4589,9 +4600,12 @@ try {
       vecDelta(mc.night120.discDir, mc.curve120.direction) < 1e-3,
     JSON.stringify({ disc105: mc.night105.discDir, curve105: mc.curve105.direction,
                      disc120: mc.night120.discDir, curve120: mc.curve120.direction }));
-  checks.check('the moon disc travels inside the night',
-    mc.discDelta105_150 !== null && mc.discDelta105_150 > 1,
-    JSON.stringify({ delta: mc.discDelta105_150 }));
+  checks.check('the moon disc travels on the dusk climb into the night',
+    // The night plateau keys (105/110/150) all hold the authored elevation, so
+    // the disc is flat inside the night by design; the eased travel this round
+    // adds is the climb, sampled here as the 80 -> 105 position delta.
+    mc.discDelta80_105 !== null && mc.discDelta80_105 > 1,
+    JSON.stringify({ delta: mc.discDelta80_105 }));
   checks.check('the key light intensity holds the authored night value',
     mc.night105.keyIntensity !== null && Math.abs(mc.night105.keyIntensity - 0.32) < 0.02 &&
       mc.night105.keyVisible === true && mc.day10.keyVisible === false,
@@ -4599,14 +4613,20 @@ try {
                      nightVisible: mc.night105.keyVisible,
                      dayVisible: mc.day10.keyVisible }));
   checks.check('the low tier repaints the phase anchor, not the curve',
+    // The phase anchor is the full night disc; the key light is a whole extra
+    // light in the shader loop, so the low tier turns it off by economy and
+    // re-derives the phase visibility (src/world.js setQuality).
     mc.low.phase === 'night' && mc.low.coreOpacity === 1 &&
-      mc.low.keyVisible === true,
+      mc.low.keyVisible === false && mc.low.keyIntensity === 0,
     JSON.stringify({ lowPhase: mc.low.phase, lowOpacity: mc.low.coreOpacity,
-                     lowKeyVisible: mc.low.keyVisible }));
-  checks.check('flipping back to full restores the shared night direction',
-    mc.restored.alignment !== null && mc.restored.alignment > 0.999,
+                     lowKeyVisible: mc.low.keyVisible, lowKeyIntensity: mc.low.keyIntensity }));
+  checks.check('flipping back to full restores the shared night direction and the key',
+    mc.restored.alignment !== null && mc.restored.alignment > 0.999 &&
+      mc.restored.keyVisible === true && mc.restored.keyIntensity > 0,
     JSON.stringify({ restoredAlignment: mc.restored.alignment,
-                     restoredPhase: mc.restored.phase }));
+                     restoredPhase: mc.restored.phase,
+                     restoredKeyVisible: mc.restored.keyVisible,
+                     restoredKeyIntensity: mc.restored.keyIntensity }));
   await capture(page, 'round133-moon-path.png');
 
   // --- 28n5. Passing clouds (round 98) -------------------------------------
