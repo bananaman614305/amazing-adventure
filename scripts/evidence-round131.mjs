@@ -68,8 +68,11 @@ function readRidge() {
   const col = ridge.geometry.getAttribute('color');
   let r = 0, g = 0, b = 0, n = 0;
   for (let i = 0; i < col.count; i += 1) {
-    // Vertex order per segment is [foot, foot, ridge, foot, ridge, ridge].
-    if (i % 6 < 2) continue;
+    // Vertex order per segment is [foot, foot, ridge, foot, ridge, ridge]:
+    // index 3 is a foot too, so skip it or the average reads the haze instead
+    // of the ridge tint.
+    const slot = i % 6;
+    if (slot === 0 || slot === 1 || slot === 3) continue;
     r += col.getX(i); g += col.getY(i); b += col.getZ(i); n += 1;
   }
   const toHex = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255);

@@ -4150,8 +4150,11 @@ try {
       const col = ridge ? ridge.geometry.getAttribute('color') : null;
       let r = 0, g = 0, b = 0, n = 0;
       if (col) {
+        // Ribbon vertex order is [foot, foot, ridge, foot, ridge, ridge]:
+        // averaging indices 0 and 1 as well would drag the tint toward the
+        // foot haze and hide the very blend this check is meant to prove.
         for (let i = 0; i < col.count; i += 1) {
-          if (i % 6 < 2) continue;
+          if (i % 6 === 0 || i % 6 === 1 || i % 6 === 3) continue;
           r += col.getX(i); g += col.getY(i); b += col.getZ(i); n += 1;
         }
       }
