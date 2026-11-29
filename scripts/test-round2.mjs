@@ -2260,17 +2260,61 @@ try {
   // Round 100: the flagstone v2 set. The three checks above prove *a* flagstone
   // material is bound; these prove it is the second-generation set and that the
   // loader's own record of the upgrade agrees with what reached the material.
+  // Round 129: v3 deliberately supersedes v2, so once the loader records set
+  // 'v3' this check stands down and the v3 block below takes over the
+  // generation proof. Until then it still pins v2 exactly, which keeps a
+  // pre-upgrade tree honest instead of passing on any old flagstone source.
+  const plazaFamilyV3 = Boolean(assets.plazaSet && assets.plazaSet.set === 'v3');
   checks.check('the plaza is dressed from the second-generation flagstone set',
-    assets.plazaTextureSet && assets.plazaTextureSet.isV2 === true,
+    plazaFamilyV3 || Boolean(assets.plazaTextureSet && assets.plazaTextureSet.isV2 === true),
     JSON.stringify({ src: assets.plazaTextureSet && assets.plazaTextureSet.src,
-                     isV2: assets.plazaTextureSet && assets.plazaTextureSet.isV2 }));
+                     isV2: assets.plazaTextureSet && assets.plazaTextureSet.isV2,
+                     supersededByV3: plazaFamilyV3 }));
 
+  // Round 129: the set name is now allowed to be 'v3' as well, because v3
+  // supersedes v2; the tile scale, 6x6 repeat and three-map count are what the
+  // upgrade contract actually promises and they hold for every generation, so
+  // those stay exact while only the generation label is relaxed.
   checks.check('the plaza upgrade reports its texture set, tile and repeat',
-    assets.plazaSet && assets.plazaSet.set === 'v2' && assets.plazaSet.tileMeters === 3 &&
+    assets.plazaSet && (assets.plazaSet.set === 'v2' || assets.plazaSet.set === 'v3') &&
+    assets.plazaSet.tileMeters === 3 &&
     Array.isArray(assets.plazaSet.repeat) &&
     assets.plazaSet.repeat[0] === 6 && assets.plazaSet.repeat[1] === 6 &&
     assets.plazaSet.maps && assets.plazaSet.maps.length === 3,
     JSON.stringify(assets.plazaSet));
+
+  // Round 129: the third-generation plaza family, sourced from Kaggle terrain v3.
+  // The block reads the SAME assets evaluation as the checks above -- it already
+  // awaited api.assetsReady() and recorded the live `plaza-floor` map's loader
+  // sourceUrl plus assetState().plazaFloorDetail -- so this adds no second wait
+  // and rides the one settle point the plaza checks already use. It is tolerant
+  // of the upgrade landing mid-flight: the v2 check above stands down only when
+  // the loader's own record says 'v3', so a tree that has not yet integrated the
+  // new family still passes on v2, while one that has is held to v3 exactly.
+  // Nothing here guesses at image timing: the sourceUrl is written by the loader
+  // at load time, which is why it, and not the ImageBitmap, is the evidence.
+  const plazaV3 = {
+    src: assets.plazaTextureSet && assets.plazaTextureSet.src,
+    isV3: Boolean(assets.plazaTextureSet && String(assets.plazaTextureSet.src || '').includes('terrain_v3_albedo')),
+    maps: assets.plazaMaps && [assets.plazaMaps.map, assets.plazaMaps.normal, assets.plazaMaps.rough]
+      .filter(Boolean).length,
+    repeat: assets.plazaMaps && assets.plazaMaps.repeat,
+    color: assets.plazaMaps && assets.plazaMaps.color,
+    set: assets.plazaSet && assets.plazaSet.set,
+    detailMaps: assets.plazaSet && Array.isArray(assets.plazaSet.maps) ? assets.plazaSet.maps.length : null
+  };
+  checks.check('the plaza floor is dressed from the terrain v3 family',
+    plazaV3.isV3 === true,
+    JSON.stringify({ src: plazaV3.src, isV3: plazaV3.isV3 }));
+
+  checks.check('the terrain v3 plaza binds three maps at a 6x6 white repeat',
+    plazaV3.maps === 3 && plazaV3.repeat && plazaV3.repeat[0] === 6 &&
+    plazaV3.repeat[1] === 6 && plazaV3.color === 'ffffff',
+    JSON.stringify({ maps: plazaV3.maps, repeat: plazaV3.repeat, color: plazaV3.color }));
+
+  checks.check('the plaza upgrade reports the v3 set with its three maps',
+    plazaV3.set === 'v3' && plazaV3.detailMaps === 3,
+    JSON.stringify({ set: plazaV3.set, maps: plazaV3.detailMaps }));
 
   // Round 101: the roof shingles wear the new tile family. The plaza checks
   // above prove *a* material is bound and the v2 family reached it; this one
