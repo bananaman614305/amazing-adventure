@@ -135,6 +135,17 @@ function horizonEntry(table, phase) {
  */
 export function horizonAt(seconds) {
   const { a, b, u, index, t } = segmentAt(seconds);
+  return horizonFromSegment(a, b, u, index, t);
+}
+
+/**
+ * The same horizon look from an already-computed segment. atmosphereAt() has the
+ * bracketing keys and eased `u` in hand, so routing its horizon fields through
+ * that segment keeps one key search per frame instead of two. The one remaining
+ * allocation is the returned record itself; the colour maths inside mixHex does
+ * none, which matters because this runs every frame on phones too.
+ */
+function horizonFromSegment(a, b, u, index, t) {
   const aTint = horizonEntry(HORIZON_TINTS, a.phase);
   const bTint = horizonEntry(HORIZON_TINTS, b.phase);
   const aFoot = horizonEntry(HORIZON_FOOT, a.phase);
@@ -173,7 +184,7 @@ export function atmosphereAt(seconds) {
   // key the blend happens to sit nearest. The haze starts thickening before dusk
   // arrives (that is the point of a curve), but the label must still agree with
   // the clock so a HUD or bug report cannot contradict the sky.
-  const horizon = horizonAt(seconds);
+  const horizon = horizonFromSegment(a, b, u, index, seconds);
   return {
     near, far, color, phase: horizon.phase, keyIndex: index,
     horizonRidge: horizon.ridge,
