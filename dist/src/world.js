@@ -7182,7 +7182,12 @@ export function buildWorld(renderer) {
       if (!object) {
         moonCurveLastValue = phase;
         paintMoon(moonVisibility(phase));
-        if (environment.moon) {
+        // The key is a whole extra light in the shader loop and goes with the
+        // point lights on the low tier (round 89), so the phase anchor must not
+        // light it here either: setQuality already forced it off, and this
+        // branch would otherwise switch it back on at night. applyPhase() and
+        // the full-tier curve are the only places the key comes on.
+        if (environment.moon && tier !== 'low') {
           const moonLevel = moonlightIntensity(phase);
           environment.moon.intensity = moonLevel;
           environment.moon.visible = moonLevel > 0;
