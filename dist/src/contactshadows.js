@@ -32,8 +32,9 @@
 //    vector -- that belongs to the world, which knows the hour -- so it cannot
 //    aim the decal. What it can do is squash every decal along one axis by a
 //    seeded factor, which reads as "light came in at an angle" without claiming
-//    to know which angle. The world spins the squashed ellipse; the squash
-//    itself is decided here, once, so the field is stable across frames.
+//    to know which angle. The world spins the squashed ellipse so the squashed
+//    axis lands across the light and the full axis pools away from it; the
+//    squash itself is decided here, once, so the field is stable across frames.
 //
 // Everything here is seeded (mulberry32, copied rather than imported so the
 // module stands alone) and pure: no Three.js, no DOM, no clock, no Math.random.
@@ -190,7 +191,8 @@ export function shadowsEnabled(tier) {
  *     into [SHADOW_MIN_SCALE, SHADOW_MAX_SCALE] and clamped into
  *     [SHADOW_MIN_RADIUS, SHADOW_MAX_RADIUS];
  *   - `squash` is the short-axis factor in [SHADOW_MIN_SQUASH,
- *     SHADOW_MAX_SQUASH], applied to the second axis by the world;
+ *     SHADOW_MAX_SQUASH], applied to the across-light axis by the world
+ *     (the in-plane axis perpendicular to the away-from-sun length axis);
  *   - `opacity` is this decal's own strength in [SHADOW_MIN_OPACITY,
  *     SHADOW_MAX_OPACITY], to be multiplied by `shadowOpacity(phase)`.
  *
