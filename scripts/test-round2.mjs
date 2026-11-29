@@ -4260,12 +4260,18 @@ try {
       const core = sunDisc ? sunDisc.children[1] : null;
       const p = sunDisc ? sunDisc.position : null;
       const distance = p ? Math.hypot(p.x, p.y, p.z) : null;
+      // The disc is aimed by the same authored point the key light sits on,
+      // carried by shadowCentre's XZ offset. Compare the two as full 3D unit
+      // vectors: an earlier reader zeroed the light's Y term, which silently
+      // capped a perfectly aimed disc at ~0.94 (the cosine of the sun's
+      // elevation) and looked like a real misalignment.
       const alignment = (p && api.environment.sun)
         ? (() => {
             const lp = api.environment.sun.position;
-            const dx = lp.x - api.environment.shadowCentre.x;
-            const dz = lp.z - api.environment.shadowCentre.z;
-            const lx = dx, ly = 0, lz = dz;
+            const sc = api.environment.shadowCentre;
+            const lx = lp.x - sc.x;
+            const ly = lp.y - (sc.y || 0);
+            const lz = lp.z - sc.z;
             const lLen = Math.hypot(lx, ly, lz) || 1;
             const sx = p.x / (distance || 1);
             const sy = p.y / (distance || 1);
@@ -4293,7 +4299,22 @@ try {
       const len = Math.hypot(dx, dy, dz) || 1;
       return {
         intensity: Number(sun.intensity.toFixed(6)),
+        // The cloud dapple re-writes `sun.intensity` from a base each frame, so
+        // the live intensity is base * cloudDim. Evidence that the curve moved
+        // the BASE must divide it back out; comparing the dappled number with
+        // the authored one reads as a permanent ~18% shortfall.
+        cloudDim: Number((api.environment.cloudDim || 1).toFixed(6)),
         color: Number(sun.color.getHex()),
+        // The authored point, recovered from the light: `sun.position` is the
+        // authored point plus shadowCentre's XZ offset, so subtracting the
+        // centre recovers exactly what the curve wrote.
+        authored: [
+          Number((pos.x - (sc.x || 0)).toFixed(6)),
+          Number(pos.y.toFixed(6)),
+          Number((pos.z - (sc.z || 0)).toFixed(6))
+        ],
+        // Travel direction (light -> target). Its sign is the opposite of the
+        // authored sun direction, which is what the low-tier check compares.
         direction: [Number((dx / len).toFixed(6)), Number((dy / len).toFixed(6)), Number((dz / len).toFixed(6))],
         position: [Number(pos.x.toFixed(6)), Number(pos.y.toFixed(6)), Number(pos.z.toFixed(6))]
       };
@@ -4303,7 +4324,11 @@ try {
       const arr = mesh && mesh.instanceMatrix ? mesh.instanceMatrix.array : null;
       let yaw = null;
       if (arr && arr.length >= 12) {
-        yaw = Math.atan2(arr[8], arr[10]);
+        // The instance matrix is column-major: column 2 (elements 8..10) is the
+        // real axis after the flat-then-yaw rotation, so the yaw lives in
+        // (m8, m9). Reading (m8, m10) returned atan2(x, 0) = a constant +/-pi/2
+        // for every sun, which made a still field look like a moving one.
+        yaw = Math.atan2(arr[8], arr[9]);
       }
       return {
         visible: mesh ? mesh.visible : null,
@@ -4371,7 +4396,17 @@ try {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     api.setClock(100);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const restored = { sun: readSun(), light: readLight(), contact: readContact(), curve: sunAt(100) };
+    // The frame loop has advanced the clock since setClock(100), so the curve
+    // this reading should match is the one at the clock actually read. Holding
+    // the stale sunAt(100) compared a live value with a number ~0.4 s old.
+    const restoredClock = api.getClock().seconds;
+    const restored = {
+      clock: restoredClock,
+      sun: readSun(),
+      light: readLight(),
+      contact: readContact(),
+      curve: sunAt(restoredClock)
+    };
     // Restore.
     api.quality.set(startTier);
     if (startAdaptive) api.quality.setAdaptive(true);
@@ -4414,16 +4449,25 @@ try {
     sc.countAfterDiff > sc.countBeforeDiff,
     JSON.stringify({ before: sc.countBeforeDiff, after: sc.countAfterDiff, pair: sc.diffPair }));
   checks.check('the low tier paints the dusk phase constant, not the curve',
+    // Compare the AUTHORED point recovered from the light (position minus the
+    // shadow centre) rather than the travel direction, whose sign is inverted.
     sc.low.phase === 'dusk' &&
-      Math.abs(sc.low.light.direction[0] - (-18 / Math.hypot(-18, 7, 6))) < 1e-3 &&
-      Math.abs(sc.low.light.direction[1] - (7 / Math.hypot(-18, 7, 6))) < 1e-3 &&
-      Math.abs(sc.low.light.direction[2] - (6 / Math.hypot(-18, 7, 6))) < 1e-3 &&
+      Math.abs(sc.low.light.authored[0] - (-18)) < 1e-3 &&
+      Math.abs(sc.low.light.authored[1] - 7) < 1e-3 &&
+      Math.abs(sc.low.light.authored[2] - 6) < 1e-3 &&
       Math.abs(sc.low.contact.yaw - sc.dusk100.contact.yaw) > 1e-4,
-    JSON.stringify({ low: sc.low, full100: sc.dusk100.light.direction }));
+    JSON.stringify({ lowAuthored: sc.low.light.authored, lowYaw: sc.low.contact.yaw,
+      full100Yaw: sc.dusk100.contact.yaw }));
   checks.check('flipping back to full re-derives the blended sun',
+    // The live intensity is base * cloudDim; divide the dapple out before
+    // comparing with the authored curve value.
     sc.restored.sun.alignment !== null && sc.restored.sun.alignment > 0.999 &&
-      Math.abs(sc.restored.light.intensity - sc.restored.curve.intensity) < 1e-3,
-    JSON.stringify({ intensity: sc.restored.light.intensity, curve: sc.restored.curve.intensity }));
+      Math.abs(sc.restored.light.intensity / (sc.restored.light.cloudDim || 1) -
+        sc.restored.curve.intensity) < 1e-3,
+    JSON.stringify({ clock: sc.restored.clock, alignment: sc.restored.sun.alignment,
+      intensity: sc.restored.light.intensity, cloudDim: sc.restored.light.cloudDim,
+      base: sc.restored.light.intensity / (sc.restored.light.cloudDim || 1),
+      curve: sc.restored.curve.intensity }));
   await capture(page, 'round89-sky-dressing.png');
 
   // --- 28n5. Passing clouds (round 98) -------------------------------------
