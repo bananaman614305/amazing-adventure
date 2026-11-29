@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   MOON_KEYS,
+  MOON_DISC_BLEND_WINDOW,
+  moonDiscOpacityAt,
   moonAt,
   moonPoint,
   moonDirection,
@@ -14,7 +16,7 @@ import {
   moonLightEnabled
 } from '../src/moonpath.js';
 
-import { MOON_DISTANCE, MOON_POSITION } from '../src/moon.js';
+import { MOON_DISTANCE, MOON_POSITION, moonVisibility } from '../src/moon.js';
 import { moonDiscPosition } from '../src/moon.js';
 import { MOONLIGHT_COLOR, MOONLIGHT_INTENSITY } from '../src/moonlight.js';
 import { wrapClock, phaseAt } from '../src/daynight.js';
@@ -164,4 +166,84 @@ test('the day and dusk anchors stay dark or dim', () => {
   // night plateau.
   const dusk = moonLightIntensity(80);
   assert.ok(dusk < 0.2);
+});
+
+test('the disc blend window is authored and shared with the star fade', () => {
+  assert.equal(MOON_DISC_BLEND_WINDOW, 12);
+});
+
+test('moonDiscOpacityAt holds the authored anchors at mid-phase', () => {
+  // Mid-phase clocks sit outside every fade window, so they read the same
+  // anchors the stepped disc used to apply.
+  assert.equal(moonDiscOpacityAt(10), 0);
+  assert.equal(moonDiscOpacityAt(150), 1);
+  // The window edges reproduce the authored anchors exactly: 64 is day, 76 is
+  // dusk, 99 is dusk, 111 is night, and the wrap window ends at 6.
+  assert.equal(moonDiscOpacityAt(63.9999), moonVisibility('day'));
+  assert.equal(moonDiscOpacityAt(76), moonVisibility('dusk'));
+  assert.equal(moonDiscOpacityAt(99), moonVisibility('dusk'));
+  assert.equal(moonDiscOpacityAt(111), moonVisibility('night'));
+  assert.equal(moonDiscOpacityAt(6), moonVisibility('day'));
+});
+
+test('moonDiscOpacityAt crosses each boundary continuously', () => {
+  // The star-style window is centred on the boundary, so the boundary itself
+  // is the eased midpoint rather than either authored anchor. Continuity is
+  // what matters: neighbouring reads cannot pop between anchors.
+  const at70 = moonDiscOpacityAt(70);
+  const at105 = moonDiscOpacityAt(105);
+  const at180 = moonDiscOpacityAt(180);
+  assert.ok(at70 > 0 && at70 < 0.3, `70s midpoint ${at70}`);
+  assert.ok(at105 > 0.3 && at105 < 1, `105s midpoint ${at105}`);
+  assert.ok(at180 > 0 && at180 < 1, `wrap midpoint ${at180}`);
+  assert.ok(Math.abs(moonDiscOpacityAt(70.0001) - at70) < 0.01);
+  assert.ok(Math.abs(moonDiscOpacityAt(104.9999) - at105) < 0.01);
+  assert.ok(Math.abs(moonDiscOpacityAt(179.9999) - moonDiscOpacityAt(0.0001)) < 0.01);
+});
+
+test('moonDiscOpacityAt stays strictly between anchors inside each fade', () => {
+  // 66, 103 and 174.5 all sit inside a window, none at an exact window edge.
+  // 174 is the dawn window's edge, where the night anchor is still exact.
+  assert.equal(moonDiscOpacityAt(174), moonVisibility('night'));
+  const dayToDusk = moonDiscOpacityAt(66);
+  const duskToNight = moonDiscOpacityAt(103);
+  const nightToDay = moonDiscOpacityAt(174.5);
+  assert.ok(dayToDusk > 0 && dayToDusk < 0.3, `66s value ${dayToDusk}`);
+  assert.ok(duskToNight > 0.3 && duskToNight < 1, `103s value ${duskToNight}`);
+  assert.ok(nightToDay > 0 && nightToDay < 1, `174.5s value ${nightToDay}`);
+  // The dawn fade must actually have started moving away from the night value.
+  assert.notEqual(nightToDay, moonDiscOpacityAt(150));
+});
+
+test('moonDiscOpacityAt wraps the dawn window across the cycle', () => {
+  // -7 wraps to 173, which is inside the [174, 180] window by one second: the
+  // fade starts at 174, so 173 is still the untouched night anchor.
+  assert.equal(moonDiscOpacityAt(-7), moonVisibility('night'));
+  // A little later the disc has begun fading toward day and is below night.
+  const fading = moonDiscOpacityAt(178.9999);
+  assert.ok(fading > 0 && fading < 1, `178.9999s value ${fading}`);
+  assert.ok(fading < moonDiscOpacityAt(150));
+  // Past the wrap window's end at 6s the day anchor is fully restored.
+  assert.equal(moonDiscOpacityAt(10), 0);
+});
+
+test('moonDiscOpacityAt is deterministic', () => {
+  assert.equal(moonDiscOpacityAt(70.0001), moonDiscOpacityAt(70.0001));
+  for (const t of [66, 103, 174, 179.9999]) {
+    assert.equal(moonDiscOpacityAt(t), moonDiscOpacityAt(t));
+  }
+});
+
+test('moonDiscOpacityAt guards junk input and never returns NaN', () => {
+  assert.equal(moonDiscOpacityAt(NaN), 0);
+  assert.equal(moonDiscOpacityAt(Infinity), 0);
+  assert.equal(moonDiscOpacityAt(-Infinity), 0);
+  assert.equal(moonDiscOpacityAt('nope'), 0);
+  assert.ok(Number.isFinite(moonDiscOpacityAt(-7)));
+});
+
+test('moonDiscOpacityAt falls back to the phase anchor outside every window', () => {
+  assert.equal(moonDiscOpacityAt(40), moonVisibility('day'));
+  assert.equal(moonDiscOpacityAt(80), moonVisibility('dusk'));
+  assert.equal(moonDiscOpacityAt(150), moonVisibility('night'));
 });

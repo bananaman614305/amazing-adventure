@@ -675,7 +675,9 @@ function syncPhase(force = false) {
   if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
   // Round 133: the moon disc and the moonlight key share one continuous path,
   // so a forced clock reads both in this tick and they can never drift apart.
-  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality);
+  // Round 136: the disc opacity also blends across phase boundaries, so the
+  // clock rides along for the exact boundary sample.
+  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality, clockSeconds);
   // Round 134: the star field blends across phase boundaries, so a forced
   // clock paints the blended opacity in this tick rather than the phase
   // anchor applyPhase() installed.
@@ -1967,7 +1969,9 @@ function frame() {
   if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
   // Round 133: the moon disc and the moonlight key share one continuous path,
   // so a forced clock reads both in this tick and they can never drift apart.
-  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality);
+  // Round 136: the disc opacity also blends across phase boundaries, so the
+  // clock rides along for the exact boundary sample.
+  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality, clockSeconds);
   // Round 134: the star field blends across phase boundaries, so a forced
   // clock paints the blended opacity in this tick rather than the phase
   // anchor applyPhase() installed.

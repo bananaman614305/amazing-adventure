@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { buildStarField, starFieldOpacity, starFieldOpacityAt, starTwinkle } from './stars.js';
 import { MOON_DISTANCE, MOON_CORE_RADIUS, MOON_GLOW_RADIUS, MOON_COLOR,
-  MOON_PHASE_VISIBILITY, moonVisibility, MOON_POSITION, moonDiscPosition,
+  moonVisibility, MOON_POSITION, moonDiscPosition,
   MOON_GLOW_OPACITY } from './moon.js';
 import { moonHaloDescriptor, moonHaloStrength, moonHaloEnabled } from './moonhalo.js';
-import { moonDirection, MOON_KEYS_NIGHT, MOON_KEY_DISTANCE } from './moonpath.js';
+import { moonDirection, moonDiscOpacityAt, MOON_KEYS_NIGHT, MOON_KEY_DISTANCE } from './moonpath.js';
 import { quantiseSun, sameSun } from './sunpath.js';
 import { glassHaloDescriptor, glassHaloStrength, glassHaloEnabled } from './glasshalo.js';
 import { CLOUD_COUNT, CLOUD_FIELD_RADIUS, CLOUD_SEED, cloudPositions,
@@ -7200,8 +7200,18 @@ export function buildWorld(renderer) {
   // drift apart again. The low tier re-derives the phase anchors (hidden by
   // day, the authored 49-degree disc by night) so a tier flip never leaves a
   // half-lit moon standing, and the full tier resumes the last curve value.
+  //
+  // Round 136: the disc opacity also blends across the phase boundaries instead
+  // of stepping between the authored anchors (day 0, dusk 0.3, night 1). The
+  // dusk climb modulation from round 133 is absorbed into the dusk->night
+  // window, so the disc now rises from the day boundary at 70, holds the dusk
+  // hint flat through the phase, and settles to full at 105. The applier takes
+  // an optional clock seconds so the blend is exact at the boundary; without
+  // one (the tier-flip resume below) it re-paints the last blended opacity so
+  // a flip never snaps the disc mid-fade.
   let moonCurveLastValue = 'day';
-  function applyMoonCurve(value, tier = environment.quality) {
+  let moonCurveLastOpacity = 0;
+  function applyMoonCurve(value, tier = environment.quality, clockSeconds) {
     const object = value && typeof value === 'object' ? value : null;
     const phaseId = object
       ? (typeof object.phase === 'string' ? object.phase : environment.phase)
@@ -7239,12 +7249,15 @@ export function buildWorld(renderer) {
       moonDisc.lookAt(0, 0, 0);
       moonCore.material.color.setHex(MOON_COLOR);
       moonGlow.material.color.setHex(MOON_COLOR);
-      // The disc keeps the phase's authored visibility as its opacity, so dusk
-      // still shows the authored 0.3 hint while the eased intensity scales the
-      // glow halo with the climb rather than snapping it in at 105.
-      const discOpacity = object.phase === 'dusk'
-        ? MOON_PHASE_VISIBILITY.dusk * (0.5 + 0.5 * eased)
-        : moonVisibility(object.phase) * eased;
+      // Round 136: the disc opacity blends across the phase boundaries from the
+      // clock when one is given; outside the windows moonDiscOpacityAt returns
+      // the phase anchor exactly, so dusk still shows the authored 0.3 hint and
+      // the night interior stays full. Without a clock (the tier-flip resume)
+      // the last blended opacity is re-painted so the disc does not snap.
+      const discOpacity = Number.isFinite(clockSeconds)
+        ? moonDiscOpacityAt(clockSeconds)
+        : moonCurveLastOpacity;
+      moonCurveLastOpacity = discOpacity;
       moonCore.material.opacity = discOpacity;
       moonGlow.material.opacity = MOON_GLOW_OPACITY * discOpacity;
       moonDisc.visible = discOpacity > 0;
@@ -7669,8 +7682,8 @@ export function buildWorld(renderer) {
     // Round 133: the continuous moon path, the same contract as the sun curve.
     // main.js calls this next to applySunCurve on every frame; the low tier
     // keeps the phase anchors that applyPhase installed.
-    applyMoonCurve(value, tier = environment.quality) {
-      return applyMoonCurve(value, tier);
+    applyMoonCurve(value, tier = environment.quality, clockSeconds) {
+      return applyMoonCurve(value, tier, clockSeconds);
     },
     get moonCurve() {
       return moonCurveLastValue;
@@ -8274,7 +8287,9 @@ export function buildWorld(renderer) {
         environment.quality);
       // Round 133: the moon curve follows the same rule as the sun. Low tier
       // re-derives the phase anchors; full tier resumes the last curve value so
-      // a flip never leaves a half-lit moon or a mis-aimed key standing.
+      // a flip never leaves a half-lit moon or a mis-aimed key standing. The
+      // resume carries no clock, so the disc re-paints the last blended
+      // opacity rather than snapping to the phase anchor mid-fade.
       if (environment.applyMoonCurve) environment.applyMoonCurve(
         environment.quality === 'low' ? environment.phase : (environment.moonCurve || environment.phase),
         environment.quality);
