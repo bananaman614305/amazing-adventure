@@ -871,10 +871,10 @@ export function buildWorld(renderer) {
       const yaw = wallShadowYaw(sunPosition, decal.x, decal.z);
       // Flat on the ground, then aimed: the yaw spins the quad about the up
       // axis and the pitch then lays it onto the surface. The order is
-      // `_bwYaw.multiply(_bwFlat)` rather than the contact shadows' copy(_csFlat)
-      // .multiply(_csYaw): with THREE's left-to-right composition, flat·yaw
-      // would stand the decal's normal horizontal, so yaw·flat is what puts
-      // the quad on the turf with its length axis away from the light.
+      // yaw·flat (THREE's left-to-right composition): flat·yaw would stand
+      // the decal's normal horizontal, so yaw·flat is what puts the quad on
+      // the turf with its length axis away from the light. Both shadow layers
+      // now use this composition.
       _bwYaw.setFromAxisAngle(_bwUp, yaw);
       _bwQuat.copy(_bwYaw).multiply(_bwFlat);
       _bwPos.set(decal.x, surfaceHeightAt(decal.x, decal.z) + SHADOW_DECAL_LIFT, decal.z);
@@ -7199,7 +7199,12 @@ export function buildWorld(renderer) {
       const decal = contactSpawnsList[i];
       const yaw = contactShadowYaw(sunPosition, decal.x, decal.z);
       _csYaw.setFromAxisAngle(_csUp, yaw);
-      _csQuat.copy(_csFlat).multiply(_csYaw);
+      // Match the wall band's composition (yaw·flat, not flat·yaw): with
+      // THREE's left-to-right Quaternion.multiply, flat·yaw stands the decal
+      // normal horizontal, so the prop-foot smudges read as standing on edge.
+      // yaw·flat lays the disc flat on the turf and spins it about the up
+      // axis, the way a real cast shadow pools away from the light.
+      _csQuat.copy(_csYaw).multiply(_csFlat);
       _csPos.set(decal.x, surfaceHeightAt(decal.x, decal.z) + SHADOW_DECAL_LIFT, decal.z);
       _csScale.set(decal.radius * 2, decal.radius * 2 * decal.squash, 1);
       _csMatrix.compose(_csPos, _csQuat, _csScale);

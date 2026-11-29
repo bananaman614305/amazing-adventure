@@ -4324,11 +4324,11 @@ try {
       const arr = mesh && mesh.instanceMatrix ? mesh.instanceMatrix.array : null;
       let yaw = null;
       if (arr && arr.length >= 12) {
-        // The instance matrix is column-major: column 2 (elements 8..10) is the
-        // real axis after the flat-then-yaw rotation, so the yaw lives in
-        // (m8, m9). Reading (m8, m10) returned atan2(x, 0) = a constant +/-pi/2
-        // for every sun, which made a still field look like a moving one.
-        yaw = Math.atan2(arr[8], arr[9]);
+        // With the yaw·flat composition the decal is flat on the turf (column 2
+        // is the up normal) and its long axis is column 0 = (cos yaw, 0, -
+        // sin yaw), so the yaw falls out of that column and the scale cancels:
+        // yaw = atan2(-arr[2], arr[0]).
+        yaw = Math.atan2(-arr[2], arr[0]);
       }
       return {
         visible: mesh ? mesh.visible : null,
@@ -5967,14 +5967,12 @@ try {
     const readYaw = (mesh) => {
       if (!mesh || !mesh.instanceMatrix) return null;
       const arr = mesh.instanceMatrix.array;
-      // Matrix is column-major; yaw about Y mixes m02 and m12 relative to flat
-      // rotation. Simpler: decode the quaternion from the upper 3x3 and derive
-      // yaw angle. For a Y-rotation composed with flat, the world-space forward
-      // axis is (m08, m09, m10). yaw = atan2(m08, m10) after flat.
-      // The composed matrix's local X axis after flat+yaw: use m00,m02.
-      // Practical: extract angle from element [8] (x of z-axis) and [10] (z of z-axis).
-      const x = arr[8], z = arr[10];
-      return Math.atan2(x, z);
+      // Matrix is column-major. After the yaw·flat composition the decal is flat
+      // on the turf (column 2 is the up normal) and its long axis is column 0,
+      // (cos yaw, 0, -sin yaw) times the radius, so the scale cancels:
+      // yaw = atan2(-arr[2], arr[0]).
+      const x = arr[0], z = arr[2];
+      return Math.atan2(-z, x);
     };
     env.paintContactShadows('day');
     const yawDay = readYaw(contact);
