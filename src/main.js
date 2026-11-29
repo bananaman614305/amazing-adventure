@@ -40,6 +40,7 @@ import { loadGlb } from './glb.js';
 import { createAdaptiveResolution, MIN_RATIO } from './perf.js';
 import { createQualityTier, QUALITY_LOW, QUALITY_FULL } from './quality.js';
 import { applyAtmosphere, atmosphereAt } from './atmosphere.js';
+import { sunAt } from './sunpath.js';
 import {
   configureRenderer, applyPhaseLook, buildEnvironmentMap, ambientRoomFor, shadowSettings
 } from './graphics.js';
@@ -668,6 +669,9 @@ function syncPhase(force = false) {
   // per-phase baseline first for a single forced phase.
   const skyCurve = applyAtmosphere(environment, clockSeconds);
   if (environment.paintHorizon) environment.paintHorizon(skyCurve);
+  // Round 132: the visible disc, key light and contact shadows now ride the
+  // same curve as the fog. A forced clock reads the curve in this tick.
+  if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
   // Round 122: the shower has a clock-shaped pulse, so painting from the exact
   // seconds (not just the phase) makes a forced clock show the right rain and a
   // tier flip re-derive it from the same number.
@@ -1947,6 +1951,9 @@ function frame() {
   // most frames and costs nothing on a struggling phone.
   const skyCurve = applyAtmosphere(environment, clockSeconds);
   if (environment.paintHorizon) environment.paintHorizon(skyCurve);
+  // Round 132: the visible disc, key light and contact shadows now ride the
+  // same curve as the fog. A forced clock reads the curve in this tick.
+  if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
   // Round 123: rain is clock-shaped and wetness follows it, so the shower and
   // the damp stone must repaint every frame. syncPhase() returns early when the
   // phase is unchanged, so without this the rain froze at one pulse per phase

@@ -4,6 +4,7 @@ import { MOON_DISTANCE, MOON_CORE_RADIUS, MOON_GLOW_RADIUS, MOON_COLOR,
   MOON_PHASE_VISIBILITY, moonVisibility, MOON_POSITION, moonDiscPosition,
   MOON_GLOW_OPACITY } from './moon.js';
 import { moonHaloDescriptor, moonHaloStrength, moonHaloEnabled } from './moonhalo.js';
+import { quantiseSun, sameSun } from './sunpath.js';
 import { glassHaloDescriptor, glassHaloStrength, glassHaloEnabled } from './glasshalo.js';
 import { CLOUD_COUNT, CLOUD_FIELD_RADIUS, CLOUD_SEED, cloudPositions,
   CLOUD_PHASE_OPACITY, cloudOpacity, CLOUD_BASE_COLOR, cloudColor,
@@ -453,6 +454,10 @@ export function buildWorld(renderer) {
   }
   paintPassers('day', 'full');
 
+  // Round 132: the most recent sun point, seeded with the day anchor so the
+  // first passers frame is the authored daylight look before any curve arrives.
+  let sunCurvePoint = PHASE_LOOKS.day.sunPosition;
+
   function updatePassers(dt) {
     // No per-frame work when the layer is off: on the low tier the draw calls
     // are gone and at night the layer is transparent, so the loop is skipped
@@ -462,12 +467,16 @@ export function buildWorld(renderer) {
     // Same cap as the other drifting fields: a tab that was backgrounded for a
     // minute must not teleport the shadows across the plaza in one frame.
     passerTime += Math.min(dt, 0.1);
-    const look = PHASE_LOOKS[environment.phase];
-    if (!look || !look.sunPosition) {
+    // Round 132: the passers ride the continuous sun point, not the phase
+    // constant, so their ground shadows turn with the visible light instead of
+    // waiting for the next phase change. buildWorld seeds this with the day
+    // anchor and applySunCurve keeps it current on every frame.
+    const point = sunCurvePoint;
+    if (!Array.isArray(point) || point.length < 3) {
       passerGroup.visible = false;
       return;
     }
-    layoutPassers(look.sunPosition);
+    layoutPassers(point);
   }
 
   let starTime = 0;
@@ -7082,6 +7091,64 @@ export function buildWorld(renderer) {
   }
   paintContactShadows('day', 'full');
 
+  /**
+   * Round 132: write a continuous sun direction, disc brightness/colour and key
+   * intensity onto the built world. A value is the record from src/sunpath.js;
+   * a phase string remains valid for the older harness checks and build code.
+   * The light's target sits at `shadowCentre`, so the authored point must carry
+   * the same X/Z offset to keep the DIRECTION exactly as painted on the dome.
+   */
+  function applySunCurve(value, tier = environment.quality) {
+    const object = value && typeof value === 'object' ? value : null;
+    const phaseId = object
+      ? (typeof object.phase === 'string' ? object.phase : environment.phase)
+      : value;
+    const phase = typeof phaseId === 'string' && PHASE_LOOKS[phaseId] ? phaseId : 'day';
+    const look = PHASE_LOOKS[phase];
+    // Remember the requested curve even on low so a tier flip back to full
+    // resumes the exact look rather than waiting for the next frame.
+    if (object) sunCurveLastValue = object;
+    if (tier === 'low' || !object) {
+      sunCurvePoint = look.sunPosition;
+      if (!object) {
+        sunLastDir = null;
+        paintSun(look.sunColor, sunDiskIntensity(phase), look.sunPosition);
+        setSunBase(look.sunIntensity);
+        sun.color.setHex(look.sunColor);
+        const aim = environment.shadowCentre || { x: 0, z: 0 };
+        sun.position.set(
+          look.sunPosition[0] + aim.x, look.sunPosition[1], look.sunPosition[2] + aim.z
+        );
+        placeContactShadows(look.sunPosition);
+      }
+      return object;
+    }
+    const point = Array.isArray(object.point) && object.point.length >= 3
+      && object.point.every((n) => Number.isFinite(n)) ? object.point : look.sunPosition;
+    const disc = Number.isFinite(object.disc)
+      ? Math.min(1, Math.max(0, object.disc)) : sunDiskIntensity(phase);
+    const colour = Number.isFinite(object.color) ? object.color >>> 0 : look.sunColor;
+    const intensity = Number.isFinite(object.intensity) && object.intensity >= 0
+      ? object.intensity : look.sunIntensity;
+    sunCurvePoint = point;
+    paintSun(colour, disc, point);
+    sun.color.setHex(colour);
+    // The dapple re-writes sun.intensity from this base every frame, so the
+    // curve must move the BASE rather than the dappled result.
+    setSunBase(intensity);
+    const aim = environment.shadowCentre || { x: 0, z: 0 };
+    sun.position.set(point[0] + aim.x, point[1], point[2] + aim.z);
+    // Re-aim the whole contact-shadow field only on a real direction change;
+    // quantisation keeps a slow-moving sun from re-uploading a buffer 60x/second.
+    const dir = quantiseSun(point);
+    if (!sunLastDir || !sameSun(dir, sunLastDir)) {
+      placeContactShadows(point);
+      sunLastDir = dir;
+      sunRepaintCount += 1;
+    }
+    return object;
+  }
+
   // --- Roof shingles ---------------------------------------------------
   // The shingle field dresses the MODELLED roofs, not the procedural slabs the
   // stand-ins use: upgradeHouse() and upgradeMarketStalls() hide those slabs
@@ -7378,6 +7445,14 @@ export function buildWorld(renderer) {
   }
   paintMeadow('day');
 
+  // Round 132: the continuous sun has its own repaint cache. Painting the disc
+  // is cheap; rebuilding every contact-shadow instance matrix is not, so the
+  // aim only follows the light when its quantised direction actually moves.
+  // `sunCurveLastValue` is kept for tier flips, exactly like the ridge cache.
+  let sunCurveLastValue = 'day';
+  let sunLastDir = null;
+  let sunRepaintCount = 0;
+
   const environment = {
     scene,
     quality: 'full',
@@ -7431,6 +7506,22 @@ export function buildWorld(renderer) {
     sun,
     fill,
     moon,
+    // Round 132: the continuous sun curve. main.js calls this next to
+    // applyAtmosphere on every frame (and in syncPhase, so a forced clock reads
+    // the curve in the same tick). The low tier deliberately ignores the curve
+    // and keeps the phase anchors that applyPhase installed.
+    applySunCurve(value, tier = environment.quality) {
+      return applySunCurve(value, tier);
+    },
+    get sunCurve() {
+      return sunCurveLastValue;
+    },
+    get sunCurveOn() {
+      return environment.quality !== 'low';
+    },
+    get sunRepaintCount() {
+      return sunRepaintCount;
+    },
     // Round 89: cloud dapple. The frame loop calls this once per frame so the
     // sun dims and recovers smoothly with the drifting layer; the value is a
     // fraction of the phase's authored sun, never a standing number.
@@ -8009,6 +8100,12 @@ export function buildWorld(renderer) {
       paintHorizon(environment.quality === 'low'
         ? environment.phase
         : (horizonLastValue || environment.phase));
+      // Round 132: the sun curve follows the same rule as the ridge. Low tier
+      // re-derives the phase anchors; full tier resumes the last curve value so
+      // a flip never leaves a blended disc or a turned shadow field standing.
+      if (environment.applySunCurve) environment.applySunCurve(
+        environment.quality === 'low' ? environment.phase : (environment.sunCurve || environment.phase),
+        environment.quality);
       if (environment.paintMoss) environment.paintMoss(environment.phase);
       if (environment.paintContactShadows) environment.paintContactShadows(environment.phase);
       if (environment.paintKerb) environment.paintKerb();

@@ -4236,6 +4236,196 @@ try {
     JSON.stringify(sd.dims.map((d) => Number(d.toFixed(3)))));
   await capture(page, 'round89-sky-dressing.png');
 
+  // --- Round 132: the sun rides the same continuous curve as the fog ---------
+  // The visible disc, the key light and the contact-shadow aim used to jump at
+  // three clock readings. They now travel on the continuous sun curve, with a
+  // quantised repaint cache and a low-tier phase constant.
+  const sunCurve = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    const startClock = api.getClock();
+    const { sunAt, sunUnit, quantiseSun, sameSun } = await import('./src/sunpath.js');
+    api.quality.set('full');
+    const byName = (name) => {
+      let found = null;
+      api.scene.traverse((o) => { if (o.name === name) found = o; });
+      return found;
+    };
+    const readSun = () => {
+      const disc = byName('sky-sun') || byName('sun-disc') || byName('sunDisc');
+      // Fall back to the environment disc if the name differs.
+      const sunDisc = api.environment.sunDisc || disc;
+      const glow = sunDisc ? sunDisc.children[0] : null;
+      const core = sunDisc ? sunDisc.children[1] : null;
+      const p = sunDisc ? sunDisc.position : null;
+      const distance = p ? Math.hypot(p.x, p.y, p.z) : null;
+      const alignment = (p && api.environment.sun)
+        ? (() => {
+            const lp = api.environment.sun.position;
+            const dx = lp.x - api.environment.shadowCentre.x;
+            const dz = lp.z - api.environment.shadowCentre.z;
+            const lx = dx, ly = 0, lz = dz;
+            const lLen = Math.hypot(lx, ly, lz) || 1;
+            const sx = p.x / (distance || 1);
+            const sy = p.y / (distance || 1);
+            const sz = p.z / (distance || 1);
+            return (lx / lLen) * sx + (ly / lLen) * sy + (lz / lLen) * sz;
+          })()
+        : null;
+      return {
+        visible: sunDisc ? sunDisc.visible : null,
+        distance: distance !== null ? Number(distance.toFixed(6)) : null,
+        alignment: alignment !== null ? Number(alignment.toFixed(6)) : null,
+        coreOpacity: core ? Number(core.material.opacity.toFixed(6)) : null,
+        glowOpacity: glow ? Number(glow.material.opacity.toFixed(6)) : null,
+        color: core ? Number(core.material.color.getHex()) : null
+      };
+    };
+    const readLight = () => {
+      const sun = api.environment.sun;
+      const target = { x: 0, y: 0, z: 0 };
+      const sc = api.environment.shadowCentre || target;
+      const pos = sun.position;
+      const dx = sc.x - pos.x;
+      const dy = target.y - pos.y;
+      const dz = sc.z - pos.z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      return {
+        intensity: Number(sun.intensity.toFixed(6)),
+        color: Number(sun.color.getHex()),
+        direction: [Number((dx / len).toFixed(6)), Number((dy / len).toFixed(6)), Number((dz / len).toFixed(6))],
+        position: [Number(pos.x.toFixed(6)), Number(pos.y.toFixed(6)), Number(pos.z.toFixed(6))]
+      };
+    };
+    const readContact = () => {
+      const mesh = byName('ContactShadows') || api.environment.contactShadows;
+      const arr = mesh && mesh.instanceMatrix ? mesh.instanceMatrix.array : null;
+      let yaw = null;
+      if (arr && arr.length >= 12) {
+        yaw = Math.atan2(arr[8], arr[10]);
+      }
+      return {
+        visible: mesh ? mesh.visible : null,
+        opacity: mesh && mesh.material ? Number(mesh.material.opacity.toFixed(6)) : null,
+        count: mesh ? (mesh.count || 0) : 0,
+        yaw: yaw !== null ? Number(yaw.toFixed(6)) : null
+      };
+    };
+    const sample = (seconds) => {
+      api.setClock(seconds);
+      const c = sunAt(seconds);
+      return {
+        clock: Number(api.getClock().toFixed(6)),
+        phase: api.environment.phase,
+        sun: readSun(),
+        light: readLight(),
+        contact: readContact(),
+        repaintCount: api.environment.sunRepaintCount,
+        curve: {
+          point: c.point.map((n) => Number(n.toFixed(6))),
+          disc: Number(c.disc.toFixed(6)),
+          intensity: Number(c.intensity.toFixed(6)),
+          color: Number(c.color)
+        }
+      };
+    };
+    const dusk70 = sample(70);
+    const dusk88 = sample(88);
+    const dusk100 = sample(100);
+    const pre70 = sample(69.9);
+    const post70 = sample(70.1);
+    const pre105 = sample(104.9);
+    const post105 = sample(105.1);
+    const boundaryDelta = (a, b) => Math.hypot(
+      a.contact.yaw - b.contact.yaw,
+      a.light.direction[0] - b.light.direction[0],
+      a.light.direction[1] - b.light.direction[1],
+      a.light.direction[2] - b.light.direction[2]);
+    // Cache test: find one same-cell pair and one different-cell pair.
+    let samePair = null;
+    let diffPair = null;
+    for (let ta = 0; ta < 180 && (!samePair || !diffPair); ta += 0.25) {
+      for (let tb = ta + 0.25; tb < 180 && (!samePair || !diffPair); tb += 0.25) {
+        const qa = quantiseSun(sunAt(ta).point);
+        const qb = quantiseSun(sunAt(tb).point);
+        if (!samePair && sameSun(qa, qb)) samePair = [ta, tb];
+        if (!diffPair && !sameSun(qa, qb)) diffPair = [ta, tb];
+      }
+    }
+    api.setClock(samePair[0]);
+    const countBeforeSame = api.environment.sunRepaintCount;
+    api.setClock(samePair[1]);
+    const countAfterSame = api.environment.sunRepaintCount;
+    api.setClock(diffPair[0]);
+    const countBeforeDiff = api.environment.sunRepaintCount;
+    api.setClock(diffPair[1]);
+    const countAfterDiff = api.environment.sunRepaintCount;
+    // Low tier.
+    api.setClock(100);
+    api.quality.set('low');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const low = { sun: readSun(), light: readLight(), contact: readContact(), phase: api.environment.phase };
+    // Full re-derive.
+    api.quality.set('full');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    api.setClock(100);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const restored = { sun: readSun(), light: readLight(), contact: readContact(), curve: sunAt(100) };
+    // Restore.
+    api.quality.set(startTier);
+    if (startAdaptive) api.quality.setAdaptive(true);
+    api.setClock(startClock);
+    return {
+      dusk70, dusk88, dusk100, pre70, post70, pre105, post105,
+      samePair, diffPair, countBeforeSame, countAfterSame, countBeforeDiff, countAfterDiff,
+      low, restored, boundaryDelta70: boundaryDelta(pre70, post70), boundaryDelta105: boundaryDelta(pre105, post105),
+      startTier, startAdaptive
+    };
+  });
+  const sc = sunCurve;
+  checks.check('the sun disc is visible at 70s, 88s and 100s',
+    sc.dusk70.sun.visible === true && sc.dusk88.sun.visible === true && sc.dusk100.sun.visible === true,
+    JSON.stringify({ visible: [sc.dusk70.sun.visible, sc.dusk88.sun.visible, sc.dusk100.sun.visible] }));
+  checks.check('the visible disc tracks the curve at 70s, 88s and 100s',
+    sc.dusk70.sun.distance !== null &&
+      Math.abs(sc.dusk70.sun.distance - 100) < 1e-3 &&
+      sc.dusk70.sun.alignment !== null && sc.dusk70.sun.alignment > 0.999 &&
+      sc.dusk88.sun.alignment > 0.999 && sc.dusk100.sun.alignment > 0.999,
+    JSON.stringify({ distance: sc.dusk70.sun.distance, alignment: [sc.dusk70.sun.alignment, sc.dusk88.sun.alignment, sc.dusk100.sun.alignment] }));
+  checks.check('the sun moves inside one phase (70s vs 100s light direction)',
+    Math.hypot(sc.dusk70.light.direction[0] - sc.dusk100.light.direction[0],
+      sc.dusk70.light.direction[1] - sc.dusk100.light.direction[1],
+      sc.dusk70.light.direction[2] - sc.dusk100.light.direction[2]) > 0.05,
+    JSON.stringify({ from: sc.dusk70.light.direction, to: sc.dusk100.light.direction }));
+  checks.check('no sun step across the dusk boundary (69.9s vs 70.1s)',
+    sc.boundaryDelta70 < 0.05,
+    JSON.stringify({ delta: sc.boundaryDelta70 }));
+  checks.check('no sun step across the night boundary (104.9s vs 105.1s)',
+    sc.boundaryDelta105 < 0.05,
+    JSON.stringify({ delta: sc.boundaryDelta105 }));
+  checks.check('the contact-shadow aim moves inside one phase',
+    Math.abs(sc.dusk70.contact.yaw - sc.dusk100.contact.yaw) > 0.05,
+    JSON.stringify({ from: sc.dusk70.contact.yaw, to: sc.dusk100.contact.yaw }));
+  checks.check('the contact-shadow cache skips a repaint on the same quantised cell',
+    sc.countAfterSame === sc.countBeforeSame,
+    JSON.stringify({ before: sc.countBeforeSame, after: sc.countAfterSame, pair: sc.samePair }));
+  checks.check('the contact-shadow cache repaints when the quantised cell changes',
+    sc.countAfterDiff > sc.countBeforeDiff,
+    JSON.stringify({ before: sc.countBeforeDiff, after: sc.countAfterDiff, pair: sc.diffPair }));
+  checks.check('the low tier paints the dusk phase constant, not the curve',
+    sc.low.phase === 'dusk' &&
+      Math.abs(sc.low.light.direction[0] - (-18 / Math.hypot(-18, 7, 6))) < 1e-3 &&
+      Math.abs(sc.low.light.direction[1] - (7 / Math.hypot(-18, 7, 6))) < 1e-3 &&
+      Math.abs(sc.low.light.direction[2] - (6 / Math.hypot(-18, 7, 6))) < 1e-3 &&
+      Math.abs(sc.low.contact.yaw - sc.dusk100.contact.yaw) > 1e-4,
+    JSON.stringify({ low: sc.low, full100: sc.dusk100.light.direction }));
+  checks.check('flipping back to full re-derives the blended sun',
+    sc.restored.sun.alignment !== null && sc.restored.sun.alignment > 0.999 &&
+      Math.abs(sc.restored.light.intensity - sc.restored.curve.intensity) < 1e-3,
+    JSON.stringify({ intensity: sc.restored.light.intensity, curve: sc.restored.curve.intensity }));
+  await capture(page, 'round89-sky-dressing.png');
+
   // --- 28n5. Passing clouds (round 98) -------------------------------------
   // Round 98 hangs five nearby cloud discs over the plaza and gives each one a
   // soft footprint shadow on the ground, so a clear day has something drifting
