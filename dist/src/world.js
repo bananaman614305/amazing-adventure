@@ -3133,22 +3133,24 @@ export function buildWorld(renderer) {
       for (const mesh of entry.branchMeshes) {
         mesh.visible = budget.branches > 0;
       }
-      // One surviving lobe is only about two-thirds the width of the seven-lobe
-      // crown, so on the low tier it would read as a tree that shrank when the
-      // tier dropped. That single lobe is scaled up to keep the crown's
-      // footprint while still costing one draw call. The allowed scale comes
-      // from the lobe's own geometry and offset rather than a constant: the
-      // scaling must stop at the stand-in crown radius the tree collider was
-      // authored against, and a v1 canopy that already fills that radius gets
-      // no scale at all. The full tier always resets the scale, so a flip back
-      // cannot leave an oversized lobe behind.
+      // One surviving lobe is narrower than the seven-lobe crown, so on the low
+      // tier it would read as a tree that shrank when the tier dropped. That
+      // single lobe is grown to keep the crown's footprint while still costing
+      // one draw call.
+      //
+      // The lobes' positions are baked into their vertices (the Blender export
+      // leaves every object at the origin), so a plain mesh scale would grow
+      // the lobe about the tree's base: the crown would climb the trunk and
+      // detach from it. Instead the lobe grows about its own centre -- the
+      // mesh position is shifted by `centre * (1 - scale)` so the centre stays
+      // exactly where it was authored -- and the scale is bounded so the
+      // horizontal reach `|centre| + scale * radius` stops at the stand-in
+      // crown radius the tree collider was authored against. A v1 canopy that
+      // already fills that radius gets no scale at all. The full tier resets
+      // position and scale on every lobe, so a flip back cannot leave an
+      // oversized or displaced lobe behind.
       const single = budget.clusters === 1 ? entry.canopyMeshes[0] : null;
       if (single) {
-        // The lobe's offset is baked into its vertices (the Blender export
-        // leaves every object at the origin), so the horizontal reach after a
-        // scale s is s * (|centre| + radius) measured from the sphere's own
-        // centre, not s * radius. Solving that against the crown radius is
-        // what keeps the grown lobe inside the collider.
         const geometry = single.geometry;
         if (geometry && !geometry.boundingSphere &&
             typeof geometry.computeBoundingSphere === 'function') {
@@ -3156,15 +3158,21 @@ export function buildWorld(renderer) {
         }
         const sphere = geometry && geometry.boundingSphere;
         const ownRadius = sphere ? sphere.radius : 0;
-        const offsetX = (sphere ? sphere.center.x : 0) * single.scale.x + single.position.x;
-        const offsetZ = (sphere ? sphere.center.z : 0) * single.scale.z + single.position.z;
-        const reach = ownRadius + Math.hypot(offsetX, offsetZ);
-        const allowed = reach > 1e-6
-          ? Math.max(1, Math.min(1.5, treeCrownRadius / reach)) : 1;
+        const reach = sphere ? Math.hypot(sphere.center.x, sphere.center.z) : 0;
+        const allowed = ownRadius > 1e-6
+          ? Math.max(1, Math.min(1.5, (treeCrownRadius - reach) / ownRadius)) : 1;
         single.scale.setScalar(allowed);
+        if (sphere) {
+          single.position.set(
+            sphere.center.x * (1 - allowed),
+            sphere.center.y * (1 - allowed),
+            sphere.center.z * (1 - allowed));
+        }
       }
       for (const mesh of entry.canopyMeshes) {
-        if (mesh !== single) mesh.scale.setScalar(1);
+        if (mesh === single) continue;
+        if (mesh.scale.x !== 1) mesh.scale.setScalar(1);
+        if (mesh.position.lengthSq() !== 0) mesh.position.set(0, 0, 0);
       }
     }
     dressStandinsForTier(tier);
