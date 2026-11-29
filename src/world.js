@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildStarField, starFieldOpacity, starTwinkle } from './stars.js';
+import { buildStarField, starFieldOpacity, starFieldOpacityAt, starTwinkle } from './stars.js';
 import { MOON_DISTANCE, MOON_CORE_RADIUS, MOON_GLOW_RADIUS, MOON_COLOR,
   MOON_PHASE_VISIBILITY, moonVisibility, MOON_POSITION, moonDiscPosition,
   MOON_GLOW_OPACITY } from './moon.js';
@@ -72,7 +72,7 @@ import { roomGlowDecals, roomGlowStrength, roomGlowEnabled, ROOMGLOW_RECESS } fr
 import { roomToneFor, roomToneSpread as roomToneSpreadOf } from './roomtone.js';
 import { wetStreakDecals, wetStreakStrength, wetStreakEnabled, WETSTREAK_LIFT } from './wetstreak.js';
 import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive, wetStreakOpacity, wetStreakVisible } from './wetness.js';
-import { nightFraction } from './daynight.js';
+import { nightFraction, phaseAt } from './daynight.js';
 import { lampHalos, lampHaloStrength, lampHaloEnabled, lampHaloSpread as lampHaloSpreadOf } from './lamphalo.js';
 import { plazaKerbSpec, lanePlinthSpec, kerbEnabled, plinthEnabled, PLAZA_KERB_MAJOR, PLAZA_KERB_TUBE, PLAZA_KERB_SEGMENTS, PLAZA_KERB_TUBE_SEGMENTS } from './kerb.js';
 import { WALL_TRIM, wallTrimLayout, wallTrimEnabled } from './walltrim.js';
@@ -7576,6 +7576,23 @@ export function buildWorld(renderer) {
       starTime += dt;
       starField.material.size = 0.9 * starTwinkle(0, starTime);
     },
+    // Round 134: the star field's opacity blends across phase boundaries
+    // instead of stepping, so the dome never pops between night and day. The
+    // value comes from starFieldOpacityAt(clock), which is total and pure.
+    starClock: 0,
+    paintStars(seconds) {
+      const t = Number.isFinite(seconds) ? seconds : 0;
+      environment.starClock = t;
+      if (!environment.starField) return;
+      // Low tier keeps the phase anchors (no per-frame blend cost beyond the
+      // one opacity write, which is already free); full tier blends.
+      const op = environment.quality === 'low'
+        ? starFieldOpacity(phaseAt(t).id)
+        : starFieldOpacityAt(t);
+      const safe = Math.max(0, Math.min(1, Number.isFinite(op) ? op : 0));
+      environment.starField.material.opacity = safe;
+      environment.starField.visible = safe > 0;
+    },
     updateClouds(dt) {
       cloudTime += dt;
       for (let i = 0; i < cloudMeshes.length; i += 1) {
@@ -8112,6 +8129,9 @@ export function buildWorld(renderer) {
         environment.moon.intensity = low ? 0 : moonLevel;
         environment.moon.visible = !low && moonLevel > 0;
       }
+      // Round 134: re-derive the star field's blended opacity on a tier flip so
+      // a struggling phone never leaves a mid-fade dome standing.
+      if (environment.paintStars) environment.paintStars(environment.starClock);
       // Plaza AO only multiplies indirect light and is a static texture sample
       // on existing UVs, so round 105 keeps it on at every tier. It is still
       // re-derived here rather than left alone, so a flip back from low restores

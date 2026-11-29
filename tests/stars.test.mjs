@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import {
   STAR_COUNT, STAR_FIELD_RADIUS, STAR_MIN_ELEVATION, STAR_SEED,
   STAR_PHASE_VISIBILITY, mulberry32, starPositions, starVisibility,
-  starTwinkle, starColor, starSize, buildStarField, starFieldOpacity
+  starTwinkle, starColor, starSize, buildStarField, starFieldOpacity,
+  starFieldOpacityAt
 } from '../src/stars.js';
 
 test('mulberry32 is deterministic and lands in 0..1', () => {
@@ -98,4 +99,37 @@ test('starFieldOpacity clamps and falls back to dark', () => {
   assert.equal(starFieldOpacity('dusk'), 0.22);
   assert.equal(starFieldOpacity('night'), 1);
   assert.equal(starFieldOpacity('nonsense'), 0);
+});
+
+test('starFieldOpacityAt equals the phase value at mid-phase', () => {
+  assert.equal(starFieldOpacityAt(35), starFieldOpacity('day'));
+  assert.equal(starFieldOpacityAt(87.5), starFieldOpacity('dusk'));
+  assert.equal(starFieldOpacityAt(142.5), starFieldOpacity('night'));
+  assert.ok(Math.abs(starFieldOpacityAt(35) - 0) < 1e-9);
+  assert.ok(Math.abs(starFieldOpacityAt(87.5) - 0.22) < 1e-9);
+  assert.ok(Math.abs(starFieldOpacityAt(142.5) - 1) < 1e-9);
+});
+
+test('starFieldOpacityAt is continuous across each boundary', () => {
+  assert.ok(Math.abs(starFieldOpacityAt(69.9) - starFieldOpacityAt(70.1)) < 0.05);
+  assert.ok(Math.abs(starFieldOpacityAt(104.9) - starFieldOpacityAt(105.1)) < 0.05);
+  assert.ok(Math.abs(starFieldOpacityAt(179.9) - starFieldOpacityAt(0.1)) < 0.05);
+});
+
+test('starFieldOpacityAt rises through the dusk fade', () => {
+  const v = starFieldOpacityAt(80);
+  assert.ok(v >= 0.22 && v <= 1, `expected fade value between dusk and night, got ${v}`);
+});
+
+test('starFieldOpacityAt never produces NaN on junk input', () => {
+  assert.equal(starFieldOpacityAt(NaN), 0);
+  assert.ok(Number.isFinite(starFieldOpacityAt(Infinity)));
+  assert.ok(Number.isFinite(starFieldOpacityAt(-Infinity)));
+  assert.equal(starFieldOpacityAt('x'), 0);
+});
+
+test('starFieldOpacityAt is deterministic', () => {
+  for (const t of [0, 35, 70, 80, 105, 150, 179.9, 180, 360]) {
+    assert.equal(starFieldOpacityAt(t), starFieldOpacityAt(t));
+  }
 });

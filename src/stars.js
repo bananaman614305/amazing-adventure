@@ -12,6 +12,8 @@
 // Positions are deterministic (seeded) so a screenshot taken twice looks the
 // same and a save never changes the sky. There is no Math.random in the sim.
 
+import { phaseAt, wrapClock } from './daynight.js';
+
 /** How many points the field carries. Cheap either way; 260 reads as a real
  *  sky without crowding the dome on a phone. */
 export const STAR_COUNT = 260;
@@ -25,6 +27,14 @@ export const STAR_MIN_ELEVATION = 0.06;
 
 /** Seed for the position generator. Fixed so the field is identical every run. */
 export const STAR_SEED = 0x9e3779b9;
+
+/**
+ * Half-width of a star-field fade window, in seconds. Stars do not step at a
+ * phase boundary; they blend across the window so the dome never pops between
+ * night and day. Twelve seconds out of a 180-second cycle is long enough to
+ * read as a fade and short enough to stay imperceptible in play.
+ */
+export const STAR_BLEND_WINDOW = 12;
 
 /**
  * A small deterministic PRNG (mulberry32). Returns a function yielding 0..1.
@@ -163,4 +173,58 @@ export function buildStarField(count = STAR_COUNT, seed = STAR_SEED) {
  */
 export function starFieldOpacity(phaseId) {
   return Math.max(0, Math.min(1, starVisibility(phaseId)));
+}
+
+/**
+ * Which phase boundary (if any) the clock is currently crossing, and how far
+ * through the crossing it is. The boundary at 180 wraps around to 0, so early-
+ *  morning clocks are mapped forward into the window before measuring progress.
+ *  Returns {from, to, u} with u eased 0..1 across the window, or null outside
+ *  every window so callers can fall back to the plain phase value.
+ */
+function starTransition(seconds, window = STAR_BLEND_WINDOW) {
+  const t = wrapClock(seconds);
+  const half = window / 2;
+  const trans = [
+    { at: 70, from: 'day', to: 'dusk' },
+    { at: 105, from: 'dusk', to: 'night' },
+    { at: 180, from: 'night', to: 'day' },
+  ];
+  for (const tr of trans) {
+    let dist = Math.abs(t - tr.at);
+    if (tr.at === 180) dist = Math.min(Math.abs(t - 180), t);
+    if (dist < half) {
+      let pos = t;
+      if (tr.at === 180 && t < half) pos = t + 180;
+      const start = tr.at - half;
+      const end = tr.at + half;
+      const raw = (pos - start) / (end - start);
+      const u = Math.min(1, Math.max(0, raw));
+      const eased = u * u * (3 - 2 * u);
+      return { from: tr.from, to: tr.to, u: eased };
+    }
+  }
+  return null;
+}
+
+/**
+ * Field opacity for an absolute clock time, blending across phase boundaries
+ * instead of stepping. Halfway through a boundary window the value is eased
+ * from the outgoing phase's opacity to the incoming one; outside windows it is
+ * exactly the current phase's opacity. A non-finite clock reads as day (0), so
+ * this never returns NaN.
+ */
+export function starFieldOpacityAt(seconds, window = STAR_BLEND_WINDOW) {
+  if (!Number.isFinite(seconds)) {
+    // A junk clock reads as midnight's twin: day, so the field is dark rather
+    // than NaN or stuck mid-fade at the wrap boundary.
+    return starFieldOpacity('day');
+  }
+  const tr = starTransition(seconds, window);
+  if (tr === null) {
+    return starFieldOpacity(phaseAt(wrapClock(seconds)).id);
+  }
+  const a = starFieldOpacity(tr.from);
+  const b = starFieldOpacity(tr.to);
+  return a + (b - a) * tr.u;
 }

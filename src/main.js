@@ -676,6 +676,10 @@ function syncPhase(force = false) {
   // Round 133: the moon disc and the moonlight key share one continuous path,
   // so a forced clock reads both in this tick and they can never drift apart.
   if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality);
+  // Round 134: the star field blends across phase boundaries, so a forced
+  // clock paints the blended opacity in this tick rather than the phase
+  // anchor applyPhase() installed.
+  if (environment.paintStars) environment.paintStars(clockSeconds);
   // Round 122: the shower has a clock-shaped pulse, so painting from the exact
   // seconds (not just the phase) makes a forced clock show the right rain and a
   // tier flip re-derive it from the same number.
@@ -1961,6 +1965,10 @@ function frame() {
   // Round 133: the moon disc and the moonlight key share one continuous path,
   // so a forced clock reads both in this tick and they can never drift apart.
   if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality);
+  // Round 134: the star field blends across phase boundaries, so a forced
+  // clock paints the blended opacity in this tick rather than the phase
+  // anchor applyPhase() installed.
+  if (environment.paintStars) environment.paintStars(clockSeconds);
   // Round 123: rain is clock-shaped and wetness follows it, so the shower and
   // the damp stone must repaint every frame. syncPhase() returns early when the
   // phase is unchanged, so without this the rain froze at one pulse per phase
