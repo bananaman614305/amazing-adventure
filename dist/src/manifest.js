@@ -39,6 +39,7 @@ export const REQUIRED_FILES = [
   'src/ambient.js',
   'src/daynight.js',
   'src/atmosphere.js',
+  'src/sunpath.js',
   'src/stars.js',
   'src/moon.js',
   'src/moonhalo.js',
