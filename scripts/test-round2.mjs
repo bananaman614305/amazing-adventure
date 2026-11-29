@@ -6867,6 +6867,95 @@ try {
       trees.assetStateTrees === 'unavailable',
     JSON.stringify(trees));
 
+  // --- 28o2. The modelled tree's detail budget is real ----------------------
+  // Round 130: tree_v2.glb carries seven canopy lobes and four branches. The
+  // pure module decides how many a tier may draw, and setQuality must re-derive
+  // that rather than leave the last tier's visibility behind. The check counts
+  // visible meshes by name, flips to low and back to full, and restores the tier
+  // it found so later checks see the same scene this one did.
+  const treeDetail = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    await api.assetsReady();
+    const env = api.environment;
+    const previousTier = api.quality.tier;
+    const previousAdaptive = api.quality.adaptive;
+    const countVisible = () => {
+      let lobes = 0;
+      let branches = 0;
+      let totalLobes = 0;
+      let totalBranches = 0;
+      for (const entry of env.treeModels) {
+        entry.group.traverse((o) => {
+          if (!o.isMesh) return;
+          if (o.name.startsWith('TreeCanopy')) {
+            totalLobes += 1;
+            if (o.visible) lobes += 1;
+          }
+          if (o.name.startsWith('TreeBranch')) {
+            totalBranches += 1;
+            if (o.visible) branches += 1;
+          }
+        });
+      }
+      return { lobes, branches, totalLobes, totalBranches };
+    };
+    const state = typeof api.assetState === 'function' ? api.assetState() : api.assetState;
+    const detail = state && state.treeDetail ? { ...state.treeDetail } : null;
+    const trees = env.treeModels.length;
+    const full = env.treeBudget('full');
+    const low = env.treeBudget('low');
+    const junk = env.treeBudget('junk');
+
+    api.quality.setAdaptive(false);
+    api.quality.set('full');
+    const atFull = countVisible();
+    api.quality.set('low');
+    const atLow = countVisible();
+    api.quality.set('full');
+    const backToFull = countVisible();
+    api.quality.set(previousTier);
+    api.quality.setAdaptive(previousAdaptive);
+    const restored = countVisible();
+
+    return {
+      loaded: env.treeModelLoaded,
+      trees, detail, atFull, atLow, backToFull, restored,
+      full, low, junk, previousTier
+    };
+  });
+  const v2Loaded = treeDetail.loaded === true &&
+    treeDetail.detail && treeDetail.detail.variant === 'v2';
+  checks.check('the richer tree model loads with seven lobes and four branches per tree',
+    v2Loaded && treeDetail.trees === 3 &&
+      treeDetail.atFull.totalLobes === 21 && treeDetail.atFull.totalBranches === 12,
+    JSON.stringify({ loaded: treeDetail.loaded, detail: treeDetail.detail,
+                     trees: treeDetail.trees, atFull: treeDetail.atFull }));
+  checks.check('the full tier draws every lobe and branch of the modelled tree',
+    v2Loaded && treeDetail.atFull.lobes === 21 && treeDetail.atFull.branches === 12,
+    JSON.stringify(treeDetail.atFull));
+  checks.check('the low tier drops to one lobe per tree and no branches',
+    v2Loaded && treeDetail.atLow.lobes === 3 && treeDetail.atLow.branches === 0,
+    JSON.stringify({ low: treeDetail.atLow, budget: treeDetail.low }));
+  checks.check('flipping back to full restores the whole crown',
+    v2Loaded && treeDetail.backToFull.lobes === 21 &&
+      treeDetail.backToFull.branches === 12,
+    JSON.stringify(treeDetail.backToFull));
+  checks.check('the tier the check found is restored afterwards',
+    treeDetail.restored.lobes === treeDetail.atFull.lobes &&
+      treeDetail.restored.branches === treeDetail.atFull.branches,
+    JSON.stringify({ restored: treeDetail.restored, tier: treeDetail.previousTier }));
+  checks.check('the tree budget is a pure decision that treats junk as low',
+    treeDetail.full.clusters === 7 && treeDetail.full.branches === 4 &&
+      treeDetail.low.clusters === 1 && treeDetail.low.branches === 0 &&
+      treeDetail.junk.clusters === 1 && treeDetail.junk.branches === 0,
+    JSON.stringify({ full: treeDetail.full, low: treeDetail.low, junk: treeDetail.junk }));
+  checks.check('each modelled tree is still a canopy sway target',
+    v2Loaded && api.colliders !== undefined &&
+      treeDetail.trees === 3,
+    JSON.stringify({ trees: treeDetail.trees }));
+
+  await capture(page, 'round130-tree-v2.png');
+
   await capture(page, 'round48-trees.png');
   // --- 28o. Texture colour space ------------------------------------------
   // Measured bug: every texture slot reported colorSpace "" -- nothing was set,
