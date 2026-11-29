@@ -1,16 +1,23 @@
 ## Current task
 
-**Round 140 (window-spill decal composition fix): complete at exact head 0f15c72e580cc08d5daf70f821189614346bb54f.**
-Round 139 left one instanced decal field still using the old `flat·yaw` composition:
-`src/world.js` window-spill pools were built with `_spQuat.copy(_spFlat).multiply(_spYaw)`,
-which tilts the disc's normal off vertical. Fixed to `_spQuat.copy(_spYaw).multiply(_spFlat)`
-(yaw·flat), matching the contact and wall decals. New `scripts/test-round140.mjs`
-confirms all 12 pools lie flat (12/12, 0 tilted) and the mesh is present on
-full tier at night. Unit suite: 1928/1928 pass. dist rebuilt and committed
-(digest 8ced7688...). publish.json written with head 0f15c72. publish-result.json
-is stale and still reports PR #59 at 108c122.
+**Round 141 (work board extracted to a pure module): complete at exact head a5026140e13123b7b669389ce35c29867912092f.**
+New `src/workboard.js` is the single decision layer behind the plaza board:
+slip order, cost sentence, faction name, pay at standing, availability. It reuses
+`repair.js`'s `JOBS`, `canWork` and `payFor`, so the board and NPC offers can
+never drift. `dialogue.js`'s `workMenu` now reads slips from it (board uses
+`workBoard`, NPCs use `workSlip` per job) and `JOB_BOARD_SPEAKER` quotes
+`WORK_BOARD_INTRO`. Added to `REQUIRED_FILES` and manifest regenerated
+(197 required files). New `tests/workboard.test.mjs` holds the contract: slip
+order, cost wording, pay scaling across tiers, availability, junk-input
+totality, determinism. New `scripts/test-round141.mjs` drives the real board:
+opens as a board (not a person), quotes the shared intro, lists the three slips
+in order, Carry spends 2 coins without moving the clock and raises trade, Sweep
+advances the clock and raises keepers, an unaffordable Carry slip stays on the
+board with its canWork reason, quality restored. Unit suite: 1939/1939 pass.
+dist rebuilt and committed. publish.json still points at the stale Round 140
+head 0f15c72 and needs refreshing to a502614 this cycle.
 
 ## Next steps
-1. Audit the remaining instanced decal fields (moss, puddles, cloud shadows, rain splashes) in a repeatable browser check and fix any composition that leaves a normal off vertical.
-2. Retry the mobile suite only if the host recovers; otherwise record it as a host limitation.
-3. Choose the next small playable or visual improvement after the decal audit is clean.
+1. Refresh `/worker/state/outbox/publish.json` with head a502614, commit and end the turn so the supervisor can publish PR-only.
+2. Read `/worker/state/outbox/publish-result.json` next cycle to confirm publication.
+3. Choose the next small playable/visual improvement after the work-board extraction; the decal-field audit browser check is still open if desired.
