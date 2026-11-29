@@ -41,6 +41,7 @@ import { createAdaptiveResolution, MIN_RATIO } from './perf.js';
 import { createQualityTier, QUALITY_LOW, QUALITY_FULL } from './quality.js';
 import { applyAtmosphere, atmosphereAt } from './atmosphere.js';
 import { sunAt } from './sunpath.js';
+import { moonAt } from './moonpath.js';
 import {
   configureRenderer, applyPhaseLook, buildEnvironmentMap, ambientRoomFor, shadowSettings
 } from './graphics.js';
@@ -672,6 +673,9 @@ function syncPhase(force = false) {
   // Round 132: the visible disc, key light and contact shadows now ride the
   // same curve as the fog. A forced clock reads the curve in this tick.
   if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
+  // Round 133: the moon disc and the moonlight key share one continuous path,
+  // so a forced clock reads both in this tick and they can never drift apart.
+  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality);
   // Round 122: the shower has a clock-shaped pulse, so painting from the exact
   // seconds (not just the phase) makes a forced clock show the right rain and a
   // tier flip re-derive it from the same number.
@@ -1954,6 +1958,9 @@ function frame() {
   // Round 132: the visible disc, key light and contact shadows now ride the
   // same curve as the fog. A forced clock reads the curve in this tick.
   if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
+  // Round 133: the moon disc and the moonlight key share one continuous path,
+  // so a forced clock reads both in this tick and they can never drift apart.
+  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality);
   // Round 123: rain is clock-shaped and wetness follows it, so the shower and
   // the damp stone must repaint every frame. syncPhase() returns early when the
   // phase is unchanged, so without this the rain froze at one pulse per phase

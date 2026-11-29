@@ -44,6 +44,7 @@ export const REQUIRED_FILES = [
   'src/moon.js',
   'src/moonhalo.js',
   'src/clouds.js',
+  'src/moonpath.js',
   'src/moonlight.js',
   'src/cloudshadow.js',
   'src/cloudpassers.js',

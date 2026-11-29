@@ -4,12 +4,13 @@ import { MOON_DISTANCE, MOON_CORE_RADIUS, MOON_GLOW_RADIUS, MOON_COLOR,
   MOON_PHASE_VISIBILITY, moonVisibility, MOON_POSITION, moonDiscPosition,
   MOON_GLOW_OPACITY } from './moon.js';
 import { moonHaloDescriptor, moonHaloStrength, moonHaloEnabled } from './moonhalo.js';
+import { moonDirection, MOON_KEYS_NIGHT, MOON_KEY_DISTANCE } from './moonpath.js';
 import { quantiseSun, sameSun } from './sunpath.js';
 import { glassHaloDescriptor, glassHaloStrength, glassHaloEnabled } from './glasshalo.js';
 import { CLOUD_COUNT, CLOUD_FIELD_RADIUS, CLOUD_SEED, cloudPositions,
   CLOUD_PHASE_OPACITY, cloudOpacity, CLOUD_BASE_COLOR, cloudColor,
   cloudSize, cloudDrift } from './clouds.js';
-import { MOONLIGHT_COLOR, moonlightIntensity, moonlightDirection } from './moonlight.js';
+import { MOONLIGHT_COLOR, MOONLIGHT_INTENSITY, moonlightIntensity } from './moonlight.js';
 import { cloudDapple, raisePointToCloud, CLOUD_SHADOW_STRENGTH } from './cloudshadow.js';
 import { passerFootprints, passerAltitude, passerDrift, passerOpacity }
   from './cloudpassers.js';
@@ -1647,8 +1648,16 @@ export function buildWorld(renderer) {
   // its low night intensity, and a second shadow map would double the depth-pass
   // cost for a light nobody can see the edge of.
   const moon = new THREE.DirectionalLight(MOONLIGHT_COLOR, 0);
-  const moonDir = moonlightDirection();
-  moon.position.set(moonDir.x * 22, moonDir.y * 22, moonDir.z * 22);
+  // Round 133: the key now shares the moon disc's authored direction (from
+  // moonAt) instead of a fixed [-0.4, 0.7, 0.3] of its own. Positioned at
+  // MOON_KEY_DISTANCE along the negated direction so the light travels from
+  // the moon toward the world centre; applyMoonCurve re-aims it every frame.
+  const moonDir = moonDirection(MOON_KEYS_NIGHT);
+  moon.position.set(
+    -moonDir[0] * MOON_KEY_DISTANCE,
+    -moonDir[1] * MOON_KEY_DISTANCE,
+    -moonDir[2] * MOON_KEY_DISTANCE
+  );
   moon.castShadow = false;
   moon.visible = false;
   scene.add(moon);
@@ -7149,6 +7158,81 @@ export function buildWorld(renderer) {
     return object;
   }
 
+  // Round 133: the moon rides a continuous path shared by the disc and the key
+  // light, the same way applySunCurve feeds the sun. Before this the disc sat
+  // at a fixed authored dome point while the key light held its own fixed
+  // direction, and a probe measured them 12.49 deg apart at every clock inside
+  // the night window. One sampler (moonAt) now returns a single point and a
+  // single direction; this applier writes both, so the disc and the key cannot
+  // drift apart again. The low tier re-derives the phase anchors (hidden by
+  // day, the authored 49-degree disc by night) so a tier flip never leaves a
+  // half-lit moon standing, and the full tier resumes the last curve value.
+  let moonCurveLastValue = 'day';
+  function applyMoonCurve(value, tier = environment.quality) {
+    const object = value && typeof value === 'object' ? value : null;
+    const phaseId = object
+      ? (typeof object.phase === 'string' ? object.phase : environment.phase)
+      : value;
+    const phase = typeof phaseId === 'string' && PHASE_LOOKS[phaseId] ? phaseId : 'day';
+    const look = PHASE_LOOKS[phase];
+    // Remember the requested curve even on low so a tier flip back to full
+    // resumes the exact look rather than waiting for the next frame.
+    if (object) moonCurveLastValue = object;
+    if (tier === 'low' || !object) {
+      if (!object) {
+        moonCurveLastValue = phase;
+        paintMoon(moonVisibility(phase));
+        if (environment.moon) {
+          const moonLevel = moonlightIntensity(phase);
+          environment.moon.intensity = moonLevel;
+          environment.moon.visible = moonLevel > 0;
+        }
+      }
+      return object;
+    }
+    const point = Array.isArray(object.point) && object.point.length >= 3
+      && object.point.every((n) => Number.isFinite(n)) ? object.point : null;
+    const direction = Array.isArray(object.direction) && object.direction.length >= 3
+      && object.direction.every((n) => Number.isFinite(n)) ? object.direction : null;
+    const eased = Number.isFinite(object.intensity) && object.intensity >= 0
+      ? object.intensity : 0;
+    if (point) {
+      moonDisc.position.set(point[0], point[1], point[2]);
+      moonDisc.lookAt(0, 0, 0);
+      moonCore.material.color.setHex(MOON_COLOR);
+      moonGlow.material.color.setHex(MOON_COLOR);
+      // The disc keeps the phase's authored visibility as its opacity, so dusk
+      // still shows the authored 0.3 hint while the eased intensity scales the
+      // glow halo with the climb rather than snapping it in at 105.
+      const discOpacity = object.phase === 'dusk'
+        ? MOON_PHASE_VISIBILITY.dusk * (0.5 + 0.5 * eased)
+        : moonVisibility(object.phase) * eased;
+      moonCore.material.opacity = discOpacity;
+      moonGlow.material.opacity = MOON_GLOW_OPACITY * discOpacity;
+      moonDisc.visible = discOpacity > 0;
+    }
+    // The key light stores the negated direction (light travels from the moon
+    // toward the world), so the position is the authored point pushed out from
+    // the origin and the target stays at the world centre.
+    if (environment.moon && direction) {
+      environment.moon.position.set(
+        -direction[0] * MOON_KEY_DISTANCE,
+        -direction[1] * MOON_KEY_DISTANCE,
+        -direction[2] * MOON_KEY_DISTANCE
+      );
+    }
+    if (environment.moon) {
+      // moonLightIntensity() takes clock seconds, and the curve record carries
+      // the phase string instead - feed the authored fields, not the function,
+      // so the key brightens as the eased intensity climbs.
+      const base = MOONLIGHT_INTENSITY[object.phase] ?? 0;
+      const moonLevel = base * eased;
+      environment.moon.intensity = moonLevel;
+      environment.moon.visible = moonLevel > 0;
+    }
+    return object;
+  }
+
   // --- Roof shingles ---------------------------------------------------
   // The shingle field dresses the MODELLED roofs, not the procedural slabs the
   // stand-ins use: upgradeHouse() and upgradeMarketStalls() hide those slabs
@@ -7521,6 +7605,18 @@ export function buildWorld(renderer) {
     },
     get sunRepaintCount() {
       return sunRepaintCount;
+    },
+    // Round 133: the continuous moon path, the same contract as the sun curve.
+    // main.js calls this next to applySunCurve on every frame; the low tier
+    // keeps the phase anchors that applyPhase installed.
+    applyMoonCurve(value, tier = environment.quality) {
+      return applyMoonCurve(value, tier);
+    },
+    get moonCurve() {
+      return moonCurveLastValue;
+    },
+    get moonCurveOn() {
+      return environment.quality !== 'low';
     },
     // Round 89: cloud dapple. The frame loop calls this once per frame so the
     // sun dims and recovers smoothly with the drifting layer; the value is a
@@ -8105,6 +8201,12 @@ export function buildWorld(renderer) {
       // a flip never leaves a blended disc or a turned shadow field standing.
       if (environment.applySunCurve) environment.applySunCurve(
         environment.quality === 'low' ? environment.phase : (environment.sunCurve || environment.phase),
+        environment.quality);
+      // Round 133: the moon curve follows the same rule as the sun. Low tier
+      // re-derives the phase anchors; full tier resumes the last curve value so
+      // a flip never leaves a half-lit moon or a mis-aimed key standing.
+      if (environment.applyMoonCurve) environment.applyMoonCurve(
+        environment.quality === 'low' ? environment.phase : (environment.moonCurve || environment.phase),
         environment.quality);
       if (environment.paintMoss) environment.paintMoss(environment.phase);
       if (environment.paintContactShadows) environment.paintContactShadows(environment.phase);
