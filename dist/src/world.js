@@ -76,6 +76,7 @@ import { nightFraction, phaseAt } from './daynight.js';
 import { lampHalos, lampHaloStrength, lampHaloEnabled, lampHaloSpread as lampHaloSpreadOf } from './lamphalo.js';
 import { plazaKerbSpec, lanePlinthSpec, kerbEnabled, plinthEnabled, PLAZA_KERB_MAJOR, PLAZA_KERB_TUBE, PLAZA_KERB_SEGMENTS, PLAZA_KERB_TUBE_SEGMENTS } from './kerb.js';
 import { WALL_TRIM, wallTrimLayout, wallTrimEnabled } from './walltrim.js';
+import { wallShadowRuns, wallShadowDecals, wallShadowOpacity, wallShadowsEnabled, wallShadowYaw } from './wallshadows.js';
 import { WORLD_SIZE, HALF, TERRACE, STEP_HEIGHT, KEY_SPOT, KEY_PICKUP_RANGE, BENCH, floorHeightAt } from './terrain.js';
 import { surfaceHeightAt } from './paving.js';
 import {
@@ -814,6 +815,92 @@ export function buildWorld(renderer) {
     wallTrimMeshes.push(mesh);
   }
   scene.add(wallTrimGroup);
+
+  // --- Border-wall shadow decals -------------------------------------------
+  //
+  // The border walls are the one tall thing in the plaza with no shadow at all:
+  // the trim pieces and the gate hardware castShadow=true, but the five 3.2 m
+  // wall boxes themselves cast nothing (addBox defaults castShadow to false),
+  // so the stone meets the courtyard grass with a bright, hard line. A wall
+  // base is the longest seam of that kind -- exactly the paste-on seam the
+  // contact shadows fix under the props. src/wallshadows.js decides the band
+  // (a soft dark smudge along each wall foot, laid courtyard-side where the
+  // sun can actually reach it); this block only turns the descriptors into one
+  // instanced quad band, and keeps it in one group so the low tier drops it for
+  // the cost of a single visibility flag.
+  const wallShadowGroup = new THREE.Group();
+  wallShadowGroup.name = 'border-wall-shadows';
+  const wallShadowDecalsList = wallShadowDecals(wallShadowRuns(), GATE);
+  const wallShadowGeometry = new THREE.PlaneGeometry(1, 1);
+  const wallShadowMaterial = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: 1,
+    depthWrite: false,
+    fog: true
+  });
+  wallShadowMaterial.name = 'WallShadow';
+  const wallShadowMesh = new THREE.InstancedMesh(
+    wallShadowGeometry, wallShadowMaterial, Math.max(1, wallShadowDecalsList.length)
+  );
+  wallShadowMesh.name = 'border-wall-shadow-band';
+  wallShadowMesh.count = wallShadowDecalsList.length;
+  wallShadowMesh.frustumCulled = false;
+  wallShadowMesh.renderOrder = 1;
+  wallShadowGroup.add(wallShadowMesh);
+  scene.add(wallShadowGroup);
+
+  const _bwMatrix = new THREE.Matrix4();
+  const _bwPos = new THREE.Vector3();
+  const _bwScale = new THREE.Vector3();
+  const _bwQuat = new THREE.Quaternion();
+  const _bwYaw = new THREE.Quaternion();
+  const _bwFlat = new THREE.Quaternion();
+  const _bwUp = new THREE.Vector3(0, 1, 0);
+  _bwFlat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+
+  // The band hugs the wall foot all day, so its positions are fixed; only the
+  // aim follows the sun. Each decal's length axis (local +x, the scaled one of
+  // the unit quad) points away from the light so the field reads as one shadow
+  // direction. The run's own axis matters only for where the centres sit; the
+  // smudge's elongation never does, because a shadow pool stretches along the
+  // light's direction, not along the wall.
+  function placeWallShadows(sunPosition) {
+    for (let i = 0; i < wallShadowDecalsList.length; i += 1) {
+      const decal = wallShadowDecalsList[i];
+      const yaw = wallShadowYaw(sunPosition, decal.x, decal.z);
+      // Flat on the ground, then aimed: the yaw spins the quad about the up
+      // axis and the pitch then lays it onto the surface. The order is
+      // `_bwYaw.multiply(_bwFlat)` rather than the contact shadows' copy(_csFlat)
+      // .multiply(_csYaw): with THREE's left-to-right composition, flat·yaw
+      // would stand the decal's normal horizontal, so yaw·flat is what puts
+      // the quad on the turf with its length axis away from the light.
+      _bwYaw.setFromAxisAngle(_bwUp, yaw);
+      _bwQuat.copy(_bwYaw).multiply(_bwFlat);
+      _bwPos.set(decal.x, surfaceHeightAt(decal.x, decal.z) + SHADOW_DECAL_LIFT, decal.z);
+      // Decal width runs along the shadow direction; the squash is across it,
+      // so a shadow falling at a low sun reads as a stretched pool, and a high
+      // sun as a rounded blob. A centrepiece decal at the run end may cross the
+      // wall line by half a max width, so the band reaches slightly past the
+      // corners the way a real cast shadow would.
+      _bwScale.set(decal.width, 1, decal.width * decal.squash);
+      _bwMatrix.compose(_bwPos, _bwQuat, _bwScale);
+      wallShadowMesh.setMatrixAt(i, _bwMatrix);
+    }
+    wallShadowMesh.instanceMatrix.needsUpdate = true;
+  }
+  placeWallShadows(PHASE_LOOKS.day.sunPosition);
+
+  // Wall decals do not move: the wall foot is the wall foot all day. Only
+  // their strength follows the phase; the aim is re-derived from the phase
+  // sun so a phase change re-aims the band.
+  function paintWallShadows(phaseId, tier = environment.quality) {
+    wallShadowMaterial.opacity = wallShadowOpacity(phaseId);
+    wallShadowMesh.visible = wallShadowDecalsList.length > 0 && wallShadowsEnabled(tier);
+    const look = PHASE_LOOKS[phaseId];
+    if (look && look.sunPosition) placeWallShadows(look.sunPosition);
+  }
+  paintWallShadows('day', 'full');
 
   // --- The north gate ----------------------------------------------------
   // Two stone piers frame the opening; the door itself is a slab that lifts
@@ -7185,6 +7272,7 @@ export function buildWorld(renderer) {
     const dir = quantiseSun(point);
     if (!sunLastDir || !sameSun(dir, sunLastDir)) {
       placeContactShadows(point);
+      placeWallShadows(point);
       sunLastDir = dir;
       sunRepaintCount += 1;
     }
@@ -8032,6 +8120,15 @@ export function buildWorld(renderer) {
     get contactShadowsOn() {
       return shadowsEnabled(environment.quality);
     },
+    // Round 137: the wall-foot shadow band along the five border-wall runs.
+    wallShadows: wallShadowMesh,
+    wallShadowCount: wallShadowDecalsList.length,
+    paintWallShadows(phaseId) {
+      paintWallShadows(phaseId, environment.quality);
+    },
+    get wallShadowsOn() {
+      return wallShadowsEnabled(environment.quality);
+    },
     // Round 93: the daytime butterfly field.
     butterflyWings: [butterflyLeftMesh, butterflyRightMesh],
     butterflyCount: butterflySpawnsList.length,
@@ -8295,6 +8392,7 @@ export function buildWorld(renderer) {
         environment.quality);
       if (environment.paintMoss) environment.paintMoss(environment.phase);
       if (environment.paintContactShadows) environment.paintContactShadows(environment.phase);
+      if (environment.paintWallShadows) environment.paintWallShadows(environment.phase);
       if (environment.paintKerb) environment.paintKerb();
       // Round 98: the passers are translucent quads plus a per-frame loop,
       // both dropped on low; a tier flip must re-derive their visibility
@@ -8640,6 +8738,7 @@ export function applyPhase(environment, phaseId, laneLit = true) {
   if (environment.paintReeds) environment.paintReeds(phaseId);
   if (environment.paintMoss) environment.paintMoss(phaseId);
   if (environment.paintContactShadows) environment.paintContactShadows(phaseId);
+  if (environment.paintWallShadows) environment.paintWallShadows(phaseId);
   if (environment.paintKerb) environment.paintKerb();
   if (environment.paintPassers) environment.paintPassers(phaseId);
   scene.fog.color.setHex(look.fog);
