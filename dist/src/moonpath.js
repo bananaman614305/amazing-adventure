@@ -30,7 +30,8 @@ import {
   MOON_COLOR,
   MOON_DISTANCE,
   MOON_POSITION,
-  MOON_GLOW_OPACITY
+  MOON_GLOW_OPACITY,
+  moonVisibility
 } from './moon.js';
 import { MOONLIGHT_COLOR, MOONLIGHT_INTENSITY } from './moonlight.js';
 
@@ -52,6 +53,16 @@ export const MOON_KEYS_NIGHT = 105;
 // no real distance, but the position vector fixes which way it travels; 40 m
 // keeps it well inside the shadow range yet clearly "from the moon".
 export const MOON_KEY_DISTANCE = 40;
+
+/**
+ * Full width, in seconds, of the disc-opacity fade window around each phase
+ * boundary. Round 136: the disc opacity used to step between the authored
+ * phase anchors (0 by day, a fixed 0.3 hint at dusk, 1 at night), so the disc
+ * popped at 70/105/180 the way the star field used to. Twelve seconds out of
+ * the 180-second cycle mirrors STAR_BLEND_WINDOW - long enough to read as a
+ * fade, short enough to stay imperceptible in play.
+ */
+export const MOON_DISC_BLEND_WINDOW = 12;
 
 /**
  * The moon path keys around the cycle. `elevation` is the eased angle in
@@ -216,4 +227,57 @@ export function moonLightEnabled(seconds) {
   const t = wrapClock(seconds);
   if (!Number.isFinite(t)) return false;
   return t >= MOON_KEYS[3].at;
+}
+
+/**
+ * Which phase boundary (if any) the clock is crossing for the disc, and how
+ * far through the crossing it is. Round 136 added this because the disc opacity
+ * used to read straight from the phase anchor, leaving the dusk hint stuck at a
+ * fixed 0.3 and popping at every boundary. The boundary at 180 wraps around to
+ * 0, so early-morning clocks are mapped forward into the window before
+ * measuring progress. Returns {from, to, u} with u eased 0..1 across the
+ * window, or null outside every window so callers can fall back to the plain
+ * phase value. Mirrors starTransition in src/stars.js so both sky layers fade
+ * on the same schedule.
+ */
+function moonDiscTransition(seconds, window = MOON_DISC_BLEND_WINDOW) {
+  const t = wrapClock(seconds);
+  const half = window / 2;
+  const trans = [
+    { at: 70, from: 'day', to: 'dusk' },
+    { at: 105, from: 'dusk', to: 'night' },
+    { at: 180, from: 'night', to: 'day' },
+  ];
+  for (const tr of trans) {
+    let dist = Math.abs(t - tr.at);
+    if (tr.at === 180) dist = Math.min(Math.abs(t - 180), t);
+    if (dist < half) {
+      let pos = t;
+      if (tr.at === 180 && t < half) pos = t + 180;
+      const start = tr.at - half;
+      const end = tr.at + half;
+      const raw = (pos - start) / (end - start);
+      const u = Math.min(1, Math.max(0, raw));
+      const eased = u * u * (3 - 2 * u);
+      return { from: tr.from, to: tr.to, u: eased };
+    }
+  }
+  return null;
+}
+
+/**
+ * Disc opacity for an absolute clock time, blending across phase boundaries
+ * instead of stepping between the authored anchors. Halfway through a boundary
+ * window the value is eased from the outgoing anchor to the incoming one; the
+ * window edges exactly reproduce the authored anchor, so a clock just outside
+ * the fade is indistinguishable from the old step. A non-finite clock reads as
+ * day (0), so this never returns NaN. Total: no input throws.
+ */
+export function moonDiscOpacityAt(seconds, window = MOON_DISC_BLEND_WINDOW) {
+  if (!Number.isFinite(seconds)) return moonVisibility('day');
+  const tr = moonDiscTransition(seconds, window);
+  if (tr === null) return moonVisibility(phaseAt(wrapClock(seconds)).id);
+  const a = moonVisibility(tr.from);
+  const b = moonVisibility(tr.to);
+  return a + (b - a) * tr.u;
 }
