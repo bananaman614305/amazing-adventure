@@ -5872,7 +5872,10 @@ export function buildWorld(renderer) {
   for (let i = 0; i < spillSpawnsList.length; i += 1) {
     const pool = spillSpawnsList[i];
     _spYaw.setFromAxisAngle(_spUp, pool.yaw);
-    _spQuat.copy(_spFlat).multiply(_spYaw);
+    // yaw·flat (THREE left-to-right composition), matching the contact and wall
+    // decals: flat·yaw tilts the disc's normal off vertical, so the pool reads
+    // as standing on edge instead of lying on the paving.
+    _spQuat.copy(_spYaw).multiply(_spFlat);
     _spPos.set(pool.x, surfaceHeightAt(pool.x, pool.z) + SPILL_DECAL_LIFT, pool.z);
     _spScale.set(pool.radius * 2, pool.radius * 2, 1);
     _spMatrix.compose(_spPos, _spQuat, _spScale);
