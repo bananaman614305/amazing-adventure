@@ -24,10 +24,14 @@ import {
   PLAZA_AO_MAP_CHANNEL, plazaAoMapIntensity, plazaAoMapIntensityForQuality,
   createPlazaAoTexture, contactDarkeningColors, applyContactDarkeningGeometry,
   TERRACE_DETAIL_ASSET, TERRACE_DETAIL_MODEL_SIZE, loadTerraceDetail,
-  HOUSE_DETAIL_ASSET, HOUSE_DETAIL_MODEL_SIZE, loadHouseDetail
+  HOUSE_DETAIL_ASSET, HOUSE_DETAIL_MODEL_SIZE, loadHouseDetail,
+  TREE_V2_ASSET, TREE_V2_MODEL_SIZE, loadTreeV2
 } from '../src/assets.js';
 import { parseGlb, glbToMeshes } from '../src/glb.js';
 import { TERRACE } from '../src/terrain.js';
+import {
+  TREE_LAYOUT_CANOPY_RADIUS, TREE_CANOPY_CLUSTER_COUNT, TREE_BRANCH_COUNT
+} from '../src/treelayout.js';
 
 // Minimal fake Three.js: only what these functions touch.
 const ROOT = resolve(import.meta.dirname, '..');
@@ -1878,4 +1882,107 @@ test('the shipped house-detail GLB parses and matches the authored box', async (
   assert.equal(result.ok, true, `the shipped asset loads (${result.reason || 'ok'})`);
   assert.equal(result.bytes, bytes.byteLength);
   assert.equal(result.url, HOUSE_DETAIL_ASSET);
+});
+
+// --- Round 130: the richer modelled tree ------------------------------------
+//
+// tree_v2.glb replaces one sphere on a cylinder with seven canopy lobes hung off
+// four branches -- the shape src/treelayout.js lays out. The loader's job is to
+// refuse a model that either lost those parts (a silently simpler tree) or grew
+// past the colliders the game already walks around. These fakes carry a name and
+// a geometry.boundingBox, the shape glbToMeshes hands the loader.
+
+/** A fake tree mesh: name + a geometry carrying the boundingBox the loader reads. */
+const treeMesh = (name, halfX, halfZ, minY = 0, maxY = 2.6) => ({
+  name,
+  geometry: { boundingBox: { min: { x: -halfX, y: minY, z: -halfZ }, max: { x: halfX, y: maxY, z: halfZ } } }
+});
+
+/** A well-formed tree v2: trunk within 0.5, seven lobes, four branches. */
+const wellFormedTreeV2 = () => [
+  treeMesh('TreeTrunk', 0.26, 0.26, 0, 2.6),
+  treeMesh('TreeBranch0', 0.3, 0.3, 1.2, 2.0),
+  treeMesh('TreeBranch1', 0.3, 0.3, 1.2, 2.0),
+  treeMesh('TreeBranch2', 0.3, 0.3, 1.2, 2.0),
+  treeMesh('TreeBranch3', 0.3, 0.3, 1.2, 2.0),
+  ...Array.from({ length: 7 }, (_, i) =>
+    treeMesh(`TreeCanopy${i}`, 1.3, 1.3, 2.4, 4.2))
+];
+
+const treeV2Load = async (meshes, bytes = 64) => loadTreeV2({
+  THREE: fakeTHREE,
+  loadGlb: () => meshes,
+  fetchImpl: async () => okResponse(new ArrayBuffer(bytes))
+});
+
+test('loadTreeV2 reports a non-ok response without throwing', async () => {
+  const result = await loadTreeV2({
+    THREE: fakeTHREE, loadGlb: () => [],
+    fetchImpl: async () => failResponse(404)
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'status 404');
+  assert.equal(result.url, TREE_V2_ASSET);
+});
+
+test('loadTreeV2 rejects a model with no TreeTrunk', async () => {
+  const meshes = wellFormedTreeV2().filter((m) => m.name !== 'TreeTrunk');
+  const result = await treeV2Load(meshes);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'tree v2 model missing TreeTrunk');
+  assert.equal(result.url, TREE_V2_ASSET);
+});
+
+test('loadTreeV2 rejects a model with only three canopy lobes', async () => {
+  const meshes = wellFormedTreeV2().filter(
+    (m) => !/^TreeCanopy(3|4|5|6)$/.test(m.name));
+  const result = await treeV2Load(meshes);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /canopy/);
+  assert.equal(result.canopyLobes, 3, 'the report says how many lobes it found');
+  assert.equal(result.url, TREE_V2_ASSET);
+});
+
+test('loadTreeV2 rejects a model with no branches', async () => {
+  const meshes = wellFormedTreeV2().filter((m) => !m.name.startsWith('TreeBranch'));
+  const result = await treeV2Load(meshes);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'tree v2 model missing branches');
+  assert.equal(result.branches, 0, 'the report says how many branches it found');
+  assert.equal(result.url, TREE_V2_ASSET);
+});
+
+test('loadTreeV2 rejects a trunk whose footprint exceeds 0.5', async () => {
+  const meshes = wellFormedTreeV2();
+  // Widen the trunk past the 0.5 m collider the game registers for trees.
+  meshes[0] = treeMesh('TreeTrunk', 0.6, 0.6, 0, 2.6);
+  const result = await treeV2Load(meshes);
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'tree trunk exceeds its collider');
+  assert.equal(result.footprint.maxX, 0.6, 'the footprint shows the overflow');
+  assert.equal(result.url, TREE_V2_ASSET);
+});
+
+test('loadTreeV2 accepts a well-formed model and reports its bytes', async () => {
+  const meshes = wellFormedTreeV2();
+  const result = await treeV2Load(meshes, 19120);
+  assert.equal(result.ok, true);
+  assert.equal(result.bytes, 19120);
+  assert.equal(result.url, TREE_V2_ASSET);
+  assert.equal(result.meshes.length, meshes.length, 'every part is handed back');
+  // The reported footprint is the trunk's, the part the collider governs.
+  assert.equal(Math.round(result.footprint.width * 100) / 100, 0.52);
+  assert.ok(result.footprint.height >= 2.6);
+});
+
+test('the tree v2 authored size cannot drift from the pure layout module', () => {
+  // The loader refuses a model against these numbers, while treelayout.js decides
+  // where the lobes and branches go. If the two ever disagree the loader would
+  // reject the very model the layout describes, or accept a fatter one -- so pin
+  // the equality rather than two hand-copied literals.
+  assert.equal(TREE_V2_MODEL_SIZE.canopyRadius, TREE_LAYOUT_CANOPY_RADIUS);
+  assert.equal(TREE_V2_MODEL_SIZE.canopyLobes, TREE_CANOPY_CLUSTER_COUNT);
+  assert.equal(TREE_V2_MODEL_SIZE.branches, TREE_BRANCH_COUNT);
+  // And the asset path points at the shipped model.
+  assert.equal(TREE_V2_ASSET, 'assets/tree_v2.glb');
 });
