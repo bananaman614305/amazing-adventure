@@ -106,8 +106,10 @@ import {
   fountainStoneParts, fountainStoneMaterialParams, fountainStoneTint,
   ROOF_TEXTURE_FILES, LEAF_TEXTURE_FILES, PROP_FAMILIES, propFamilyFor,
   DOORMAT_TEXTURE_FILES, SOIL_TEXTURE_FILES,
-  PAPER_TEXTURE_FILES, ROPE_TEXTURE_FILES, ROOF_SHINGLE_TEXTURE_FILES
+  PAPER_TEXTURE_FILES, ROPE_TEXTURE_FILES, ROOF_SHINGLE_TEXTURE_FILES,
+  TERRAIN_V3_TEXTURE_FILES
 } from './assets.js';
+import { sceneryLayerFor } from './scenerylayers.js';
 import {
   boardPaperFamilyFor, boardPaperParams, shouldDressBoardPaper, CAST_PAPER_TILE_METERS
 } from './paper.js';
@@ -3829,34 +3831,48 @@ export function buildWorld(renderer) {
       assetState.plazaFloor = 'unavailable';
       return Promise.resolve(assetState);
     }
-    return loadMaterialTextures({ THREE, files: PLAZA_FLOOR_V2_TEXTURE_FILES }).then((textures) => {
-      if (!textures.anyLoaded) {
-        // The second-generation set is the plaza's now; the round-61 set is kept
-        // only as a documented fallback so a missing v2 file degrades to the old
-        // flagstones rather than to a flat colour.
-        return loadMaterialTextures({ THREE, files: PLAZA_FLOOR_TEXTURE_FILES }).then((fallback) => {
-          if (!fallback.anyLoaded) {
+    // The third generation is the plaza's now. The pure scenery-layer module
+    // owns the v3 URLs and the physical scale of the surface: read its plaza
+    // descriptor rather than re-deriving the span/tile split here, so the
+    // integration cannot disagree with the unit tests about the family or its
+    // repeat. The layer is visible at both quality tiers, so no tier check is
+    // needed here; `environment` is not created until later in buildWorld().
+    const layer = sceneryLayerFor('plaza-v3');
+    return loadMaterialTextures({ THREE, files: TERRAIN_V3_TEXTURE_FILES }).then((textures) => {
+      if (textures.anyLoaded) {
+        dressPlaza(textures, 'v3', layer);
+        return assetState;
+      }
+      // v2 is the documented fallback when the new family is absent; the
+      // round-61 set is the last resort before flat colour.
+      return loadMaterialTextures({ THREE, files: PLAZA_FLOOR_V2_TEXTURE_FILES }).then((v2) => {
+        if (v2.anyLoaded) {
+          dressPlaza(v2, 'v2', layer);
+          return assetState;
+        }
+        return loadMaterialTextures({ THREE, files: PLAZA_FLOOR_TEXTURE_FILES }).then((v1) => {
+          if (!v1.anyLoaded) {
             assetState.plazaFloor = 'flat';
             return assetState;
           }
-          dressPlaza(fallback, 'v1');
+          dressPlaza(v1, 'v1', layer);
           return assetState;
         });
-      }
-      dressPlaza(textures, 'v2');
-      return assetState;
+      });
     });
   }
 
-  // Shared dressing for both flagstone generations. Kept as a closure so the
-  // repeat, the AO cue and the assetState record cannot drift between the v2 path
-  // and its fallback.
-  function dressPlaza(textures, set) {
-    // The plaza is a 9 m radius disc; plazaFloorRepeat() is the single source of
-    // truth for the span/tile split, so the browser check and this call agree.
-    // applyTextureFamily takes metres rather than a repeat object, so the same
-    // split is spelled out with the two named constants.
-    const repeat = plazaFloorRepeat();
+  // Shared dressing for all three flagstone generations. Kept as a closure so
+  // the repeat, the AO cue and the assetState record cannot drift between the
+  // v3 path and its fallbacks.
+  function dressPlaza(textures, set, layer = sceneryLayerFor('plaza-v3')) {
+    // The plaza is a 9 m radius disc. v3 reads its 18 m span / 3 m tile split
+    // from the pure layer descriptor; the legacy generations keep the long-
+    // standing plazaFloorRepeat() constants. Both resolve to 6x6, and the AO
+    // cue below is identical for every set.
+    const repeat = set === 'v3'
+      ? { repeatX: layer.repeatX, repeatY: layer.repeatY }
+      : plazaFloorRepeat();
     applyTextureFamily(plazaMaterial, textures,
       PLAZA_TEXTURE_SPAN_METERS, PLAZA_TEXTURE_SPAN_METERS, PLAZA_TEXTURE_TILE_METERS);
     // Cheap baked AO for grazing angles: a single channel-0 texture on the
