@@ -144,7 +144,11 @@ function ridgeScreenPoint() {
   const v = a.camera.position.clone();
   let best = { score: Infinity, x: null, y: null };
   for (let i = 0; i < pos.count; i += 1) {
-    if (i % 6 < 2) continue; // ridge line only, not the foot
+    // Ridge line only: per segment the six slots are [foot, foot, ridge, foot,
+    // ridge, ridge], so slot 3 is a foot and would put the probe low on the
+    // ribbon instead of on the crest.
+    const slot = i % 6;
+    if (slot === 0 || slot === 1 || slot === 3) continue;
     v.set(pos.getX(i), pos.getY(i), pos.getZ(i));
     ridge.localToWorld(v);
     v.project(a.camera);

@@ -4043,8 +4043,9 @@ try {
         let r = 0, g = 0, b = 0, n = 0;
         for (let i = 0; i < ridgeColors.count; i += 1) {
           // Vertex order per segment is [foot, foot, ridge, foot, ridge, ridge],
-          // so indices 2, 4 and 5 are the ridge line.
-          if (i % 6 < 2) continue;
+          // so slots 2, 4 and 5 are the ridge line and slot 3 is a foot.
+          const slot = i % 6;
+          if (slot === 0 || slot === 1 || slot === 3) continue;
           r += ridgeColors.getX(i);
           g += ridgeColors.getY(i);
           b += ridgeColors.getZ(i);
