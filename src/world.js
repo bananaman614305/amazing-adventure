@@ -506,11 +506,52 @@ export function buildWorld(renderer) {
   horizonRidge.renderOrder = 1;
   scene.add(horizonRidge);
 
-  function paintHorizon(phaseId) {
-    horizonMaterial.opacity = horizonOpacity(phaseId);
-    const colors = horizonRibbonColors(horizonTint(phaseId), horizonFootTint(phaseId));
+  // The last values actually written to the ridge, kept so a per-frame curve
+  // can be ignored when it has not moved. The blended colours are rounded ints
+  // and the opacity is quantised by Three.js, so across a whole phase segment
+  // they change only a handful of times; without this cache the frame loop
+  // would rebuild and re-upload a 1728-float buffer on every single frame for
+  // no visible difference.
+  const horizonLast = { ridge: null, foot: null, opacity: null };
+  // The most recent *requested* value, including blends. setQuality() needs it
+  // to put the ridge back on the continuous curve when the tier goes to full.
+  let horizonLastValue = 'day';
+
+  function paintHorizon(value) {
+    // Two call shapes: a phase id from applyPhase()/the build, or the blended
+    // object applyAtmosphere() returns. Read defensively so a junk value falls
+    // back to its phase colours rather than throwing inside the frame loop.
+    const object = value && typeof value === 'object' ? value : null;
+    const phaseId = object ? (typeof object.phase === 'string' ? object.phase : environment.phase) : value;
+    const phase = typeof phaseId === 'string' && PHASE_LOOKS[phaseId] ? phaseId : 'day';
+    // Remember the curve even when the tier is about to ignore it, so a flip
+    // back to full can paint the blend that matches the running clock rather
+    // than the phase constant. Junk input does not overwrite the last good curve.
+    if (object) horizonLastValue = object;
+    // The per-frame blended repaint is full-tier only (CLAUDE.md: anything with
+    // a per-frame cost drops on low). On low the ridge stays on its phase
+    // colours, which applyPhase() installs; the curve object is ignored rather
+    // than blended so a struggling phone pays only the phase repaint.
+    const curve = object && environment.quality !== 'low' ? object : null;
+    const ridge = curve && Number.isFinite(curve.horizonRidge)
+      ? curve.horizonRidge >>> 0 : horizonTint(phase);
+    const foot = curve && Number.isFinite(curve.horizonFoot)
+      ? curve.horizonFoot >>> 0 : horizonFootTint(phase);
+    const opacity = curve && Number.isFinite(curve.horizonOpacity)
+      ? Math.min(1, Math.max(0, curve.horizonOpacity)) : horizonOpacity(phase);
+
+    // Keep the ridge strictly short of opaque even if a bad curve value asked
+    // for 1: the hills must always let some fog read through.
+    const safeOpacity = Math.min(0.999, Math.max(0.001, opacity));
+    if (horizonLast.ridge === ridge && horizonLast.foot === foot
+      && horizonLast.opacity === safeOpacity) return;
+    horizonMaterial.opacity = safeOpacity;
+    const colors = horizonRibbonColors(ridge, foot);
     horizonColors.array.set(colors);
     horizonColors.needsUpdate = true;
+    horizonLast.ridge = ridge;
+    horizonLast.foot = foot;
+    horizonLast.opacity = safeOpacity;
   }
   paintHorizon('day');
 
@@ -7948,6 +7989,16 @@ export function buildWorld(renderer) {
       if (environment.paintWildflowers) environment.paintWildflowers(environment.phase);
       if (environment.paintReeds) environment.paintReeds(environment.phase);
       if (environment.paintTreeline) environment.paintTreeline(environment.phase, environment.quality);
+      // Round 131: the ridge follows the continuous fog curve on the full tier
+      // but must stay on its phase colours on low, so a tier flip has to
+      // re-derive rather than leave the other tier's answer on the mesh. Going
+      // low passes the phase id (phase colours); going full passes the last
+      // curve value (either the blend last seen, or a phase id before the first
+      // frame), so the flip resumes the continuous look mid-curve instead of
+      // snapping to the phase constant until the next frame catches up.
+      paintHorizon(environment.quality === 'low'
+        ? environment.phase
+        : (horizonLastValue || environment.phase));
       if (environment.paintMoss) environment.paintMoss(environment.phase);
       if (environment.paintContactShadows) environment.paintContactShadows(environment.phase);
       if (environment.paintKerb) environment.paintKerb();

@@ -7,10 +7,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  ATMOSPHERE_KEYS, ease, mixHex, atmosphereAt, applyAtmosphere, keyDistances
+  ATMOSPHERE_KEYS, ease, mixHex, atmosphereAt, applyAtmosphere, keyDistances,
+  horizonAt
 } from '../src/atmosphere.js';
 import { PHASE_LOOKS } from '../src/world.js';
+import { HORIZON_FOOT, HORIZON_OPACITY, HORIZON_TINTS } from '../src/horizon.js';
 import { CYCLE_SECONDS, PHASES, wrapClock } from '../src/daynight.js';
+
+/** Largest per-channel difference between two 0xRRGGBB colours. */
+function channelDelta(a, b) {
+  const ar = (a >> 16) & 255; const ag = (a >> 8) & 255; const ab = a & 255;
+  const br = (b >> 16) & 255; const bg = (b >> 8) & 255; const bb = b & 255;
+  return Math.max(Math.abs(ar - br), Math.abs(ag - bg), Math.abs(ab - bb));
+}
 
 test('the key table spans the whole cycle exactly once', () => {
   assert.equal(ATMOSPHERE_KEYS[0].at, 0, 'the curve must start at the cycle start');
@@ -203,4 +212,82 @@ test('applyAtmosphere survives a stub scene with no fog', () => {
   assert.doesNotThrow(() => applyAtmosphere({}, 12));
   // It still reports the curve so a caller can log or assert on it.
   assert.equal(typeof applyAtmosphere(null, 12).near, 'number');
+});
+
+test('the ridge takes each key phase entry exactly on the key time', () => {
+  // At an anchor the blend is at u=0 (or the wrapped key at u=0), so the hills
+  // must show the authored per-phase look with no rounding drift at all.
+  for (const key of ATMOSPHERE_KEYS) {
+    const value = horizonAt(key.at);
+    assert.equal(value.ridge, HORIZON_TINTS[key.phase],
+      `${key.at}s ridge does not match the ${key.phase} tint`);
+    assert.equal(value.foot, HORIZON_FOOT[key.phase],
+      `${key.at}s foot does not match the ${key.phase} haze`);
+    assert.equal(value.opacity, HORIZON_OPACITY[key.phase],
+      `${key.at}s opacity does not match the ${key.phase} value`);
+  }
+});
+
+test('the ridge tints and opacity are continuous across the whole cycle', () => {
+  // Same 0.25 s walk as the fog checks, including 180 -> 0. A per-phase step
+  // here would reintroduce the hard seam the curve exists to remove.
+  const step = 0.25;
+  let previous = horizonAt(CYCLE_SECONDS - step);
+  const first = horizonAt(0);
+  assert.ok(channelDelta(previous.ridge, first.ridge) <= 3,
+    `ridge colour popped ${previous.ridge} -> ${first.ridge} at the wrap`);
+  assert.ok(channelDelta(previous.foot, first.foot) <= 3,
+    `foot colour popped ${previous.foot} -> ${first.foot} at the wrap`);
+  assert.ok(Math.abs(previous.opacity - first.opacity) <= 0.01,
+    'ridge opacity popped at the wrap');
+  previous = first;
+  for (let t = step; t < CYCLE_SECONDS; t += step) {
+    const now = horizonAt(t);
+    assert.ok(channelDelta(previous.ridge, now.ridge) <= 3,
+      `ridge colour jumped at ${t}s`);
+    assert.ok(channelDelta(previous.foot, now.foot) <= 3,
+      `foot colour jumped at ${t}s`);
+    assert.ok(Math.abs(now.opacity - previous.opacity) <= 0.01,
+      `ridge opacity jumped at ${t}s`);
+    previous = now;
+  }
+});
+
+test('the ridge actually moves inside a phase', () => {
+  // Both points sit in the dusk -> night segment (70 s to 105 s). Flat
+  // per-phase colours would make these equal; the shared curve must not.
+  const early = horizonAt(70);
+  const later = horizonAt(100);
+  assert.notEqual(early.ridge, later.ridge, 'the ridge tint should change inside a segment');
+  assert.notEqual(early.foot, later.foot, 'the foot haze should change inside a segment');
+  assert.notEqual(early.opacity, later.opacity, 'opacity should change inside a segment');
+  const mid = horizonAt(85);
+  assert.ok(mid.opacity > Math.min(early.opacity, later.opacity),
+    'opacity should travel between its endpoints, not jump');
+});
+
+test('horizonAt is total for junk and non-finite clocks', () => {
+  for (const bad of [NaN, undefined, null, 'noon', -1, Infinity, -Infinity, CYCLE_SECONDS * 3]) {
+    let value;
+    assert.doesNotThrow(() => { value = horizonAt(bad); }, `horizonAt(${String(bad)}) threw`);
+    assert.ok(Number.isInteger(value.ridge) && value.ridge >= 0 && value.ridge <= 0xffffff);
+    assert.ok(Number.isInteger(value.foot) && value.foot >= 0 && value.foot <= 0xffffff);
+    assert.ok(Number.isFinite(value.opacity), `opacity was ${value.opacity}`);
+    assert.ok(PHASE_LOOKS[value.phase], `phase was ${value.phase}`);
+    assert.ok(value.keyIndex >= 0 && value.keyIndex < ATMOSPHERE_KEYS.length - 1,
+      `keyIndex was ${value.keyIndex}`);
+  }
+  assert.deepEqual(horizonAt(-1), horizonAt(wrapClock(-1)));
+});
+
+test('atmosphereAt reports the same horizon values as horizonAt', () => {
+  for (const seconds of [0, 10, 20, 45, 70, 85, 105, 128.5, 150, 179.75, 180, -1, NaN]) {
+    const fromFog = atmosphereAt(seconds);
+    const fromHorizon = horizonAt(seconds);
+    assert.equal(fromFog.horizonRidge, fromHorizon.ridge, `ridge at ${String(seconds)}s`);
+    assert.equal(fromFog.horizonFoot, fromHorizon.foot, `foot at ${String(seconds)}s`);
+    assert.equal(fromFog.horizonOpacity, fromHorizon.opacity, `opacity at ${String(seconds)}s`);
+    assert.equal(fromFog.phase, fromHorizon.phase, `phase at ${String(seconds)}s`);
+    assert.equal(fromFog.keyIndex, fromHorizon.keyIndex, `keyIndex at ${String(seconds)}s`);
+  }
 });

@@ -662,8 +662,12 @@ function syncPhase(force = false) {
   scheduleEnvironmentMap(phase.id);
   // Install the curve value for this instant as well: applyPhase() wrote the
   // phase constant, and a harness that jumps the clock then reads the fog in
-  // the same tick should see the blended value, not the constant.
-  applyAtmosphere(environment, clockSeconds);
+  // the same tick should see the blended value, not the constant. The same
+  // value also tints the ridge, so the skyline tracks the fog rather than
+  // stepping at a phase boundary; applyPhase() above still installed the
+  // per-phase baseline first for a single forced phase.
+  const skyCurve = applyAtmosphere(environment, clockSeconds);
+  if (environment.paintHorizon) environment.paintHorizon(skyCurve);
   // Round 122: the shower has a clock-shaped pulse, so painting from the exact
   // seconds (not just the phase) makes a forced clock show the right rain and a
   // tier flip re-derive it from the same number.
@@ -1937,7 +1941,12 @@ function frame() {
   // constants applyPhase() installs, so the distance haze never steps at a
   // phase boundary. applyPhase() still sets the baseline (so a single forced
   // phase looks right immediately); this keeps it breathing between keyframes.
-  applyAtmosphere(environment, clockSeconds);
+  // The ridge is tinted from the same curve so the skyline tracks the fog
+  // instead of snapping once per phase; paintHorizon() ignores a curve that has
+  // not moved and drops the blend entirely on the low tier, so this is free
+  // most frames and costs nothing on a struggling phone.
+  const skyCurve = applyAtmosphere(environment, clockSeconds);
+  if (environment.paintHorizon) environment.paintHorizon(skyCurve);
   // Round 123: rain is clock-shaped and wetness follows it, so the shower and
   // the damp stone must repaint every frame. syncPhase() returns early when the
   // phase is unchanged, so without this the rain froze at one pulse per phase
