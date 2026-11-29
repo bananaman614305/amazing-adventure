@@ -32,6 +32,7 @@ export const REQUIRED_FILES = [
   'src/repair.js',
   'src/workboard.js',
   'src/statechanges.js',
+  'src/choreannounce.js',
   'src/audio.js',
   'src/epilogue.js',
   'src/announce.js',

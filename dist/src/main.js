@@ -51,6 +51,7 @@ import { WALK_SPEED_EXPORT } from './player.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
 import { stateChanges } from './statechanges.js';
+import { choreAnnouncement } from './choreannounce.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import {
@@ -1228,6 +1229,11 @@ function interactables() {
  */
 function performLaneLighting() {
   const phase = phaseAt(clockSeconds).id;
+  // The chore's own sentence already names the coins it pays, so the diff only
+  // adds what that sentence leaves out: the standing change. Wrapping the
+  // mutation is what makes the two chores speak through the same path as every
+  // other progression, instead of a hand-written line that can drift.
+  const before = snapshotForAnnouncements();
   const result = lightLaneLanterns(state, phase);
   toast(result.message);
   if (result.changed) {
@@ -1237,7 +1243,8 @@ function performLaneLighting() {
     // syncPhase's dusk announcement on top of the lighting message.
     applyPhase(environment, phase, laneLanternsShouldGlow(state, phase));
     cue('pickup');
-    announce(`${result.message} Traders will remember it.`);
+    announce(result.message);
+    announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
     refreshHUD();
     autoSave();
   }
@@ -1250,11 +1257,15 @@ function performLaneLighting() {
  */
 function performWicksTrim() {
   const phase = phaseAt(clockSeconds).id;
+  // Same shape as the lamp round: the chore names its coins, the diff adds the
+  // standing change the chore's sentence leaves out.
+  const before = snapshotForAnnouncements();
   const result = trimWicks(state, phase);
   toast(result.message);
   if (result.changed) {
     cue('pickup');
     announce(result.message);
+    announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
     refreshHUD();
     autoSave();
   }
@@ -2249,6 +2260,7 @@ window.amazingAdventure = {
   laneLightingStatus: () => laneLightingStatus(state, phaseAt(clockSeconds).id),
   laneLanternsShouldGlow: () => laneLanternsShouldGlow(state, phaseAt(clockSeconds).id),
   performLaneLighting,
+  performWicksTrim,
   nightLightWork,
   touch: {
     get active() { return touchState.active; },
