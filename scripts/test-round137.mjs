@@ -114,14 +114,13 @@ try {
     const a = window.amazingAdventure;
     const band = a.scene.getObjectByName('border-wall-shadow-band');
     const raw = band.instanceMatrix.array;
-    const scale = Math.hypot(raw[4], raw[5], raw[6]);
+    const scaleX = Math.hypot(raw[0], raw[1], raw[2]);
     return {
-      // Column-major: the second column is now the decal's away-from-light
-      // axis, scaled by the decal's width, so it is normalised back to a unit
-      // vector here.
-      dx: Math.round(raw[4] / scale * 10000) / 10000,
-      dy: Math.round(raw[5] / scale * 10000) / 10000,
-      dz: Math.round(raw[6] / scale * 10000) / 10000
+      // Column-major: the first column is the decal's world +x, scaled by the
+      // decal's width, so it is normalised back to a unit vector here.
+      dx: Math.round(raw[0] / scaleX * 10000) / 10000,
+      dy: Math.round(raw[1] / scaleX * 10000) / 10000,
+      dz: Math.round(raw[2] / scaleX * 10000) / 10000
     };
   });
   // The day sun is the sun light's own position, minus the shadowCentre aim
@@ -138,15 +137,14 @@ try {
     return [sun.position.x - cx, sun.position.y, sun.position.z - cz];
   });
   const authoredYaw = wallShadowYaw(daySun, authored.decals[0].x, authored.decals[0].z);
-  const aimOk = Math.abs(aimInfo.dx - Math.sin(authoredYaw)) < 1e-3 &&
-    Math.abs(aimInfo.dz - Math.cos(authoredYaw)) < 1e-3 && Math.abs(aimInfo.dy) < 1e-3;
+  const aimOk = Math.abs(aimInfo.dx - Math.cos(authoredYaw)) < 1e-3 &&
+    Math.abs(aimInfo.dz + Math.sin(authoredYaw)) < 1e-3 && Math.abs(aimInfo.dy) < 1e-3;
   check('the band aims away from the day sun', aimOk,
     JSON.stringify({ aim: aimInfo, authoredYaw }));
 
   // Every decal in the field must aim the same way: the band is one shadow
-  // direction, so the away-from-light axis (column 1) carries the full width
-  // and column 0 (the perpendicular in-plane axis, scaled by the squash)
-  // normalised must equal (cos(yaw), 0, -sin(yaw)) for the day sun, and every
+  // direction, so each long axis (local +x, normalised out of the instance
+  // scale) must equal (cos(yaw), 0, -sin(yaw)) for the day sun, and every
   // decal must lie flat (its y component is 0).
   const fullYaw = authoredYaw;
   const fullField = await page.evaluate((y) => {
@@ -157,9 +155,9 @@ try {
     const out = { aimed: 0, off: [] };
     for (let i = 0; i < band.count; i += 1) {
       const o = i * 16;
-      const s = Math.hypot(raw[o + 4], raw[o + 5], raw[o + 6]);
-      const dx = raw[o + 4] / s; const dy = raw[o + 5] / s; const dz = raw[o + 6] / s;
-      if (Math.abs(dy) < 1e-3 && Math.abs(dx - sin) < 1e-3 && Math.abs(dz - cos) < 1e-3) {
+      const s = Math.hypot(raw[o], raw[o + 1], raw[o + 2]);
+      const dx = raw[o] / s; const dy = raw[o + 1] / s; const dz = raw[o + 2] / s;
+      if (Math.abs(dy) < 1e-3 && Math.abs(dx - cos) < 1e-3 && Math.abs(dz + sin) < 1e-3) {
         out.aimed += 1;
       } else if (out.off.length < 3) {
         out.off.push({ i, dx: Math.round(dx * 1000) / 1000, dy: Math.round(dy * 1000) / 1000,
