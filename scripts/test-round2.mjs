@@ -4470,6 +4470,145 @@ try {
       curve: sc.restored.curve.intensity }));
   await capture(page, 'round89-sky-dressing.png');
 
+  // --- Round 133: the moon disc and the moonlight key share one path --------
+  // Before this round the disc sat at a fixed authored dome point while the key
+  // light held its own fixed direction, and a probe measured them a constant
+  // 12.49 degrees apart at every clock inside the night window - and neither
+  // one travelled. A single pure sampler (moonAt in src/moonpath.js) now
+  // returns one point and one direction, and applyMoonCurve writes both, so
+  // the disc and the key cannot drift apart again. The night plateau sits at
+  // the authored elevation (derived from MOON_POSITION) so the full moon never
+  // moves from where players know it; the dusk climb and the dawn fade ease
+  // the moon up and back down instead of snapping at the 105 boundary.
+  const moonCurve = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    const { moonAt } = await import('./src/moonpath.js');
+    api.quality.set('full');
+    const byName = (name) => {
+      let found = null;
+      api.scene.traverse((o) => { if (o.name === name) found = o; });
+      return found;
+    };
+    const unit = (v) => {
+      const n = Math.hypot(v[0], v[1], v[2]) || 1;
+      return [v[0] / n, v[1] / n, v[2] / n];
+    };
+    const readMoon = () => {
+      const group = byName('sky-moon-group');
+      const core = byName('sky-moon');
+      const key = api.environment.moon;
+      const p = group ? group.position : null;
+      const discDir = p ? unit([p.x, p.y, p.z]) : null;
+      // The key light position is the authored direction pushed out to
+      // MOON_KEY_DISTANCE and negated (light travels moon -> world), so the
+      // travel direction is the negated position. Compare the two as full 3D
+      // unit vectors; a mismatch here is exactly the 12.49 deg drift this
+      // round removes.
+      const keyDir = key ? unit([-key.position.x, -key.position.y, -key.position.z]) : null;
+      const alignment = discDir && keyDir
+        ? discDir.reduce((a, v, i) => a + v * keyDir[i], 0)
+        : null;
+      return {
+        clock: api.getClock().seconds,
+        phase: api.getClock().phase,
+        discPos: p ? [p.x, p.y, p.z] : null,
+        discDir,
+        coreOpacity: core ? core.material.opacity : null,
+        keyPos: key ? [key.position.x, key.position.y, key.position.z] : null,
+        keyDir,
+        alignment,
+        keyIntensity: key ? key.intensity : null,
+        keyVisible: key ? key.visible : null
+      };
+    };
+    const sample = (seconds) => {
+      api.setClock(seconds);
+      return readMoon();
+    };
+    const night105 = sample(105);
+    const night120 = sample(120);
+    const night150 = sample(150);
+    const dusk80 = sample(80);
+    const day10 = sample(10);
+    // The curve object for the same clock, so the painted numbers can be
+    // compared against the authored sampler rather than just each other.
+    const curve = (seconds) => {
+      const c = moonAt(seconds);
+      return {
+        point: c.point,
+        direction: c.direction,
+        intensity: c.intensity,
+        phase: c.phase
+      };
+    };
+    const discDelta = (a, b) => {
+      if (!a.discPos || !b.discPos) return null;
+      return Math.hypot(
+        a.discPos[0] - b.discPos[0],
+        a.discPos[1] - b.discPos[1],
+        a.discPos[2] - b.discPos[2]
+      );
+    };
+    api.quality.set('low');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const low = readMoon();
+    api.quality.set('full');
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const restored = readMoon();
+    api.quality.set(startTier);
+    if (startAdaptive) api.quality.setAdaptive(true);
+    return {
+      night105, night120, night150, dusk80, day10,
+      discDelta105_150: discDelta(night105, night150),
+      discDelta105_120: discDelta(night105, night120),
+      curve105: curve(105),
+      curve120: curve(120),
+      low, restored
+    };
+  });
+  const mc = moonCurve;
+  const vecDelta = (a, b) => a && b
+    ? Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+    : null;
+  checks.check('the moon disc is out at the night anchor and hidden by day',
+    mc.night105.coreOpacity === 1 && mc.night105.discDir !== null &&
+      mc.day10.coreOpacity === 0 && mc.day10.discDir !== null,
+    JSON.stringify({ nightOpacity: mc.night105.coreOpacity,
+                     dayOpacity: mc.day10.coreOpacity }));
+  checks.check('the moon disc and the key light share one direction at night',
+    mc.night105.alignment !== null && mc.night105.alignment > 0.999 &&
+      mc.night120.alignment > 0.999 && mc.night150.alignment > 0.999,
+    JSON.stringify({ a105: mc.night105.alignment, a120: mc.night120.alignment,
+                     a150: mc.night150.alignment }));
+  checks.check('the shared direction matches the authored moonAt sample',
+    mc.night105.discDir && mc.curve105.direction &&
+      vecDelta(mc.night105.discDir, mc.curve105.direction) < 1e-3 &&
+      mc.night120.discDir && mc.curve120.direction &&
+      vecDelta(mc.night120.discDir, mc.curve120.direction) < 1e-3,
+    JSON.stringify({ disc105: mc.night105.discDir, curve105: mc.curve105.direction,
+                     disc120: mc.night120.discDir, curve120: mc.curve120.direction }));
+  checks.check('the moon disc travels inside the night',
+    mc.discDelta105_150 !== null && mc.discDelta105_150 > 1,
+    JSON.stringify({ delta: mc.discDelta105_150 }));
+  checks.check('the key light intensity holds the authored night value',
+    mc.night105.keyIntensity !== null && Math.abs(mc.night105.keyIntensity - 0.32) < 0.02 &&
+      mc.night105.keyVisible === true && mc.day10.keyVisible === false,
+    JSON.stringify({ nightKey: mc.night105.keyIntensity,
+                     nightVisible: mc.night105.keyVisible,
+                     dayVisible: mc.day10.keyVisible }));
+  checks.check('the low tier repaints the phase anchor, not the curve',
+    mc.low.phase === 'night' && mc.low.coreOpacity === 1 &&
+      mc.low.keyVisible === true,
+    JSON.stringify({ lowPhase: mc.low.phase, lowOpacity: mc.low.coreOpacity,
+                     lowKeyVisible: mc.low.keyVisible }));
+  checks.check('flipping back to full restores the shared night direction',
+    mc.restored.alignment !== null && mc.restored.alignment > 0.999,
+    JSON.stringify({ restoredAlignment: mc.restored.alignment,
+                     restoredPhase: mc.restored.phase }));
+  await capture(page, 'round133-moon-path.png');
+
   // --- 28n5. Passing clouds (round 98) -------------------------------------
   // Round 98 hangs five nearby cloud discs over the plaza and gives each one a
   // soft footprint shadow on the ground, so a clear day has something drifting
