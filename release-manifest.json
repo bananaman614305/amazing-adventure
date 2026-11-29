@@ -76,6 +76,7 @@
     "src/reeds.js",
     "src/moss.js",
     "src/walltrim.js",
+    "src/wallshadows.js",
     "src/contactshadows.js",
     "src/lightspill.js",
     "src/windowbleed.js",
