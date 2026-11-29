@@ -30,7 +30,8 @@ import {
 import { parseGlb, glbToMeshes } from '../src/glb.js';
 import { TERRACE } from '../src/terrain.js';
 import {
-  TREE_LAYOUT_CANOPY_RADIUS, TREE_CANOPY_CLUSTER_COUNT, TREE_BRANCH_COUNT
+  TREE_LAYOUT_CANOPY_RADIUS, TREE_CANOPY_CLUSTER_COUNT, TREE_BRANCH_COUNT,
+  TREE_LAYOUT_SEED, treeCanopyClusters, treeTrunkTaper
 } from '../src/treelayout.js';
 
 // Minimal fake Three.js: only what these functions touch.
@@ -2051,6 +2052,36 @@ test('the shipped tree_v2 GLB parses into the parts the layout module budgets fo
                            Math.abs(box.min.z), Math.abs(box.max.z));
     assert.ok(reach <= TREE_LAYOUT_CANOPY_RADIUS + 0.05,
       `${mesh.name} stays inside the canopy collider (${reach.toFixed(3)})`);
+  }
+
+  // Counts alone cannot tell a correct model from one where the seven lobes were
+  // re-rolled: the same 21 triangles could sit in a different arrangement than
+  // the layout module decided. Compare each lobe's vertex centroid to its
+  // treelayout row, so the shipped geometry is pinned to the pure decision.
+  // Blender's Z-up translate (x, z, height + y) becomes glTF Y-up
+  // (x, height + y, -z), and every object leaves the exporter at the origin, so
+  // the centroid is the authored offset.
+  const taper = treeTrunkTaper();
+  const rows = treeCanopyClusters(TREE_CANOPY_CLUSTER_COUNT, TREE_LAYOUT_SEED);
+  for (const mesh of meshes) {
+    if (!mesh.name.startsWith('TreeCanopy')) continue;
+    const index = Number(mesh.name.slice('TreeCanopy'.length));
+    const row = rows[index];
+    assert.ok(row, `${mesh.name} has a layout row`);
+    const p = mesh.geometry.attributes.position.array;
+    // The fake BufferAttribute has no `count`, so derive it from the array.
+    const n = p.length / 3;
+    const centroid = [0, 1, 2].map((axis) => {
+      let sum = 0;
+      for (let v = 0; v < n; v += 1) sum += p[v * 3 + axis];
+      return sum / n;
+    });
+    const expected = [row.x, taper.height + row.y, -row.z];
+    for (let axis = 0; axis < 3; axis += 1) {
+      assert.ok(Math.abs(centroid[axis] - expected[axis]) <= 0.02,
+        `${mesh.name} axis ${axis} is at ${centroid[axis].toFixed(3)}, ` +
+        `layout says ${expected[axis].toFixed(3)}`);
+    }
   }
 });
 
