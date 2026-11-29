@@ -4316,7 +4316,7 @@ try {
       api.setClock(seconds);
       const c = sunAt(seconds);
       return {
-        clock: Number(api.getClock().toFixed(6)),
+        clock: Number((api.getClock().seconds || 0).toFixed(6)),
         phase: api.environment.phase,
         sun: readSun(),
         light: readLight(),
