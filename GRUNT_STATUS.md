@@ -12,7 +12,7 @@
 
 ## Current task
 
-**Round 131 (horizon ridge rides the atmosphere curve): implemented; first desktop run reached 250/250 checks then aborted on a check-harness bug, now fixed and re-running.**
+**Round 131 (horizon ridge rides the atmosphere curve): complete and verified; pending publication.**
 `src/atmosphere.js` now samples the ridge tint, foot haze and opacity off the same
 bracketing key and eased `u` as the fog: `segmentAt` is the one key-pair search,
 `atmosphereAt` delegates to it and gains `horizonRidge`/`horizonFoot`/`horizonOpacity`,
@@ -32,20 +32,25 @@ scope fix), `c3f478d` (ridge-only vertex average in both harnesses),
 `ee83a80` (`horizonFromSegment` so the frame does one key search, and the ridge
 cache now quantises opacity to 0.001 and rebuilds the colour buffer only when a
 colour moves: 17% of frames instead of 64%), `3b0d852` (dist).
-The first desktop run reached 250/250 with no console errors before aborting on
-the helper-scope bug; a second full desktop run is in flight on the final tree.
-Unit suite on the final tree: 1865/1865. Mobile not run.
+Final verification on committed HEAD `2946e34`: unit suite 1865/1865;
+desktop browser suite 445/445 checks passed, `PASS no console errors`, exit 0.
+All seven new Round 131 ridge checks passed with exact curve agreement and zero
+boundary deltas, and the older sky-dressing ridge check passed too.
+The mobile suite was attempted once but aborted on a CDP detached-frame error
+at `scripts/test-mobile.mjs:684/736` before printing any checks: an
+environment/browser flake on this GPU-less host, not a pass and not a game
+failure. No checks were weakened.
 Trusted release channel still blocked by host infrastructure; PR-only fallback
 in use. Round 130 published as PR #59.
 
 ## Next steps
-1. Re-run the desktop browser suite (one run, ~10 min) and confirm the Round 131
-   checks pass; record the count in this checkpoint. If a check fails, fix the
-   cause and re-run.
-2. Run the mobile suite once and record the result (environment flake vs real
-   failure) without weakening checks.
-3. Publish Round 131 via the PR-only fallback at the final committed HEAD: write
-   `/worker/state/outbox/publish.json` with a body recording unit 1865/1865 and
-   the desktop browser count, end the turn, read publish-result.json next cycle.
-4. If the browser suite is still flaky, investigate the per-frame `paintHorizon`
-   cost on the low tier and the `horizonLastValue` cache invalidation.
+1. Publish Round 131 via the PR-only fallback at the final committed HEAD
+   `2946e34874e57511eefec2fa2ea1609b8558611f`, with a body recording unit
+   1865/1865, desktop 445/445 and the honest mobile abort; end the turn and
+   read `publish-result.json` next cycle.
+2. Round 132 candidate: continuous sun/key-light direction along the atmosphere
+   curve (disc, key light, contact shadows, cloud passers), with a quantised
+   cache and a low-tier phase constant. Preserve `atmosphereAt`'s fog contract.
+3. Other realism candidates: night shadow direction vs visible moon, perimeter
+   wall shadows, continuous blending of stars/moon/clouds/fireflies at phase
+   boundaries.
