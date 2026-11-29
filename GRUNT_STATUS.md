@@ -1,6 +1,6 @@
 ## Current task
 
-**Round 139 (shadow ellipse major axis along the sun line): complete, committed, published pending.**
+**Round 139 (shadow ellipse major axis along the sun line): complete, published pending.**
 Round 138 left the ellipse's major axis perpendicular to the light line: the full
 radius sat on local X and the squash on local Y. Fixed in `src/world.js`:
 - contact decals: `_csScale.set(radius*2*squash, radius*2, 1)` (full extent on
@@ -14,12 +14,14 @@ sun line (min dot 1.000000) and the wall band is flat with its squash in the
 ground plane (169/169 flat, ratio 0.402..0.997). `scripts/test-round137.mjs`
 was corrected to read column 1 for the aim check. Full unit suite: 1928/1928
 pass. Round 138/139 focused browser suite: 6/6 PASS. dist rebuilt and
-committed (digest 9ec4e146...). Commit b3db9d9. publish.json written with
-head b3db9d9 for the PR-only fallback.
+committed (digest 9ec4e146...). Commit 02657ce. publish.json written with
+head 02657ce; publish-result.json reports published as PR #59.
+Mobile suite: attempted on this host, hung with no output (consistent with the
+host boot timeout pattern noted for previous rounds); recorded as a host
+limitation, not a game failure. No game code changed by the mobile run.
 
 ## Next steps
 1. Read publish-result.json next cycle to confirm the PR number for Round 139.
-2. Run the mobile suite once (expect the host boot timeout, record if it
-   repeats) and record the result.
-3. Choose the next round (candidate: review the contact-shadow module's squash
-   direction wording and any remaining axis-dependent code).
+2. Choose the next round (candidate: review any remaining axis-dependent code
+   and the contact-shadow module's squash direction wording).
+3. Mobile suite remains a host limitation; retry only if the host recovers.
