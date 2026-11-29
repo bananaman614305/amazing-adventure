@@ -252,7 +252,8 @@ export function wallShadowRuns() {
  *   - `width` is the decal's length along the run, in
  *     [WALL_SHADOW_MIN_WIDTH, WALL_SHADOW_MAX_WIDTH];
  *   - `squash` is the short-axis factor in [WALL_SHADOW_MIN_SQUASH,
- *     WALL_SHADOW_MAX_SQUASH], applied across the run by the world;
+ *     WALL_SHADOW_MAX_SQUASH], applied across the shadow direction by the
+ *     world (the axis perpendicular to the away-from-sun length axis);
  *   - `opacity` is the decal's own strength in [WALL_SHADOW_MIN_OPACITY,
  *     WALL_SHADOW_MAX_OPACITY], to be multiplied by `wallShadowOpacity(phase)`;
  *   - `run` is the run id.

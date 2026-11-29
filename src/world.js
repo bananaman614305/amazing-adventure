@@ -860,11 +860,12 @@ export function buildWorld(renderer) {
   _bwFlat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 
   // The band hugs the wall foot all day, so its positions are fixed; only the
-  // aim follows the sun. Each decal's length axis (local +x, the scaled one of
-  // the unit quad) points away from the light so the field reads as one shadow
-  // direction. The run's own axis matters only for where the centres sit; the
-  // smudge's elongation never does, because a shadow pool stretches along the
-  // light's direction, not along the wall.
+  // aim follows the sun. Each decal's length axis points away from the light so
+  // the field reads as one shadow direction: the yaw spins the quad about the
+  // up axis and the flat pitch lays it on the turf, so the long axis lands on
+  // local +y (column 1), not local +x. The run's own axis matters only for
+  // where the centres sit; the smudge's elongation never does, because a
+  // shadow pool stretches along the light's direction, not along the wall.
   function placeWallShadows(sunPosition) {
     for (let i = 0; i < wallShadowDecalsList.length; i += 1) {
       const decal = wallShadowDecalsList[i];
@@ -878,12 +879,16 @@ export function buildWorld(renderer) {
       _bwYaw.setFromAxisAngle(_bwUp, yaw);
       _bwQuat.copy(_bwYaw).multiply(_bwFlat);
       _bwPos.set(decal.x, surfaceHeightAt(decal.x, decal.z) + SHADOW_DECAL_LIFT, decal.z);
-      // Decal width runs along the shadow direction; the squash is across it,
-      // so a shadow falling at a low sun reads as a stretched pool, and a high
-      // sun as a rounded blob. A centrepiece decal at the run end may cross the
-      // wall line by half a max width, so the band reaches slightly past the
-      // corners the way a real cast shadow would.
-      _bwScale.set(decal.width, 1, decal.width * decal.squash);
+      // Width runs along the shadow direction (local Y = column 1, the
+      // away-from-light axis) and the squash is across it (local X = column 0),
+      // so a shadow falling at a low sun reads as a stretched pool and a high
+      // sun as a rounded blob. The squash is an in-plane scale now: the
+      // earlier code scaled local Z, which yaw·flat puts on the world up axis,
+      // so it was a no-op and every decal kept its authored width unchanged.
+      // A centrepiece decal at the run end may cross the wall line by half a
+      // max width, so the band reaches slightly past the corners the way a real
+      // cast shadow would.
+      _bwScale.set(decal.width * decal.squash, decal.width, 1);
       _bwMatrix.compose(_bwPos, _bwQuat, _bwScale);
       wallShadowMesh.setMatrixAt(i, _bwMatrix);
     }
@@ -7206,7 +7211,13 @@ export function buildWorld(renderer) {
       // axis, the way a real cast shadow pools away from the light.
       _csQuat.copy(_csYaw).multiply(_csFlat);
       _csPos.set(decal.x, surfaceHeightAt(decal.x, decal.z) + SHADOW_DECAL_LIFT, decal.z);
-      _csScale.set(decal.radius * 2, decal.radius * 2 * decal.squash, 1);
+      // Full extent along the away-from-light axis (local Y = column 1, the
+      // column that lands on (sin yaw, 0, cos yaw)): the ellipse pools away
+      // from the light. The squash is across it (local X = column 0). This
+      // is the 90 degree swap of which in-plane axis carries the full radius:
+      // the disc is circular, so either axis can carry the full extent, but
+      // only the away axis reads as a cast shadow.
+      _csScale.set(decal.radius * 2 * decal.squash, decal.radius * 2, 1);
       _csMatrix.compose(_csPos, _csQuat, _csScale);
       contactMesh.setMatrixAt(i, _csMatrix);
     }

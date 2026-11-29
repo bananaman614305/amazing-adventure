@@ -39,13 +39,19 @@ try {
     const e = a.environment;
     const byName = (name) => { let found = null; a.scene.traverse((o) => { if (o.name === name) found = o; }); return found; };
     const mesh = byName('contact-shadows');
-    return {
+    // The band's authored shape comes from the pure module, imported here so
+    // the check compares the live band against a stable table rather than
+    // against a hard-coded number that can drift from src/wallshadows.js.
+    return import('../src/wallshadows.js').then((mod) => ({
       hasMesh: !!mesh && !!mesh.isInstancedMesh,
       count: mesh ? mesh.count : 0,
       envCount: e && e.contactCount !== undefined ? e.contactCount : null,
       visible: mesh ? Boolean(mesh.visible) : null,
-      tier: a.quality.tier
-    };
+      tier: a.quality.tier,
+      squashMin: mod.WALL_SHADOW_MIN_SQUASH,
+      squashMax: mod.WALL_SHADOW_MAX_SQUASH,
+      wallCount: mod.wallShadowDecals(mod.wallShadowRuns()).length
+    }));
   });
   check('contact-shadows mesh present on full tier', api.hasMesh && api.count > 0 && api.visible === true, api);
 
@@ -69,6 +75,108 @@ try {
     return { total: mesh.count, flat, edge, samples };
   });
   check('every contact decal lies flat on the ground', flatness.flat === flatness.total && flatness.edge === 0, flatness);
+
+  // Check A — contact decals stretch along the light line: at day (clock 10)
+  // the major axis (column 1, the full-radius axis) must be collinear with the
+  // sun's horizontal bearing. The test is sign-agnostic on purpose: an ellipse
+  // is symmetric under a half turn, and with yaw·flat the column lands on
+  // (sin yaw, 0, cos yaw) = toward the sun, while the pure module's yaw is
+  // documented as the away-from-sun bearing. What must hold is alignment.
+  await page.evaluate(() => window.amazingAdventure.setClock(10));
+  await new Promise((r) => setTimeout(r, 120));
+  const contactStretch = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const mesh = a.scene.getObjectByName('contact-shadows');
+    // The yaw comes from the authored PHASE_LOOKS day sun [16, 22, 10], not
+    // from the live light (which is offset by shadowCentre). Derive the
+    // expected bearing from that same authored point so the comparison is
+    // apples-to-apples.
+    const sx = 16; const sz = 10;
+    const slen = Math.hypot(sx, sz);
+    const ax = slen > 0 ? -sx / slen : 0;
+    const az = slen > 0 ? -sz / slen : 0;
+    const raw = mesh.instanceMatrix.array;
+    let minDot = 1;
+    let bad = 0;
+    const samples = [];
+    const total = mesh ? mesh.count : 0;
+    for (let i = 0; i < total; i += 1) {
+      const o = i * 16;
+      const cx = raw[o + 4];
+      const cy = raw[o + 5];
+      const cz = raw[o + 6];
+      let dot = -1;
+      if (Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(cz)) {
+        const l = Math.hypot(cx, cz);
+        if (l > 0) {
+          dot = (cx / l) * ax + (cz / l) * az;
+        } else {
+          bad += 1;
+        }
+      } else {
+        bad += 1;
+      }
+      const aligned = Math.abs(dot);
+      if (aligned < minDot) minDot = aligned;
+      if (aligned <= 0.99 && samples.length < 3) samples.push({ i, dot: Math.round(aligned * 1000) / 1000 });
+    }
+    return { total, count: total, minDot: total > 0 ? minDot : 0, bad, samples, ax, az };
+  });
+  check('contact decals stretch along the sun line', contactStretch.total > 0 && contactStretch.bad === 0 && contactStretch.minDot > 0.99, contactStretch);
+
+  // Check B — wall band is flat with its squash in the ground plane: the
+  // normal (column 2) must be vertical, and the squash must land on an in-plane
+  // axis (column 0), not on the normal (the old bug scaled local Z, which
+  // yaw·flat puts on world up, so it was a no-op and every decal kept its
+  // authored width). Assert the ratio |col0|/|col1| sits inside the pure
+  // module's squash range [0.4, 1.0] and that the normal has unit length.
+  const beforeB = await page.evaluate(() => {
+    const q = window.amazingAdventure.quality;
+    return { tier: q.tier, adaptive: q.adaptive };
+  });
+  await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    if (a.quality.set) a.quality.set('full');
+  });
+  await page.evaluate(() => window.amazingAdventure.setClock(10));
+  await new Promise((r) => setTimeout(r, 120));
+  const wallSquash = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const mesh = a.scene.getObjectByName('border-wall-shadow-band');
+    const raw = mesh.instanceMatrix.array;
+    let minRatio = Infinity;
+    let maxRatio = -Infinity;
+    let flat = 0;
+    let bad = 0;
+    const samples = [];
+    const total = mesh ? mesh.count : 0;
+    for (let i = 0; i < total; i += 1) {
+      const o = i * 16;
+      const lx = Math.hypot(raw[o], raw[o + 1], raw[o + 2]);
+      const ly = Math.hypot(raw[o + 4], raw[o + 5], raw[o + 6]);
+      const lz = Math.hypot(raw[o + 8], raw[o + 9], raw[o + 10]);
+      const ratio = ly > 0 ? lx / ly : NaN;
+      if (Number.isFinite(ratio)) {
+        if (ratio < minRatio) minRatio = ratio;
+        if (ratio > maxRatio) maxRatio = ratio;
+      } else {
+        bad += 1;
+      }
+      if (lz > 0 && Math.abs(raw[o + 9] / lz) > 0.99) flat += 1;
+      if ((!Number.isFinite(ratio) || ratio < 0.39 || ratio > 1.01 || Math.abs(raw[o + 9] / lz) <= 0.99) && samples.length < 3) {
+        samples.push({ i, lx: Math.round(lx * 1000) / 1000, ly: Math.round(ly * 1000) / 1000, lz: Math.round(lz * 1000) / 1000, ratio: Math.round(ratio * 1000) / 1000 });
+      }
+    }
+    return { total, flat, minRatio: total > 0 ? minRatio : 0, maxRatio: total > 0 ? maxRatio : 0, bad, samples };
+  });
+  await page.evaluate((b) => {
+    window.amazingAdventure.quality.set(b.tier);
+    window.amazingAdventure.quality.setAdaptive(b.adaptive);
+  }, beforeB);
+  check('wall band is flat with its squash in the ground plane',
+    wallSquash.total > 0 && wallSquash.total === api.wallCount &&
+    wallSquash.bad === 0 && wallSquash.flat === wallSquash.total &&
+    wallSquash.minRatio >= api.squashMin - 0.01 && wallSquash.maxRatio <= api.squashMax + 0.01, wallSquash);
 
   // Aim must still move with the sun: sample the extracted yaw (column 2) at
   // day and dusk clocks and confirm they differ.
