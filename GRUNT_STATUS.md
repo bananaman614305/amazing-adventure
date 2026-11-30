@@ -1,27 +1,8 @@
 ## Current task
 
-**Round 148 (speak the remaining status toasts): source committed at 3d4b22f,
-checkpoint at 8c06020 on branch grunt/round72-bunting-felt; submitted for
-PR-only publication via `/worker/state/outbox/publish.json` (exact head
-8c06020).** New pure `src/statusannounce.js` owns four spoken lines
-(`restoredAnnouncement`, `saveAnnouncement`, `adaptiveAnnouncement`,
-`ledgerAnnouncement`, `statusAnnouncement`) and the shared `toastAndSpeak` helper
-in `src/main.js` drives both the toast and `announce()`. WebGL context
-restoration now says "The graphics are back.", the touch Save button says
-"Progress saved.", the P key speaks the adaptive state, and ledger pickup
-forwards its existing message. Added 13 unit tests, regenerated the manifest
-(202 files), rebuilt dist, and added `scripts/test-round148.mjs` (8 focused
-headless-Chrome checks driving each real handler through `#sr-live`). Unit
-suite 2025/2025, desktop 463/463, mobile 184/184, focused check 8/8, no
-console errors. Trusted release channel verification IDs were requested
-(tests bdc7df18 completed exit 0; browser 24ca6ab1 and mobile 770e3895 remain
-queued on the host and never completed); the channel is stalled, so publication
-uses the PR-only fallback.
+**Round 148 published: PR #59 at exact head `c4a7c77eb51da7420e2567b58387630530baf5f5` on `grunt/round72-bunting-felt`.** `/worker/state/outbox/publish-result.json` reports status published, so the PR-only fallback completed the round. The three trusted-channel verification jobs actually finished as `inputs_changed` (not queued): tests exit 0 but the checked head no longer matched the requested head after the checkpoint commits; browser and mobile likewise. No merge or Pages deployment is claimed. Working tree is clean at the published head.
 
 ## Next steps
-1. Read `/worker/state/outbox/publish-result.json` and record the published
-   head for Round 148.
-2. Choose the next accessibility or gameplay increment, starting from a new
-   pure module with unit tests and an integration check.
-3. Run the full unit, desktop and mobile suites once each, one browser suite at
-   a time, then rebuild dist, checkpoint and publish via the PR-only fallback.
+1. Choose and implement Round 149: a pure screen-reader announcement module for still-silent player feedback, with unit tests, main.js integration and a focused headless-Chrome check.
+2. Run the full unit, desktop and mobile suites once each (one browser suite at a time), rebuild dist on a clean tree, checkpoint and submit via PR-only fallback.
+3. Keep the trusted release channel recorded as unusable until the host fixes its commit-count/diff limits; do not bypass its gates.
