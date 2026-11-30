@@ -18,7 +18,8 @@ blocked by host git/size limits, so publication used the PR-only fallback.
 ## Next steps
 1. Read `/worker/state/outbox/publish-result.json` and record the published
    head for Round 148.
-2. Choose the next accessibility or gameplay increment, starting from a new
+2. Trusted verification IDs pending: tests d4764308-... (completed, exit 0),
+   browser 6b7beac5-..., mobile 10aae207-... (both queued); poll with
+   `grunt-release verify-status`/`verify-result` before `prepare`.
+3. Choose the next accessibility or gameplay increment, starting from a new
    pure module with unit tests and an integration check.
-3. Run the full unit, desktop and mobile suites once each, one browser suite at
-   a time, then rebuild dist, checkpoint and publish via the PR-only fallback.
