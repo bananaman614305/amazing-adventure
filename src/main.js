@@ -54,6 +54,7 @@ import { stateChanges } from './statechanges.js';
 import { choreAnnouncement } from './choreannounce.js';
 import { phaseAnnouncement } from './phaseannounce.js';
 import { gateAnnouncement, noticeAnnouncement, restAnnouncement } from './interactannounce.js';
+import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import {
@@ -68,6 +69,8 @@ import { buildManifest } from './manifest.js';
 const $ = (id) => document.getElementById(id);
 const container = $('game');
 const overlay = $('overlay');
+const overlayControlsDesktop = $('overlay-controls-desktop');
+const overlayControlsTouch = $('overlay-controls-touch');
 const playButton = $('play');
 const soundToggle = $('sound-toggle');
 const endingSection = $('ending-section');
@@ -1465,6 +1468,23 @@ function touchEnabled() {
     coarsePointer: window.matchMedia?.('(pointer: coarse)')?.matches || false
   });
 }
+
+// The overlay is the only place many players look for the controls. Render both
+// paragraphs from the same module the manifest and the README use, so a key that
+// works can never be absent from the screen that teaches it. CSS decides which
+// paragraph a device sees; the words themselves are never copied by hand.
+function renderHelp() {
+  const render = (element, mode) => {
+    if (!element) return;
+    element.innerHTML = helpForMode(mode)
+      .map((line) => escapeHtml(line))
+      .join(' <br> ');
+  };
+  render(overlayControlsDesktop, 'desktop');
+  render(overlayControlsTouch, 'touch');
+}
+
+renderHelp();
 
 function beginTouchMode() {
   if (!touchEnabled()) return false;

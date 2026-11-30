@@ -37,6 +37,7 @@
     "src/choreannounce.js",
     "src/phaseannounce.js",
     "src/interactannounce.js",
+    "src/helptext.js",
     "src/audio.js",
     "src/epilogue.js",
     "src/announce.js",
@@ -216,8 +217,8 @@
     ".git/"
   ],
   "controls": {
-    "desktop": "WASD walk, mouse look, Shift run, E interact, J journal, Esc pause, P adaptive resolution",
-    "touch": "left thumb analog stick, right thumb look drag, on-screen Talk/Journal/Pause"
+    "desktop": "W A S D walk · mouse look · Shift run · E talk / interact · J journal · C describe · L nearby · G guided travel · M mute · P adaptive resolution · Esc pause · at a bench, E rests until the next hour",
+    "touch": "Left thumb to walk · Drag the right side to look · Tap Talk, Journal or Pause at the bottom right · Where am I, Nearby and Take me sit alongside them"
   },
   "notes": [
     "Static files only. Serve the repository root over HTTP; ES modules need a directory index.",
