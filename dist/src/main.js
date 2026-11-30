@@ -64,6 +64,7 @@ import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { controlAnnouncement } from './controlannounce.js';
+import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
@@ -1000,10 +1001,15 @@ function renderNode() {
 
   // Speak the line and the options. The dialogue panel is a role=dialog, so a
   // screen reader reads it on focus, but the options are rebuilt every node and
-  // are not otherwise announced.
+  // are not otherwise announced. The pure module owns the sentence so the
+  // written panel and the live region cannot drift.
   const speaker = activeNode.speaker || activeNPC?.name || '';
-  const options = choices.map((choice, index) => `${index + 1}. ${choice.label}`).join('. ');
-  announce(`${speaker ? speaker + ': ' : ''}${activeNode.text} ${options}`, { urgent: true });
+  const nodeAnnouncement = dialogueAnnouncement('node', {
+    speaker,
+    text: activeNode.text,
+    choices
+  });
+  if (nodeAnnouncement) announce(nodeAnnouncement, { urgent: true });
 
   choices.forEach((choice, index) => {
     const button = document.createElement('button');
@@ -1056,6 +1062,12 @@ function moveChoice(delta) {
   if (count === 0) return;
   choiceIndex = (choiceIndex + delta + count) % count;
   highlightChoice();
+  // The visual highlight moved, but a screen reader only hears the focused
+  // dialog content once. Announce the newly highlighted choice so keyboard
+  // navigation has an audible cue, using the same pure sentence as tests.
+  const choices = activeNode?.choices?.length ? activeNode.choices : [{ label: 'Leave', end: true }];
+  const focusAnnouncement = dialogueAnnouncement('choice-focus', { choices, index: choiceIndex });
+  if (focusAnnouncement) announce(focusAnnouncement, { urgent: false });
 }
 
 function choose(index) {
