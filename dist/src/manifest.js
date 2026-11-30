@@ -39,6 +39,7 @@ export const REQUIRED_FILES = [
   'src/statusannounce.js',
   'src/pickupannounce.js',
   'src/screenannounce.js',
+  'src/ambientannounce.js',
   'src/helptext.js',
   'src/audio.js',
   'src/epilogue.js',
