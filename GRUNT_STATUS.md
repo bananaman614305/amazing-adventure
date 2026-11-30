@@ -1,26 +1,25 @@
 ## Current task
 
-**Round 145 (speak the day boundary — dusk and dawn phase announcements):
-complete at exact head 01b0a58 on branch grunt/round72-bunting-felt.**
-`syncPhase` in `src/main.js` toasted the dusk/dawn transition but never sent it
-to the screen-reader live region, so a blind player crossed the day boundary in
-silence. Added pure `src/phaseannounce.js` (`phaseAnnouncement`,
-`duskAnnouncement`, `dawnAnnouncement`) deciding the spoken sentence from the
-transition facts, wired into `syncPhase` so the toast and `announce()` share one
-line, plus `tests/phaseannounce.test.mjs` (11 tests) and
-`scripts/test-round145.mjs` (7 checks). Registered in `REQUIRED_FILES`,
-manifest regenerated (199 files); dist rebuilt and committed. Unit suite
-1977/1977 pass (exit 0). Desktop browser suite 463/463 (exit 0). Mobile suite
-184/184 pass (exit 0, 4 profiles). Round-145 browser check 7/7.
+**Round 146 (speak the gate, notice board and bench rest): complete at exact
+head 36e314a on branch grunt/round72-bunting-felt.**
+Three interactables surfaced their result only through a fading toast that never
+reached the screen-reader live region. Added pure `src/interactannounce.js`
+(`gateAnnouncement`, `noticeAnnouncement`, `restAnnouncement`,
+`interactAnnouncement`) deciding the spoken sentence from the facts the caller
+already has, wired the gate, notice board and `restOnBench` in `src/main.js` to
+pass the same line to both `toast()` and `announce()`, plus
+`tests/interactannounce.test.mjs` (14 tests) and `scripts/test-round146.mjs`
+(8 checks, including a strict notice-text assertion). Registered in
+`REQUIRED_FILES`, manifest regenerated (200 files); dist rebuilt and committed.
+Unit suite 1991/1991 pass (exit 0). Desktop browser suite 463/463 (exit 0).
+Mobile suite 184/184 pass (exit 0, 4 profiles). Round-146 browser check 8/8.
+Round 145 was published as PR #59 at head 2e0329f.
 
 ## Next steps
-1. Round 146 (in progress): gate / notice board / bench-rest toasts never reach
-   the live region. Pure `src/interactannounce.js` + tests and
-   `scripts/test-round146.mjs` are being written by subagents; `src/main.js` is
-   already wired (gate/notice/rest now call `announce()`). Next: add the module
-   to `REQUIRED_FILES`, regenerate the manifest, run unit/desktop/mobile suites,
-   rebuild+commit dist, checkpoint, publish PR-only.
-2. Read `/worker/state/outbox/publish-result.json` next cycle; round 145 is
-   published (PR #59, head 2e0329f). Trusted channel still blocked; continue
-   the PR-only fallback.
-3. Choose the next small playable/visual improvement.
+1. Refresh `/worker/state/outbox/publish.json` with the final head and end the
+   turn so the supervisor can publish PR-only.
+2. Read `/worker/state/outbox/publish-result.json` next cycle to confirm
+   publication of round 146.
+3. Choose the next small playable/visual improvement; the trusted release
+   channel remains blocked by host git/size limits, so continue the PR-only
+   fallback.
