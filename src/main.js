@@ -62,6 +62,7 @@ import {
 } from './statusannounce.js';
 import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
+import { overheardAnnouncement } from './ambientannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
@@ -1902,7 +1903,11 @@ const ambient = {
   timer: 0,
   speakerIds: [],
   cooldown: 4,
-  nextPairCheck: 0
+  nextPairCheck: 0,
+  // Highest line index already sent to the live region. Lines are rendered again
+  // every frame the player is in earshot, but a screen reader must speak each one
+  // only once; -1 means no line from this exchange has been spoken yet.
+  spokenIndex: -1
 };
 
 function ambientBusyIds() {
@@ -1913,6 +1918,7 @@ function resetAmbient() {
   ambient.lines = [];
   ambient.index = 0;
   ambient.speakerIds = [];
+  ambient.spokenIndex = -1;
   ambientElHide();
 }
 
@@ -1956,6 +1962,7 @@ function maybeStartAmbient(dt) {
   ambient.lines = buildExchange({ state, phase: currentPhase, a: pair.a, b: pair.b, names });
   ambient.speakerIds = [pair.a.id, pair.b.id];
   ambient.index = 0;
+  ambient.spokenIndex = -1;
   ambient.timer = 0;
   noteExchange(state, pair.a.id, pair.b.id);
   renderAmbient();
@@ -2012,6 +2019,20 @@ function renderAmbient() {
     .slice(0, ambient.index + 1)
     .map((entry, index) => `<div class="overheard-line${index === ambient.index ? ' speaking' : ''}"><b>${escapeHtml(entry.speakerName)}</b> — ${escapeHtml(entry.text)}</div>`)
     .join('');
+
+  // The panel is canvas-adjacent DOM that a screen reader never reads just
+  // because it appeared. Speak each line once, in order, as its exchange comes
+  // into earshot; walking away keeps the conversation running silently and
+  // walking back resumes with the next unheard line rather than replaying the
+  // whole exchange.
+  if (player.enabled) {
+    const from = Math.max(0, Number.isFinite(ambient.spokenIndex) ? ambient.spokenIndex + 1 : 0);
+    for (let i = from; i <= ambient.index; i++) {
+      const line = ambient.lines[i];
+      if (line) announce(overheardAnnouncement(line), { urgent: false });
+    }
+    ambient.spokenIndex = ambient.index;
+  }
 }
 
 // --- Loop ----------------------------------------------------------------
