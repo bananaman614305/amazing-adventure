@@ -2,6 +2,7 @@
 // this instead of hard-coding file lists, so the game stays the single source of
 // truth for how it is served. Kept pure so a test can hold it to the real files.
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
+import { helpSummary, touchHelpLines } from './helptext.js';
 
 /** Files that must be served for the game to run, relative to the repo root. */
 export const REQUIRED_FILES = [
@@ -35,6 +36,7 @@ export const REQUIRED_FILES = [
   'src/choreannounce.js',
   'src/phaseannounce.js',
   'src/interactannounce.js',
+  'src/helptext.js',
   'src/audio.js',
   'src/epilogue.js',
   'src/announce.js',
@@ -234,8 +236,8 @@ export function buildManifest() {
     requiredFiles: REQUIRED_FILES,
     omittedPrefixes: OMITTED_PREFIXES,
     controls: {
-      desktop: 'WASD walk, mouse look, Shift run, E interact, J journal, Esc pause, P adaptive resolution',
-      touch: 'left thumb analog stick, right thumb look drag, on-screen Talk/Journal/Pause'
+      desktop: helpSummary(),
+      touch: touchHelpLines().join(' · ')
     },
     notes: [
       'Static files only. Serve the repository root over HTTP; ES modules need a directory index.',
