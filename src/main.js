@@ -61,6 +61,7 @@ import {
   ledgerAnnouncement
 } from './statusannounce.js';
 import { pickupToastPair } from './pickupannounce.js';
+import { screenAnnouncement } from './screenannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
@@ -869,7 +870,19 @@ function refreshHUD() {
 // player can always reopen it from the journal with the button.
 let endingSeen = false;
 
+// Both paths into the journal (J and the phone button) go through this one
+// toggle. The panel is plain DOM text, which a screen reader never reads just
+// because it appeared, so the same view that fills the panel also supplies an
+// urgent sentence. Announce before refreshHUD: a HUD refresh can discover the
+// finished story and open the epilogue, whose own announcement should win.
+function toggleJournal() {
+  panel.hidden = !panel.hidden;
+  announce(screenAnnouncement(panel.hidden ? 'journal-closed' : 'journal', { state }), { urgent: true });
+  refreshHUD();
+}
+
 function showEpilogue(epilogue) {
+  announce(screenAnnouncement('epilogue', { epilogue }), { urgent: true });
   epilogueTitle.textContent = epilogue.title;
   epilogueOpening.textContent = epilogue.opening;
   const branchHtml = epilogue.branches
@@ -897,6 +910,7 @@ function showEpilogue(epilogue) {
 
 function closeEpilogue() {
   epilogueEl.hidden = true;
+  announce(screenAnnouncement('epilogue-closed'), { urgent: true });
 }
 
 // The "walk to" box is the written form of the same spoken command. Typing a place
@@ -1735,8 +1749,7 @@ touchTravel.addEventListener('click', (event) => {
 
 touchJournal.addEventListener('click', (event) => {
   event.preventDefault();
-  panel.hidden = !panel.hidden;
-  refreshHUD();
+  toggleJournal();
 });
 
 touchPauseButton.addEventListener('click', (event) => {
@@ -1862,8 +1875,7 @@ document.addEventListener('keydown', (event) => {
   }
 
   if (event.code === 'KeyJ') {
-    panel.hidden = !panel.hidden;
-    refreshHUD();
+    toggleJournal();
     return;
   }
 
