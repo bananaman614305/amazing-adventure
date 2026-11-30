@@ -48,6 +48,7 @@ export const REQUIRED_FILES = [
   'src/announce.js',
   'src/compass.js',
   'src/pathfind.js',
+  'src/guidedsteer.js',
   'src/factions.js',
   'src/ambient.js',
   'src/daynight.js',

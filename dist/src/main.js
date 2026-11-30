@@ -68,6 +68,7 @@ import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
+import { canSteer } from './guidedsteer.js';
 import {
   stickVector, knobOffset, lookDelta, clampPitch, wantsTouchControls,
   interactLabel, STICK_RADIUS
@@ -158,9 +159,17 @@ function stopGuidedTravel({ announceIt = true } = {}) {
  * Advance guided travel by one frame. Steering is expressed as movement intent in
  * the player's own frame so the existing acceleration, collision and step-height
  * code does all the work.
+ *
+ * Guided travel used to steer through dialogue and freeze states and then lurch on
+ * exit because writing player.yaw rotates the camera through syncCamera even while
+ * player.frozen gates only movement velocity. Steering, not just movement, must
+ * therefore pause whenever a conversation or the touch pause sheet owns the frame;
+ * we return without mutating yaw or move input so the route and arrival logic stay
+ * intact but the camera holds still until the frame is steerable again.
  */
 function updateGuidedTravel() {
   if (!guided) return;
+  if (!canSteer(guided, player.frozen, !dialogueEl.hidden, !touchPause.hidden)) return;
   const path = guided.path;
   // Skip waypoints already reached, so a path with dense corners does not stall.
   while (guided.index < path.length) {
