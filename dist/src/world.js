@@ -153,6 +153,10 @@ import {
 // tested without Three.js.
 export { WORLD_SIZE, TERRACE, STEP_HEIGHT, KEY_SPOT, KEY_PICKUP_RANGE, BENCH, floorHeightAt } from './terrain.js';
 export { surfaceHeightAt } from './paving.js';
+// The ground surface classifier (water / lane / terrace / plaza / grass /
+// outside) is pure world math, so it is re-exported for the unit tests and the
+// browser harness rather than living behind the Three.js build in world.js.
+export { surfaceAt, SURFACES, FOUNTAIN_BASIN_RADIUS, WORLD_BOUNDS, pointInRect } from './ground.js';
 
 /**
  * Builds the courtyard: ground, sky, fog, lights and solid props.

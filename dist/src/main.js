@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld, applyPhase, KEY_SPOT, KEY_PICKUP_RANGE, floorHeightAt, surfaceHeightAt, TERRACE, STEP_HEIGHT, BENCH } from './world.js';
+import { surfaceAt } from './ground.js';
 import { Player } from './player.js';
 import { createNPCs, updateNPCs, setNPCRoutine, upgradeNPCs, upgradeCastCloth, upgradeCastSkin, upgradeCastAccent, upgradeCastBoot, upgradeCastPaper, upgradeCastSteel, upgradeCastWood, animateCast, TALK_RANGE } from './npcs.js';
 import { welcome } from './onboard.js';
@@ -2134,7 +2135,7 @@ function frame() {
     const steps = stepClock.advance(speed, dt);
     if (steps > 0) {
       for (let i = 0; i < steps; i += 1) {
-        sound.step({ speed, walkSpeed: WALK_SPEED_EXPORT, variant: i % 2 });
+        sound.step({ speed, walkSpeed: WALK_SPEED_EXPORT, variant: i % 2, surface: surfaceAt(player.position.x, player.position.z) });
       }
     }
     // Reset the accumulator when the player stops, so the next step lands on a
@@ -2369,6 +2370,7 @@ window.amazingAdventure = {
   // heights. Round 105 places every ground overlay on it, so the browser suite
   // can recompute where a decal should have gone instead of pinning one height.
   surfaceHeightAt,
+  surfaceAt,
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,

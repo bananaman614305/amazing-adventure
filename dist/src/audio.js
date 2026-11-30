@@ -123,6 +123,37 @@ export const FOOTSTEP = {
   q: 0.8
 };
 
+/**
+ * What the ground underfoot sounds like. Stone rings and scrapes, wood thuds and
+ * warms, grass muffles: the same footstep impulse reads differently through each
+ * surface, so a blind player and a sighted player both get a clearer sense of where
+ * they stand. These are filter/gain multipliers over FOOTSTEP, not separate cues,
+ * so footsteps stay quiet and out of the pentatonic set. Every surface name the
+ * ground system can return must have an entry here; unknown names fall back to the
+ * plaza stone so an unexpected value never silences or breaks a step.
+ */
+export const FOOTSTEP_SURFACES = Object.freeze({
+  plaza: Object.freeze({ cutoff: FOOTSTEP.cutoff, q: FOOTSTEP.q, gain: 1 }),
+  lane: Object.freeze({ cutoff: 520, q: 0.85, gain: 0.9 }),
+  terrace: Object.freeze({ cutoff: 680, q: 0.85, gain: 0.95 }),
+  grass: Object.freeze({ cutoff: 420, q: 0.75, gain: 0.85 }),
+  // The player cannot walk on water, but near the basin edge the stone reads damp.
+  water: Object.freeze({ cutoff: 620, q: 0.8, gain: 0.9 }),
+  outside: Object.freeze({ cutoff: FOOTSTEP.cutoff, q: FOOTSTEP.q, gain: 1 })
+});
+
+/**
+ * Surface override for a footstep, total. Known names return their entry; anything
+ * else - undefined, junk, non-strings - returns the plaza stone default so a step
+ * always has a sane filter and never throws.
+ */
+export function footstepSurface(surface) {
+  if (typeof surface === 'string' && Object.prototype.hasOwnProperty.call(FOOTSTEP_SURFACES, surface)) {
+    return FOOTSTEP_SURFACES[surface];
+  }
+  return FOOTSTEP_SURFACES.plaza;
+}
+
 /** Walk cadence in steps per second; running is quicker, not just faster. */
 export const STEP_RATE = { walk: 1.9, run: 2.7 };
 
@@ -385,14 +416,22 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
      * One footstep: a filtered noise thud. Same safety contract as play() --
      * silent when off, unstarted, or when the platform cannot make noise.
      * `speed`/`walkSpeed` set the loudness; `variant` (0/1) alternates the
-     * filter so left and right feet do not sound identical.
+     * filter so left and right feet do not sound identical; `surface` picks the
+     * filter colour so stone, wood and grass read as different ground.
      */
-    step({ speed = 0, walkSpeed = 1, variant = 0 } = {}) {
+    step({ speed = 0, walkSpeed = 1, variant = 0, surface } = {}) {
       if (!enabled || !ctx || !master || !started) return false;
       if (typeof ctx.createBufferSource !== 'function') return false;
       const buffer = getNoiseBuffer();
       if (!buffer) return false;
-      const gainValue = footstepGain(speed, walkSpeed);
+      // A surface whose numbers are broken (only reachable if the table is ever
+      // edited badly) falls back to the default stone rather than silencing the
+      // step or handing NaN to a filter node.
+      let over = footstepSurface(surface);
+      if (!Number.isFinite(over.cutoff) || !Number.isFinite(over.q) || !Number.isFinite(over.gain)) {
+        over = footstepSurface();
+      }
+      const gainValue = clampGain(footstepGain(speed, walkSpeed) * over.gain, MAX_CUE_GAIN);
       if (gainValue <= 0) return false;
       if (ctx.state === 'suspended') ctx.resume?.();
       const now = ctx.currentTime;
@@ -400,8 +439,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       source.buffer = buffer;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = FOOTSTEP.cutoff + (variant ? FOOTSTEP.cutoffJitter : -FOOTSTEP.cutoffJitter);
-      filter.Q.value = FOOTSTEP.q;
+      filter.frequency.value = over.cutoff + (variant ? FOOTSTEP.cutoffJitter : -FOOTSTEP.cutoffJitter);
+      filter.Q.value = over.q;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.linearRampToValueAtTime(gainValue, now + FOOTSTEP.attack);
