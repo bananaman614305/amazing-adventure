@@ -1,24 +1,25 @@
 ## Current task
 
-**Round 146 (speak the gate, notice board and bench rest): published as PR #59
-at exact head 685ab14 on branch grunt/round72-bunting-felt. Round 147 scouting
-is in progress; no Round 147 files changed yet.**
-Three interactables surfaced their result only through a fading toast that never
-reached the screen-reader live region. Pure `src/interactannounce.js`
-(`gateAnnouncement`, `noticeAnnouncement`, `restAnnouncement`,
-`interactAnnouncement`) decides the spoken sentence from the facts the caller
-already has; the gate, notice board and `restOnBench` now pass one line to both
-`toast()` and `announce()`. Includes `tests/interactannounce.test.mjs` (14 tests)
-and `scripts/test-round146.mjs` (8 checks). Manifest regenerated (200 files);
-dist rebuilt and committed. Unit suite 1991/1991, desktop 463/463, mobile
-184/184 (4 profiles), focused check 8/8, no console errors. The tree is clean
-at the published head. Trusted release channel remains blocked by host
-git/size limits, so publication used the PR-only fallback.
+**Round 147 (make every control discoverable): complete at exact head f55a51b
+on branch grunt/round72-bunting-felt; awaiting PR-only publication.** The start screen advertised only a
+subset of the shortcuts that actually work. New pure `src/helptext.js` owns the
+desktop and touch wording (`desktopHelpLines`, `touchHelpLines`, `helpForMode`,
+`helpSummary`); `index.html` and `src/main.js` render both overlay paragraphs
+from it, `src/manifest.js` derives both `controls` strings from it, and
+`README.md` documents all keys (removing the stale R-on-bench claim). Added
+`tests/helptext.test.mjs` (17 tests), `tests/helptext.sync.test.mjs` (4 tests
+pinning overlay/manifest/README agreement) and `scripts/test-round147.mjs` (8
+headless-Chrome checks, including C/L/G driving the real handlers and the live
+region). Registered the module in `REQUIRED_FILES`; manifest regenerated (201
+files); dist rebuilt and committed. Checks at this head: unit suite 2012/2012
+pass (exit 0), desktop browser suite 463/463 (exit 0), mobile suite 184/184
+(exit 0, 4 profiles: iPhone 13 portrait 9.6fps, Pixel 7 1.2fps, iPhone SE
+1.9fps, iPhone 13 landscape 1.2fps), focused check 8/8. No console errors.
 
 ## Next steps
-1. Choose the next small playable/accessibility improvement (scouting the
-   hidden keyboard shortcuts and any remaining toast-only updates).
-2. Split independent parts across subagents, implement with the usual pure
-   module, unit tests, browser check, manifest and dist rebuild.
-3. Run the full unit, desktop and mobile suites once, one browser suite at a
-   time; checkpoint and publish with the PR-only fallback.
+1. Publish this clean head through the PR-only fallback; the trusted release
+   channel remains blocked by host git/size limits.
+2. Read the publication result next cycle and choose the next improvement.
+3. Candidate: speak the remaining toast-only updates identified in scouting
+   (WebGL restore, touch save, P adaptive resolution, ledger pickup text) with
+   the same pure-module, unit, browser-check pattern.
