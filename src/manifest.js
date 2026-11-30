@@ -19,6 +19,7 @@ export const REQUIRED_FILES = [
   'src/world.js',
   'src/areas.js',
   'src/terrain.js',
+  'src/ground.js',
   'src/npcs.js',
   'src/skin.js',
   'src/steel.js',
