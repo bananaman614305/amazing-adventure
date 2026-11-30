@@ -8,7 +8,8 @@ import {
   envelope, cueDuration, clampGain, cueGain, ambienceGain, readPreference,
   writePreference, createSoundscape, createStepClock, FOOTSTEP, STEP_RATE,
   footstepGain, STEP_MIN_SPEED, laneBedGain, LANE_BED_GAIN, LANE_BED_CUTOFF,
-  AUDIO_KEY, MAX_CUE_GAIN, MAX_AMBIENCE_GAIN
+  AUDIO_KEY, MAX_CUE_GAIN, MAX_AMBIENCE_GAIN,
+  FOOTSTEP_SURFACES, footstepSurface
 } from '../src/audio.js';
 
 test('note frequencies match equal temperament', () => {
@@ -431,4 +432,70 @@ test('stop() tears down the lane bed as well as the drone', () => {
   sound.stop();
   assert.equal(made.bufferSources[0].stopped, true, 'and stop() stopped it');
   assert.equal(sound.started, false);
+});
+
+// --- Surface-aware footsteps: the ground you stand on colours the step ---------
+// The ground module is a separate pure module; audio keys only off the surface
+// NAME string, so these tests pin the table and the total lookup without ever
+// importing anything that does not exist yet.
+const SURFACES = ['water', 'lane', 'terrace', 'plaza', 'grass', 'outside'];
+
+test('every ground surface has a finite footstep entry', () => {
+  for (const name of SURFACES) {
+    const entry = FOOTSTEP_SURFACES[name];
+    assert.ok(entry, `surface "${name}" has no footstep entry`);
+    assert.ok(Number.isFinite(entry.cutoff) && entry.cutoff > 0, `${name} needs a finite cutoff`);
+    assert.ok(Number.isFinite(entry.q) && entry.q > 0, `${name} needs a finite q`);
+    assert.ok(Number.isFinite(entry.gain) && entry.gain > 0, `${name} needs a finite gain`);
+  }
+});
+
+test('a known surface returns its own entry, not the default', () => {
+  assert.equal(footstepSurface('lane'), FOOTSTEP_SURFACES.lane);
+  assert.notEqual(footstepSurface('lane').cutoff, footstepSurface('plaza').cutoff,
+    'wood and stone must not filter identically');
+});
+
+test('an unknown surface falls back to the same default as no surface at all', () => {
+  const def = footstepSurface();
+  assert.equal(def, FOOTSTEP_SURFACES.plaza, 'the default is the plaza stone');
+  for (const junk of [undefined, null, 'nope', NaN, 0, {}, []]) {
+    let got;
+    assert.doesNotThrow(() => { got = footstepSurface(junk); }, `footstepSurface(${String(junk)}) threw`);
+    assert.equal(got, def, `footstepSurface(${String(junk)}) should be the default`);
+    assert.equal(typeof got.cutoff, 'number');
+    assert.equal(typeof got.q, 'number');
+    assert.equal(typeof got.gain, 'number');
+  }
+  assert.equal(footstepSurface('plaza'), def, 'an explicit plaza is the default entry');
+});
+
+test('the surface table is frozen and lookup never mutates it', () => {
+  assert.ok(Object.isFrozen(FOOTSTEP_SURFACES), 'the table itself must be frozen');
+  for (const name of SURFACES) assert.ok(Object.isFrozen(FOOTSTEP_SURFACES[name]), `${name} entry must be frozen`);
+  const before = JSON.stringify(FOOTSTEP_SURFACES);
+  footstepSurface('lane');
+  footstepSurface('junk');
+  footstepSurface();
+  assert.equal(JSON.stringify(FOOTSTEP_SURFACES), before, 'lookups must not mutate the table');
+});
+
+test('surface cutoffs stay in range and a surface-scaled step stays under the ceiling', () => {
+  for (const name of SURFACES) {
+    const entry = FOOTSTEP_SURFACES[name];
+    assert.ok(entry.cutoff >= 300 && entry.cutoff <= 2200, `${name} cutoff is out of the sane range`);
+    assert.ok(entry.q >= 0.7 && entry.q <= 1.1, `${name} q is out of the sane range`);
+    assert.ok(entry.gain >= 0.8 && entry.gain <= 1.2, `${name} gain multiplier is out of the sane range`);
+    const loudest = clampGain(footstepGain(4, 4) * entry.gain, MAX_CUE_GAIN);
+    assert.ok(loudest <= MAX_CUE_GAIN, `${name} can exceed the cue ceiling`);
+    assert.ok(loudest > 0, `${name} must still be audible`);
+  }
+  // The literal the task asks for, spelled out for the lane.
+  assert.ok(clampGain(footstepGain(4, 4) * footstepSurface('lane').gain, MAX_CUE_GAIN) <= MAX_CUE_GAIN);
+});
+
+test('the default surface reproduces the old footstep filter exactly', () => {
+  assert.equal(footstepSurface().cutoff, FOOTSTEP.cutoff, 'no surface keeps the old cutoff');
+  assert.equal(footstepSurface().q, FOOTSTEP.q, 'no surface keeps the old q');
+  assert.equal(footstepSurface().gain, 1, 'no surface keeps the old gain');
 });
