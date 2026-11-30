@@ -60,6 +60,7 @@ import {
   adaptiveAnnouncement,
   ledgerAnnouncement
 } from './statusannounce.js';
+import { pickupToastPair } from './pickupannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
@@ -1152,7 +1153,11 @@ function interactables() {
         label: 'pick up the brass key',
         run: () => {
           const result = withAnnouncements(() => pickUpKey(state));
-          toast(result.message);
+          // The state diff says the item was gained, but the pickup's own exact
+          // sentence was only ever on screen. Derive the toast and the spoken
+          // line together so a blind player hears what everyone else read.
+          const pair = pickupToastPair('key', { message: result.message });
+          toastAndSpeak(pair.toast, pair.spoken);
           if (result.changed) cue('pickup');
           if (result.changed) {
             environment.setKeyVisible(false);

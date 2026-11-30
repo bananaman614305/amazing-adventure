@@ -37,6 +37,7 @@ export const REQUIRED_FILES = [
   'src/phaseannounce.js',
   'src/interactannounce.js',
   'src/statusannounce.js',
+  'src/pickupannounce.js',
   'src/helptext.js',
   'src/audio.js',
   'src/epilogue.js',
