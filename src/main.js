@@ -54,6 +54,12 @@ import { stateChanges } from './statechanges.js';
 import { choreAnnouncement } from './choreannounce.js';
 import { phaseAnnouncement } from './phaseannounce.js';
 import { gateAnnouncement, noticeAnnouncement, restAnnouncement } from './interactannounce.js';
+import {
+  restoredAnnouncement,
+  saveAnnouncement,
+  adaptiveAnnouncement,
+  ledgerAnnouncement
+} from './statusannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
@@ -485,7 +491,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   clearTimeout(contextWatchdog);
   recovery.restored();
   showContextLost(false);
-  toast('Restored.');
+  toastAndSpeak('Restored.', restoredAnnouncement());
 });
 
 // A reload is the only guaranteed way back once the context is gone, and the
@@ -765,6 +771,15 @@ function toast(message) {
   el.textContent = message;
   toastStack.appendChild(el);
   setTimeout(() => el.remove(), 3200);
+}
+
+// A toast fades in three seconds and is invisible to a screen reader. For the
+// few status changes that are not quest or item diffs, speak the same sentence
+// through the live region. The wording lives in statusannounce.js so the toast
+// and the announcement cannot drift apart.
+function toastAndSpeak(message, spoken) {
+  toast(message);
+  announce(spoken);
 }
 
 function syncGate() {
@@ -1116,7 +1131,9 @@ function interactables() {
           // Pickups are a state change too: wrapping them gives the live region
           // the item's name instead of leaving a blind player to guess.
           const result = withAnnouncements(() => recoverLedger(state));
-          toast(result.message);
+          // The item diff is already spoken by withAnnouncements; the pickup line
+          // itself says where the ledger was, which is why it needs its own voice.
+          toastAndSpeak(result.message, ledgerAnnouncement(result.message));
           if (result.changed) {
             refreshHUD();
             autoSave();
@@ -1728,7 +1745,7 @@ touchResume.addEventListener('click', (event) => {
 touchSave.addEventListener('click', (event) => {
   event.preventDefault();
   saveGame();
-  toast('Progress saved.');
+  toastAndSpeak('Progress saved.', saveAnnouncement());
 });
 
 /** Keeps the thumb button label in sync with whatever is in reach. */
@@ -1850,7 +1867,10 @@ document.addEventListener('keydown', (event) => {
   // machine may prefer a fixed, sharp image.
   if (event.code === 'KeyP') {
     const on = window.amazingAdventure.resolution.setAdaptive(!adaptiveResolution);
-    toast(on ? 'Adaptive resolution on.' : 'Adaptive resolution off — fixed at native.');
+    toastAndSpeak(
+      on ? 'Adaptive resolution on.' : 'Adaptive resolution off — fixed at native.',
+      adaptiveAnnouncement(on)
+    );
     return;
   }
 });
@@ -2296,6 +2316,7 @@ window.amazingAdventure = {
   performLaneLighting,
   performWicksTrim,
   nightLightWork,
+  save: saveGame,
   touch: {
     get active() { return touchState.active; },
     get rootHidden() { return touchRoot.hidden; },
