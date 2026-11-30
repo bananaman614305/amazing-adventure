@@ -63,6 +63,7 @@ import {
 import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
+import { controlAnnouncement } from './controlannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
@@ -459,6 +460,7 @@ soundToggle.addEventListener('click', (event) => {
   sound.start();
   sound.toggle();
   syncSoundToggle();
+  announce(controlAnnouncement('sound', { on: sound.enabled }), { urgent: false });
   if (sound.enabled) cue('choose');
 });
 
@@ -1535,6 +1537,7 @@ function beginTouchMode() {
 }
 
 function showTouchPause(show) {
+  const wasPaused = !touchPause.hidden;
   touchPause.hidden = !show;
   if (show) {
     // The sheet covers the screen, so the controls underneath must not keep
@@ -1548,10 +1551,12 @@ function showTouchPause(show) {
     if (!dialogueEl.hidden) closeDialogue();
     player.frozen = true;
     saveGame();
+    if (!wasPaused) announce(controlAnnouncement('pause'), { urgent: false });
   } else if (!dialogueEl.hidden) {
     player.frozen = true;
   } else {
     player.frozen = false;
+    if (wasPaused) announce(controlAnnouncement('resume'), { urgent: false });
   }
 }
 
@@ -1840,6 +1845,7 @@ document.addEventListener('keydown', (event) => {
     sound.start();
     sound.toggle();
     syncSoundToggle();
+    announce(controlAnnouncement('sound', { on: sound.enabled }), { urgent: false });
     if (sound.enabled) cue('choose');
     event.preventDefault();
     return;
@@ -2438,8 +2444,8 @@ window.amazingAdventure = {
     step: (opts) => { try { return sound.step(opts); } catch { return false; } },
     get area() { return sound.area; },
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },
-    toggle: () => { const on = sound.toggle(); syncSoundToggle(); return on; },
-    setEnabled: (on) => { const value = sound.setEnabled(on); syncSoundToggle(); return value; }
+    toggle: () => { const on = sound.toggle(); syncSoundToggle(); announce(controlAnnouncement('sound', { on }), { urgent: false }); return on; },
+    setEnabled: (on) => { const value = sound.setEnabled(on); syncSoundToggle(); announce(controlAnnouncement('sound', { on: value }), { urgent: false }); return value; }
   },
   recovery: {
     get lost() { return recovery.lost; },
