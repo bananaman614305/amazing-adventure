@@ -19,10 +19,11 @@ test('duskAnnouncement names the dark lane when they do not', () => {
   );
 });
 
-test('dawnAnnouncement prefers the lane reset when both resets happened', () => {
+test('dawnAnnouncement names both resets when both happened', () => {
   assert.equal(
     dawnAnnouncement(true, true),
-    'Dawn. The lane lanterns have burned out and want lighting again tonight.'
+    'Dawn. The lane lanterns have burned out and want lighting again tonight. ' +
+      'The plaza lanterns are out; the wick round is walked for tonight.'
   );
 });
 
@@ -56,6 +57,11 @@ test('phaseAnnouncement returns the dawn sentence for the dawn phase', () => {
   assert.equal(
     phaseAnnouncement('dawn', { dawnReset: false, wicksReset: true }),
     'Dawn. The plaza lanterns are out; the wick round is walked for tonight.'
+  );
+  assert.equal(
+    phaseAnnouncement('dawn', { dawnReset: true, wicksReset: true }),
+    'Dawn. The lane lanterns have burned out and want lighting again tonight. ' +
+      'The plaza lanterns are out; the wick round is walked for tonight.'
   );
 });
 

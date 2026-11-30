@@ -50,3 +50,43 @@ export function ambientAnnouncement(kind, payload) {
   const line = read(payload, 'line');
   return overheardAnnouncement(line === undefined ? payload : line);
 }
+
+/** A finite index, truncated to an integer, or -1 for junk. */
+function safeIndex(value) {
+  return Number.isFinite(value) ? Math.trunc(value) : -1;
+}
+
+/**
+ * The lines that became audible since the caller last spoke, as a batch.
+ *
+ * The exchange keeps advancing while the player is out of earshot, so the
+ * caller cannot only look at the current line when it renders again: every line
+ * from the last spoken index through `throughIndex` still owes the player its
+ * words. Returning them as a batch lets the caller announce them in order and
+ * take the returned cursor in one step, instead of each side keeping a second,
+ * drifting copy of "what has been said".
+ *
+ * `canSpeak` is the gate: while the player cannot hear, the cursor must not move,
+ * or a line that elapsed offscreen would be lost forever. Blank or broken lines
+ * inside the pending range are consumed silently so one malformed line cannot
+ * wedge the queue; the cursor still advances past them. Junk indexes and
+ * non-array line lists are guarded so a hand-edited state can never turn into
+ * an `undefined` announcement or an exception in the frame loop.
+ */
+export function ambientAnnouncementBatch(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const spoken = safeIndex(read(p, 'spokenIndex'));
+  const lines = Array.isArray(read(p, 'lines')) ? read(p, 'lines') : [];
+  const result = { texts: [], spokenIndex: spoken };
+  const through = safeIndex(read(p, 'throughIndex'));
+  if (!lines.length || through < 0 || through < spoken + 1) return result;
+  const last = Math.min(through, lines.length - 1);
+  if (!read(p, 'canSpeak')) return result;
+  const from = Math.max(0, spoken + 1);
+  for (let i = from; i <= last; i++) {
+    const text = overheardAnnouncement(read(lines, i));
+    if (text) result.texts.push(text);
+  }
+  result.spokenIndex = last;
+  return result;
+}

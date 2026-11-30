@@ -62,7 +62,7 @@ import {
 } from './statusannounce.js';
 import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
-import { overheardAnnouncement } from './ambientannounce.js';
+import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
@@ -1907,7 +1907,10 @@ const ambient = {
   // Highest line index already sent to the live region. Lines are rendered again
   // every frame the player is in earshot, but a screen reader must speak each one
   // only once; -1 means no line from this exchange has been spoken yet.
-  spokenIndex: -1
+  spokenIndex: -1,
+  // An exchange whose final line elapsed while the player was away waits here
+  // instead of resetting: its queued words still have to be spoken on return.
+  finished: false
 };
 
 function ambientBusyIds() {
@@ -1919,6 +1922,7 @@ function resetAmbient() {
   ambient.index = 0;
   ambient.speakerIds = [];
   ambient.spokenIndex = -1;
+  ambient.finished = false;
   ambientElHide();
 }
 
@@ -1963,6 +1967,7 @@ function maybeStartAmbient(dt) {
   ambient.speakerIds = [pair.a.id, pair.b.id];
   ambient.index = 0;
   ambient.spokenIndex = -1;
+  ambient.finished = false;
   ambient.timer = 0;
   noteExchange(state, pair.a.id, pair.b.id);
   renderAmbient();
@@ -1978,61 +1983,106 @@ function deterministicChance(seed) {
   return ((hash >>> 0) % 10000) / 10000;
 }
 
+function ambientSpeakerPosition(index) {
+  const line = ambient.lines[index];
+  const speaker = line ? npcs.find((npc) => npc.id === line.speakerId) : null;
+  return speaker ? speaker.group.position : null;
+}
+
+function canHearAmbient(index) {
+  const position = ambientSpeakerPosition(index);
+  return player.enabled && (!position || canOverhear(position, player.position));
+}
+
+/**
+ * Sends every line that became audible since the last spoken one, in order.
+ * The game keeps an exchange running while the player is away, so the caller
+ * must not move the spoken cursor until the player can actually hear; the pure
+ * helper returns both the batch and the cursor it is safe to keep.
+ */
+function speakAmbientThrough(index, canSpeak) {
+  const batch = ambientAnnouncementBatch({
+    lines: ambient.lines,
+    spokenIndex: ambient.spokenIndex,
+    throughIndex: index,
+    canSpeak
+  });
+  for (const text of batch.texts) announce(text, { urgent: false });
+  ambient.spokenIndex = batch.spokenIndex;
+}
+
+function finishAmbientIfHeard() {
+  if (!ambient.finished) return false;
+  const last = ambient.lines.length - 1;
+  if (ambient.spokenIndex < last) return false;
+  resetAmbient();
+  ambient.cooldown = 8;
+  return true;
+}
+
 function advanceAmbient(dt) {
   if (!ambient.lines.length) return;
-  ambient.timer += dt;
+
+  // A finished exchange waits at its last line until the player can hear all
+  // the words it owes them. Rendering the finished line also calls this path.
+  if (ambient.finished) {
+    const last = ambient.lines.length - 1;
+    speakAmbientThrough(last, canHearAmbient(last));
+    if (finishAmbientIfHeard()) return;
+  } else {
+    ambient.timer += dt;
+  }
 
   // Re-check earshot every tick so walking away hides the text immediately and
   // walking back brings it in again, rather than waiting for the next line.
-  const line = ambient.lines[ambient.index];
-  const speaker = line ? npcs.find((npc) => npc.id === line.speakerId) : null;
-  const inEarshot = !speaker || canOverhear(speaker.group.position, player.position);
+  const inEarshot = canHearAmbient(ambient.index);
   if (!inEarshot) {
     ambientElHide();
   } else if (overheardEl.hidden || !overheardLines.innerHTML) {
     renderAmbient();
   }
 
-  if (ambient.timer < 2.4) return;
+  if (ambient.finished || ambient.timer < 2.4) return;
   ambient.timer = 0;
-  ambient.index += 1;
-  if (ambient.index >= ambient.lines.length) {
-    resetAmbient();
-    ambient.cooldown = 8;
-    return;
+  const next = ambient.index + 1;
+  if (next >= ambient.lines.length || !ambient.lines[next]) {
+    // A line that elapsed out of earshot still has to be spoken on return, so
+    // stop at the last real line instead of clearing an exchange with unheard
+    // words. A malformed tail is consumed silently by the batch helper.
+    const last = next < ambient.lines.length ? next : ambient.lines.length - 1;
+    speakAmbientThrough(last, canHearAmbient(last));
+    ambient.finished = true;
+    if (finishAmbientIfHeard()) return;
+  } else {
+    ambient.index = next;
   }
   renderAmbient();
 }
 
 function renderAmbient() {
-  const line = ambient.lines[ambient.index];
+  const current = Math.min(ambient.index, ambient.lines.length - 1);
+  const line = ambient.lines[current];
   if (!line) return ambientElHide();
-  const speaker = npcs.find((npc) => npc.id === line.speakerId);
-  const position = speaker ? speaker.group.position : null;
-  if (position && !canOverhear(position, player.position)) {
+  if (!canHearAmbient(current)) {
     // Out of earshot: keep the conversation running but hide the text.
     ambientElHide();
+    speakAmbientThrough(current, false);
     return;
   }
-  overheardEl.hidden = !player.enabled;
+  overheardEl.hidden = false;
   overheardLines.innerHTML = ambient.lines
-    .slice(0, ambient.index + 1)
-    .map((entry, index) => `<div class="overheard-line${index === ambient.index ? ' speaking' : ''}"><b>${escapeHtml(entry.speakerName)}</b> — ${escapeHtml(entry.text)}</div>`)
+    .slice(0, current + 1)
+    .map((entry, index) => `<div class="overheard-line${index === current ? ' speaking' : ''}"><b>${escapeHtml(entry.speakerName)}</b> — ${escapeHtml(entry.text)}</div>`)
     .join('');
 
   // The panel is canvas-adjacent DOM that a screen reader never reads just
   // because it appeared. Speak each line once, in order, as its exchange comes
   // into earshot; walking away keeps the conversation running silently and
   // walking back resumes with the next unheard line rather than replaying the
-  // whole exchange.
-  if (player.enabled) {
-    const from = Math.max(0, Number.isFinite(ambient.spokenIndex) ? ambient.spokenIndex + 1 : 0);
-    for (let i = from; i <= ambient.index; i++) {
-      const line = ambient.lines[i];
-      if (line) announce(overheardAnnouncement(line), { urgent: false });
-    }
-    ambient.spokenIndex = ambient.index;
-  }
+  // whole exchange. A finished exchange stays on its last line until all of its
+  // queued words have been heard.
+  speakAmbientThrough(current, true);
+  if (ambient.finished) finishAmbientIfHeard();
 }
 
 // --- Loop ----------------------------------------------------------------
@@ -2326,6 +2376,7 @@ window.amazingAdventure = {
   isDialogueOpen: () => !dialogueEl.hidden,
   resetAmbient,
   renderAmbient,
+  advanceAmbient,
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
   choose: (index) => choose(index),
   KEY_SPOT,

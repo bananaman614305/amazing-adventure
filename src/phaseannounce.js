@@ -22,14 +22,20 @@ export function duskAnnouncement(laneLanternsShouldGlow) {
     : 'Dusk. The plaza lamps are lit; the lane lanterns are still dark.';
 }
 
-/** The dawn sentence, phrased from the two resets the transition applied. */
+/** The two halves of the dawn sentence, kept together so both resets are heard. */
+const LANE_DAWN = 'Dawn. The lane lanterns have burned out and want lighting again tonight.';
+const WICK_DAWN = 'The plaza lanterns are out; the wick round is walked for tonight.';
+
+/**
+ * The dawn sentence, phrased from the two resets the transition applied.
+ * Both resets are common: a player who lights the lane and walks the wick round
+ * overnight expects to hear that both chores need doing again, so the two halves
+ * are joined when both flags were cleared rather than the first shadowing the
+ * second. Single resets keep their earlier wording.
+ */
 export function dawnAnnouncement(dawnReset, wicksReset) {
-  if (dawnReset) {
-    return 'Dawn. The lane lanterns have burned out and want lighting again tonight.';
-  }
-  if (wicksReset) {
-    return 'Dawn. The plaza lanterns are out; the wick round is walked for tonight.';
-  }
+  if (dawnReset) return wicksReset ? `${LANE_DAWN} ${WICK_DAWN}` : LANE_DAWN;
+  if (wicksReset) return `Dawn. ${WICK_DAWN}`;
   return 'Dawn.';
 }
 

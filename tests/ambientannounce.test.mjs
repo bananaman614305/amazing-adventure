@@ -2,7 +2,7 @@
 // one exact shape and to the module's promise of totality on hostile input.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overheardAnnouncement, ambientAnnouncement } from '../src/ambientannounce.js';
+import { overheardAnnouncement, ambientAnnouncement, ambientAnnouncementBatch } from '../src/ambientannounce.js';
 
 test('a named line speaks the speaker name and text with a colon', () => {
   assert.equal(
@@ -87,6 +87,93 @@ test('no output contains NaN, undefined or null', () => {
     assert.equal(typeof output, 'string');
     for (const forbidden of ['NaN', 'undefined', 'null']) {
       assert.ok(!output.includes(forbidden), `${forbidden} found in ${JSON.stringify(output)}`);
+    }
+  }
+});
+
+// A line that elapsed while the player was out of earshot must still be spoken
+// when they return. The caller owns the spoken cursor; this helper decides which
+// lines to say and how far the cursor may safely advance.
+test('ambientAnnouncementBatch speaks unheard lines in order', () => {
+  const lines = [
+    { speakerName: 'Mara', text: 'First.' },
+    { speakerName: 'Halden', text: 'Second.' },
+    { speakerName: 'Mara', text: 'Third.' }
+  ];
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines, spokenIndex: -1, throughIndex: 2, canSpeak: true }),
+    { texts: ['Mara: First.', 'Halden: Second.', 'Mara: Third.'], spokenIndex: 2 }
+  );
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines, spokenIndex: 0, throughIndex: 1, canSpeak: true }),
+    { texts: ['Halden: Second.'], spokenIndex: 1 }
+  );
+});
+
+test('ambientAnnouncementBatch leaves the cursor alone when it cannot speak', () => {
+  const lines = [{ speakerName: 'Mara', text: 'First.' }, { speakerName: 'Halden', text: 'Second.' }];
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines, spokenIndex: -1, throughIndex: 1, canSpeak: false }),
+    { texts: [], spokenIndex: -1 }
+  );
+});
+
+test('ambientAnnouncementBatch clamps a stale throughIndex and ignores no pending range', () => {
+  const lines = [{ speakerName: 'Mara', text: 'Only.' }];
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines, spokenIndex: -1, throughIndex: 99, canSpeak: true }),
+    { texts: ['Mara: Only.'], spokenIndex: 0 }
+  );
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines, spokenIndex: 0, throughIndex: 0, canSpeak: true }),
+    { texts: [], spokenIndex: 0 }
+  );
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines, spokenIndex: 5, throughIndex: 0, canSpeak: true }),
+    { texts: [], spokenIndex: 5 }
+  );
+});
+
+test('ambientAnnouncementBatch consumes blank lines without inventing words', () => {
+  const lines = [
+    { speakerName: 'Mara', text: '   ' },
+    { speakerName: 'Halden', text: 'Real.' },
+    null
+  ];
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines, spokenIndex: -1, throughIndex: 2, canSpeak: true }),
+    { texts: ['Halden: Real.'], spokenIndex: 2 }
+  );
+});
+
+test('ambientAnnouncementBatch guards junk inputs and hostile getters', () => {
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines: null, spokenIndex: NaN, throughIndex: Infinity, canSpeak: true }),
+    { texts: [], spokenIndex: -1 }
+  );
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines: 'not an array', spokenIndex: 0, throughIndex: 2, canSpeak: true }),
+    { texts: [], spokenIndex: 0 }
+  );
+  const hostile = { get text() { throw new Error('no text'); } };
+  assert.deepEqual(
+    ambientAnnouncementBatch({ lines: [hostile], spokenIndex: -1, throughIndex: 0, canSpeak: true }),
+    { texts: [], spokenIndex: 0 }
+  );
+  for (const bad of [undefined, null, 0, 'x', true, Symbol('p')]) {
+    const result = ambientAnnouncementBatch(bad);
+    assert.deepEqual(result, { texts: [], spokenIndex: -1 });
+  }
+});
+
+test('ambientAnnouncementBatch is deterministic and emits no forbidden words', () => {
+  const lines = [{ speakerName: 'Mara', text: 'Cold evening.' }, { speakerId: 'halden', text: 'Quiet.' }];
+  const first = ambientAnnouncementBatch({ lines, spokenIndex: -1, throughIndex: 1, canSpeak: true });
+  assert.deepEqual(first, ambientAnnouncementBatch({ lines, spokenIndex: -1, throughIndex: 1, canSpeak: true }));
+  for (const text of first.texts) {
+    assert.equal(typeof text, 'string');
+    for (const forbidden of ['NaN', 'undefined', 'null']) {
+      assert.ok(!text.includes(forbidden), `${forbidden} found in ${JSON.stringify(text)}`);
     }
   }
 });
