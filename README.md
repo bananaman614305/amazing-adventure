@@ -48,8 +48,11 @@ desktop.
 - **Talk / Use**: appears when something is in reach, labelled for the action.
 - **Journal** and **Pause**: bottom right. Pause saves and stops the world.
 
-Desktop controls are unchanged: WASD, mouse look, Shift to run, E to interact,
-J journal, Esc pause, P to toggle adaptive resolution.
+Desktop controls: W A S D walk, mouse look, Shift run, E talk / interact,
+J journal, C describe, L nearby, G guided travel (press again to stop),
+M mute, P adaptive resolution, Esc pause; at a bench, E rests until the next
+hour. These are the same strings the game renders on its start screen; the
+single source is `src/helptext.js`.
 
 ### A quest that crosses the gate
 
@@ -84,8 +87,9 @@ npm start
 
 Then open http://127.0.0.1:8000 in a browser, click **Click to play**, and use
 W A S D to walk, the mouse to look, E to talk or interact, J for the journal,
-and R on the bench to rest until the next phase. Esc pauses. Set `PORT` to use a
-different port. The server binds loopback only.
+C to describe where you are, L for nearby places, G for guided travel, M to mute,
+P for adaptive resolution and Esc to pause. At a bench, E rests until the next
+hour. Set `PORT` to use a different port. The server binds loopback only.
 
 No install or build step is needed to play; Three.js is pinned in the import map
 and loads from a CDN. The test suites need `npm install` for `puppeteer-core`

@@ -7,6 +7,7 @@ import {
   areaName, areaAnnouncement, interactableAnnouncement, questChanges,
   questTitle, coinAnnouncement, describeState
 } from '../src/announce.js';
+import { carriedItems, standingSummary } from '../src/statechanges.js';
 import { AREAS } from '../src/areas.js';
 
 test('every real area has a spoken name that is not its id', () => {
@@ -130,4 +131,30 @@ test('the description is one readable paragraph, not fragments', () => {
   const text = describeState(createInitialState(), 'plaza', { label: 'talk to Mara' });
   assert.equal(text.includes('  '), false, 'no double spaces');
   assert.match(text, /\.$/, 'ends cleanly');
+});
+
+test('describing the state reports what you carry and where you stand', () => {
+  // The describe key exists for players who cannot see the HUD, so it must name
+  // the pack and the standing, using the very sentences statechanges.js owns.
+  const state = createInitialState();
+  state.inventory = ['brass_key', 'lantern_oil'];
+  state.reputation.keepers = 30;
+  const text = describeState(state, 'plaza', null);
+  assert.ok(text.includes(carriedItems(state)), 'the carried line must be spoken verbatim');
+  assert.ok(text.includes(standingSummary(state)), 'every faction line must be spoken verbatim');
+  assert.match(text, /You carry Brass Key, Lantern Oil\./);
+  assert.match(text, /Standing with The Keepers: Warm\./);
+});
+
+test('an empty pack says nothing about carrying anything', () => {
+  const text = describeState(createInitialState(), 'plaza', null);
+  assert.equal(/You carry/.test(text), false, 'an empty pack is silence, not "You carry ."');
+});
+
+test('describing still ends cleanly and never doubles a space with a pack and standing', () => {
+  const state = createInitialState();
+  state.inventory = ['rope'];
+  const text = describeState(state, 'lane', { label: 'read the notice board' });
+  assert.equal(text.includes('  '), false, 'no double spaces');
+  assert.match(text, /\.$/);
 });

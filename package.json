@@ -10,6 +10,8 @@
     "test:browser": "node scripts/test-round2.mjs",
     "test:all": "npm test && npm run test:browser && npm run test:mobile",
     "test:mobile": "node scripts/test-mobile.mjs",
+    "test:round135": "node scripts/test-round135.mjs",
+    "test:round136": "node scripts/test-round136.mjs",
     "release:manifest": "node scripts/write-manifest.mjs"
   },
   "devDependencies": {

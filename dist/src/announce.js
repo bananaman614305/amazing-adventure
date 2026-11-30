@@ -12,6 +12,7 @@
 
 import { AREAS, areaAt } from './areas.js';
 import { questStatus } from './state.js';
+import { carriedItems, standingSummary } from './statechanges.js';
 
 /** The spoken name of an area, or a neutral phrase for being outside them. */
 export function areaName(areaId) {
@@ -95,5 +96,12 @@ export function describeState(state, areaId, interactable) {
   parts.push(open ? 'The north gate is open.' : 'The north gate is locked.');
   if (interactable) parts.push(interactableAnnouncement(interactable));
   parts.push(`You have ${state.flags?.coins ?? 0} coins.`);
+  // What you are carrying and where you stand are the other two things a blind
+  // player cannot see on screen; both come from statechanges.js so the spoken
+  // wording matches the transition announcements. Empty parts are dropped so an
+  // empty pack does not read as "You carry ." or leave a double space.
+  const carried = carriedItems(state);
+  if (carried) parts.push(carried);
+  parts.push(standingSummary(state));
   return parts.join(' ');
 }

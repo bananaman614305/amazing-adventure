@@ -48,11 +48,19 @@ import {
   tallyUnlocked,
   startTally,
   finishTally,
-  remember
+  remember,
+  buyOswinWare,
+  OSWIN_WARES,
+  ITEMS,
+  redeemKeeperPromise,
+  redeemTraderMarker,
+  KEEPER_PROMISE_REWARD,
+  TRADER_MARKER_REWARD
 } from './state.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
-import { JOBS, canWork, work, payFor } from './repair.js';
+import { JOBS, work } from './repair.js';
+import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -108,27 +116,25 @@ function refusalNode(state, npcId, name, flavour) {
  * choice of who to work for meaningful.
  */
 export function workMenu(state, npcId, name, intro = '“Work is work. Pick something.”') {
-  const jobs = Object.values(JOBS);
-  const choices = jobs.map((job) => {
-    const allowed = canWork(job, state);
-    const pays = payFor(job, state);
-    const costBits = [];
-    if (job.cost?.coins) costBits.push(`${job.cost.coins} coin${job.cost.coins === 1 ? '' : 's'}`);
-    if (job.cost?.time) costBits.push('the rest of the hour');
-    const cost = costBits.length ? `costs ${costBits.join(' and ')}` : 'costs nothing but time';
+  // The board and the NPCs read the same slips, so a job's price and pay can
+  // never drift between the two. The board posts in reading order; an NPC
+  // offers whatever JOBS contains, which is the same set today.
+  const slips = npcId === null
+    ? workBoard(state)
+    : Object.values(JOBS).map((job) => workSlip(job, state)).filter(Boolean);
+  const choices = slips.map((slip) => {
+    const job = JOBS[slip.id];
     return {
-      label: allowed.ok
-        ? `${job.title} (${cost}) — ${FACTIONS[job.factionId].name} +${pays}`
-        : `${job.title} — ${allowed.reason}`,
+      label: slip.label,
       // A job the player cannot afford stays visible but does nothing, so the
       // reason is the feedback rather than a silently missing option.
-      do: () => (allowed.ok ? doJob(state, job.id) : { changed: false, message: allowed.reason }),
-      next: () => (allowed.ok
+      do: () => (slip.available ? doJob(state, slip.id) : { changed: false, message: slip.reason }),
+      next: () => (slip.available
         ? node(name, jobDoneLine(job, state), [
             { label: 'Anything else?', next: () => workMenu(state, npcId, name) },
             end('That is enough for now')
           ])
-        : node(name, allowed.reason, [
+        : node(name, slip.reason, [
             { label: 'Something else?', next: () => workMenu(state, npcId, name) },
             end('Leave')
           ]))
@@ -182,6 +188,45 @@ const settleDebtChoice = (state) => ({
  * never become payable again.
  */
 const debtChoices = (state) => (state.perks.oswin_debt ? [settleDebtChoice(state)] : []);
+
+// Oswin's marker is a one-time favour he owes. It is offered wherever he is
+// reachable, and spending it consumes the token so it cannot be farmed.
+const markerChoice = (state) => (hasItem(state, 'oswin_marker') ? [{
+  label: `Call in Oswin’s marker — ${TRADER_MARKER_REWARD.coins} coins, Market +${TRADER_MARKER_REWARD.delta}`,
+  do: () => redeemTraderMarker(state),
+  next: () => node('Oswin the Trader', 'Oswin turns the token over in his hand, then sets it aside. “A deal is a deal. Do not ask again — I only give one of these.”')
+}] : []);
+
+// Oswin's stall has one priced item: a coil of rope. Buying it spends coins and
+// grants a permanent item, with no restock and no dawn reset, so it cannot be
+// farmed into coins or standing. The node is offered wherever the old "What do
+// you sell?" dead-end used to be.
+function oswinSellNode(state) {
+  const choices = OSWIN_WARES.map((ware) => {
+    const owned = hasItem(state, ware.id);
+    const affordable = coins(state) >= ware.price;
+    const label = owned
+      ? `${ITEMS[ware.id].name} — already yours`
+      : `Buy ${ITEMS[ware.id].name} — ${ware.price} coins (you have ${coins(state)})`;
+    return {
+      label,
+      do: () => (owned
+        ? { changed: false, message: 'You already carry that.' }
+        : buyOswinWare(state, ware.id)),
+      next: () => node('Oswin the Trader', owned
+        ? 'Oswin taps the coil. “You already bought that one. I am not a chandler with a back room.”'
+        : affordable
+          ? `Oswin cuts a length and coils it. “${ware.price} coins, and it is yours. No refunds, no returns, no stories.”`
+          : 'Oswin shakes his head. “Coins first. Stories are free, rope is not.”')
+    };
+  });
+  return node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.', [
+    ...choices,
+    ...markerChoice(state),
+        ...debtChoices(state),
+    end('Leave')
+  ]);
+}
 
 // Every action returns { changed, message }; dialogue wrappers just remember the
 // topic so NPCs can react next time you speak to them.
@@ -256,6 +301,11 @@ const mara = {
     if (status === 'done') {
       const wicks = questStatus(state, 'wicks');
       const choices = [
+        ...(hasItem(state, 'keeper_promise') ? [{
+          label: `Call in Mara’s word — ${KEEPER_PROMISE_REWARD.coins} coins, Keepers +${KEEPER_PROMISE_REWARD.delta}`,
+          do: () => redeemKeeperPromise(state),
+          next: () => node('Mara the Keeper', 'Mara nods once. “A word given is a word kept. Take this, and the plaza remembers.”')
+        }] : []),
         { label: 'Who keeps the lanterns usually?', next: () => node('Mara the Keeper', 'I do. Twenty years of trimming wicks. My hands know the work better than my eyes do.') },
         { label: 'Ask about Oswin.', next: () => node('Mara the Keeper', state.perks.oswin_debt ? 'Oswin tells me you owe him. Settle it when you can — he remembers every debt.' : 'Oswin is honest enough, for a trader. He just never lets a favour go.') }
       ];
@@ -387,7 +437,8 @@ const oswin = {
       // after taking the order IS the walk, so this node only points at the post.
       return node('Oswin the Trader', 'Oswin nods at the lit lane. “Go on then — the post is at the far end. Light them and the round is yours to finish.”', [
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
-        { label: 'What do you sell?', next: () => node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best.') },
+        { label: 'What do you sell?', next: () => oswinSellNode(state) },
+        ...markerChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -395,6 +446,7 @@ const oswin = {
     if (nightlight === 'started' && !getFlag(state, 'laneLanternsLit')) {
       return node('Oswin the Trader', '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”', [
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
+        ...markerChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -402,13 +454,15 @@ const oswin = {
     if (nightlight === 'walked') {
       return node('Oswin the Trader', '“You walked the round and the lane is lit. A deal is a deal.”', [
         nightLightSettleChoice(state),
+        ...markerChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
     }
     if (nightlight === 'done') {
       return node('Oswin the Trader', `The night trade is good this week. You made it good.${standingGreeting(state, 'oswin')}`, [
-        { label: 'What do you sell?', next: () => node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best.') },
+        { label: 'What do you sell?', next: () => oswinSellNode(state) },
+        ...markerChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -420,7 +474,8 @@ const oswin = {
           do: () => startNightLight(state),
           next: () => node('Oswin the Trader', '“Walk my lamp round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”')
         },
-        { label: 'What do you sell?', next: () => node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best.') },
+        { label: 'What do you sell?', next: () => oswinSellNode(state) },
+        ...markerChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -434,7 +489,7 @@ const oswin = {
           : 'Paid in full. Mara’s lanterns and my purse both thank you.',
         [
           ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
-          { label: 'What do you sell?', next: () => node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best.') },
+          { label: 'What do you sell?', next: () => oswinSellNode(state) },
           ...(nightLightUnlocked(state)
             ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
             : []),
@@ -451,6 +506,8 @@ const oswin = {
       [
         { label: 'Do you have lantern oil?', next: () => node('Oswin the Trader', 'Always. Bring Mara’s name and I will even be polite about the price.') },
         { label: 'Ask about Halden.', next: () => node('Oswin the Trader', 'The guard? Lost his gate key again, I hear. Careless man for someone who watches doors.') },
+        { label: 'What do you sell?', next: () => oswinSellNode(state) },
+        ...markerChoice(state),
         end('Leave')
       ]
     );
@@ -905,8 +962,7 @@ export const JOB_BOARD_SPEAKER = {
   id: 'job_board',
   name: 'The Work Board',
   talk(state) {
-    return workMenu(state, null, 'The Work Board',
-      'Tacked to the board are three slips, each with a job and what it pays. Nobody is watching who takes one down.');
+    return workMenu(state, null, 'The Work Board', WORK_BOARD_INTRO);
   }
 };
 

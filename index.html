@@ -634,6 +634,7 @@
       <h2 id="epilogue-title"></h2>
       <p id="epilogue-opening"></p>
       <div id="epilogue-branches"></div>
+      <div id="epilogue-sidework"></div>
       <div id="epilogue-closers"></div>
       <p id="epilogue-closing"></p>
       <button type="button" class="primary" id="epilogue-close">Back to the plaza</button>
@@ -708,15 +709,16 @@
     <div class="card">
       <h1>Amazing Adventure</h1>
       <p class="round">A living world · v0.3.0</p>
-      <p class="controls desktop-only">
+      <p class="controls desktop-only" id="overlay-controls-desktop">
         W A S D walk &nbsp;·&nbsp; mouse look &nbsp;·&nbsp; Shift run<br>
-        E talk / interact &nbsp;·&nbsp; J journal &nbsp;·&nbsp; C describe &nbsp;·&nbsp; L nearby &nbsp;·&nbsp; Esc pause<br>
+        E talk / interact &nbsp;·&nbsp; J journal &nbsp;·&nbsp; C describe &nbsp;·&nbsp; L nearby<br>
+        G guided travel (press again to stop) &nbsp;·&nbsp; M mute &nbsp;·&nbsp; P adaptive resolution &nbsp;·&nbsp; Esc pause<br>
         At a bench, E rests until the next hour
       </p>
-      <p class="controls touch-only">
-        Left thumb to walk &nbsp;·&nbsp; drag the right side to look<br>
-        Tap <b>Talk</b> to speak to people &nbsp;·&nbsp; <b>Journal</b> to check your quests<br>
-        <b>Pause</b> at the bottom right saves and stops
+      <p class="controls touch-only" id="overlay-controls-touch">
+        Left thumb to walk<br>
+        Drag the right side to look<br>
+        Tap Talk, Journal or Pause at the bottom right &nbsp;·&nbsp; Where am I, Nearby and Take me sit alongside them
       </p>
       <div class="buttons">
         <button type="button" id="play">Play</button>

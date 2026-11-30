@@ -10,8 +10,13 @@
 // This turns fog into a continuous curve over the day. It is deliberately pure
 // maths with no Three.js dependency, so the shape of the curve - the thing the
 // player actually sees - can be pinned by unit tests without a GPU.
+//
+// The horizon ridge now rides that same curve. Its tint, foot haze and opacity
+// are sampled from the same bracketing key and the same eased u as the fog, so
+// the distant hills cannot drift out of step with the air in front of them.
 
 import { CYCLE_SECONDS, phaseAt, wrapClock } from './daynight.js';
+import { HORIZON_FOOT, HORIZON_OPACITY, HORIZON_TINTS } from './horizon.js';
 import { PHASE_LOOKS } from './world.js';
 
 /**
@@ -93,30 +98,85 @@ function keyColor(key) {
 }
 
 /**
- * The fog curve at a moment in the cycle.
- * Returns `{ near, far, color, phase, keyIndex }`:
- *   - `near`/`far` are eased fog distances,
- *   - `color` is a 0xRRGGBB blend of the two bracketing palettes,
- *   - `phase` is the day/night phase the clock is in (so a HUD reads the same
- *     thing as the lighting), and `keyIndex` identifies the blend segment.
- * Never throws and never returns NaN: a nonsense clock reads as dawn.
+ * The one place that decides which key pair brackets a clock reading and how
+ * far between them we are. Both the fog and the ridge need that answer; keeping
+ * the search in a single helper is what guarantees they cannot disagree when a
+ * key is added or retimed. The table spans the cycle by construction, so the
+ * last key is the upper rail and the final segment is the safe default.
  */
-export function atmosphereAt(seconds) {
+function segmentAt(seconds) {
   const t = wrapClock(seconds);
   const keys = ATMOSPHERE_KEYS;
-  // The table spans the whole cycle by construction, so the last key is the
-  // upper rail; find the segment that contains t.
   let index = keys.length - 2;
   for (let i = 0; i < keys.length - 1; i += 1) {
     if (t >= keys[i].at && t < keys[i + 1].at) { index = i; break; }
   }
   const a = keys[index];
   const b = keys[index + 1];
-  const from = keyDistances(a);
-  const to = keyDistances(b);
   const span = b.at - a.at;
   const raw = span > 0 ? (t - a.at) / span : 0;
-  const u = ease(raw);
+  return { a, b, u: ease(raw), index, t };
+}
+
+/** A horizon table entry, with horizon.js's own "unknown means day" fallback. */
+function horizonEntry(table, phase) {
+  const value = table[phase];
+  return typeof value === 'number' ? value : table.day;
+}
+
+/**
+ * The horizon ridge's look at a moment in the cycle, sampled off the same key
+ * segment as the fog: `{ ridge, foot, opacity, phase, keyIndex }`. Colours are
+ * 0xRRGGBB ints and opacity is a plain number. Unknown phases fall back to the
+ * day entries, exactly as horizon.js does, so a retimed key cannot crash the
+ * ridge at the edges of the table. The reported phase is the clock's phase, not
+ * the key's, matching atmosphereAt's contract for HUDs and evidence scripts.
+ * Never throws and never returns NaN: a nonsense clock reads as dawn.
+ */
+export function horizonAt(seconds) {
+  const { a, b, u, index, t } = segmentAt(seconds);
+  return horizonFromSegment(a, b, u, index, t);
+}
+
+/**
+ * The same horizon look from an already-computed segment. atmosphereAt() has the
+ * bracketing keys and eased `u` in hand, so routing its horizon fields through
+ * that segment keeps one key search per frame instead of two. The one remaining
+ * allocation is the returned record itself; the colour maths inside mixHex does
+ * none, which matters because this runs every frame on phones too.
+ */
+function horizonFromSegment(a, b, u, index, t) {
+  const aTint = horizonEntry(HORIZON_TINTS, a.phase);
+  const bTint = horizonEntry(HORIZON_TINTS, b.phase);
+  const aFoot = horizonEntry(HORIZON_FOOT, a.phase);
+  const bFoot = horizonEntry(HORIZON_FOOT, b.phase);
+  const aOpacity = horizonEntry(HORIZON_OPACITY, a.phase);
+  const bOpacity = horizonEntry(HORIZON_OPACITY, b.phase);
+  return {
+    ridge: mixHex(aTint, bTint, u),
+    foot: mixHex(aFoot, bFoot, u),
+    opacity: aOpacity + (bOpacity - aOpacity) * u,
+    phase: phaseAt(t).id,
+    keyIndex: index
+  };
+}
+
+/**
+ * The fog curve at a moment in the cycle.
+ * Returns `{ near, far, color, phase, keyIndex, horizonRidge, horizonFoot,
+ * horizonOpacity }`:
+ *   - `near`/`far` are eased fog distances,
+ *   - `color` is a 0xRRGGBB blend of the two bracketing palettes,
+ *   - `phase` is the day/night phase the clock is in (so a HUD reads the same
+ *     thing as the lighting), and `keyIndex` identifies the blend segment,
+ *   - the `horizon*` fields mirror horizonAt() on the same segment, so the ridge
+ *     follows the same continuous curve as the haze.
+ * Never throws and never returns NaN: a nonsense clock reads as dawn.
+ */
+export function atmosphereAt(seconds) {
+  const { a, b, u, index } = segmentAt(seconds);
+  const from = keyDistances(a);
+  const to = keyDistances(b);
   const near = from.near + (to.near - from.near) * u;
   const far = from.far + (to.far - from.far) * u;
   const color = mixHex(keyColor(a), keyColor(b), u);
@@ -124,8 +184,13 @@ export function atmosphereAt(seconds) {
   // key the blend happens to sit nearest. The haze starts thickening before dusk
   // arrives (that is the point of a curve), but the label must still agree with
   // the clock so a HUD or bug report cannot contradict the sky.
-  const phase = phaseAt(t).id;
-  return { near, far, color, phase, keyIndex: index };
+  const horizon = horizonFromSegment(a, b, u, index, seconds);
+  return {
+    near, far, color, phase: horizon.phase, keyIndex: index,
+    horizonRidge: horizon.ridge,
+    horizonFoot: horizon.foot,
+    horizonOpacity: horizon.opacity
+  };
 }
 
 /**
