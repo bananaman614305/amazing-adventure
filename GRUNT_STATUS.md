@@ -1,25 +1,24 @@
 ## Current task
 
-**Round 146 (speak the gate, notice board and bench rest): complete at exact
-head 36e314a on branch grunt/round72-bunting-felt.**
+**Round 146 (speak the gate, notice board and bench rest): published as PR #59
+at exact head 685ab14 on branch grunt/round72-bunting-felt. Round 147 scouting
+is in progress; no Round 147 files changed yet.**
 Three interactables surfaced their result only through a fading toast that never
-reached the screen-reader live region. Added pure `src/interactannounce.js`
+reached the screen-reader live region. Pure `src/interactannounce.js`
 (`gateAnnouncement`, `noticeAnnouncement`, `restAnnouncement`,
-`interactAnnouncement`) deciding the spoken sentence from the facts the caller
-already has, wired the gate, notice board and `restOnBench` in `src/main.js` to
-pass the same line to both `toast()` and `announce()`, plus
-`tests/interactannounce.test.mjs` (14 tests) and `scripts/test-round146.mjs`
-(8 checks, including a strict notice-text assertion). Registered in
-`REQUIRED_FILES`, manifest regenerated (200 files); dist rebuilt and committed.
-Unit suite 1991/1991 pass (exit 0). Desktop browser suite 463/463 (exit 0).
-Mobile suite 184/184 pass (exit 0, 4 profiles). Round-146 browser check 8/8.
-Round 145 was published as PR #59 at head 2e0329f.
+`interactAnnouncement`) decides the spoken sentence from the facts the caller
+already has; the gate, notice board and `restOnBench` now pass one line to both
+`toast()` and `announce()`. Includes `tests/interactannounce.test.mjs` (14 tests)
+and `scripts/test-round146.mjs` (8 checks). Manifest regenerated (200 files);
+dist rebuilt and committed. Unit suite 1991/1991, desktop 463/463, mobile
+184/184 (4 profiles), focused check 8/8, no console errors. The tree is clean
+at the published head. Trusted release channel remains blocked by host
+git/size limits, so publication used the PR-only fallback.
 
 ## Next steps
-1. Refresh `/worker/state/outbox/publish.json` with the final head and end the
-   turn so the supervisor can publish PR-only.
-2. Read `/worker/state/outbox/publish-result.json` next cycle to confirm
-   publication of round 146.
-3. Choose the next small playable/visual improvement; the trusted release
-   channel remains blocked by host git/size limits, so continue the PR-only
-   fallback.
+1. Choose the next small playable/accessibility improvement (scouting the
+   hidden keyboard shortcuts and any remaining toast-only updates).
+2. Split independent parts across subagents, implement with the usual pure
+   module, unit tests, browser check, manifest and dist rebuild.
+3. Run the full unit, desktop and mobile suites once, one browser suite at a
+   time; checkpoint and publish with the PR-only fallback.
