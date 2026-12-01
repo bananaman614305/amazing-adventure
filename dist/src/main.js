@@ -2613,6 +2613,8 @@ window.amazingAdventure = {
     get enabled() { return sound.enabled; },
     get started() { return sound.started; },
     get phase() { return sound.phase; },
+    stop: () => { try { sound.stop(); return true; } catch { return false; } },
+    volume: () => { try { return sound.volume(); } catch { return 0.7; } },
     play: (name) => cue(name),
     step: (opts) => { try { return sound.step(opts); } catch { return false; } },
     get area() { return sound.area; },

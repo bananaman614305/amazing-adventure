@@ -493,6 +493,29 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   const stepEntries = [];
   let stepCount = 0;
 
+  /**
+   * Stops the drone oscillators and both looping bed sources, and drops every
+   * node reference so nothing keeps scheduling onto a "stopped" world. The
+   * AudioContext itself is not closed: start() can still resume from where it
+   * left off, so this is a guest gesture to silence the world, not a browser
+   * reset. Internal so the return-object stop() is a thin guard.
+   */
+  function audioStop() {
+    if (drone) {
+      try { drone.oscA.stop(); drone.oscB.stop(); } catch { /* already stopped */ }
+    }
+    if (bed) {
+      try { bed.source.stop(); } catch { /* already stopped */ }
+    }
+    if (fountainBed) {
+      try { fountainBed.source.stop(); } catch { /* already stopped */ }
+    }
+    drone = null;
+    bed = null;
+    fountainBed = null;
+    started = false;
+  }
+
   return {
     get enabled() { return enabled; },
     get started() { return started; },
@@ -516,19 +539,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
 
     stop() {
       if (!ctx) return;
-      if (drone) {
-        try { drone.oscA.stop(); drone.oscB.stop(); } catch { /* already stopped */ }
-      }
-      if (bed) {
-        try { bed.source.stop(); } catch { /* already stopped */ }
-      }
-      if (fountainBed) {
-        try { fountainBed.source.stop(); } catch { /* already stopped */ }
-      }
-      drone = null;
-      bed = null;
-      fountainBed = null;
-      started = false;
+      audioStop();
     },
 
     setEnabled(on) {
@@ -744,7 +755,9 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       stepEntries.length = 0;
     },
 
-    /** Plays one of CUES. Silently does nothing if sound is off or unstarted. */
+    /** The soundscape's stored volume (0..1); debug read. */
+    volume() { return volume; },
+
     play(name) {
       const cue = CUES[name];
       // `started` is part of this contract, not just a convenience flag: after
