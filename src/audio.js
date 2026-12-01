@@ -758,6 +758,43 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     /** The soundscape's stored volume (0..1); debug read. */
     volume() { return volume; },
 
+    /**
+     * A cue at a caller-chosen gain, for the ambient exchange's quiet marker.
+     * The whole soundscape stays quiet on purpose; the ambience is even quieter,
+     * so it scales the envelope rather than borrowing the table's louder
+     * default. Total: a missing cue, muted, or unstarted context is silent.
+     */
+    playScaled(name, gain) {
+      const cue = CUES[name];
+      if (!cue || !enabled || !ctx || !master || !started) return false;
+      if (ctx.state === 'suspended') ctx.resume?.();
+      const level = clampGain(Number(gain), MAX_CUE_GAIN);
+      if (level <= 0) return false;
+      const tone = phaseTone(currentPhase);
+      const midi = pentatonicNote(tone.root + 24, cue.degree);
+      const freq = noteFrequency(midi);
+      const env = envelope(level);
+      const now = ctx.currentTime;
+      const gainNode = ctx.createGain();
+      gainNode.gain.setValueAtTime(0.0001, now);
+      gainNode.gain.linearRampToValueAtTime(env.peak, now + env.attack);
+      gainNode.gain.linearRampToValueAtTime(env.peak * 0.6, now + env.attack + env.hold);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + env.attack + env.hold + cue.length + env.release);
+      gainNode.connect(master);
+      for (const [multiple, partialLevel] of cue.partials) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq * multiple;
+        const partialGain = ctx.createGain();
+        partialGain.gain.value = partialLevel;
+        osc.connect(partialGain);
+        partialGain.connect(gainNode);
+        osc.start(now);
+        osc.stop(now + cueDuration(cue) + 0.05);
+      }
+      return true;
+    },
+
     play(name) {
       const cue = CUES[name];
       // `started` is part of this contract, not just a convenience flag: after

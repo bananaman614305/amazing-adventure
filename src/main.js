@@ -75,6 +75,7 @@ import {
 import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
+import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
@@ -467,6 +468,17 @@ function cue(name) {
   // Never let a sound problem surface as a game error, but do report whether a
   // cue actually played so tests are not left asserting on nothing.
   try { return sound.play(name); } catch { return false; }
+}
+
+// The cue table is quiet on purpose; the ambient exchange is even quieter, so it
+// passes a fixed gain down rather than borrowing the table's louder default.
+function cueWithGain(name, gain) {
+  try {
+    // sound.play uses the cue's own gain, so a scaled call needs its own path:
+    // this is a thin overlay that fades the cue's envelope to the requested
+    // level. When audio is off or unstarted it is a no-op, like cue().
+    return sound.playScaled?.(name, gain) ?? sound.play(name);
+  } catch { return false; }
 }
 function syncSoundToggle() {
   const muted = !sound.enabled;
@@ -2031,6 +2043,15 @@ function maybeStartAmbient(dt) {
   ambient.finished = false;
   ambient.timer = 0;
   noteExchange(state, pair.a.id, pair.b.id);
+  // A hearing player gets a marker too, not just the screen reader. The pair is
+  // silent in the soundscape otherwise, so a soft cue says "two people are
+  // talking" without pretending to be either voice. It only fires when the
+  // player is inside the same earshot the words use, so the sound and the text
+  // can never disagree about whether the exchange is audible.
+  if (canAmbientCue(pair.a.position, player.position, AMBIENT_CUE_RANGE)) {
+    const gain = AMBIENT_CUE_GAIN;
+    cueWithGain(AMBIENT_CUE, gain);
+  }
   renderAmbient();
 }
 
@@ -2616,6 +2637,7 @@ window.amazingAdventure = {
     stop: () => { try { sound.stop(); return true; } catch { return false; } },
     volume: () => { try { return sound.volume(); } catch { return 0.7; } },
     play: (name) => cue(name),
+    playScaled: (name, gain) => { try { return sound.playScaled?.(name, gain); } catch { return false; } },
     step: (opts) => { try { return sound.step(opts); } catch { return false; } },
     get area() { return sound.area; },
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },

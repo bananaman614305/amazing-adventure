@@ -233,6 +233,34 @@ test('stop() really stops: cues cannot play onto a shut-down output', () => {
   assert.equal(made.oscillators.length, before, 'and must not create oscillators either');
 });
 
+test('playScaled plays a cue at a caller-chosen gain', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.playScaled('quest', 0.05), true);
+  assert.ok(made.oscillators.length > 0, 'a real oscillator was scheduled');
+});
+
+test('playScaled clamps a loud gain and silences a dead one', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.playScaled('quest', 5), true, 'a huge gain clamps, still plays');
+  assert.equal(sound.playScaled('quest', 0), false, 'a zero gain is silence');
+  assert.equal(sound.playScaled('quest', -3), false, 'a negative gain is silence');
+  assert.equal(sound.playScaled('quest', NaN), false, 'a NaN gain is silence');
+});
+
+test('playScaled is total like play: muted, unstarted, missing cue', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  assert.equal(sound.playScaled('quest', 0.05), false, 'unstarted is silent');
+  sound.start();
+  sound.setEnabled(false);
+  assert.equal(sound.playScaled('quest', 0.05), false, 'muted is silent');
+  assert.equal(sound.playScaled('does-not-exist', 0.05), false, 'a missing cue is silent');
+});
+
 test('the soundscape can be started again after stopping', () => {
   const { Fake } = recordingContext();
   const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
