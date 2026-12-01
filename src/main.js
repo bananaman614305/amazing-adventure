@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld, applyPhase, KEY_SPOT, KEY_PICKUP_RANGE, floorHeightAt, TERRACE, STEP_HEIGHT, BENCH } from './world.js';
+import { buildWorld, applyPhase, KEY_SPOT, KEY_PICKUP_RANGE, floorHeightAt, surfaceHeightAt, TERRACE, STEP_HEIGHT, BENCH } from './world.js';
+import { surfaceAt } from './ground.js';
 import { Player } from './player.js';
-import { createNPCs, updateNPCs, setNPCRoutine, TALK_RANGE } from './npcs.js';
+import { createNPCs, updateNPCs, setNPCRoutine, upgradeNPCs, upgradeCastCloth, upgradeCastSkin, upgradeCastAccent, upgradeCastBoot, upgradeCastPaper, upgradeCastSteel, upgradeCastWood, animateCast, TALK_RANGE } from './npcs.js';
 import { welcome } from './onboard.js';
 import {
   createInitialState,
@@ -11,13 +12,23 @@ import {
   pickUpKey,
   recoverLedger,
   watchLanterns,
+  hasItem,
+  nightLightUnlocked,
+  wicksAtDawn,
+  trimWicks,
+  tallyUnlocked,
+  walkTally,
   journalEntries,
   inventoryItems,
   questCounts
 } from './state.js';
 import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js';
 import { reputationView, npcTier } from './factions.js';
-import { GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, noticeText, LEDGER_SPOT, JOB_BOARD } from './areas.js';
+import {
+  GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, LEDGER_SPOT, JOB_BOARD,
+  LANE, LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
+  laneLanternsAtDawn, lightLaneLanterns, WICKS_SPOT, wicksActive, wicksHint
+} from './areas.js';
 import {
   chooseAmbientPair,
   buildExchange,
@@ -25,15 +36,43 @@ import {
   noteExchange,
   AMBIENT_CHANCE
 } from './ambient.js';
-import { phaseAt, clockLabel, wrapClock, nextPhaseStart } from './daynight.js';
-import { createAdaptiveResolution } from './perf.js';
+import { phaseAt, clockLabel, wrapClock, nextPhaseStart, nightFraction } from './daynight.js';
+import { loadGlb } from './glb.js';
+import { createAdaptiveResolution, MIN_RATIO } from './perf.js';
+import { createQualityTier, QUALITY_LOW, QUALITY_FULL } from './quality.js';
+import { applyAtmosphere, atmosphereAt } from './atmosphere.js';
+import { sunAt } from './sunpath.js';
+import { moonAt } from './moonpath.js';
+import {
+  configureRenderer, applyPhaseLook, buildEnvironmentMap, ambientRoomFor, shadowSettings
+} from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
+import { crowdMurmurGain } from './crowd-murmur.js';
+import { murmurOcclusion } from './occlusion.js';
+import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
+import { stateChanges } from './statechanges.js';
+import { choreAnnouncement } from './choreannounce.js';
+import { phaseAnnouncement } from './phaseannounce.js';
+import { gateAnnouncement, noticeAnnouncement, restAnnouncement } from './interactannounce.js';
+import {
+  restoredAnnouncement,
+  saveAnnouncement,
+  adaptiveAnnouncement,
+  ledgerAnnouncement
+} from './statusannounce.js';
+import { pickupToastPair } from './pickupannounce.js';
+import { screenAnnouncement } from './screenannounce.js';
+import { ambientAnnouncementBatch } from './ambientannounce.js';
+import { controlAnnouncement } from './controlannounce.js';
+import { dialogueAnnouncement } from './dialogueannounce.js';
+import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
+import { canSteer } from './guidedsteer.js';
 import {
   stickVector, knobOffset, lookDelta, clampPitch, wantsTouchControls,
   interactLabel, STICK_RADIUS
@@ -46,6 +85,8 @@ import { buildManifest } from './manifest.js';
 const $ = (id) => document.getElementById(id);
 const container = $('game');
 const overlay = $('overlay');
+const overlayControlsDesktop = $('overlay-controls-desktop');
+const overlayControlsTouch = $('overlay-controls-touch');
 const playButton = $('play');
 const soundToggle = $('sound-toggle');
 const endingSection = $('ending-section');
@@ -55,6 +96,7 @@ const epilogueEl = $('epilogue');
 const epilogueTitle = $('epilogue-title');
 const epilogueOpening = $('epilogue-opening');
 const epilogueBranches = $('epilogue-branches');
+const epilogueSidework = $('epilogue-sidework');
 const epilogueClosers = $('epilogue-closers');
 const epilogueClosing = $('epilogue-closing');
 const epilogueClose = $('epilogue-close');
@@ -121,9 +163,17 @@ function stopGuidedTravel({ announceIt = true } = {}) {
  * Advance guided travel by one frame. Steering is expressed as movement intent in
  * the player's own frame so the existing acceleration, collision and step-height
  * code does all the work.
+ *
+ * Guided travel used to steer through dialogue and freeze states and then lurch on
+ * exit because writing player.yaw rotates the camera through syncCamera even while
+ * player.frozen gates only movement velocity. Steering, not just movement, must
+ * therefore pause whenever a conversation or the touch pause sheet owns the frame;
+ * we return without mutating yaw or move input so the route and arrival logic stay
+ * intact but the camera holds still until the frame is steerable again.
  */
 function updateGuidedTravel() {
   if (!guided) return;
+  if (!canSteer(guided, player.frozen, !dialogueEl.hidden, !touchPause.hidden)) return;
   const path = guided.path;
   // Skip waypoints already reached, so a path with dense corners does not stall.
   while (guided.index < path.length) {
@@ -258,8 +308,10 @@ function announceInteractable(interactable) {
   if (label) announce(interactableAnnouncement(interactable));
 }
 
-// Quest and coin changes are announced by diffing the state around a mutating
-// action, because those are the only places progression actually happens.
+// Quest, coin, item and standing changes are announced by diffing the state
+// around a mutating action, because those are the only places progression
+// actually happens. Item and standing wording comes from statechanges.js, the
+// same module the describe key uses, so the two can never disagree.
 function withAnnouncements(mutate) {
   const before = snapshotForAnnouncements();
   const result = mutate();
@@ -269,6 +321,7 @@ function withAnnouncements(mutate) {
   }
   const coins = coinAnnouncement(before, after);
   if (coins) announce(coins);
+  for (const change of stateChanges(before, after)) announce(change.text);
   return result;
 }
 
@@ -276,7 +329,11 @@ function withAnnouncements(mutate) {
 function snapshotForAnnouncements() {
   return {
     quests: { ...state.quests },
-    flags: { ...state.flags }
+    flags: { ...state.flags },
+    // Arrays and the reputation table are copied the same way: a mutation that
+    // replaces or edits them in place must not be visible to `before`.
+    inventory: [...(Array.isArray(state.inventory) ? state.inventory : [])],
+    reputation: { ...(state.reputation || {}) }
   };
 }
 const continueButton = $('continue');
@@ -319,6 +376,28 @@ const contextLostReload = $('context-lost-reload');
 
 // --- World, player, state -------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
+// Three's WebGLProgram does `getProgramInfoLog(...).trim()` before it checks
+// the link status, but a null log is legal: the spec allows it for a program
+// with no diagnostics, WebGL hands it back for programs created while the
+// context is lost, and for stale programs after a context restore. Without
+// this shim the `.trim()` on null throws
+// `TypeError: Cannot read properties of null (reading 'trim')` and kills the
+// render loop for good: without it, a phone that dropped its context under
+// memory pressure showed the recovery sheet and then never recovered, even
+// after the browser handed the context back. Return '' for null
+// unconditionally: a program with no log is indistinguishable from one whose
+// log is empty, and three treats an empty log as "nothing to print".
+const gl = renderer.getContext();
+const rawProgramInfoLog = gl.getProgramInfoLog.bind(gl);
+gl.getProgramInfoLog = (program) => {
+  const log = rawProgramInfoLog(program);
+  return log === null ? '' : log;
+};
+const rawShaderInfoLog = gl.getShaderInfoLog.bind(gl);
+gl.getShaderInfoLog = (shader) => {
+  const log = rawShaderInfoLog(shader);
+  return log === null ? '' : log;
+};
 const basePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 renderer.setPixelRatio(basePixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -339,8 +418,27 @@ function applyResolution(ratio) {
 }
 applyResolution(resolution.ratio);
 document.body.dataset.pixelRatio = String(resolution.ratio);
+// Quality is the second lever, used only once resolution has reached its floor
+// and frames are still badly slow. Measured on a Pixel 7 profile: resolution
+// dominates (2.5 -> 10.5 fps from ratio 2 to 0.5), shadows and point lights are
+// worth ~1.4x and ~1.3x on top. The choice is remembered like resolution's.
+const QUALITY_KEY = 'amazing-adventure:quality';
+const savedQuality = localStorage.getItem(QUALITY_KEY);
+const quality = createQualityTier({ start: savedQuality === QUALITY_LOW ? QUALITY_LOW : QUALITY_FULL });
+let adaptiveQuality = savedQuality !== 'fixed';
+function applyQuality(tier) {
+  if (environment.quality === tier) return;
+  environment.setQuality(tier);
+  document.body.dataset.quality = tier;
+}
+document.body.dataset.quality = quality.tier;
+
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Film tone curve, explicit sRGB output and a per-phase exposure. Without this
+// the scene renders linear-to-canvas: highlights clip to flat white and night
+// is unreadably dark. See src/graphics.js for the reasoning and the tables.
+configureRenderer(renderer, THREE);
 // The canvas is where play happens and where focus returns after a conversation
 // closes, so it has to be able to hold focus. It is not in the tab order (a keyboard
 // user reaches the game through the Play button) but programmatic focus needs it
@@ -376,6 +474,7 @@ soundToggle.addEventListener('click', (event) => {
   sound.start();
   sound.toggle();
   syncSoundToggle();
+  announce(controlAnnouncement('sound', { on: sound.enabled }), { urgent: false });
   if (sound.enabled) cue('choose');
 });
 
@@ -411,7 +510,7 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   clearTimeout(contextWatchdog);
   recovery.restored();
   showContextLost(false);
-  toast('Restored.');
+  toastAndSpeak('Restored.', restoredAnnouncement());
 });
 
 // A reload is the only guaranteed way back once the context is gone, and the
@@ -423,7 +522,151 @@ contextLostReload.addEventListener('click', () => {
 const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 200);
 const world = buildWorld(renderer);
 const { scene, colliders, environment } = world;
+
+// Procedural image-based lighting. A gradient room built from the current sky
+// and ground colours is prefiltered into a PMREM and set as scene.environment,
+// so every standard material picks up real ambient specular and a directional
+// ambient tint. The sky colour is what the ambient light should agree with, so
+// the map follows the phase.
+//
+// The build is deliberately NOT done on the phase-change path. PMREM prefiltering
+// is real GPU work - on a weak phone it is tens of milliseconds, and on a
+// software rasteriser far worse - and paying it synchronously in the frame that
+// also repaints the sky is how a lighting upgrade becomes a stutter at every
+// dusk. Instead the phase change records which map is wanted and the work is
+// scheduled for the next idle moment; the scene renders immediately with the
+// hemisphere light and picks the map up a frame or two later. Maps are cached
+// per phase, so a full day/night cycle builds at most three and every later
+// cycle reuses them.
+const envMaps = new Map();
+let pendingEnvPhase = null;
+let envMapScheduled = false;
+let envMapsBuilt = 0;
+let resolveEnvMapReady;
+const envMapReady = new Promise((resolve) => { resolveEnvMapReady = resolve; });
+
+function environmentRoom(phaseId) {
+  const look = environment.phaseLook?.(phaseId);
+  if (!look) return null;
+  return ambientRoomFor(look.zenith ?? look.sky, look.sky, look.hemiGround ?? 0x5d5340);
+}
+
+function buildPendingEnvironmentMap() {
+  envMapScheduled = false;
+  const phaseId = pendingEnvPhase;
+  if (!phaseId) return null;
+  pendingEnvPhase = null;
+  let texture = envMaps.get(phaseId) || null;
+  if (!texture) {
+    const room = environmentRoom(phaseId);
+    if (!room) return null;
+    texture = buildEnvironmentMap(renderer, THREE, room);
+    // A failed build is not cached: a later phase change on a recovered context
+    // should be allowed to try again rather than be stuck without ambient.
+    if (!texture) return null;
+    envMaps.set(phaseId, texture);
+    envMapsBuilt += 1;
+  }
+  // The current phase may have moved on while the build was queued; in that
+  // case the lighting still wants the phase we just built for, so only swap in
+  // the map when it matches what the sky is showing now.
+  if (currentPhase === phaseId) {
+    scene.environment = texture;
+    applyPhaseLook(renderer, scene, phaseId);
+  }
+  resolveEnvMapReady?.(envMapsBuilt);
+  return texture;
+}
+
+/** Queues the current phase's map for the next idle slot, at most once. */
+function scheduleEnvironmentMap(phaseId) {
+  pendingEnvPhase = phaseId;
+  if (envMapScheduled) return;
+  envMapScheduled = true;
+  // requestIdleCallback is not available everywhere; a zero-delay timeout does
+  // the same job of getting off the phase-change frame.
+  //
+  // The deadline is not optional. A plain requestIdleCallback waits for the
+  // browser to report an idle period, and the continuous requestAnimationFrame
+  // loop means that never happens: measured on this build, a bare callback was
+  // still unfulfilled after 8 s and the environment map was never built in
+  // play, so every metal, glass and water surface went unreflected. A 1 s
+  // deadline guarantees the build a slot without pulling PMREM work into the
+  // frame that repaints the sky.
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 0));
+  idle(() => buildPendingEnvironmentMap(), { timeout: 1000 });
+}
+
+// The idle queue alone is not enough for the opening seconds of play: even a
+// deadline can land a second in, and the first view of the plaza is the one a
+// player judges. So once the first frame has been rendered -- the shaders are
+// compiled and the cost of one more task is no longer on the critical path --
+// the current phase's map is built on a zero-delay timeout if it is still
+// missing. Both paths funnel through buildPendingEnvironmentMap, which caches
+// per phase and clears pendingEnvPhase, so whichever runs first wins and the
+// other is a no-op; nothing can build twice.
+let firstFrameRendered = false;
+function ensureFirstEnvironmentMap() {
+  if (envMapsBuilt > 0) return;
+  if (!pendingEnvPhase) pendingEnvPhase = currentPhase;
+  setTimeout(() => {
+    if (envMapsBuilt === 0) buildPendingEnvironmentMap();
+  }, 0);
+}
 const npcs = createNPCs(scene);
+const npcStepState = createNpcStepState(npcs.map((n) => n.id));
+// Upgrade the cast from procedural figures to the modelled rigs in the
+// background, the same way the plaza props upgrade. Resolves to a count, so
+// tests can tell the truth about which mode actually rendered.
+//
+// Round 67: the modelled coats are dressed with the neutral cloth maps right
+// after the rigs swap in. It is chained onto `castReady` (not awaited earlier)
+// because the cloth pass needs the modelled meshes to exist, and because
+// awaiting `castReady` is already the documented settle point for tests and
+// evidence scripts -- so a dress result is visible exactly where a caller
+// expects the cast to be final. A failed cloth download leaves the coats flat
+// painted, which is the same coat colour the cast shipped with before. Round 76
+// chains the skin and hair pass after it on the same promise, for the same
+// reason: a caller that awaited `castReady` sees the fully dressed cast.
+const castReady = upgradeNPCs(npcs, { THREE, loadGlb })
+  .then((summary) => {
+    // Round 76: the faces and hair are dressed after the coats. The three passes
+    // are independent downloads, but they are sequenced through one promise so
+    // `await castReady` remains the single settle point tests and evidence rely
+    // on. A failure in any one leaves that family flat and the others dressed.
+    return upgradeCastCloth(npcs, { THREE })
+      .then((cloth) => Object.assign(summary, { cloth }))
+      .catch((error) => Object.assign(summary, { cloth: { dressed: 0, reason: String(error) } }))
+      .then(() => upgradeCastSkin(npcs, { THREE }))
+      .then((skin) => Object.assign(summary, { skin }))
+      .catch((error) => Object.assign(summary, { skin: { dressed: 0, reason: String(error) } }))
+      .then(() => upgradeCastAccent(npcs, { THREE }))
+      .then((accent) => Object.assign(summary, { accent }))
+      .catch((error) => Object.assign(summary, { accent: { dressed: 0, reason: String(error) } }))
+      // Round 82: boots last, for the same settle-point reason.
+      .then(() => upgradeCastBoot(npcs, { THREE }))
+      .then((boot) => Object.assign(summary, { boot }))
+      .catch((error) => Object.assign(summary, { boot: { dressed: 0, reason: String(error) } }))
+      // Round 84: the cast's paper props (Oswin's apron, Wren's ledger pages),
+      // after boots on the same chain so `await castReady` still sees the
+      // fully dressed cast.
+      .then(() => upgradeCastPaper(npcs, { THREE }))
+      .then((paper) => Object.assign(summary, { paper }))
+      .catch((error) => Object.assign(summary, { paper: { dressed: 0, reason: String(error) } }))
+      // Round 110: the cast's armour (halden's helmet, nasal, pauldrons and
+      // spear tip) picks up the lamp metal normal + roughness maps.
+      .then(() => upgradeCastSteel(npcs, { THREE }))
+      .then((steel) => Object.assign(summary, { steel }))
+      .catch((error) => Object.assign(summary, { steel: { dressed: 0, reason: String(error) } }))
+      // Round 111: the cast's carried timber (mara's pole, pip's hoop, halden's
+      // spear shaft, wren's ledger board) picks up the crate plank maps.
+      .then(() => upgradeCastWood(npcs, { THREE }))
+      .then((wood) => Object.assign(summary, { wood }))
+      .catch((error) => Object.assign(summary, { wood: { dressed: 0, reason: String(error) } }));
+  })
+  .catch((error) => {
+    return { loaded: 0, total: npcs.length, mode: 'boxes', reason: String(error) };
+  });
 
 // Start the optional asset upgrade in the background. It is deliberately not
 // awaited: the plaza is fully playable with the procedural stand-ins, and making
@@ -433,7 +676,7 @@ const npcs = createNPCs(scene);
 const assetsReady = environment.loadAssets().catch((error) => {
   // loadAssets is written not to reject; if it ever does, record it rather than
   // letting an unhandled rejection surface as a console error in the browser.
-  return { fountain: 'stand-in', stone: 'flat', fountainDetail: String(error) };
+  return { fountain: 'stand-in', plazaFloor: 'flat', terrace: 'flat', fountainDetail: String(error) };
 });
 
 const saves = createSaveStore();
@@ -448,12 +691,71 @@ function syncPhase(force = false) {
   const phase = phaseAt(clockSeconds);
   if (phase.id === currentPhase && !force) return;
   currentPhase = phase.id;
-  applyPhase(environment, phase.id);
+  // Dawn puts the lane lanterns out: the round is walked again each night, so a
+  // previous night's help cannot light tonight's lane for free. The wick
+  // round's act is dusk-scoped the same way, so dawn clears its walk.
+  const dawn = laneLanternsAtDawn(state, phase.id);
+  const wicksDawn = wicksAtDawn(state, phase.id);
+  applyPhase(environment, phase.id, laneLanternsShouldGlow(state, phase.id));
+  // Exposure follows the same phase as the sky and sun, so the tone curve can
+  // never disagree with the lighting it is exposing. The environment map is
+  // queued rather than built here: see scheduleEnvironmentMap above.
+  applyPhaseLook(renderer, scene, phase.id);
+  scheduleEnvironmentMap(phase.id);
+  // Install the curve value for this instant as well: applyPhase() wrote the
+  // phase constant, and a harness that jumps the clock then reads the fog in
+  // the same tick should see the blended value, not the constant. The same
+  // value also tints the ridge, so the skyline tracks the fog rather than
+  // stepping at a phase boundary; applyPhase() above still installed the
+  // per-phase baseline first for a single forced phase.
+  const skyCurve = applyAtmosphere(environment, clockSeconds);
+  if (environment.paintHorizon) environment.paintHorizon(skyCurve);
+  // Round 132: the visible disc, key light and contact shadows now ride the
+  // same curve as the fog. A forced clock reads the curve in this tick.
+  if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
+  // Round 133: the moon disc and the moonlight key share one continuous path,
+  // so a forced clock reads both in this tick and they can never drift apart.
+  // Round 136: the disc opacity also blends across phase boundaries, so the
+  // clock rides along for the exact boundary sample.
+  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality, clockSeconds);
+  // Round 134: the star field blends across phase boundaries, so a forced
+  // clock paints the blended opacity in this tick rather than the phase
+  // anchor applyPhase() installed.
+  if (environment.paintStars) environment.paintStars(clockSeconds);
+  // Round 135: clouds and fireflies blend across phase boundaries too.
+  if (environment.paintCloudsAt) environment.paintCloudsAt(clockSeconds);
+  if (environment.paintFirefliesAt) environment.paintFirefliesAt(clockSeconds);
+  // Round 122: the shower has a clock-shaped pulse, so painting from the exact
+  // seconds (not just the phase) makes a forced clock show the right rain and a
+  // tier flip re-derive it from the same number.
+  if (environment.paintWeather) environment.paintWeather(clockSeconds);
+  // Round 93: the lit windows need the clock, not just the phase, because a
+  // bedtime falls inside a phase. syncPhase() is what a harness's setClock()
+  // runs, so refining here makes a forced clock paint the right village at once
+  // rather than waiting for the next frame.
+  if (environment.updateWindows) environment.updateWindows(nightFraction(clockSeconds));
+  if (environment.paintWindowSpill) environment.paintWindowSpill(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintWindowBleed) environment.paintWindowBleed(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintRoomGlow) environment.paintRoomGlow(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintWetStreak) environment.paintWetStreak(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintLampHalo) environment.paintLampHalo(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintMoonHalo) environment.paintMoonHalo(environment.phase, nightFraction(clockSeconds));
   setNPCRoutine(npcs, phase.id);
   clockPhase.textContent = phase.label;
   // The drone shifts root and level with the time of day.
   sound.setPhase(phase.id);
-  if (started && phase.id === 'dusk') toast('The lanterns are being lit.');
+  if (started && phase.id === 'dusk') {
+    const line = phaseAnnouncement('dusk', { laneLanternsShouldGlow: laneLanternsShouldGlow(state, phase.id) });
+    toast(line);
+    // The toast is the sighted player's only cue that the day has turned, and it
+    // is never sent to the live region, so a blind player crosses the boundary
+    // in silence. Speak the same sentence the toast shows.
+    announce(line);
+  } else if (started && (dawn.reset || wicksDawn.reset)) {
+    const line = phaseAnnouncement('dawn', { dawnReset: dawn.reset, wicksReset: wicksDawn.reset });
+    toast(line);
+    announce(line);
+  }
 }
 
 // --- Player --------------------------------------------------------------
@@ -489,6 +791,15 @@ function toast(message) {
   el.textContent = message;
   toastStack.appendChild(el);
   setTimeout(() => el.remove(), 3200);
+}
+
+// A toast fades in three seconds and is invisible to a screen reader. For the
+// few status changes that are not quest or item diffs, speak the same sentence
+// through the live region. The wording lives in statusannounce.js so the toast
+// and the announcement cannot drift apart.
+function toastAndSpeak(message, spoken) {
+  toast(message);
+  announce(spoken);
 }
 
 function syncGate() {
@@ -577,7 +888,19 @@ function refreshHUD() {
 // player can always reopen it from the journal with the button.
 let endingSeen = false;
 
+// Both paths into the journal (J and the phone button) go through this one
+// toggle. The panel is plain DOM text, which a screen reader never reads just
+// because it appeared, so the same view that fills the panel also supplies an
+// urgent sentence. Announce before refreshHUD: a HUD refresh can discover the
+// finished story and open the epilogue, whose own announcement should win.
+function toggleJournal() {
+  panel.hidden = !panel.hidden;
+  announce(screenAnnouncement(panel.hidden ? 'journal-closed' : 'journal', { state }), { urgent: true });
+  refreshHUD();
+}
+
 function showEpilogue(epilogue) {
+  announce(screenAnnouncement('epilogue', { epilogue }), { urgent: true });
   epilogueTitle.textContent = epilogue.title;
   epilogueOpening.textContent = epilogue.opening;
   const branchHtml = epilogue.branches
@@ -588,6 +911,13 @@ function showEpilogue(epilogue) {
   epilogueBranches.innerHTML = epilogue.branchesUnrecorded
     ? `${branchHtml}<p class="epilogue-line">Some of what you did here was not written down, and the record of it is gone.</p>`
     : branchHtml;
+  // The late faction chores sit outside the main quest list, so they get their
+  // own block. It stays empty (no heading, no blank space) for a player who
+  // never took them, and never claims a chore that was only half-walked.
+  epilogueSidework.innerHTML = (epilogue.sidework || [])
+    .map((line) => `<p class="epilogue-line">${escapeHtml(line.text)}</p>`)
+    .join('');
+  epilogueSidework.hidden = epilogueSidework.innerHTML === '';
   epilogueClosers.innerHTML = epilogue.closers
     .map((closer) => `<p class="epilogue-standing"><strong>${escapeHtml(closer.name)}.</strong> ${escapeHtml(closer.text)}</p>`)
     .join('');
@@ -598,6 +928,7 @@ function showEpilogue(epilogue) {
 
 function closeEpilogue() {
   epilogueEl.hidden = true;
+  announce(screenAnnouncement('epilogue-closed'), { urgent: true });
 }
 
 // The "walk to" box is the written form of the same spoken command. Typing a place
@@ -684,10 +1015,15 @@ function renderNode() {
 
   // Speak the line and the options. The dialogue panel is a role=dialog, so a
   // screen reader reads it on focus, but the options are rebuilt every node and
-  // are not otherwise announced.
+  // are not otherwise announced. The pure module owns the sentence so the
+  // written panel and the live region cannot drift.
   const speaker = activeNode.speaker || activeNPC?.name || '';
-  const options = choices.map((choice, index) => `${index + 1}. ${choice.label}`).join('. ');
-  announce(`${speaker ? speaker + ': ' : ''}${activeNode.text} ${options}`, { urgent: true });
+  const nodeAnnouncement = dialogueAnnouncement('node', {
+    speaker,
+    text: activeNode.text,
+    choices
+  });
+  if (nodeAnnouncement) announce(nodeAnnouncement, { urgent: true });
 
   choices.forEach((choice, index) => {
     const button = document.createElement('button');
@@ -740,6 +1076,12 @@ function moveChoice(delta) {
   if (count === 0) return;
   choiceIndex = (choiceIndex + delta + count) % count;
   highlightChoice();
+  // The visual highlight moved, but a screen reader only hears the focused
+  // dialog content once. Announce the newly highlighted choice so keyboard
+  // navigation has an audible cue, using the same pure sentence as tests.
+  const choices = activeNode?.choices?.length ? activeNode.choices : [{ label: 'Leave', end: true }];
+  const focusAnnouncement = dialogueAnnouncement('choice-focus', { choices, index: choiceIndex });
+  if (focusAnnouncement) announce(focusAnnouncement, { urgent: false });
 }
 
 function choose(index) {
@@ -830,8 +1172,12 @@ function interactables() {
         distance,
         label: 'take the toll ledger',
         run: () => {
-          const result = recoverLedger(state);
-          toast(result.message);
+          // Pickups are a state change too: wrapping them gives the live region
+          // the item's name instead of leaving a blind player to guess.
+          const result = withAnnouncements(() => recoverLedger(state));
+          // The item diff is already spoken by withAnnouncements; the pickup line
+          // itself says where the ledger was, which is why it needs its own voice.
+          toastAndSpeak(result.message, ledgerAnnouncement(result.message));
           if (result.changed) {
             refreshHUD();
             autoSave();
@@ -849,8 +1195,12 @@ function interactables() {
         distance,
         label: 'pick up the brass key',
         run: () => {
-          const result = pickUpKey(state);
-          toast(result.message);
+          const result = withAnnouncements(() => pickUpKey(state));
+          // The state diff says the item was gained, but the pickup's own exact
+          // sentence was only ever on screen. Derive the toast and the spoken
+          // line together so a blind player hears what everyone else read.
+          const pair = pickupToastPair('key', { message: result.message });
+          toastAndSpeak(pair.toast, pair.spoken);
           if (result.changed) cue('pickup');
           if (result.changed) {
             environment.setKeyVisible(false);
@@ -870,11 +1220,12 @@ function interactables() {
       distance: gateDistance,
       label: gateHint(state),
       run: () => {
-        if (isGateOpen(state)) {
-          toast('The north gate stands open. The market lane is beyond.');
-        } else {
-          toast('Locked. Halden keeps the brass key — and he tends to lose it.');
-        }
+        const open = isGateOpen(state);
+        const line = gateAnnouncement(open);
+        toast(line);
+        // The gate's answer is the whole point of walking up to it, and the toast
+        // vanishes in three seconds; give the live region the same sentence.
+        announce(line);
       }
     });
   }
@@ -887,7 +1238,9 @@ function interactables() {
       distance: boardDistance,
       label: 'read the notice board',
       run: () => {
-        toast(noticeText(state, npcTier(state, 'halden').id));
+        const line = noticeAnnouncement(state, npcTier(state, 'halden').id);
+        toast(line);
+        announce(line);
       }
     });
   }
@@ -916,14 +1269,107 @@ function interactables() {
     });
   }
 
+  // The lane's lamp post: the only place the bunting lanterns can be lit. The
+  // post always answers when the player is in reach, even in daylight, so a
+  // player who walks back at noon is told why there is nothing to do rather
+  // than finding a post that has quietly gone inert.
+  const lampDistance = Math.hypot(LANE_LIGHTING_POST.x - player.position.x, LANE_LIGHTING_POST.z - player.position.z);
+  if (lampDistance < LANE_LIGHTING_POST.range) {
+    list.push({
+      kind: 'lanterns',
+      distance: lampDistance,
+      label: laneLightingHint(state, phaseAt(clockSeconds).id) || 'the lane lanterns',
+      run: () => performLaneLighting()
+    });
+  }
+
+  // The wick round's hotspot: the plaza lanterns, trimmed at dusk. It answers
+  // at any hour so a player who walks up at noon is told why there is nothing
+  // to trim rather than finding an inert lantern.
+  const wicksDistance = Math.hypot(WICKS_SPOT.x - player.position.x, WICKS_SPOT.z - player.position.z);
+  if (wicksDistance < WICKS_SPOT.range && wicksActive(state)) {
+    list.push({
+      kind: 'wicks',
+      distance: wicksDistance,
+      label: wicksHint(state, phaseAt(clockSeconds).id),
+      run: () => performWicksTrim()
+    });
+  }
+
   list.sort((a, b) => a.distance - b.distance);
   return list;
+}
+
+/**
+ * The lamp round, from the interaction to the screen. Kept beside the rest of
+ * the world actions so the interactable and the exposed test hook run the same
+ * code rather than two copies that can drift.
+ */
+function performLaneLighting() {
+  const phase = phaseAt(clockSeconds).id;
+  // The chore's own sentence already names the coins it pays, so the diff only
+  // adds what that sentence leaves out: the standing change. Wrapping the
+  // mutation is what makes the two chores speak through the same path as every
+  // other progression, instead of a hand-written line that can drift.
+  const before = snapshotForAnnouncements();
+  const result = lightLaneLanterns(state, phase);
+  toast(result.message);
+  if (result.changed) {
+    // lightLaneLanterns() also walks Oswin's night order, because lighting the
+    // lane is the round: a dawn reset or a refused attempt cannot finish it.
+    // applyPhase is cheap and phase-scoped; calling it directly avoids replaying
+    // syncPhase's dusk announcement on top of the lighting message.
+    applyPhase(environment, phase, laneLanternsShouldGlow(state, phase));
+    cue('pickup');
+    announce(result.message);
+    announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
+    refreshHUD();
+    autoSave();
+  }
+  return result;
+}
+
+/**
+ * The wick round, from the interaction to the screen. Same shape as the lamp
+ * round: the interactable and the exposed test hook run the same code.
+ */
+function performWicksTrim() {
+  const phase = phaseAt(clockSeconds).id;
+  // Same shape as the lamp round: the chore names its coins, the diff adds the
+  // standing change the chore's sentence leaves out.
+  const before = snapshotForAnnouncements();
+  const result = trimWicks(state, phase);
+  toast(result.message);
+  if (result.changed) {
+    cue('pickup');
+    announce(result.message);
+    announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
+    refreshHUD();
+    autoSave();
+  }
+  return result;
+}
+
+/**
+ * The lantern round and Oswin's night order, exposed for the browser checks so
+ * they can prove the gate on the same code the player uses rather than a copy.
+ */
+function nightLightWork() {
+  return {
+    unlocked: nightLightUnlocked(state),
+    status: questStatus(state, 'nightlight'),
+    hasOrder: hasItem(state, 'night_order')
+  };
 }
 
 function restOnBench() {
   clockSeconds = nextPhaseStart(clockSeconds);
   syncPhase(true);
-  toast(`You rest a while. It is now ${clockLabel(clockSeconds)}.`);
+  const line = restAnnouncement(clockSeconds);
+  toast(line);
+  // Resting jumps the clock, which is exactly the kind of change a blind player
+  // cannot see; speak the new time through the same live region.
+  announce(line);
   refreshHUD();
   autoSave();
 }
@@ -1088,6 +1534,23 @@ function touchEnabled() {
   });
 }
 
+// The overlay is the only place many players look for the controls. Render both
+// paragraphs from the same module the manifest and the README use, so a key that
+// works can never be absent from the screen that teaches it. CSS decides which
+// paragraph a device sees; the words themselves are never copied by hand.
+function renderHelp() {
+  const render = (element, mode) => {
+    if (!element) return;
+    element.innerHTML = helpForMode(mode)
+      .map((line) => escapeHtml(line))
+      .join(' <br> ');
+  };
+  render(overlayControlsDesktop, 'desktop');
+  render(overlayControlsTouch, 'touch');
+}
+
+renderHelp();
+
 function beginTouchMode() {
   if (!touchEnabled()) return false;
   touchState.active = true;
@@ -1100,6 +1563,7 @@ function beginTouchMode() {
 }
 
 function showTouchPause(show) {
+  const wasPaused = !touchPause.hidden;
   touchPause.hidden = !show;
   if (show) {
     // The sheet covers the screen, so the controls underneath must not keep
@@ -1113,10 +1577,12 @@ function showTouchPause(show) {
     if (!dialogueEl.hidden) closeDialogue();
     player.frozen = true;
     saveGame();
+    if (!wasPaused) announce(controlAnnouncement('pause'), { urgent: false });
   } else if (!dialogueEl.hidden) {
     player.frozen = true;
   } else {
     player.frozen = false;
+    if (wasPaused) announce(controlAnnouncement('resume'), { urgent: false });
   }
 }
 
@@ -1315,8 +1781,7 @@ touchTravel.addEventListener('click', (event) => {
 
 touchJournal.addEventListener('click', (event) => {
   event.preventDefault();
-  panel.hidden = !panel.hidden;
-  refreshHUD();
+  toggleJournal();
 });
 
 touchPauseButton.addEventListener('click', (event) => {
@@ -1330,7 +1795,7 @@ touchResume.addEventListener('click', (event) => {
 touchSave.addEventListener('click', (event) => {
   event.preventDefault();
   saveGame();
-  toast('Progress saved.');
+  toastAndSpeak('Progress saved.', saveAnnouncement());
 });
 
 /** Keeps the thumb button label in sync with whatever is in reach. */
@@ -1406,6 +1871,7 @@ document.addEventListener('keydown', (event) => {
     sound.start();
     sound.toggle();
     syncSoundToggle();
+    announce(controlAnnouncement('sound', { on: sound.enabled }), { urgent: false });
     if (sound.enabled) cue('choose');
     event.preventDefault();
     return;
@@ -1442,8 +1908,7 @@ document.addEventListener('keydown', (event) => {
   }
 
   if (event.code === 'KeyJ') {
-    panel.hidden = !panel.hidden;
-    refreshHUD();
+    toggleJournal();
     return;
   }
 
@@ -1452,7 +1917,10 @@ document.addEventListener('keydown', (event) => {
   // machine may prefer a fixed, sharp image.
   if (event.code === 'KeyP') {
     const on = window.amazingAdventure.resolution.setAdaptive(!adaptiveResolution);
-    toast(on ? 'Adaptive resolution on.' : 'Adaptive resolution off — fixed at native.');
+    toastAndSpeak(
+      on ? 'Adaptive resolution on.' : 'Adaptive resolution off — fixed at native.',
+      adaptiveAnnouncement(on)
+    );
     return;
   }
 });
@@ -1467,7 +1935,14 @@ const ambient = {
   timer: 0,
   speakerIds: [],
   cooldown: 4,
-  nextPairCheck: 0
+  nextPairCheck: 0,
+  // Highest line index already sent to the live region. Lines are rendered again
+  // every frame the player is in earshot, but a screen reader must speak each one
+  // only once; -1 means no line from this exchange has been spoken yet.
+  spokenIndex: -1,
+  // An exchange whose final line elapsed while the player was away waits here
+  // instead of resetting: its queued words still have to be spoken on return.
+  finished: false
 };
 
 function ambientBusyIds() {
@@ -1478,6 +1953,8 @@ function resetAmbient() {
   ambient.lines = [];
   ambient.index = 0;
   ambient.speakerIds = [];
+  ambient.spokenIndex = -1;
+  ambient.finished = false;
   ambientElHide();
 }
 
@@ -1521,6 +1998,8 @@ function maybeStartAmbient(dt) {
   ambient.lines = buildExchange({ state, phase: currentPhase, a: pair.a, b: pair.b, names });
   ambient.speakerIds = [pair.a.id, pair.b.id];
   ambient.index = 0;
+  ambient.spokenIndex = -1;
+  ambient.finished = false;
   ambient.timer = 0;
   noteExchange(state, pair.a.id, pair.b.id);
   renderAmbient();
@@ -1536,52 +2015,120 @@ function deterministicChance(seed) {
   return ((hash >>> 0) % 10000) / 10000;
 }
 
+function ambientSpeakerPosition(index) {
+  const line = ambient.lines[index];
+  const speaker = line ? npcs.find((npc) => npc.id === line.speakerId) : null;
+  return speaker ? speaker.group.position : null;
+}
+
+function canHearAmbient(index) {
+  const position = ambientSpeakerPosition(index);
+  return player.enabled && (!position || canOverhear(position, player.position));
+}
+
+/**
+ * Sends every line that became audible since the last spoken one, in order.
+ * The game keeps an exchange running while the player is away, so the caller
+ * must not move the spoken cursor until the player can actually hear; the pure
+ * helper returns both the batch and the cursor it is safe to keep.
+ */
+function speakAmbientThrough(index, canSpeak) {
+  const batch = ambientAnnouncementBatch({
+    lines: ambient.lines,
+    spokenIndex: ambient.spokenIndex,
+    throughIndex: index,
+    canSpeak
+  });
+  for (const text of batch.texts) announce(text, { urgent: false });
+  ambient.spokenIndex = batch.spokenIndex;
+}
+
+function finishAmbientIfHeard() {
+  if (!ambient.finished) return false;
+  const last = ambient.lines.length - 1;
+  if (ambient.spokenIndex < last) return false;
+  resetAmbient();
+  ambient.cooldown = 8;
+  return true;
+}
+
 function advanceAmbient(dt) {
   if (!ambient.lines.length) return;
-  ambient.timer += dt;
+
+  // A finished exchange waits at its last line until the player can hear all
+  // the words it owes them. Rendering the finished line also calls this path.
+  if (ambient.finished) {
+    const last = ambient.lines.length - 1;
+    speakAmbientThrough(last, canHearAmbient(last));
+    if (finishAmbientIfHeard()) return;
+  } else {
+    ambient.timer += dt;
+  }
 
   // Re-check earshot every tick so walking away hides the text immediately and
   // walking back brings it in again, rather than waiting for the next line.
-  const line = ambient.lines[ambient.index];
-  const speaker = line ? npcs.find((npc) => npc.id === line.speakerId) : null;
-  const inEarshot = !speaker || canOverhear(speaker.group.position, player.position);
+  const inEarshot = canHearAmbient(ambient.index);
   if (!inEarshot) {
     ambientElHide();
   } else if (overheardEl.hidden || !overheardLines.innerHTML) {
     renderAmbient();
   }
 
-  if (ambient.timer < 2.4) return;
+  if (ambient.finished || ambient.timer < 2.4) return;
   ambient.timer = 0;
-  ambient.index += 1;
-  if (ambient.index >= ambient.lines.length) {
-    resetAmbient();
-    ambient.cooldown = 8;
-    return;
+  const next = ambient.index + 1;
+  if (next >= ambient.lines.length || !ambient.lines[next]) {
+    // A line that elapsed out of earshot still has to be spoken on return, so
+    // stop at the last real line instead of clearing an exchange with unheard
+    // words. A malformed tail is consumed silently by the batch helper.
+    const last = next < ambient.lines.length ? next : ambient.lines.length - 1;
+    speakAmbientThrough(last, canHearAmbient(last));
+    ambient.finished = true;
+    if (finishAmbientIfHeard()) return;
+  } else {
+    ambient.index = next;
   }
   renderAmbient();
 }
 
 function renderAmbient() {
-  const line = ambient.lines[ambient.index];
+  const current = Math.min(ambient.index, ambient.lines.length - 1);
+  const line = ambient.lines[current];
   if (!line) return ambientElHide();
-  const speaker = npcs.find((npc) => npc.id === line.speakerId);
-  const position = speaker ? speaker.group.position : null;
-  if (position && !canOverhear(position, player.position)) {
+  if (!canHearAmbient(current)) {
     // Out of earshot: keep the conversation running but hide the text.
     ambientElHide();
+    speakAmbientThrough(current, false);
     return;
   }
-  overheardEl.hidden = !player.enabled;
+  overheardEl.hidden = false;
   overheardLines.innerHTML = ambient.lines
-    .slice(0, ambient.index + 1)
-    .map((entry, index) => `<div class="overheard-line${index === ambient.index ? ' speaking' : ''}"><b>${escapeHtml(entry.speakerName)}</b> — ${escapeHtml(entry.text)}</div>`)
+    .slice(0, current + 1)
+    .map((entry, index) => `<div class="overheard-line${index === current ? ' speaking' : ''}"><b>${escapeHtml(entry.speakerName)}</b> — ${escapeHtml(entry.text)}</div>`)
     .join('');
+
+  // The panel is canvas-adjacent DOM that a screen reader never reads just
+  // because it appeared. Speak each line once, in order, as its exchange comes
+  // into earshot; walking away keeps the conversation running silently and
+  // walking back resumes with the next unheard line rather than replaying the
+  // whole exchange. A finished exchange stays on its last line until all of its
+  // queued words have been heard.
+  speakAmbientThrough(current, true);
+  if (ambient.finished) finishAmbientIfHeard();
 }
 
 // --- Loop ----------------------------------------------------------------
 const clock = new THREE.Clock();
 let hudTimer = 0;
+// The area the player occupied on the previous frame, for the Gate Tally's
+// crossing detection. Seeded to the starting area so the first frame cannot
+// count as a walk.
+let prevArea = 'plaza';
+// The last position reported to the crowd bed. The bed fades with distance from
+// the lane, so it only needs re-reporting once the player has actually moved a
+// little; re-fading every frame would cancel and reschedule the ramp endlessly.
+let lastListener = null;
+const LISTENER_STEP = 0.3;
 
 let lastFrameMs = 16;
 function frame() {
@@ -1597,7 +2144,7 @@ function frame() {
     const steps = stepClock.advance(speed, dt);
     if (steps > 0) {
       for (let i = 0; i < steps; i += 1) {
-        sound.step({ speed, walkSpeed: WALK_SPEED_EXPORT, variant: i % 2 });
+        sound.step({ speed, walkSpeed: WALK_SPEED_EXPORT, variant: i % 2, surface: surfaceAt(player.position.x, player.position.z) });
       }
     }
     // Reset the accumulator when the player stops, so the next step lands on a
@@ -1607,7 +2154,122 @@ function frame() {
 
   clockSeconds = wrapClock(clockSeconds + dt);
   syncPhase();
+  // Fog follows a smooth curve over the whole cycle rather than the per-phase
+  // constants applyPhase() installs, so the distance haze never steps at a
+  // phase boundary. applyPhase() still sets the baseline (so a single forced
+  // phase looks right immediately); this keeps it breathing between keyframes.
+  // The ridge is tinted from the same curve so the skyline tracks the fog
+  // instead of snapping once per phase; paintHorizon() ignores a curve that has
+  // not moved and drops the blend entirely on the low tier, so this is free
+  // most frames and costs nothing on a struggling phone.
+  const skyCurve = applyAtmosphere(environment, clockSeconds);
+  if (environment.paintHorizon) environment.paintHorizon(skyCurve);
+  // Round 132: the visible disc, key light and contact shadows now ride the
+  // same curve as the fog. A forced clock reads the curve in this tick.
+  if (environment.applySunCurve) environment.applySunCurve(sunAt(clockSeconds), environment.quality);
+  // Round 133: the moon disc and the moonlight key share one continuous path,
+  // so a forced clock reads both in this tick and they can never drift apart.
+  // Round 136: the disc opacity also blends across phase boundaries, so the
+  // clock rides along for the exact boundary sample.
+  if (environment.applyMoonCurve) environment.applyMoonCurve(moonAt(clockSeconds), environment.quality, clockSeconds);
+  // Round 134: the star field blends across phase boundaries, so a forced
+  // clock paints the blended opacity in this tick rather than the phase
+  // anchor applyPhase() installed.
+  if (environment.paintStars) environment.paintStars(clockSeconds);
+  // Round 135: clouds and fireflies blend across phase boundaries too.
+  if (environment.paintCloudsAt) environment.paintCloudsAt(clockSeconds);
+  if (environment.paintFirefliesAt) environment.paintFirefliesAt(clockSeconds);
+  // Round 123: rain is clock-shaped and wetness follows it, so the shower and
+  // the damp stone must repaint every frame. syncPhase() returns early when the
+  // phase is unchanged, so without this the rain froze at one pulse per phase
+  // and the ground never dried between showers.
+  if (environment.paintWeather) environment.paintWeather(clockSeconds);
+  // Round 75: the fountain's ripples travel. One call, after the phase has
+  // settled so a phase jump cannot leave the surface on the wrong tick.
+  if (environment.updateWater) environment.updateWater(dt);
+  // Round 85: the star field twinkles once per frame, next to the water it
+  // shares the sky with.
+  if (environment.updateStars) environment.updateStars(dt);
+  // Round 88: the cloud layer drifts once per frame.
+  if (environment.updateClouds) environment.updateClouds(dt);
+  // Round 98: the near passer clouds drift with the same frame, and skip
+  // themselves entirely when the layer is off (low tier, or night).
+  if (environment.updatePassers) environment.updatePassers(dt);
+  // Round 90: the meadow leans in the same wind field, once per frame (full
+  // tier only -- setQuality switches the sway off on low).
+  if (environment.updateMeadow) environment.updateMeadow(dt);
+  // Round 91: the bunting and banner cloth flutter once per frame (full tier).
+  if (environment.updateFlutter) environment.updateFlutter(dt);
+  // Round 128: the tree canopies lean and turn in the same wind field (full
+  // tier only -- setQuality puts them back upright on low).
+  if (environment.updateCanopies) environment.updateCanopies(dt);
+  // Round 91: the night firefly field drifts and blinks once per frame.
+  if (environment.updateFireflies) environment.updateFireflies(dt);
+  // Round 92: the daytime bird flock orbits and flaps, and the chimney columns
+  // climb. Both are instanced-quad passes and both stop on the low tier.
+  if (environment.updateBirds) environment.updateBirds(dt);
+  if (environment.updateSmoke) environment.updateSmoke(dt);
+  // Round 93: the daytime butterflies and the drifting dust motes are per-frame
+  // instanced passes; both stop on the low tier. The lit windows are not a
+  // per-frame pass -- their schedule only moves when a bedtime passes, so the
+  // call is cheap and the guard lives inside updateWindows.
+  if (environment.updateButterflies) environment.updateButterflies(dt);
+  if (environment.updateMotes) environment.updateMotes(dt);
+  if (environment.updateWindows) environment.updateWindows(nightFraction(clockSeconds));
+  if (environment.paintWindowSpill) environment.paintWindowSpill(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintWindowBleed) environment.paintWindowBleed(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintRoomGlow) environment.paintRoomGlow(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintWetStreak) environment.paintWetStreak(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintLampHalo) environment.paintLampHalo(environment.phase, nightFraction(clockSeconds));
+  if (environment.paintMoonHalo) environment.paintMoonHalo(environment.phase, nightFraction(clockSeconds));
+  if (environment.updateIvy) environment.updateIvy(dt);
+  if (environment.updateSpray) environment.updateSpray(dt);
+  if (environment.updateMist) environment.updateMist(dt);
+  if (environment.updateHaze) environment.updateHaze(dt);
+  if (environment.updateRain) environment.updateRain(dt);
+  // Round 94: fountain ripples travel, night moths orbit the lantern heads, puddles
+  // shimmer and roof shingles are static (paint only).
+  if (environment.updateRipples) environment.updateRipples(dt);
+  if (environment.updateMoths) environment.updateMoths(dt);
+  if (environment.updatePuddles) environment.updatePuddles(dt);
+  // Round 126: rain splash rings expand and fade from their impact sites.
+  if (environment.updateSplashes) environment.updateSplashes(dt);
+  // Round 95: the wildflower and reed clumps sway in the same wind field. Both
+  // are per-frame instanced passes and both stop on the low tier.
+  if (environment.updateWildflowers) environment.updateWildflowers(dt);
+  if (environment.updateReeds) environment.updateReeds(dt);
   updateNPCs(npcs, dt, player.position);
+  // NPC footsteps: distance-driven, surface-aware, attenuated by distance from
+  // the player. Runs after updateNPCs so the walking flag and positions reflect
+  // this frame's movement. Only plays when the soundscape has started.
+  if (started && sound.started) {
+    const npcStepEvents = collectNpcSteps({
+      npcs: npcs.map((n) => ({
+        id: n.id,
+        x: n.group.position.x,
+        z: n.group.position.z,
+        walking: n.walking,
+        speed: n.walking ? 1.4 : 0,
+        walkSpeed: 1.4
+      })),
+      playerPosition: { x: player.position.x, z: player.position.z },
+      dt,
+      state: npcStepState,
+      surfaceAtFn: surfaceAt,
+      stride: NPC_STEP_STRIDE,
+      minSpeed: NPC_STEP_MIN_SPEED
+    });
+    for (const ev of npcStepEvents) {
+      if (ev.gainScale <= 0) continue;
+      sound.step({
+        speed: ev.speed,
+        walkSpeed: ev.walkSpeed,
+        variant: ev.variant,
+        surface: ev.surface,
+        gainScale: ev.gainScale
+      });
+    }
+  }
   checkDuskWatch();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
@@ -1633,6 +2295,35 @@ function frame() {
     sound.setArea(area);
     if (started) announceArea(area);
   }
+  // The crowd bed follows the player by distance, not just the area label: it is
+  // full inside the lane and fades to silence a few metres outside, so walking
+  // towards the gate starts to hear the market before crossing it. We only
+  // re-report on real movement to avoid rescheduling the fade every frame.
+  if (sound && typeof sound.setListenerPosition === 'function') {
+    const lx = player.position.x;
+    const lz = player.position.z;
+    if (!lastListener
+      || Math.abs(lx - lastListener.x) > LISTENER_STEP
+      || Math.abs(lz - lastListener.z) > LISTENER_STEP) {
+      lastListener = { x: lx, z: lz };
+      try { sound.setListenerPosition(lx, lz); } catch { /* ignore */ }
+    }
+  }
+
+  // The Gate Tally: the act is the walk. Stepping from the plaza through the
+  // north gate into the lane while carrying Halden's tally is the count he
+  // asked for, so the chore cannot be paid for by talk alone. Halden stands in
+  // the plaza, so the outward crossing is the only one a player can make after
+  // taking the tally; one crossing is enough.
+  if (questStatus(state, 'tally') === 'started' && document.body.dataset.area === 'lane' && prevArea === 'plaza') {
+    const walked = walkTally(state);
+    if (walked.changed) {
+      toast(walked.message);
+      announce(walked.message);
+      autoSave();
+    }
+  }
+  prevArea = area;
 
   hudTimer += dt;
   if (hudTimer > 0.2) {
@@ -1642,6 +2333,14 @@ function frame() {
 
   renderer.render(scene, camera);
 
+  // The first rendered frame is the earliest safe moment to prefilter the
+  // environment map: shaders are compiled, and this is where the "no idle slot
+  // ever arrives" fallback starts (see ensureFirstEnvironmentMap).
+  if (!firstFrameRendered) {
+    firstFrameRendered = true;
+    ensureFirstEnvironmentMap();
+  }
+
   // Adapt resolution from the real frame time, not the clamped game delta. The
   // first few frames are dropped by the controller itself so shader compiles do
   // not count against the machine.
@@ -1649,12 +2348,19 @@ function frame() {
   if (adaptiveResolution) {
     // If a frame is catastrophically long, shed resolution immediately instead
     // of waiting for the smoothed average to catch up.
-    if (shouldPanicShed(lastFrameMs, resolution.ratio <= 0.5)) {
+    if (shouldPanicShed(lastFrameMs, resolution.ratio <= MIN_RATIO)) {
       // Go through the controller so its reported ratio stays truthful.
-      applyResolution(resolution.force(0.5));
+      applyResolution(resolution.force(MIN_RATIO));
     } else {
       applyResolution(resolution.sample(lastFrameMs));
     }
+  }
+  // Quality only gets a vote once resolution is spent. Feeding it the same
+  // smoothed frame time keeps the two controllers in agreement about how slow
+  // this machine is, and the tier's own hysteresis stops it flapping.
+  if (adaptiveQuality) {
+    const atFloor = resolution.ratio <= MIN_RATIO;
+    applyQuality(quality.sample(atFloor ? resolution.smoothed : NaN));
   }
 
   requestAnimationFrame(frame);
@@ -1713,9 +2419,29 @@ window.amazingAdventure = {
   scene,
   camera,
   environment,
+  // The paved surface under a point, which is not the same as the walking floor:
+  // the plaza disc, the lane floor and the terrace stand at three different
+  // heights. Round 105 places every ground overlay on it, so the browser suite
+  // can recompute where a decal should have gone instead of pinning one height.
+  surfaceHeightAt,
+  surfaceAt,
+  npcFootsteps: {
+    state: () => npcStepState,
+    config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED })
+  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
+  // Resolves once every environment map built so far has been applied. Tests
+  // await this instead of guessing how many frames PMREM needs.
+  environmentMapReady: () => envMapReady,
+  environmentMapsBuilt: () => envMapsBuilt,
+  // Builds the current phase's map synchronously, for checks that need the
+  // final look in the same tick rather than after an idle callback.
+  buildEnvironmentMapNow: () => {
+    pendingEnvPhase = currentPhase;
+    return buildPendingEnvironmentMap();
+  },
   saves,
   getState: () => state,
   setState: (next) => {
@@ -1724,6 +2450,8 @@ window.amazingAdventure = {
   },
   interactables: () => interactables(),
   getClock: () => ({ seconds: clockSeconds, phase: phaseAt(clockSeconds).id }),
+  // The fog curve, as the game actually computed it this frame.
+  atmosphere: () => atmosphereAt(clockSeconds),
   setClock: (seconds) => {
     clockSeconds = wrapClock(seconds);
     syncPhase(true);
@@ -1735,6 +2463,7 @@ window.amazingAdventure = {
   isDialogueOpen: () => !dialogueEl.hidden,
   resetAmbient,
   renderAmbient,
+  advanceAmbient,
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
   choose: (index) => choose(index),
   KEY_SPOT,
@@ -1757,6 +2486,13 @@ window.amazingAdventure = {
   isGateOpen: () => isGateOpen(state),
   syncGate,
   syncPickups,
+  LANE_LIGHTING_POST,
+  laneLightingStatus: () => laneLightingStatus(state, phaseAt(clockSeconds).id),
+  laneLanternsShouldGlow: () => laneLanternsShouldGlow(state, phaseAt(clockSeconds).id),
+  performLaneLighting,
+  performWicksTrim,
+  nightLightWork,
+  save: saveGame,
   touch: {
     get active() { return touchState.active; },
     get rootHidden() { return touchRoot.hidden; },
@@ -1789,8 +2525,42 @@ window.amazingAdventure = {
     step: (opts) => { try { return sound.step(opts); } catch { return false; } },
     get area() { return sound.area; },
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },
-    toggle: () => { const on = sound.toggle(); syncSoundToggle(); return on; },
-    setEnabled: (on) => { const value = sound.setEnabled(on); syncSoundToggle(); return value; }
+    get listener() { return sound.listener; },
+    setListenerPosition: (x, z) => { try { return sound.setListenerPosition(x, z); } catch { return null; } },
+    // Debug hook: the crowd-bed gain the player's current spot asks for, from the
+    // same pure modules audio.js drives its bed with. Lets a bug report or a
+    // browser check read the number without starting audio (which needs a
+    // gesture). Muted is folded in so "sound off" reads as silence.
+    //
+    // The number is the bed gain at the default full volume: the soundscape's
+    // master gain node scales everything by its stored volume (0.7 at startup),
+    // so the audible bed is this value times api.audio's master, not this value
+    // alone. The hook deliberately excludes the master so it reads the pure
+    // modules' answer rather than a mixer setting. Total: a broken position or
+    // module never throws out of here, it reports 0.
+    crowdMurmur: {
+      // The lane-bed gain at the player's spot before the master volume:
+      // distance falloff from crowd-murmur.js times the north wall's occlusion
+      // from occlusion.js, the same two factors audio.js's laneBedGainAt
+      // multiplies. The distance call omits the lane rectangle and the ceiling,
+      // which crowd-murmur.js defaults to exactly LANE and its own 0.03 cap, so
+      // the product is laneBedGainAt's answer at volume 1. Behind the wall it is
+      // the distance gain scaled down, never silenced.
+      gain: () => {
+        try {
+          const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+          return distanceGain * murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 0; }
+      },
+      // Just the wall factor, so a check can tell "far away" from "behind stone".
+      occlusion: () => {
+        try {
+          return murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 1; }
+      }
+    },
+    toggle: () => { const on = sound.toggle(); syncSoundToggle(); announce(controlAnnouncement('sound', { on }), { urgent: false }); return on; },
+    setEnabled: (on) => { const value = sound.setEnabled(on); syncSoundToggle(); announce(controlAnnouncement('sound', { on: value }), { urgent: false }); return value; }
   },
   recovery: {
     get lost() { return recovery.lost; },
@@ -1813,6 +2583,25 @@ window.amazingAdventure = {
       // reported value — the HUD, a test, a future bug report — would be misled.
       if (!adaptiveResolution) applyResolution(resolution.force(basePixelRatio));
       return adaptiveResolution;
+    }
+  },
+  castReady,
+  quality: {
+    get tier() { return quality.tier; },
+    get changes() { return quality.changes; },
+    get adaptive() { return adaptiveQuality; },
+    /** Forces a tier and pins it, so a manual choice is not undone by the loop. */
+    set(tier) {
+      adaptiveQuality = false;
+      localStorage.setItem(QUALITY_KEY, 'fixed');
+      applyQuality(quality.force(tier));
+      return quality.tier;
+    },
+    /** Hands control back to the frame loop, keeping the current tier. */
+    setAdaptive(on) {
+      adaptiveQuality = Boolean(on);
+      localStorage.setItem(QUALITY_KEY, adaptiveQuality ? quality.tier : 'fixed');
+      return adaptiveQuality;
     }
   },
   basePixelRatio

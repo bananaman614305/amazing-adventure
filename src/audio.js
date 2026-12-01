@@ -9,6 +9,23 @@
 //     in a browser, behind a user gesture, because browsers block audio that
 //     starts on its own.
 
+import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE } from './crowd-murmur.js';
+import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
+import { LANE } from './areas.js';
+
+// The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
+// loud the lane crowd is from where the player stands, fading with distance.
+// audio.js drives the bed with it when it knows the listener position, and
+// re-exports the horizon so tests and callers can read it without a second
+// import.
+export { MURMUR_MAX_HEAR_DISTANCE };
+
+// Round 159: the plaza's north wall sits between most of the plaza and the lane,
+// so straight-line distance alone overstates the crowd bed behind it. occlusion.js
+// answers what fraction survives the wall; it is a plain multiplier, so it
+// composes with the distance gain by multiplication and needs no extra node.
+export { MURMUR_OCCLUDED_GAIN };
+
 /** Equal-temperament frequency for a MIDI note number. */
 export function noteFrequency(midi) {
   return 440 * Math.pow(2, (Number(midi) - 69) / 12);
@@ -106,6 +123,35 @@ export function laneBedGain(area, muted, volume = 1) {
   return clampGain(LANE_BED_GAIN * clampGain(volume, 1), MAX_AMBIENCE_GAIN);
 }
 
+/**
+ * The lane bed gain for a listener at a world position, using the crowd-murmur
+ * rule so the bed fades out as the player walks away from the lane rather than
+ * switching off at the boundary, then scaled by the north wall's occlusion
+ * (round 159) so the plaza behind the wall hears a muffled lane rather than the
+ * same level as the gateway. The lane rectangle is the real LANE, and the gain
+ * ceiling is the same ambience cap laneBedGain uses, so position-driven and
+ * area-driven bed levels agree inside the lane. Total: a missing listener
+ * (null/undefined) or a non-finite coordinate falls back to the old area rule so
+ * an unset position never silences the bed by accident.
+ */
+export function laneBedGainAt(listener, opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const { muted = false, volume = 1, area = 'lane' } = o;
+  if (!listener || !Number.isFinite(Number(listener.x)) || !Number.isFinite(Number(listener.z))) {
+    return laneBedGain(area, muted, volume);
+  }
+  const distanceGain = crowdMurmurGain(listener.x, listener.z, {
+    muted,
+    volume,
+    lane: LANE,
+    maxGain: MAX_AMBIENCE_GAIN
+  });
+  // Occlusion multiplies the already-clamped distance gain, so the result can
+  // only get quieter. Both factors are totals, so this stays finite for every
+  // listener the caller can report.
+  return clampGain(distanceGain * murmurOcclusion(listener.x, listener.z, { lane: LANE }), MAX_AMBIENCE_GAIN);
+}
+
 // --- Footsteps ------------------------------------------------------------
 
 /**
@@ -122,6 +168,37 @@ export const FOOTSTEP = {
   cutoffJitter: 180,
   q: 0.8
 };
+
+/**
+ * What the ground underfoot sounds like. Stone rings and scrapes, wood thuds and
+ * warms, grass muffles: the same footstep impulse reads differently through each
+ * surface, so a blind player and a sighted player both get a clearer sense of where
+ * they stand. These are filter/gain multipliers over FOOTSTEP, not separate cues,
+ * so footsteps stay quiet and out of the pentatonic set. Every surface name the
+ * ground system can return must have an entry here; unknown names fall back to the
+ * plaza stone so an unexpected value never silences or breaks a step.
+ */
+export const FOOTSTEP_SURFACES = Object.freeze({
+  plaza: Object.freeze({ cutoff: FOOTSTEP.cutoff, q: FOOTSTEP.q, gain: 1 }),
+  lane: Object.freeze({ cutoff: 520, q: 0.85, gain: 0.9 }),
+  terrace: Object.freeze({ cutoff: 680, q: 0.85, gain: 0.95 }),
+  grass: Object.freeze({ cutoff: 420, q: 0.75, gain: 0.85 }),
+  // The player cannot walk on water, but near the basin edge the stone reads damp.
+  water: Object.freeze({ cutoff: 620, q: 0.8, gain: 0.9 }),
+  outside: Object.freeze({ cutoff: FOOTSTEP.cutoff, q: FOOTSTEP.q, gain: 1 })
+});
+
+/**
+ * Surface override for a footstep, total. Known names return their entry; anything
+ * else - undefined, junk, non-strings - returns the plaza stone default so a step
+ * always has a sane filter and never throws.
+ */
+export function footstepSurface(surface) {
+  if (typeof surface === 'string' && Object.prototype.hasOwnProperty.call(FOOTSTEP_SURFACES, surface)) {
+    return FOOTSTEP_SURFACES[surface];
+  }
+  return FOOTSTEP_SURFACES.plaza;
+}
 
 /** Walk cadence in steps per second; running is quicker, not just faster. */
 export const STEP_RATE = { walk: 1.9, run: 2.7 };
@@ -163,6 +240,16 @@ export function footstepGain(speed, walkSpeed) {
   const ratio = Math.min(1, s / w);
   return clampGain(FOOTSTEP.gain * (0.6 + 0.4 * ratio), MAX_CUE_GAIN);
 }
+
+// --- NPC footsteps ---------------------------------------------------------
+// The rule lives in src/npc-footsteps.js (the pure decision module) so there is
+// a single source of truth; audio.js only re-exports it for callers that already
+// import the soundscape module, and multiplies a step's gain by the result.
+export {
+  NPC_STEP_FULL_GAIN_DISTANCE,
+  NPC_STEP_MAX_HEAR_DISTANCE,
+  npcStepGainScale
+} from './npc-footsteps.js';
 
 // --- Preferences ----------------------------------------------------------
 
@@ -212,6 +299,33 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   let currentPhase = 'day';
   let currentArea = 'plaza';
   let started = false;
+  // Where the player stands, once anything tells us. Null until then, so the
+  // bed falls back to the area rule and an early start() does not silence it.
+  let listener = null;
+
+  /**
+   * The bed gain for the current state: position-driven when we know where the
+   * listener is (the murmur fades with distance from the lane), otherwise the
+   * old area rule. Centralised so start/setArea/setEnabled/setVolume cannot
+   * disagree about which rule is in force.
+   */
+  function bedGain() {
+    return laneBedGainAt(listener, { muted: !enabled, volume, area: currentArea });
+  }
+
+  /**
+   * Stores the player's world position and, once the bed is running, fades it to
+   * the distance-driven gain. A non-finite coordinate is ignored so a broken
+   * player position never silences the bed or hands NaN to a ramp.
+   */
+  function applyListener(x, z) {
+    const nx = Number(x);
+    const nz = Number(z);
+    if (!Number.isFinite(nx) || !Number.isFinite(nz)) return listener;
+    listener = { x: nx, z: nz };
+    if (ctx && bed && started) fade(bed.gain, bedGain(), 0.3);
+    return listener;
+  }
 
   function ensureContext() {
     if (ctx || !AudioContextClass) return ctx;
@@ -317,7 +431,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       drone = buildDrone(currentPhase);
       fade(drone.gain, enabled ? phaseTone(currentPhase).gain : 0, 1.6);
       bed = buildBed();
-      if (bed) fade(bed.gain, enabled ? laneBedGain(currentArea, false, volume) : 0, 1.6);
+      if (bed) fade(bed.gain, bedGain(), 1.6);
       started = true;
       return true;
     },
@@ -342,7 +456,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (persist) writePreference(persist, enabled);
       if (!ctx || !master) return enabled;
       master.gain.setTargetAtTime(enabled ? clampGain(volume, 1) : 0, ctx.currentTime, 0.08);
-      if (bed) fade(bed.gain, enabled ? laneBedGain(currentArea, false, volume) : 0, 0.3);
+      if (bed) fade(bed.gain, bedGain(), 0.3);
       return enabled;
     },
 
@@ -351,7 +465,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     setVolume(next) {
       volume = clampGain(next, 1);
       if (ctx && master && enabled) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.08);
-      if (ctx && bed && enabled) fade(bed.gain, laneBedGain(currentArea, false, volume), 0.3);
+      if (ctx && bed && enabled) fade(bed.gain, bedGain(), 0.3);
       return volume;
     },
 
@@ -373,26 +487,59 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       }, 0);
     },
 
-    /** Follows the player's location: the market bed plays only in the lane. */
+    /**
+     * Follows the player's location: the market bed plays only in the lane.
+     * Kept for callers that only know the area name; when setListenerPosition
+     * has been used the bed is driven by position instead, so this still tracks
+     * the area (which other code reads) without overriding the distance falloff.
+     */
     setArea(area) {
       currentArea = area || currentArea;
       if (!ctx || !bed || !started) return currentArea;
-      fade(bed.gain, enabled ? laneBedGain(currentArea, false, volume) : 0, 1.0);
+      fade(bed.gain, bedGain(), 1.0);
       return currentArea;
     },
+
+    /**
+     * Where the player is in world x/z. Drives the crowd bed by distance: full
+     * inside the lane, fading to silence MURMUR_MAX_HEAR_DISTANCE away, instead
+     * of a hard on/off at the boundary. Safe before start() -- the position is
+     * remembered and applied when the bed is built -- and with a non-finite
+     * coordinate, which leaves the last known position in force.
+     */
+    setListenerPosition(x, z) { return applyListener(x, z); },
+
+    /* Optional alias some callers use; identical to setListenerPosition. */
+    setPosition(x, z) { return applyListener(x, z); },
+
+    /** The stored listener position, or null if nothing has reported one yet. */
+    get listener() { return listener ? { ...listener } : null; },
 
     /**
      * One footstep: a filtered noise thud. Same safety contract as play() --
      * silent when off, unstarted, or when the platform cannot make noise.
      * `speed`/`walkSpeed` set the loudness; `variant` (0/1) alternates the
-     * filter so left and right feet do not sound identical.
+     * filter so left and right feet do not sound identical; `surface` picks the
+     * filter colour so stone, wood and grass read as different ground.
+     * `gainScale` attenuates the whole step (default 1): NPC callers pass
+     * npcStepGainScale(distance) so a far walker is faint and one across the
+     * plaza is silent. Values above 1 clamp to 1, so no caller can raise a step
+     * above the ceiling; a broken value falls back to 1.
      */
-    step({ speed = 0, walkSpeed = 1, variant = 0 } = {}) {
+    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1 } = {}) {
       if (!enabled || !ctx || !master || !started) return false;
       if (typeof ctx.createBufferSource !== 'function') return false;
       const buffer = getNoiseBuffer();
       if (!buffer) return false;
-      const gainValue = footstepGain(speed, walkSpeed);
+      // A surface whose numbers are broken (only reachable if the table is ever
+      // edited badly) falls back to the default stone rather than silencing the
+      // step or handing NaN to a filter node.
+      let over = footstepSurface(surface);
+      if (!Number.isFinite(over.cutoff) || !Number.isFinite(over.q) || !Number.isFinite(over.gain)) {
+        over = footstepSurface();
+      }
+      const scale = Number.isFinite(Number(gainScale)) ? Math.max(0, Math.min(1, Number(gainScale))) : 1;
+      const gainValue = clampGain(footstepGain(speed, walkSpeed) * over.gain * scale, MAX_CUE_GAIN);
       if (gainValue <= 0) return false;
       if (ctx.state === 'suspended') ctx.resume?.();
       const now = ctx.currentTime;
@@ -400,8 +547,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       source.buffer = buffer;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = FOOTSTEP.cutoff + (variant ? FOOTSTEP.cutoffJitter : -FOOTSTEP.cutoffJitter);
-      filter.Q.value = FOOTSTEP.q;
+      filter.frequency.value = over.cutoff + (variant ? FOOTSTEP.cutoffJitter : -FOOTSTEP.cutoffJitter);
+      filter.Q.value = over.q;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.linearRampToValueAtTime(gainValue, now + FOOTSTEP.attack);
