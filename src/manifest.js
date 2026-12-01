@@ -27,6 +27,9 @@ export const REQUIRED_FILES = [
   // The stereo placement of a step heard from somewhere else in the square,
   // shared by the mixer and the NPC-footstep debug hook.
   'src/step-pan.js',
+  // The warm pools under the lane's bunting lanterns: where each pool sits, how
+  // big it is and the slow shimmer that makes three flames breathe apart.
+  'src/lanternpool.js',
   'src/crowd-murmur.js',
   'src/occlusion.js',
   'src/npcs.js',
