@@ -815,3 +815,35 @@ test('setPhase is a no-op when phase is unchanged', () => {
   assert.equal(made.ramps.length, before, 'no bed fade when phase unchanged');
   sound.stop();
 });
+
+test('the fountain bed is built alongside the lane bed', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.ok(made.bufferSources.length >= 2, 'lane + fountain sources');
+  assert.ok(made.filters.some((f) => f.type === 'bandpass' && f.frequency.value === 900 && f.Q.value === 0.6), 'fountain bandpass filter');
+  sound.stop();
+});
+
+test('stop() tears down the fountain bed too', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const recorded = made.bufferSources.length;
+  assert.ok(recorded >= 2);
+  sound.stop();
+  assert.equal(made.bufferSources[1].stopped, true, 'fountain source stopped');
+  assert.equal(sound.started, false);
+});
+
+test('setPhase fades the fountain bed as well as the lane bed', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.setListenerPosition(10, -22);
+  sound.setArea('lane');
+  const before = made.ramps.length;
+  sound.setPhase('night');
+  assert.ok(made.ramps.length >= before + 2, 'lane + fountain fades');
+  sound.stop();
+});
