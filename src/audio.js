@@ -10,7 +10,10 @@
 //     starts on its own.
 
 import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE, murmurPhaseGain } from './crowd-murmur.js';
-import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_HEAR_DISTANCE as FOUNTAIN_WATER_MAX_HEAR_DISTANCE } from './fountain-water.js';
+import {
+  fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN,
+  FOUNTAIN_MAX_HEAR_DISTANCE as FOUNTAIN_WATER_MAX_HEAR_DISTANCE
+} from './fountain-water.js';
 import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
 import { stepVariety } from './step-variety.js';
@@ -312,6 +315,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   let master = null;
   let drone = null;
   let bed = null;
+  let fountainBed = null;
   let enabled = preference?.enabled ?? true;
   let volume = preference?.volume ?? 0.7;
   let currentPhase = 'day';
@@ -332,6 +336,24 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   }
 
   /**
+   * The fountain water bed gain for the current state. Position-driven when we
+   * know the listener (full near the fountain at (0,0), fading with distance),
+   * otherwise the area rule: audible in the plaza, silent in the lane. Phase
+   * scaling is inside the pure module.
+   */
+  function fountainBedGain() {
+    if (!listener || !Number.isFinite(Number(listener.x)) || !Number.isFinite(Number(listener.z))) {
+      if (currentArea !== 'plaza') return 0;
+      return clampGain(FOUNTAIN_MAX_GAIN * clampGain(volume, 1) * fountainWaterPhaseGain(currentPhase), MAX_AMBIENCE_GAIN);
+    }
+    return clampGain(fountainWaterGain(listener.x, listener.z, {
+      muted: !enabled,
+      volume,
+      phase: currentPhase
+    }), MAX_AMBIENCE_GAIN);
+  }
+
+  /**
    * Stores the player's world position and, once the bed is running, fades it to
    * the distance-driven gain. A non-finite coordinate is ignored so a broken
    * player position never silences the bed or hands NaN to a ramp.
@@ -342,6 +364,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     if (!Number.isFinite(nx) || !Number.isFinite(nz)) return listener;
     listener = { x: nx, z: nz };
     if (ctx && bed && started) fade(bed.gain, bedGain(), 0.3);
+    if (ctx && fountainBed && started) fade(fountainBed.gain, fountainBedGain(), 0.3);
     return listener;
   }
 
@@ -408,6 +431,29 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     return { gain, source, filter };
   }
 
+  /** A gentle, brighter filtered-noise bed for the plaza fountain's running water. */
+  function buildFountainBed() {
+    if (!ctx || typeof ctx.createBufferSource !== 'function') return null;
+    const buffer = getNoiseBuffer();
+    if (!buffer) return null;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    // Higher and wider than the lane bed so the water reads as splashing
+    // rather than the low market rumble.
+    filter.frequency.value = 900;
+    filter.Q.value = 0.6;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    try { source.start(); } catch { return null; }
+    return { gain, source, filter };
+  }
+
   function fade(node, to, seconds = 1.2) {
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -462,6 +508,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       fade(drone.gain, enabled ? phaseTone(currentPhase).gain : 0, 1.6);
       bed = buildBed();
       if (bed) fade(bed.gain, bedGain(), 1.6);
+      fountainBed = buildFountainBed();
+      if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 1.6);
       started = true;
       return true;
     },
@@ -474,8 +522,12 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (bed) {
         try { bed.source.stop(); } catch { /* already stopped */ }
       }
+      if (fountainBed) {
+        try { fountainBed.source.stop(); } catch { /* already stopped */ }
+      }
       drone = null;
       bed = null;
+      fountainBed = null;
       started = false;
     },
 
@@ -487,6 +539,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (!ctx || !master) return enabled;
       master.gain.setTargetAtTime(enabled ? clampGain(volume, 1) : 0, ctx.currentTime, 0.08);
       if (bed) fade(bed.gain, bedGain(), 0.3);
+      if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 0.3);
       return enabled;
     },
 
@@ -496,6 +549,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       volume = clampGain(next, 1);
       if (ctx && master && enabled) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.08);
       if (ctx && bed && enabled) fade(bed.gain, bedGain(), 0.3);
+      if (ctx && fountainBed && enabled) fade(fountainBed.gain, fountainBedGain(), 0.3);
       return volume;
     },
 
@@ -509,6 +563,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       // change before start() is still reflected by the tracked phase on the
       // next start()/bedGain() call. When the bed node exists, fade it now.
       if (ctx && bed && started) fade(bed.gain, bedGain(), 0.8);
+      if (ctx && fountainBed && started) fade(fountainBed.gain, fountainBedGain(), 0.8);
       if (!ctx || !drone) return;
       const tone = phaseTone(phase);
       setTimeout(() => {
@@ -533,6 +588,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       currentArea = area || currentArea;
       if (!ctx || !bed || !started) return currentArea;
       fade(bed.gain, bedGain(), 1.0);
+      if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 1.0);
       return currentArea;
     },
 
