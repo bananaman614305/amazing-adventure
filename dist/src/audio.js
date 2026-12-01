@@ -10,6 +10,7 @@
 //     starts on its own.
 
 import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE, murmurPhaseGain } from './crowd-murmur.js';
+import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_HEAR_DISTANCE as FOUNTAIN_WATER_MAX_HEAR_DISTANCE } from './fountain-water.js';
 import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
 import { stepVariety } from './step-variety.js';
@@ -21,6 +22,7 @@ import { stepPan } from './step-pan.js';
 // re-exports the horizon so tests and callers can read it without a second
 // import.
 export { MURMUR_MAX_HEAR_DISTANCE };
+export { FOUNTAIN_WATER_MAX_HEAR_DISTANCE };
 
 // Round 159: the plaza's north wall sits between most of the plaza and the lane,
 // so straight-line distance alone overstates the crowd bed behind it. occlusion.js
