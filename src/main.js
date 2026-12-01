@@ -2122,6 +2122,11 @@ let hudTimer = 0;
 // crossing detection. Seeded to the starting area so the first frame cannot
 // count as a walk.
 let prevArea = 'plaza';
+// The last position reported to the crowd bed. The bed fades with distance from
+// the lane, so it only needs re-reporting once the player has actually moved a
+// little; re-fading every frame would cancel and reschedule the ramp endlessly.
+let lastListener = null;
+const LISTENER_STEP = 0.3;
 
 let lastFrameMs = 16;
 function frame() {
@@ -2287,6 +2292,20 @@ function frame() {
     // The market lane has its own low bed; everywhere else it fades out.
     sound.setArea(area);
     if (started) announceArea(area);
+  }
+  // The crowd bed follows the player by distance, not just the area label: it is
+  // full inside the lane and fades to silence a few metres outside, so walking
+  // towards the gate starts to hear the market before crossing it. We only
+  // re-report on real movement to avoid rescheduling the fade every frame.
+  if (sound && typeof sound.setListenerPosition === 'function') {
+    const lx = player.position.x;
+    const lz = player.position.z;
+    if (!lastListener
+      || Math.abs(lx - lastListener.x) > LISTENER_STEP
+      || Math.abs(lz - lastListener.z) > LISTENER_STEP) {
+      lastListener = { x: lx, z: lz };
+      try { sound.setListenerPosition(lx, lz); } catch { /* ignore */ }
+    }
   }
 
   // The Gate Tally: the act is the walk. Stepping from the plaza through the
@@ -2504,6 +2523,8 @@ window.amazingAdventure = {
     step: (opts) => { try { return sound.step(opts); } catch { return false; } },
     get area() { return sound.area; },
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },
+    get listener() { return sound.listener; },
+    setListenerPosition: (x, z) => { try { return sound.setListenerPosition(x, z); } catch { return null; } },
     toggle: () => { const on = sound.toggle(); syncSoundToggle(); announce(controlAnnouncement('sound', { on }), { urgent: false }); return on; },
     setEnabled: (on) => { const value = sound.setEnabled(on); syncSoundToggle(); announce(controlAnnouncement('sound', { on: value }), { urgent: false }); return value; }
   },
