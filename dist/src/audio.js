@@ -12,6 +12,7 @@
 import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE } from './crowd-murmur.js';
 import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
+import { stepVariety } from './step-variety.js';
 
 // The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
 // loud the lane crowd is from where the player stands, fading with distance.
@@ -165,6 +166,11 @@ export const FOOTSTEP = {
   release: 0.07,
   gain: 0.05,
   cutoff: 750,
+  // The hand-set ±alternation between left and right feet. Round 160 replaced its
+  // use in the filter with the pace-derived cutoffScale (see step() below), so a
+  // sprint now reads brighter than a plod instead of both steps only differing by
+  // a fixed 180 Hz. The value is kept exported because other code and tests still
+  // read it as the "how much the old alternation moved the cut-off" constant.
   cutoffJitter: 180,
   q: 0.8
 };
@@ -230,6 +236,13 @@ export function createStepClock({ stride = 1.35, minSpeed = STEP_MIN_SPEED } = {
     },
     reset() { travelled = 0; }
   };
+}
+
+// A log entry shows what was actually heard, so a non-finite number is
+// recorded as null ("not meaningful") rather than a fabricated 0 that would
+// read as a real measurement.
+function finiteOrNull(value) {
+  return Number.isFinite(value) ? value : null;
 }
 
 /** Footstep loudness scales gently with speed but never exceeds the ceiling. */
@@ -417,6 +430,18 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     return noiseBuffer;
   }
 
+  // A small recorded trace of the steps actually scheduled, so a browser check
+  // can read back what a real step chose rather than trusting the maths in the
+  // abstract. A ring buffer (cap 32) keeps it cheap and allocation-free between
+  // steps; `count` rises for every scheduled step and is never reset by the ring,
+  // so a caller can tell "cleared the visible entries" from "never stepped". The
+  // entries are only written on the scheduled path (the `return true` at the end
+  // of step()), never on a silent no-op, and a timestamp comes from ctx.currentTime
+  // when a context exists.
+  const STEP_LOG_CAP = 32;
+  const stepEntries = [];
+  let stepCount = 0;
+
   return {
     get enabled() { return enabled; },
     get started() { return started; },
@@ -518,15 +543,27 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     /**
      * One footstep: a filtered noise thud. Same safety contract as play() --
      * silent when off, unstarted, or when the platform cannot make noise.
-     * `speed`/`walkSpeed` set the loudness; `variant` (0/1) alternates the
-     * filter so left and right feet do not sound identical; `surface` picks the
+     * `speed`/`walkSpeed` set the loudness; `variant` (0/1) still normalises the
+     * left/right alternation for callers that track it; `surface` picks the
      * filter colour so stone, wood and grass read as different ground.
+     * `stride` is the walker's stride length in metres: 0, missing or non-finite
+     * means "unknown, use the reference walk". With no stride the pace still
+     * comes from speed over walkSpeed alone, so every variety scale is the
+     * identity only at a pace of exactly 1: a walker slower than their own
+     * reference speed steps a little quieter and darker, a faster one a little
+     * louder and brighter. The surface colour, gain floor and envelope are
+     * otherwise unchanged. When a real stride is given, step-variety derives
+     * the step's timbre from the pace (speed over walkSpeed, scaled by the
+     * reference stride over this one): a sprint gets a brighter cut-off and a
+     * nudge up in gain, a plod a darker one. The one intentional audible change
+     * to old callers is that the ±FOOTSTEP.cutoffJitter alternation is gone from
+     * the filter, replaced by the pace-derived cutoffScale.
      * `gainScale` attenuates the whole step (default 1): NPC callers pass
      * npcStepGainScale(distance) so a far walker is faint and one across the
      * plaza is silent. Values above 1 clamp to 1, so no caller can raise a step
      * above the ceiling; a broken value falls back to 1.
      */
-    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1 } = {}) {
+    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1, stride = 0 } = {}) {
       if (!enabled || !ctx || !master || !started) return false;
       if (typeof ctx.createBufferSource !== 'function') return false;
       const buffer = getNoiseBuffer();
@@ -538,8 +575,14 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (!Number.isFinite(over.cutoff) || !Number.isFinite(over.q) || !Number.isFinite(over.gain)) {
         over = footstepSurface();
       }
+      // The pace/stride timbre, from the pure module. stride is the walker's
+      // metres per step; 0/missing/non-finite means "unknown" and the module
+      // falls back to the reference walk. With no stride the pace still comes
+      // from speed over walkSpeed alone, so the scales are the identity only at
+      // pace exactly 1 (see the header above for what that does to loudness).
+      const v = stepVariety({ speed, walkSpeed, strideLength: stride, variant });
       const scale = Number.isFinite(Number(gainScale)) ? Math.max(0, Math.min(1, Number(gainScale))) : 1;
-      const gainValue = clampGain(footstepGain(speed, walkSpeed) * over.gain * scale, MAX_CUE_GAIN);
+      const gainValue = clampGain(footstepGain(speed, walkSpeed) * over.gain * v.gainScale * scale, MAX_CUE_GAIN);
       if (gainValue <= 0) return false;
       if (ctx.state === 'suspended') ctx.resume?.();
       const now = ctx.currentTime;
@@ -547,7 +590,12 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       source.buffer = buffer;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = over.cutoff + (variant ? FOOTSTEP.cutoffJitter : -FOOTSTEP.cutoffJitter);
+      // The pace-derived cutoffScale replaces the old hand-set alternation: a
+      // sprint reads brighter than a plod. If the surface's cutoff is somehow
+      // non-finite after the fallback above, take it whole rather than hand NaN
+      // to the filter node.
+      const cutoff = over.cutoff * v.cutoffScale;
+      filter.frequency.value = Number.isFinite(cutoff) ? cutoff : over.cutoff;
       filter.Q.value = over.q;
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0001, now);
@@ -561,7 +609,43 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       const offset = Math.random() * Math.max(0, (buffer.duration || 1) - 0.3);
       source.start(now, offset);
       source.stop(now + FOOTSTEP.attack + FOOTSTEP.length + FOOTSTEP.release + 0.02);
+      // Recorded only here, on a step that was really scheduled. The entry is a
+      // frozen copy so a reader cannot mutate the log, and the ring drops the
+      // oldest past the cap while `count` keeps rising.
+      stepCount += 1;
+      stepEntries.push(Object.freeze({
+        at: finiteOrNull(now),
+        speed: finiteOrNull(Number(speed)),
+        walkSpeed: finiteOrNull(Number(walkSpeed)),
+        // The stride actually applied: a junk value is recorded as 0 (unknown),
+        // matching what the maths used, so the evidence shows what was heard
+        // rather than the raw input a caller happened to pass.
+        stride: v.source === 'stride' ? finiteOrNull(Number(stride)) : 0,
+        variant: v.variant,
+        pace: finiteOrNull(v.pace),
+        strideScale: finiteOrNull(v.strideScale),
+        cutoffScale: finiteOrNull(v.cutoffScale),
+        gainScale: finiteOrNull(v.gainScale),
+        cutoff: finiteOrNull(filter.frequency.value),
+        gain: finiteOrNull(gainValue),
+        surface: typeof surface === 'string' ? surface : null
+      }));
+      if (stepEntries.length > STEP_LOG_CAP) stepEntries.shift();
       return true;
+    },
+
+    /**
+     * What the last scheduled steps actually chose, for the browser checks: the
+     * count of every step ever scheduled plus the most recent entries (cap 32).
+     * Reads the recorded copies, so nothing the caller does can disturb them.
+     */
+    stepLog() {
+      return { count: stepCount, entries: stepEntries.slice() };
+    },
+
+    /** Empties the visible step entries; the count keeps rising. */
+    clearStepLog() {
+      stepEntries.length = 0;
     },
 
     /** Plays one of CUES. Silently does nothing if sound is off or unstarted. */
