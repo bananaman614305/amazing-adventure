@@ -1,9 +1,9 @@
 ## Current task
 
-Round 164 (lantern light dapple) is implemented and committed: pure `src/lanternpool.js` (lanternPools, lanternPoolStrength, lanternPoolShimmer, lanternPoolLit, lanternPoolAmount, lanternPoolEnabled, 30/30 unit tests), one additive instanced `lane-lantern-dapple` mesh built from the three lane lantern positions in `src/world.js`, paint/update hooks (`environment.paintLaneDapple(phaseId, laneLit)` and `environment.updateLaneDapple(dt)`), quality re-derivation, API on `environment` and `api.lanternPool`. Browser check `scripts/test-round164.mjs` 13/13 PASS at head 1c93dec (screenshot 467527 bytes); full suite 2307/2307 green after dist rebuild (215 files, head 5b14048). Releases: fdd3e12f (162) and 45e4fbac (161) both phase pull_request (PR #63); e5c4cf05 still host-blocked stale_evidence.
+Round 165 (plaza fountain water bed) implemented and committed: pure `src/fountain-water.js` (fountainWaterGain, fountainWaterPhaseGain, fountainDistance, fountainWaterGainScale, 16/16 unit tests), debug hook `api.audio.fountainWater` (gain/phase) and `api.fountainWater` module re-export, manifest entry, browser check `scripts/test-round165.mjs` 9/9 PASS (screenshot 305954 bytes), full suite 2323/2323 green after dist rebuild (216 files, head 598e1b3). Releases: d8b308f7 (164) at pull_request (PR #63), fdd3e12f (162) and 45e4fbac (161) both pull_request (PR #63); e5c4cf05 still host-blocked stale_evidence.
 
 ## Next steps
 
-1. Queue trusted release at clean committed HEAD 5b14048 for Round 164: run `grunt-release verify release tests|browser|mobile`, poll full-UUID verify-status/verify-result, then `prepare` with all three verification ids, self-review, and `advance`; report deployed only after the exact Pages build is verified.
-2. Watch releases fdd3e12f / 45e4fbac (advance when the host allows) and keep reporting the e5c4cf05 host gate in needs-supervision.json at head 5b14048.
-3. Next round: keep the lane murmur bed honest at night (crowd-murmur murmurPhaseGain night 0.35) -- pure module + browser evidence.
+1. Queue trusted release at clean committed HEAD 598e1b3 for Round 165: run `grunt-release verify release tests|browser|mobile`, poll full-UUID verify-status/verify-result, then `prepare` with all three verification ids, self-review, and `advance`; report deployed only after the exact Pages build is verified.
+2. Watch releases d8b308f7 / fdd3e12f / 45e4fbac (advance when the host allows) and keep reporting the e5c4cf05 host gate in needs-supervision.json at head 598e1b3.
+3. Next round: wire the fountain water bed into the audio graph as a real bed node driven by listener position and phase, mirroring the lane crowd bed.
