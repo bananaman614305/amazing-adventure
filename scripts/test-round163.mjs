@@ -247,5 +247,3 @@ if (runError) {
 }
 const fails = lines.filter((l) => l.startsWith('FAIL'));
 process.exit(fails.length ? 1 : 0);
-EOF
-echo written; node --check scripts/test-round163.mjs && echo 'node --check OK'
