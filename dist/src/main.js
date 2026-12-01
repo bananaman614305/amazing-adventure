@@ -26,7 +26,7 @@ import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js
 import { reputationView, npcTier } from './factions.js';
 import {
   GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, LEDGER_SPOT, JOB_BOARD,
-  LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
+  LANE, LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
   laneLanternsAtDawn, lightLaneLanterns, WICKS_SPOT, wicksActive, wicksHint
 } from './areas.js';
 import {
@@ -49,6 +49,7 @@ import {
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
 import { crowdMurmurGain } from './crowd-murmur.js';
+import { murmurOcclusion } from './occlusion.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
@@ -2532,10 +2533,21 @@ window.amazingAdventure = {
     // gesture). Muted is folded in so "sound off" reads as silence. Total: a
     // broken position or module never throws out of here, it reports 0.
     crowdMurmur: {
+      // The audible lane-bed gain at the player's spot: distance falloff from
+      // crowd-murmur.js times the north wall's occlusion from occlusion.js, the
+      // same two factors audio.js multiplies for its bed. Behind the wall it is
+      // the distance gain scaled down, never silenced.
       gain: () => {
         try {
-          return crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+          const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+          return distanceGain * murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
         } catch { return 0; }
+      },
+      // Just the wall factor, so a check can tell "far away" from "behind stone".
+      occlusion: () => {
+        try {
+          return murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 1; }
       }
     },
     toggle: () => { const on = sound.toggle(); syncSoundToggle(); announce(controlAnnouncement('sound', { on }), { urgent: false }); return on; },

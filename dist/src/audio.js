@@ -10,6 +10,7 @@
 //     starts on its own.
 
 import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE } from './crowd-murmur.js';
+import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
 
 // The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
@@ -18,6 +19,12 @@ import { LANE } from './areas.js';
 // re-exports the horizon so tests and callers can read it without a second
 // import.
 export { MURMUR_MAX_HEAR_DISTANCE };
+
+// Round 159: the plaza's north wall sits between most of the plaza and the lane,
+// so straight-line distance alone overstates the crowd bed behind it. occlusion.js
+// answers what fraction survives the wall; it is a plain multiplier, so it
+// composes with the distance gain by multiplication and needs no extra node.
+export { MURMUR_OCCLUDED_GAIN };
 
 /** Equal-temperament frequency for a MIDI note number. */
 export function noteFrequency(midi) {
@@ -119,8 +126,10 @@ export function laneBedGain(area, muted, volume = 1) {
 /**
  * The lane bed gain for a listener at a world position, using the crowd-murmur
  * rule so the bed fades out as the player walks away from the lane rather than
- * switching off at the boundary. The lane rectangle is the real LANE, and the
- * gain ceiling is the same ambience cap laneBedGain uses, so position-driven and
+ * switching off at the boundary, then scaled by the north wall's occlusion
+ * (round 159) so the plaza behind the wall hears a muffled lane rather than the
+ * same level as the gateway. The lane rectangle is the real LANE, and the gain
+ * ceiling is the same ambience cap laneBedGain uses, so position-driven and
  * area-driven bed levels agree inside the lane. Total: a missing listener
  * (null/undefined) or a non-finite coordinate falls back to the old area rule so
  * an unset position never silences the bed by accident.
@@ -131,12 +140,16 @@ export function laneBedGainAt(listener, opts = {}) {
   if (!listener || !Number.isFinite(Number(listener.x)) || !Number.isFinite(Number(listener.z))) {
     return laneBedGain(area, muted, volume);
   }
-  return crowdMurmurGain(listener.x, listener.z, {
+  const distanceGain = crowdMurmurGain(listener.x, listener.z, {
     muted,
     volume,
     lane: LANE,
     maxGain: MAX_AMBIENCE_GAIN
   });
+  // Occlusion multiplies the already-clamped distance gain, so the result can
+  // only get quieter. Both factors are totals, so this stays finite for every
+  // listener the caller can report.
+  return clampGain(distanceGain * murmurOcclusion(listener.x, listener.z, { lane: LANE }), MAX_AMBIENCE_GAIN);
 }
 
 // --- Footsteps ------------------------------------------------------------
