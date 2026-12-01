@@ -48,6 +48,7 @@ import {
 } from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
+import { crowdMurmurGain } from './crowd-murmur.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
@@ -2426,6 +2427,18 @@ window.amazingAdventure = {
   npcFootsteps: {
     state: () => npcStepState,
     config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED })
+  },
+  // Debug hook: the crowd-bed gain the player's current spot asks for, from the
+  // same pure module audio.js drives its bed with. Lets a bug report or a
+  // browser check read the number without starting audio (which needs a
+  // gesture). Muted is folded in so "sound off" reads as silence. Total: a
+  // broken position or module never throws out of here, it reports 0.
+  crowdMurmur: {
+    gain: () => {
+      try {
+        return crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+      } catch { return 0; }
+    }
   },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
