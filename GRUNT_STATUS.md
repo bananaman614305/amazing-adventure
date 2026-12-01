@@ -1,9 +1,9 @@
 ## Current task
 
-Round 162 (rateScale contract codified; dead STEP_RATE removed) is implemented, reviewed and green. `src/step-variety.js` now documents `rateScale` as metadata-only (distance-driven cadence would double-count pace); `src/audio.js` no longer exports dead `STEP_RATE`; guard tests added in step-variety (3) and audio (1). Full unit suite 2258/2258 green; dist rebuilt. Commits `63973bb` + `6a79bd4`; tree clean at `6a79bd4`. Round 161 release `45e4fbac` is in `pull_request` (PR #63). Round 160 release `e5c4cf05` remains `blocked stale_evidence` (host gate, reported in needs-supervision.json).
+Round 162 (rateScale contract codified; dead STEP_RATE removed) is implemented, reviewed, green and released as `fdd3e12f-79a5-47ef-b70b-9fc7ef2c984e`, now in phase `pull_request` (PR #63) at head `3286bb8`. Verifications all completed exit 0 at that head: `0974af52` (tests), `d012e234` (browser), `20f31da8` (mobile). Round 161 release `45e4fbac` is also in PR #63. Round 160 release `e5c4cf05` remains host-`blocked stale_evidence` (merge `c353663a`, Pages commit `f994984b` live) — supervisor-only fix, reported in needs-supervision.json. Tree clean at `3286bb8`.
 
 ## Next steps
 
-1. Trusted release flow for Round 162 at clean HEAD `6a79bd437f7e4fa37ef2d52c6feca972330da4e2`: verify ids `a5935eff-6826-46d5-b75a-7192cba53b0e` (tests), `d4ef69b7-302a-4654-99d5-20befd0113bf` (browser), `a1184394-e611-4120-a4c2-89b68a99db83` (mobile) — all queued. Poll verify-result/verify-status, then prepare with all three ids, self-review, advance. Record new release id here.
-2. Refresh needs-supervision.json (HEAD pin `74d47da5` → `6a79bd4`), keep reporting e5c4cf05 host deployment gate.
-3. Next playable milestone: footstep pitch/pan variety or lantern light dapple at night; keep lane murmur bed honest at night.
+1. Round 163: footstep lateral pan and distance fade — pure `step-pan` maths module (listener x/z + yaw → StereoPanner value, clamped, total) wired into `sound.step()` and NPC footsteps, unit tests + focused browser check proving a left villager pans left and a right one pans right.
+2. Watch releases `fdd3e12f` / `45e4fbac` (advance when the host allows; report deployed only after the exact Pages build is verified) and keep reporting the `e5c4cf05` host gate in needs-supervision.json at head `3286bb8`.
+3. After pan: lantern light dapple at night on the lane floor, then keep the lane murmur bed honest at night.
