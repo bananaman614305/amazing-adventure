@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld, applyPhase, KEY_SPOT, KEY_PICKUP_RANGE, floorHeightAt, surfaceHeightAt, TERRACE, STEP_HEIGHT, BENCH } from './world.js';
+import { surfaceAt } from './ground.js';
 import { Player } from './player.js';
 import { createNPCs, updateNPCs, setNPCRoutine, upgradeNPCs, upgradeCastCloth, upgradeCastSkin, upgradeCastAccent, upgradeCastBoot, upgradeCastPaper, upgradeCastSteel, upgradeCastWood, animateCast, TALK_RANGE } from './npcs.js';
 import { welcome } from './onboard.js';
@@ -25,7 +26,7 @@ import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js
 import { reputationView, npcTier } from './factions.js';
 import {
   GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, LEDGER_SPOT, JOB_BOARD,
-  LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
+  LANE, LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
   laneLanternsAtDawn, lightLaneLanterns, WICKS_SPOT, wicksActive, wicksHint
 } from './areas.js';
 import {
@@ -47,6 +48,9 @@ import {
 } from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
+import { crowdMurmurGain } from './crowd-murmur.js';
+import { murmurOcclusion } from './occlusion.js';
+import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
@@ -64,9 +68,11 @@ import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { controlAnnouncement } from './controlannounce.js';
+import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
+import { canSteer } from './guidedsteer.js';
 import {
   stickVector, knobOffset, lookDelta, clampPitch, wantsTouchControls,
   interactLabel, STICK_RADIUS
@@ -157,9 +163,17 @@ function stopGuidedTravel({ announceIt = true } = {}) {
  * Advance guided travel by one frame. Steering is expressed as movement intent in
  * the player's own frame so the existing acceleration, collision and step-height
  * code does all the work.
+ *
+ * Guided travel used to steer through dialogue and freeze states and then lurch on
+ * exit because writing player.yaw rotates the camera through syncCamera even while
+ * player.frozen gates only movement velocity. Steering, not just movement, must
+ * therefore pause whenever a conversation or the touch pause sheet owns the frame;
+ * we return without mutating yaw or move input so the route and arrival logic stay
+ * intact but the camera holds still until the frame is steerable again.
  */
 function updateGuidedTravel() {
   if (!guided) return;
+  if (!canSteer(guided, player.frozen, !dialogueEl.hidden, !touchPause.hidden)) return;
   const path = guided.path;
   // Skip waypoints already reached, so a path with dense corners does not stall.
   while (guided.index < path.length) {
@@ -600,6 +614,7 @@ function ensureFirstEnvironmentMap() {
   }, 0);
 }
 const npcs = createNPCs(scene);
+const npcStepState = createNpcStepState(npcs.map((n) => n.id));
 // Upgrade the cast from procedural figures to the modelled rigs in the
 // background, the same way the plaza props upgrade. Resolves to a count, so
 // tests can tell the truth about which mode actually rendered.
@@ -1000,10 +1015,15 @@ function renderNode() {
 
   // Speak the line and the options. The dialogue panel is a role=dialog, so a
   // screen reader reads it on focus, but the options are rebuilt every node and
-  // are not otherwise announced.
+  // are not otherwise announced. The pure module owns the sentence so the
+  // written panel and the live region cannot drift.
   const speaker = activeNode.speaker || activeNPC?.name || '';
-  const options = choices.map((choice, index) => `${index + 1}. ${choice.label}`).join('. ');
-  announce(`${speaker ? speaker + ': ' : ''}${activeNode.text} ${options}`, { urgent: true });
+  const nodeAnnouncement = dialogueAnnouncement('node', {
+    speaker,
+    text: activeNode.text,
+    choices
+  });
+  if (nodeAnnouncement) announce(nodeAnnouncement, { urgent: true });
 
   choices.forEach((choice, index) => {
     const button = document.createElement('button');
@@ -1056,6 +1076,12 @@ function moveChoice(delta) {
   if (count === 0) return;
   choiceIndex = (choiceIndex + delta + count) % count;
   highlightChoice();
+  // The visual highlight moved, but a screen reader only hears the focused
+  // dialog content once. Announce the newly highlighted choice so keyboard
+  // navigation has an audible cue, using the same pure sentence as tests.
+  const choices = activeNode?.choices?.length ? activeNode.choices : [{ label: 'Leave', end: true }];
+  const focusAnnouncement = dialogueAnnouncement('choice-focus', { choices, index: choiceIndex });
+  if (focusAnnouncement) announce(focusAnnouncement, { urgent: false });
 }
 
 function choose(index) {
@@ -2098,6 +2124,11 @@ let hudTimer = 0;
 // crossing detection. Seeded to the starting area so the first frame cannot
 // count as a walk.
 let prevArea = 'plaza';
+// The last position reported to the crowd bed. The bed fades with distance from
+// the lane, so it only needs re-reporting once the player has actually moved a
+// little; re-fading every frame would cancel and reschedule the ramp endlessly.
+let lastListener = null;
+const LISTENER_STEP = 0.3;
 
 let lastFrameMs = 16;
 function frame() {
@@ -2113,7 +2144,7 @@ function frame() {
     const steps = stepClock.advance(speed, dt);
     if (steps > 0) {
       for (let i = 0; i < steps; i += 1) {
-        sound.step({ speed, walkSpeed: WALK_SPEED_EXPORT, variant: i % 2 });
+        sound.step({ speed, walkSpeed: WALK_SPEED_EXPORT, variant: i % 2, surface: surfaceAt(player.position.x, player.position.z) });
       }
     }
     // Reset the accumulator when the player stops, so the next step lands on a
@@ -2208,6 +2239,37 @@ function frame() {
   if (environment.updateWildflowers) environment.updateWildflowers(dt);
   if (environment.updateReeds) environment.updateReeds(dt);
   updateNPCs(npcs, dt, player.position);
+  // NPC footsteps: distance-driven, surface-aware, attenuated by distance from
+  // the player. Runs after updateNPCs so the walking flag and positions reflect
+  // this frame's movement. Only plays when the soundscape has started.
+  if (started && sound.started) {
+    const npcStepEvents = collectNpcSteps({
+      npcs: npcs.map((n) => ({
+        id: n.id,
+        x: n.group.position.x,
+        z: n.group.position.z,
+        walking: n.walking,
+        speed: n.walking ? 1.4 : 0,
+        walkSpeed: 1.4
+      })),
+      playerPosition: { x: player.position.x, z: player.position.z },
+      dt,
+      state: npcStepState,
+      surfaceAtFn: surfaceAt,
+      stride: NPC_STEP_STRIDE,
+      minSpeed: NPC_STEP_MIN_SPEED
+    });
+    for (const ev of npcStepEvents) {
+      if (ev.gainScale <= 0) continue;
+      sound.step({
+        speed: ev.speed,
+        walkSpeed: ev.walkSpeed,
+        variant: ev.variant,
+        surface: ev.surface,
+        gainScale: ev.gainScale
+      });
+    }
+  }
   checkDuskWatch();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
@@ -2232,6 +2294,20 @@ function frame() {
     // The market lane has its own low bed; everywhere else it fades out.
     sound.setArea(area);
     if (started) announceArea(area);
+  }
+  // The crowd bed follows the player by distance, not just the area label: it is
+  // full inside the lane and fades to silence a few metres outside, so walking
+  // towards the gate starts to hear the market before crossing it. We only
+  // re-report on real movement to avoid rescheduling the fade every frame.
+  if (sound && typeof sound.setListenerPosition === 'function') {
+    const lx = player.position.x;
+    const lz = player.position.z;
+    if (!lastListener
+      || Math.abs(lx - lastListener.x) > LISTENER_STEP
+      || Math.abs(lz - lastListener.z) > LISTENER_STEP) {
+      lastListener = { x: lx, z: lz };
+      try { sound.setListenerPosition(lx, lz); } catch { /* ignore */ }
+    }
   }
 
   // The Gate Tally: the act is the walk. Stepping from the plaza through the
@@ -2348,6 +2424,11 @@ window.amazingAdventure = {
   // heights. Round 105 places every ground overlay on it, so the browser suite
   // can recompute where a decal should have gone instead of pinning one height.
   surfaceHeightAt,
+  surfaceAt,
+  npcFootsteps: {
+    state: () => npcStepState,
+    config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED })
+  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
@@ -2444,6 +2525,40 @@ window.amazingAdventure = {
     step: (opts) => { try { return sound.step(opts); } catch { return false; } },
     get area() { return sound.area; },
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },
+    get listener() { return sound.listener; },
+    setListenerPosition: (x, z) => { try { return sound.setListenerPosition(x, z); } catch { return null; } },
+    // Debug hook: the crowd-bed gain the player's current spot asks for, from the
+    // same pure modules audio.js drives its bed with. Lets a bug report or a
+    // browser check read the number without starting audio (which needs a
+    // gesture). Muted is folded in so "sound off" reads as silence.
+    //
+    // The number is the bed gain at the default full volume: the soundscape's
+    // master gain node scales everything by its stored volume (0.7 at startup),
+    // so the audible bed is this value times api.audio's master, not this value
+    // alone. The hook deliberately excludes the master so it reads the pure
+    // modules' answer rather than a mixer setting. Total: a broken position or
+    // module never throws out of here, it reports 0.
+    crowdMurmur: {
+      // The lane-bed gain at the player's spot before the master volume:
+      // distance falloff from crowd-murmur.js times the north wall's occlusion
+      // from occlusion.js, the same two factors audio.js's laneBedGainAt
+      // multiplies. The distance call omits the lane rectangle and the ceiling,
+      // which crowd-murmur.js defaults to exactly LANE and its own 0.03 cap, so
+      // the product is laneBedGainAt's answer at volume 1. Behind the wall it is
+      // the distance gain scaled down, never silenced.
+      gain: () => {
+        try {
+          const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+          return distanceGain * murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 0; }
+      },
+      // Just the wall factor, so a check can tell "far away" from "behind stone".
+      occlusion: () => {
+        try {
+          return murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 1; }
+      }
+    },
     toggle: () => { const on = sound.toggle(); syncSoundToggle(); announce(controlAnnouncement('sound', { on }), { urgent: false }); return on; },
     setEnabled: (on) => { const value = sound.setEnabled(on); syncSoundToggle(); announce(controlAnnouncement('sound', { on: value }), { urgent: false }); return value; }
   },
