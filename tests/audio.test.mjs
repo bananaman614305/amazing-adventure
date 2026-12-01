@@ -670,3 +670,44 @@ test('a stride argument is accepted and a junk stride changes nothing', () => {
       `stride ${String(junk)} must behave like no stride`);
   }
 });
+
+
+test('laneBedGainAt scales by phase', () => {
+  const point = { x: 10, z: -22 };
+  const day = laneBedGainAt(point, { phase: 'day' });
+  const dusk = laneBedGainAt(point, { phase: 'dusk' });
+  const night = laneBedGainAt(point, { phase: 'night' });
+  assert.ok(Math.abs(day - LANE_BED_GAIN) < 1e-12);
+  assert.ok(Math.abs(dusk - 0.021) < 1e-12);
+  assert.ok(Math.abs(night - 0.0105) < 1e-12);
+  assert.ok(day > dusk && dusk > night);
+  assert.equal(laneBedGainAt(point, { muted: true, phase: 'night' }), 0);
+  assert.equal(laneBedGainAt(point, { phase: 'bogus' }), day);
+  assert.equal(laneBedGainAt(point, { phase: null }), day);
+});
+
+test('laneBedGainAt applies phase to the area fallback', () => {
+  assert.equal(laneBedGainAt(null, { area: 'lane', phase: 'day' }), LANE_BED_GAIN);
+  assert.ok(Math.abs(laneBedGainAt(null, { area: 'lane', phase: 'night' }) - 0.0105) < 1e-12);
+  assert.equal(laneBedGainAt(null, { area: 'plaza', phase: 'night' }), 0);
+});
+
+test('setPhase changes tracked phase even before start', () => {
+  const sound = createSoundscape({ AudioContextClass: null, preference: { enabled: true, volume: 0.7 } });
+  sound.setPhase('night');
+  assert.equal(sound.phase, 'night');
+  sound.setPhase('day');
+  assert.equal(sound.phase, 'day');
+});
+
+test('setPhase is a no-op when phase is unchanged', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.setListenerPosition(10, -22);
+  sound.setArea('lane');
+  const before = made.ramps.length;
+  sound.setPhase('day'); // same as default
+  assert.equal(made.ramps.length, before, 'no bed fade when phase unchanged');
+  sound.stop();
+});

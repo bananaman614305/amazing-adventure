@@ -48,7 +48,7 @@ import {
 } from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
-import { crowdMurmurGain } from './crowd-murmur.js';
+import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
 import { murmurOcclusion } from './occlusion.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { WALK_SPEED_EXPORT } from './player.js';
@@ -2571,17 +2571,25 @@ window.amazingAdventure = {
     // module never throws out of here, it reports 0.
     crowdMurmur: {
       // The lane-bed gain at the player's spot before the master volume:
-      // distance falloff from crowd-murmur.js times the north wall's occlusion
-      // from occlusion.js, the same two factors audio.js's laneBedGainAt
-      // multiplies. The distance call omits the lane rectangle and the ceiling,
-      // which crowd-murmur.js defaults to exactly LANE and its own 0.03 cap, so
-      // the product is laneBedGainAt's answer at volume 1. Behind the wall it is
-      // the distance gain scaled down, never silenced.
+      // distance falloff from crowd-murmur.js times the phase gain for the current
+      // clock phase (day/dusk/night) times the north wall's occlusion from
+      // occlusion.js, the same three factors audio.js's laneBedGainAt multiplies.
+      // The distance call omits the lane rectangle and the ceiling, which
+      // crowd-murmur.js defaults to exactly LANE and its own 0.03 cap, so the
+      // product is laneBedGainAt's answer at volume 1. Behind the wall it is the
+      // distance gain scaled down, never silenced.
       gain: () => {
         try {
-          const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+          const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled, phase: sound.phase });
           return distanceGain * murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
         } catch { return 0; }
+      },
+      // Just the current phase scalar, so a check can read the phase factor
+      // without depending on position or occlusion.
+      phase: () => {
+        try {
+          return murmurPhaseGain(sound.phase);
+        } catch { return 1; }
       },
       // Just the wall factor, so a check can tell "far away" from "behind stone".
       occlusion: () => {

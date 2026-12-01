@@ -6,8 +6,10 @@ import {
   MURMUR_MAX_HEAR_DISTANCE,
   MURMUR_MAX_GAIN,
   DEFAULT_LANE_RECT,
+  MURMUR_PHASE_GAIN,
   distanceToRect,
   murmurGainScale,
+  murmurPhaseGain,
   crowdMurmurGain
 } from '../src/crowd-murmur.js';
 
@@ -123,4 +125,40 @@ test('crowdMurmurGain is total on bad inputs', () => {
   }
   assert.equal(typeof crowdMurmurGain(10, -22, null), 'number');
   assert.equal(typeof crowdMurmurGain(10, -22, { lane: null }), 'number');
+});
+test('MURMUR_PHASE_GAIN is frozen with expected values', () => {
+  assert.deepEqual({ ...MURMUR_PHASE_GAIN }, { day: 1, dusk: 0.7, night: 0.35 });
+  assert.equal(Object.isFrozen(MURMUR_PHASE_GAIN), true);
+});
+
+test('murmurPhaseGain is total and defaults unknown to 1', () => {
+  for (const v of [null, undefined, NaN, 0, '', 'dawn', [], {}, 'DAY', 'night ']) {
+    assert.equal(murmurPhaseGain(v), 1, `expected 1 for ${String(v)}`);
+  }
+  assert.equal(murmurPhaseGain('day'), 1);
+  assert.equal(murmurPhaseGain('dusk'), 0.7);
+  assert.equal(murmurPhaseGain('night'), 0.35);
+});
+
+test('crowdMurmurGain applies phase before the maxGain clamp', () => {
+  assert.ok(Math.abs(crowdMurmurGain(10, -22, { volume: 1, lane: LANE, phase: 'night' }) - 0.0105) < 1e-12);
+  assert.ok(Math.abs(crowdMurmurGain(10, -22, { volume: 1, lane: LANE, phase: 'dusk' }) - 0.021) < 1e-12);
+  assert.ok(Math.abs(crowdMurmurGain(10, -22, { volume: 1, lane: LANE, phase: 'day' }) - MURMUR_MAX_GAIN) < 1e-12);
+  // clamp wins when maxGain is below the phase-scaled raw
+  assert.ok(crowdMurmurGain(10, -22, { volume: 1, lane: LANE, phase: 'night', maxGain: 0.005 }) <= 0.005);
+});
+
+test('crowdMurmurGain phase is total on bad phase values', () => {
+  for (const bad of [null, NaN, [], {}, 'bogus', '']) {
+    assert.equal(
+      crowdMurmurGain(10, -22, { volume: 1, lane: LANE, phase: bad }),
+      crowdMurmurGain(10, -22, { volume: 1, lane: LANE }),
+      `bad phase ${String(bad)} should behave like day`
+    );
+  }
+});
+
+test('crowdMurmurGain default phase keeps existing callers identical', () => {
+  assert.ok(Math.abs(crowdMurmurGain(10, -22, { lane: LANE }) - MURMUR_MAX_GAIN) < 1e-12);
+  assert.equal(crowdMurmurGain(10, -22, { muted: true, lane: LANE }), 0);
 });
