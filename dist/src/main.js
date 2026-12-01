@@ -48,6 +48,7 @@ import {
 } from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
+import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
@@ -611,6 +612,7 @@ function ensureFirstEnvironmentMap() {
   }, 0);
 }
 const npcs = createNPCs(scene);
+const npcStepState = createNpcStepState(npcs.map((n) => n.id));
 // Upgrade the cast from procedural figures to the modelled rigs in the
 // background, the same way the plaza props upgrade. Resolves to a count, so
 // tests can tell the truth about which mode actually rendered.
@@ -2230,6 +2232,37 @@ function frame() {
   if (environment.updateWildflowers) environment.updateWildflowers(dt);
   if (environment.updateReeds) environment.updateReeds(dt);
   updateNPCs(npcs, dt, player.position);
+  // NPC footsteps: distance-driven, surface-aware, attenuated by distance from
+  // the player. Runs after updateNPCs so the walking flag and positions reflect
+  // this frame's movement. Only plays when the soundscape has started.
+  if (started && sound.started) {
+    const npcStepEvents = collectNpcSteps({
+      npcs: npcs.map((n) => ({
+        id: n.id,
+        x: n.group.position.x,
+        z: n.group.position.z,
+        walking: n.walking,
+        speed: n.walking ? 1.4 : 0,
+        walkSpeed: 1.4
+      })),
+      playerPosition: { x: player.position.x, z: player.position.z },
+      dt,
+      state: npcStepState,
+      surfaceAtFn: surfaceAt,
+      stride: NPC_STEP_STRIDE,
+      minSpeed: NPC_STEP_MIN_SPEED
+    });
+    for (const ev of npcStepEvents) {
+      if (ev.gainScale <= 0) continue;
+      sound.step({
+        speed: ev.speed,
+        walkSpeed: ev.walkSpeed,
+        variant: ev.variant,
+        surface: ev.surface,
+        gainScale: ev.gainScale
+      });
+    }
+  }
   checkDuskWatch();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
@@ -2371,6 +2404,10 @@ window.amazingAdventure = {
   // can recompute where a decal should have gone instead of pinning one height.
   surfaceHeightAt,
   surfaceAt,
+  npcFootsteps: {
+    state: () => npcStepState,
+    config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED })
+  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,

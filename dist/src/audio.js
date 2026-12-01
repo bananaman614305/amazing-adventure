@@ -195,6 +195,16 @@ export function footstepGain(speed, walkSpeed) {
   return clampGain(FOOTSTEP.gain * (0.6 + 0.4 * ratio), MAX_CUE_GAIN);
 }
 
+// --- NPC footsteps ---------------------------------------------------------
+// The rule lives in src/npc-footsteps.js (the pure decision module) so there is
+// a single source of truth; audio.js only re-exports it for callers that already
+// import the soundscape module, and multiplies a step's gain by the result.
+export {
+  NPC_STEP_FULL_GAIN_DISTANCE,
+  NPC_STEP_MAX_HEAR_DISTANCE,
+  npcStepGainScale
+} from './npc-footsteps.js';
+
 // --- Preferences ----------------------------------------------------------
 
 export const AUDIO_KEY = 'amazing-adventure:audio';
@@ -418,8 +428,12 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
      * `speed`/`walkSpeed` set the loudness; `variant` (0/1) alternates the
      * filter so left and right feet do not sound identical; `surface` picks the
      * filter colour so stone, wood and grass read as different ground.
+     * `gainScale` attenuates the whole step (default 1): NPC callers pass
+     * npcStepGainScale(distance) so a far walker is faint and one across the
+     * plaza is silent. Values above 1 clamp to 1, so no caller can raise a step
+     * above the ceiling; a broken value falls back to 1.
      */
-    step({ speed = 0, walkSpeed = 1, variant = 0, surface } = {}) {
+    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1 } = {}) {
       if (!enabled || !ctx || !master || !started) return false;
       if (typeof ctx.createBufferSource !== 'function') return false;
       const buffer = getNoiseBuffer();
@@ -431,7 +445,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (!Number.isFinite(over.cutoff) || !Number.isFinite(over.q) || !Number.isFinite(over.gain)) {
         over = footstepSurface();
       }
-      const gainValue = clampGain(footstepGain(speed, walkSpeed) * over.gain, MAX_CUE_GAIN);
+      const scale = Number.isFinite(Number(gainScale)) ? Math.max(0, Math.min(1, Number(gainScale))) : 1;
+      const gainValue = clampGain(footstepGain(speed, walkSpeed) * over.gain * scale, MAX_CUE_GAIN);
       if (gainValue <= 0) return false;
       if (ctx.state === 'suspended') ctx.resume?.();
       const now = ctx.currentTime;
