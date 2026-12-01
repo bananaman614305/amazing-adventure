@@ -117,15 +117,26 @@ test('murmurOcclusion is 1 on non-finite listener coordinates', () => {
   }
 });
 
-test('murmurOcclusion is total on bad opts and opening overrides', () => {
+test('murmurOcclusion is total on bad opts and falls back to the real gate', () => {
+  // A listener behind wall stone, so the answer is unambiguous even when opts
+  // are junk: every fallback still lands on the wall's real occluded value.
   for (const opts of [null, undefined, {}, 'nope', 7, { opening: null }]) {
-    const g = murmurOcclusion(2, -10, opts);
-    assert.ok(Number.isFinite(g) && g >= MURMUR_OCCLUDED_GAIN && g <= 1);
+    assert.equal(murmurOcclusion(2, -10, opts), MURMUR_OCCLUDED_GAIN, `opts ${String(opts)}`);
   }
-  // A malformed opening override is total; a degenerate opening cannot prove a
-  // gate crossing, so the conservative answer is "blocked" (the occluded gain).
-  const malformed = murmurOcclusion(9.5, -10, { opening: { minX: 'a' }, lane: LANE });
-  assert.ok(Number.isFinite(malformed) && malformed >= MURMUR_OCCLUDED_GAIN && malformed <= 1);
+  // A malformed opening override is not trusted as a hole in the wall: it falls
+  // back to the real opening, so a listener lined up with the gate hears the
+  // lane in full rather than inheriting a broken caller's silence.
+  assert.equal(murmurOcclusion(9.5, -10, { opening: { minX: 'a' }, lane: LANE }), 1);
+  assert.equal(murmurOcclusion(2, -10, { opening: { minX: 'a' }, lane: LANE }), MURMUR_OCCLUDED_GAIN);
+});
+
+test('murmurOcclusion follows the line to the lane\'s nearest point', () => {
+  // East of the gate but already past the lane's east edge: the line to the
+  // nearest lane point (14, -17.5) crosses the wall east of the opening, so the
+  // wall stands between them even though a line to the gate centre would not.
+  assert.equal(murmurOcclusion(12, -6, { lane: LANE }), MURMUR_OCCLUDED_GAIN);
+  // The same x while lined up with the opening sings straight through.
+  assert.equal(murmurOcclusion(10, -6, { lane: LANE }), 1);
 });
 
 test('murmurOcclusion never leaves [MURMUR_OCCLUDED_GAIN, 1] over a grid sweep', () => {
@@ -155,9 +166,14 @@ test('occludedMurmurGain scales and clamps the base gain', () => {
   assert.ok(occludedMurmurGain(9.5, -10, { base: 5, maxGain: 0.03, lane: LANE }) <= 0.03);
 });
 
-test('occludedMurmurGain is total on bad opts', () => {
+test('occludedMurmurGain is total on bad opts and never returns a negative gain', () => {
   assert.equal(typeof occludedMurmurGain(2, -10, null), 'number');
   assert.equal(typeof occludedMurmurGain(2, -10, { base: NaN }), 'number');
   const g = occludedMurmurGain(2, -10, { maxGain: -1 });
   assert.ok(Number.isFinite(g));
+  // A gain node fed a negative value is a click, not a quiet sound: a negative
+  // base reads as silence rather than passing the sign through.
+  assert.equal(occludedMurmurGain(2, -10, { base: -1 }), 0);
+  assert.equal(occludedMurmurGain(9.5, -10, { base: -5 }), 0);
+  assert.equal(occludedMurmurGain(2, -10, { base: 0.5 }), 0.5 * MURMUR_OCCLUDED_GAIN);
 });
