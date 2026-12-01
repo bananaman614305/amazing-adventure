@@ -9,6 +9,16 @@
 //     in a browser, behind a user gesture, because browsers block audio that
 //     starts on its own.
 
+import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE } from './crowd-murmur.js';
+import { LANE } from './areas.js';
+
+// The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
+// loud the lane crowd is from where the player stands, fading with distance.
+// audio.js drives the bed with it when it knows the listener position, and
+// re-exports the horizon so tests and callers can read it without a second
+// import.
+export { MURMUR_MAX_HEAR_DISTANCE };
+
 /** Equal-temperament frequency for a MIDI note number. */
 export function noteFrequency(midi) {
   return 440 * Math.pow(2, (Number(midi) - 69) / 12);
@@ -104,6 +114,29 @@ export const LANE_BED_CUTOFF = 260;
 export function laneBedGain(area, muted, volume = 1) {
   if (muted || area !== 'lane') return 0;
   return clampGain(LANE_BED_GAIN * clampGain(volume, 1), MAX_AMBIENCE_GAIN);
+}
+
+/**
+ * The lane bed gain for a listener at a world position, using the crowd-murmur
+ * rule so the bed fades out as the player walks away from the lane rather than
+ * switching off at the boundary. The lane rectangle is the real LANE, and the
+ * gain ceiling is the same ambience cap laneBedGain uses, so position-driven and
+ * area-driven bed levels agree inside the lane. Total: a missing listener
+ * (null/undefined) or a non-finite coordinate falls back to the old area rule so
+ * an unset position never silences the bed by accident.
+ */
+export function laneBedGainAt(listener, opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const { muted = false, volume = 1, area = 'lane' } = o;
+  if (!listener || !Number.isFinite(Number(listener.x)) || !Number.isFinite(Number(listener.z))) {
+    return laneBedGain(area, muted, volume);
+  }
+  return crowdMurmurGain(listener.x, listener.z, {
+    muted,
+    volume,
+    lane: LANE,
+    maxGain: MAX_AMBIENCE_GAIN
+  });
 }
 
 // --- Footsteps ------------------------------------------------------------
@@ -253,6 +286,33 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   let currentPhase = 'day';
   let currentArea = 'plaza';
   let started = false;
+  // Where the player stands, once anything tells us. Null until then, so the
+  // bed falls back to the area rule and an early start() does not silence it.
+  let listener = null;
+
+  /**
+   * The bed gain for the current state: position-driven when we know where the
+   * listener is (the murmur fades with distance from the lane), otherwise the
+   * old area rule. Centralised so start/setArea/setEnabled/setVolume cannot
+   * disagree about which rule is in force.
+   */
+  function bedGain() {
+    return laneBedGainAt(listener, { muted: !enabled, volume, area: currentArea });
+  }
+
+  /**
+   * Stores the player's world position and, once the bed is running, fades it to
+   * the distance-driven gain. A non-finite coordinate is ignored so a broken
+   * player position never silences the bed or hands NaN to a ramp.
+   */
+  function applyListener(x, z) {
+    const nx = Number(x);
+    const nz = Number(z);
+    if (!Number.isFinite(nx) || !Number.isFinite(nz)) return listener;
+    listener = { x: nx, z: nz };
+    if (ctx && bed && started) fade(bed.gain, bedGain(), 0.3);
+    return listener;
+  }
 
   function ensureContext() {
     if (ctx || !AudioContextClass) return ctx;
@@ -358,7 +418,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       drone = buildDrone(currentPhase);
       fade(drone.gain, enabled ? phaseTone(currentPhase).gain : 0, 1.6);
       bed = buildBed();
-      if (bed) fade(bed.gain, enabled ? laneBedGain(currentArea, false, volume) : 0, 1.6);
+      if (bed) fade(bed.gain, bedGain(), 1.6);
       started = true;
       return true;
     },
@@ -383,7 +443,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (persist) writePreference(persist, enabled);
       if (!ctx || !master) return enabled;
       master.gain.setTargetAtTime(enabled ? clampGain(volume, 1) : 0, ctx.currentTime, 0.08);
-      if (bed) fade(bed.gain, enabled ? laneBedGain(currentArea, false, volume) : 0, 0.3);
+      if (bed) fade(bed.gain, bedGain(), 0.3);
       return enabled;
     },
 
@@ -392,7 +452,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     setVolume(next) {
       volume = clampGain(next, 1);
       if (ctx && master && enabled) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.08);
-      if (ctx && bed && enabled) fade(bed.gain, laneBedGain(currentArea, false, volume), 0.3);
+      if (ctx && bed && enabled) fade(bed.gain, bedGain(), 0.3);
       return volume;
     },
 
@@ -414,13 +474,33 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       }, 0);
     },
 
-    /** Follows the player's location: the market bed plays only in the lane. */
+    /**
+     * Follows the player's location: the market bed plays only in the lane.
+     * Kept for callers that only know the area name; when setListenerPosition
+     * has been used the bed is driven by position instead, so this still tracks
+     * the area (which other code reads) without overriding the distance falloff.
+     */
     setArea(area) {
       currentArea = area || currentArea;
       if (!ctx || !bed || !started) return currentArea;
-      fade(bed.gain, enabled ? laneBedGain(currentArea, false, volume) : 0, 1.0);
+      fade(bed.gain, bedGain(), 1.0);
       return currentArea;
     },
+
+    /**
+     * Where the player is in world x/z. Drives the crowd bed by distance: full
+     * inside the lane, fading to silence MURMUR_MAX_HEAR_DISTANCE away, instead
+     * of a hard on/off at the boundary. Safe before start() -- the position is
+     * remembered and applied when the bed is built -- and with a non-finite
+     * coordinate, which leaves the last known position in force.
+     */
+    setListenerPosition(x, z) { return applyListener(x, z); },
+
+    /* Optional alias some callers use; identical to setListenerPosition. */
+    setPosition(x, z) { return applyListener(x, z); },
+
+    /** The stored listener position, or null if nothing has reported one yet. */
+    get listener() { return listener ? { ...listener } : null; },
 
     /**
      * One footstep: a filtered noise thud. Same safety contract as play() --
