@@ -340,3 +340,77 @@ test('an npc entry with corrupt travelled or variant is repaired', () => {
   assert.equal(steps[0].variant, 0, 'corrupt variant repaired to 0');
   assert.ok(Number.isFinite(state.mara.travelled));
 });
+
+// --- Round 160: stride and pace on the emitted event -------------------------
+// collectNpcSteps gained three additive fields — stride, strideScale, pace — and
+// lost nothing. The existing {id,surface,gainScale,variant,speed,walkSpeed} shape
+// is unchanged, so these assert the additions without restating the old contract.
+test('an emitted step carries the new stride, strideScale and pace fields', () => {
+  const state = createNpcStepState(['mara']);
+  const npcs = [{ id: 'mara', x: 0, z: 0, walking: true, speed: 1.25 }];
+  const steps = collectNpcSteps({ npcs, dt: 1.0, state });
+  assert.equal(steps.length, 1);
+  const s = steps[0];
+  for (const field of ['stride', 'strideScale', 'pace']) {
+    assert.equal(Number.isFinite(s[field]), true, `${field} must be a finite number`);
+  }
+  assert.ok(s.strideScale >= 0.9 && s.strideScale <= 1.12, 'strideScale stays in its documented range');
+  assert.ok(s.pace > 0, 'pace is a positive ratio');
+});
+
+test('a descriptor with no stride reports NPC_STEP_STRIDE raw, not pre-scaled', () => {
+  // The sound layer runs stepVariety on the reported length itself, so this field
+  // must be the gait length the villager actually takes. Handing it a length that
+  // already contains strideScale would count the stride ratio twice downstream.
+  const state = createNpcStepState(['mara']);
+  const npcs = [{ id: 'mara', x: 0, z: 0, walking: true, speed: 1.25 }];
+  const steps = collectNpcSteps({ npcs, dt: 1.0, state });
+  const s = steps[0];
+  assert.equal(s.stride, NPC_STEP_STRIDE, 'stride must be the raw gait length');
+  // ...while strideScale is still reported separately for callers that want it.
+  assert.ok(Math.abs(s.stride - NPC_STEP_STRIDE * s.strideScale) > 1e-6,
+    `once the pace differs from 1, strideScale must not be folded into stride: ${s.stride} vs ${NPC_STEP_STRIDE * s.strideScale}`);
+});
+
+test('a longer npc stride is reported raw and lowers the pace at the same speed', () => {
+  const make = (stride) => {
+    const state = createNpcStepState(['mara']);
+    const npcs = [{ id: 'mara', x: 0, z: 0, walking: true, speed: 1.25, stride }];
+    return collectNpcSteps({ npcs, dt: 1.0, state })[0];
+  };
+  const short = make(1.0);
+  const long = make(1.6);
+  assert.equal(short.stride, 1.0, 'the descriptor stride is reported unchanged');
+  assert.equal(long.stride, 1.6, 'the descriptor stride is reported unchanged');
+  assert.ok(long.pace < short.pace, `longer stride lowers pace: ${long.pace} < ${short.pace}`);
+});
+
+test('the pre-round-160 fields are byte-for-byte unchanged by the additions', () => {
+  // This is the shape the world layer and the API hook already read; round 160
+  // must be purely additive. A mara at 1.25 m/s for 2.5 m emits two steps.
+  const state = createNpcStepState(['mara']);
+  const npcs = [{ id: 'mara', x: 3, z: 4, walking: true, speed: 2.5, walkSpeed: 1.4 }];
+  const steps = collectNpcSteps({ npcs, dt: 1.0, state, playerPosition: { x: 0, z: 0 }, surfaceAtFn: () => 'lane' });
+  assert.equal(steps.length, 2);
+  const expectedGain = npcStepGainScale(5);
+  for (const s of steps) {
+    assert.equal(s.id, 'mara');
+    assert.equal(s.surface, 'lane');
+    assert.equal(s.gainScale, expectedGain);
+    assert.equal(s.speed, 2.5);
+    assert.equal(s.walkSpeed, 1.4);
+  }
+  assert.deepEqual(steps.map((s) => s.variant), [0, 1], 'variant still alternates per step');
+  assert.deepEqual(state.mara, { travelled: 0, variant: 0 }, 'state shape is unchanged');
+});
+
+test('a junk npc stride falls back to the default rather than poisoning the event', () => {
+  for (const junk of [NaN, 'x', -1, 0]) {
+    const state = createNpcStepState(['mara']);
+    const npcs = [{ id: 'mara', x: 0, z: 0, walking: true, speed: 1.25, stride: junk }];
+    const steps = collectNpcSteps({ npcs, dt: 1.0, state });
+    assert.equal(steps.length, 1, `stride ${String(junk)} must still emit`);
+    const s = steps[0];
+    assert.equal(s.stride, NPC_STEP_STRIDE, `stride ${String(junk)} should fall back to NPC_STEP_STRIDE`);
+  }
+});

@@ -52,6 +52,7 @@ import { crowdMurmurGain } from './crowd-murmur.js';
 import { murmurOcclusion } from './occlusion.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { WALK_SPEED_EXPORT } from './player.js';
+import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
 import { stateChanges } from './statechanges.js';
@@ -449,7 +450,7 @@ container.appendChild(renderer.domElement);
 // --- Sound ---------------------------------------------------------------
 // Synthesised, so there is nothing to download. Browsers refuse to start audio
 // without a gesture, so start() is called from the play/tap handlers below.
-const stepClock = createStepClock({ stride: 1.35, minSpeed: STEP_MIN_SPEED });
+const stepClock = createStepClock({ stride: STEP_REFERENCE.stride, minSpeed: STEP_MIN_SPEED });
 const sound = createSoundscape({
   AudioContextClass: window.AudioContext || window.webkitAudioContext,
   preference: readPreference((key) => localStorage.getItem(key)),
@@ -2144,7 +2145,17 @@ function frame() {
     const steps = stepClock.advance(speed, dt);
     if (steps > 0) {
       for (let i = 0; i < steps; i += 1) {
-        sound.step({ speed, walkSpeed: WALK_SPEED_EXPORT, variant: i % 2, surface: surfaceAt(player.position.x, player.position.z) });
+        // `stride` is the ground this walker covers per step, so the step's timbre
+        // follows pace: the same step clock that decides *when* a foot lands now
+        // also tells the sound how heavy it should be. A run is faster and
+        // brighter; a slow creep is darker. `variant` still alternates which foot.
+        sound.step({
+          speed,
+          walkSpeed: WALK_SPEED_EXPORT,
+          variant: i % 2,
+          stride: STEP_REFERENCE.stride,
+          surface: surfaceAt(player.position.x, player.position.z)
+        });
       }
     }
     // Reset the accumulator when the player stops, so the next step lands on a
@@ -2265,6 +2276,11 @@ function frame() {
         speed: ev.speed,
         walkSpeed: ev.walkSpeed,
         variant: ev.variant,
+        // collectNpcSteps reports the villager's own gait length, and the
+        // soundscape's step() derives the pace timbre from it exactly once. A
+        // plodding villager reads as heavier than a player running through the
+        // same square because the pure maths sees the same numbers both ways.
+        stride: ev.stride,
         surface: ev.surface,
         gainScale: ev.gainScale
       });
@@ -2527,6 +2543,21 @@ window.amazingAdventure = {
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },
     get listener() { return sound.listener; },
     setListenerPosition: (x, z) => { try { return sound.setListenerPosition(x, z); } catch { return null; } },
+    // Debug hook: the timbre of the last real footsteps, from the recording the
+    // soundscape keeps when it schedules one. A step that was silent (muted,
+    // unstarted, no buffer) is deliberately absent, so a check can tell "the
+    // step was played and chose this cut-off" from "the step never happened".
+    // Total: a missing hook reports empty rather than throwing.
+    stepLog: () => {
+      try {
+        return typeof sound.stepLog === 'function' ? sound.stepLog() : { count: 0, entries: [] };
+      } catch { return { count: 0, entries: [] }; }
+    },
+    clearStepLog: () => {
+      try {
+        if (typeof sound.clearStepLog === 'function') sound.clearStepLog();
+      } catch { /* a broken hook must never break the caller */ }
+    },
     // Debug hook: the crowd-bed gain the player's current spot asks for, from the
     // same pure modules audio.js drives its bed with. Lets a bug report or a
     // browser check read the number without starting audio (which needs a

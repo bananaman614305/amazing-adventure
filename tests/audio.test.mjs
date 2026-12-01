@@ -557,3 +557,116 @@ test('laneBedGainAt never exceeds the ambience cap for any listener', () => {
     }
   }
 });
+
+// --- Round 160: pace-derived step timbre -------------------------------------
+// The step() filter used to alternate by a fixed +/-180 Hz (FOOTSTEP.cutoffJitter)
+// and nothing else. Round 160 derives the cut-off from the walker's pace through
+// step-variety.js, so a sprint reads brighter than a plod. These tests hold the
+// soundscape to that, and pin the debug log the browser check reads.
+function lastFilter(made) { return made.filters[made.filters.length - 1]; }
+
+test('a sprint opens the step filter wider than a walk at the same stride', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, stride: 1.35 }), true, 'the reference walk plays');
+  const walkCutoff = lastFilter(made).frequency.value;
+  assert.equal(sound.step({ speed: 7.0, walkSpeed: 4.2, stride: 1.35 }), true, 'the sprint plays');
+  const sprintCutoff = lastFilter(made).frequency.value;
+  assert.notEqual(sprintCutoff, walkCutoff, 'pace must change the filter');
+  assert.ok(sprintCutoff > walkCutoff, `a sprint must be brighter: ${sprintCutoff} > ${walkCutoff}`);
+});
+
+test('the pace-driven step gain still respects the cue ceiling', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.step({ speed: 7.0, walkSpeed: 4.2, surface: 'lane', gainScale: 1 });
+  // The loudest ramp target is the gain peak; it must never pass MAX_CUE_GAIN.
+  const peaks = made.ramps.filter(([kind]) => kind === 'linear').map(([, v]) => v);
+  assert.ok(peaks.length > 0, 'a step scheduled a gain ramp');
+  assert.ok(Math.max(...peaks) <= MAX_CUE_GAIN, `gain ${Math.max(...peaks)} exceeds the ceiling`);
+});
+
+test('stepLog records a real step and clearStepLog empties it without resetting the count', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  // A step before start()/while off is a silent no-op: it must not be logged.
+  const silent = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  assert.equal(silent.step({ speed: 4.2, walkSpeed: 4.2 }), false);
+  assert.deepEqual(silent.stepLog(), { count: 0, entries: [] }, 'no-op steps are never logged');
+
+  assert.deepEqual(sound.stepLog(), { count: 0, entries: [] }, 'nothing logged before stepping');
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, stride: 1.35, variant: 1 }), true);
+  const log = sound.stepLog();
+  assert.equal(log.count, 1, 'a real step is counted');
+  assert.equal(log.entries.length, 1, 'and its entry recorded');
+  const entry = log.entries[0];
+  assert.equal(entry.pace, 1, 'the reference walk has pace 1');
+  assert.equal(entry.variant, 1);
+  assert.ok(Math.abs(entry.strideScale - 1.01) < 1e-9);
+  assert.ok(Number.isFinite(entry.cutoff) && entry.cutoff > 0);
+
+  sound.clearStepLog();
+  assert.deepEqual(sound.stepLog().entries, [], 'clearing empties the visible entries');
+  assert.equal(sound.stepLog().count, 1, 'but the count keeps rising');
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2 }), true);
+  assert.equal(sound.stepLog().count, 2, 'and keeps counting afterwards');
+});
+
+test('an overflowing pace is recorded as null and no log field is non-finite', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.step({ speed: 1e308, walkSpeed: 1e-300, surface: 'plaza' }), true);
+  const entry = sound.stepLog().entries[0];
+  assert.ok(entry, 'the step was logged');
+  assert.equal(entry.pace, null, 'an overflowing pace reads as null, not Infinity');
+  for (const field of ['at', 'speed', 'walkSpeed', 'stride', 'pace', 'strideScale', 'cutoffScale', 'gainScale', 'cutoff', 'gain']) {
+    const value = entry[field];
+    assert.ok(value === null || (typeof value === 'number' && Number.isFinite(value)),
+      `${field} is null or finite (got ${String(value)})`);
+  }
+});
+
+test('the loudness ramp is real: slower is quieter, faster is louder, same surface', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.step({ speed: 2, walkSpeed: 4.2, surface: 'lane' });
+  sound.step({ speed: 4.2, walkSpeed: 4.2, surface: 'lane' });
+  sound.step({ speed: 7, walkSpeed: 4.2, surface: 'lane' });
+  const [slow, ref, fast] = sound.stepLog().entries;
+  assert.ok(slow.gain < ref.gain, 'a slower walker steps quieter than their reference walk');
+  assert.ok(ref.gain < fast.gain, 'a faster walker steps louder than their reference walk');
+});
+
+test('a stride argument is accepted and a junk stride changes nothing', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  // A long stride at a fixed speed lowers the pace, so the chosen cutoff differs
+  // from the reference walk's — deterministically, twice in a row.
+  sound.step({ speed: 4.2, walkSpeed: 4.2, stride: 1.8 });
+  const longA = sound.stepLog().entries[0];
+  sound.step({ speed: 4.2, walkSpeed: 4.2, stride: 1.8 });
+  const longB = sound.stepLog().entries[1];
+  assert.deepEqual(longB, longA, 'the same stride gives the same step twice');
+  assert.ok(longA.pace < 1, 'a longer stride at the same speed is a lower pace');
+  sound.step({ speed: 4.2, walkSpeed: 4.2 });
+  const refEntry = sound.stepLog().entries[2];
+  assert.ok(longA.cutoff < refEntry.cutoff,
+    'the long-stride cutoff is strictly below the reference-stride cutoff on the same surface');
+
+  // A junk stride is "unknown": it must match omitting the argument exactly.
+  for (const junk of [NaN, 'x', -1]) {
+    const a = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+    const b = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+    a.start(); b.start();
+    a.step({ speed: 4.2, walkSpeed: 4.2, stride: junk });
+    b.step({ speed: 4.2, walkSpeed: 4.2 });
+    assert.deepEqual(a.stepLog().entries[0], b.stepLog().entries[0],
+      `stride ${String(junk)} must behave like no stride`);
+  }
+});
