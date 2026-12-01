@@ -90,8 +90,9 @@ Used by the browser suites, so changing a name breaks them:
 - `api.scene`, `api.npcs`, `api.assetsReady()`, `api.state`.
 - `api.audio` — `enabled`, `started`, `phase`, `area`, `play(name)`,
   `step({ gainScale, surface })`, `setArea(area)`, `listener`,
-  `setListenerPosition(x, z)`, `crowdMurmur.gain()` (reads the pure module's
-  distance-attenuated lane-bed gain for the player's spot, no AudioContext).
+  `setListenerPosition(x, z)`, `crowdMurmur.gain()` (reads the pure modules'
+  distance-attenuated and wall-occluded lane-bed gain for the player's spot, no
+  AudioContext), `crowdMurmur.occlusion()` (just the north wall's factor).
 
 ## Conventions
 
