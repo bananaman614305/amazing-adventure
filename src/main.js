@@ -49,6 +49,7 @@ import {
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
 import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
+import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN, FOUNTAIN_MAX_HEAR_DISTANCE } from './fountain-water.js';
 import { murmurOcclusion } from './occlusion.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { stepPan } from './step-pan.js';
@@ -2512,6 +2513,14 @@ window.amazingAdventure = {
     LANTERN_POOL_MAX_OPACITY,
     LANTERN_POOL_SHIMMER_DEPTH
   },
+  // Round 165: the pure plaza-fountain water bed maths, for a browser check
+  // that wants to compare the hook against the module rather than a constant.
+  fountainWater: {
+    fountainWaterGain,
+    fountainWaterPhaseGain,
+    FOUNTAIN_MAX_GAIN,
+    FOUNTAIN_MAX_HEAR_DISTANCE
+  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
@@ -2662,6 +2671,20 @@ window.amazingAdventure = {
       occlusion: () => {
         try {
           return murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 1; }
+      }
+    },
+    // Debug hook: the plaza fountain's water bed gain at the player's spot, from
+    // the same pure module. Total: never throws, reports 0 on a broken position.
+    fountainWater: {
+      gain: () => {
+        try {
+          return fountainWaterGain(player.position.x, player.position.z, { muted: !sound.enabled, phase: sound.phase });
+        } catch { return 0; }
+      },
+      phase: () => {
+        try {
+          return fountainWaterPhaseGain(sound.phase);
         } catch { return 1; }
       }
     },

@@ -31,6 +31,7 @@ export const REQUIRED_FILES = [
   // big it is and the slow shimmer that makes three flames breathe apart.
   'src/lanternpool.js',
   'src/crowd-murmur.js',
+  'src/fountain-water.js',
   'src/occlusion.js',
   'src/npcs.js',
   'src/skin.js',

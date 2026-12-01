@@ -26,6 +26,7 @@
     "src/step-pan.js",
     "src/lanternpool.js",
     "src/crowd-murmur.js",
+    "src/fountain-water.js",
     "src/occlusion.js",
     "src/npcs.js",
     "src/skin.js",
