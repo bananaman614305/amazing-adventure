@@ -21,6 +21,9 @@ export const REQUIRED_FILES = [
   'src/terrain.js',
   'src/ground.js',
   'src/npc-footsteps.js',
+  // The pace/stride maths every footstep reads, pure and importless so both the
+  // player's step clock and the NPC walkers can ask the same question.
+  'src/step-variety.js',
   'src/crowd-murmur.js',
   'src/occlusion.js',
   'src/npcs.js',
