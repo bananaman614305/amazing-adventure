@@ -2528,17 +2528,24 @@ window.amazingAdventure = {
     get listener() { return sound.listener; },
     setListenerPosition: (x, z) => { try { return sound.setListenerPosition(x, z); } catch { return null; } },
     // Debug hook: the crowd-bed gain the player's current spot asks for, from the
-    // same pure module audio.js drives its bed with. Lets a bug report or a
+    // same pure modules audio.js drives its bed with. Lets a bug report or a
     // browser check read the number without starting audio (which needs a
-    // gesture). Muted is folded in so "sound off" reads as silence. Total: a
-    // broken position or module never throws out of here, it reports 0.
+    // gesture). Muted is folded in so "sound off" reads as silence.
+    //
+    // The number is the bed gain at the default full volume: the soundscape's
+    // master gain node scales everything by its stored volume (0.7 at startup),
+    // so the audible bed is this value times api.audio's master, not this value
+    // alone. The hook deliberately excludes the master so it reads the pure
+    // modules' answer rather than a mixer setting. Total: a broken position or
+    // module never throws out of here, it reports 0.
     crowdMurmur: {
-      // The audible lane-bed gain at the player's spot: distance falloff from
-      // crowd-murmur.js times the north wall's occlusion from occlusion.js, the
-      // same two factors audio.js's laneBedGainAt multiplies. The distance call
-      // omits the lane rectangle and the gain ceiling, which crowd-murmur.js
-      // defaults to exactly LANE and no ceiling, so the product matches the bed.
-      // Behind the wall it is the distance gain scaled down, never silenced.
+      // The lane-bed gain at the player's spot before the master volume:
+      // distance falloff from crowd-murmur.js times the north wall's occlusion
+      // from occlusion.js, the same two factors audio.js's laneBedGainAt
+      // multiplies. The distance call omits the lane rectangle and the ceiling,
+      // which crowd-murmur.js defaults to exactly LANE and its own 0.03 cap, so
+      // the product is laneBedGainAt's answer at volume 1. Behind the wall it is
+      // the distance gain scaled down, never silenced.
       gain: () => {
         try {
           const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });

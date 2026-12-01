@@ -210,12 +210,16 @@ export function murmurOcclusion(x, z, opts = {}) {
  * Multiplies `opts.base` (default 1) by `murmurOcclusion`, then clamps into
  * [0, maxGain] when `opts.maxGain` is finite and non-negative, so a caller that
  * owns an audibility ceiling can pass it through rather than clamping itself.
- * With no ceiling the raw product is returned. Total: non-finite `base` is
- * treated as 1 so a caller passing `undefined` gets the plain occlusion gain.
+ * With no ceiling the product is returned, but never below 0: a gain node fed a
+ * negative value is a click at best, so a negative or non-finite `base` is
+ * treated as 0 rather than passed through. Total for every input.
  */
 export function occludedMurmurGain(x, z, opts = {}) {
   const o = (opts && typeof opts === 'object') ? opts : {};
-  const base = finiteOr(o.base, 1);
+  // `base` is a gain, so its meaningful range starts at 0: negative is not
+  // "quieter than silent", it is a broken caller, and the safe read is silence.
+  const raw = finiteOr(o.base, 1);
+  const base = raw > 0 ? raw : 0;
   const gain = base * murmurOcclusion(x, z, o);
   const cap = Number(o.maxGain);
   if (Number.isFinite(cap) && cap >= 0) return Math.max(0, Math.min(cap, gain));
