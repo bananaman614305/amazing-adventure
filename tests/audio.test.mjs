@@ -9,8 +9,10 @@ import {
   writePreference, createSoundscape, createStepClock, FOOTSTEP, STEP_RATE,
   footstepGain, STEP_MIN_SPEED, laneBedGain, LANE_BED_GAIN, LANE_BED_CUTOFF,
   AUDIO_KEY, MAX_CUE_GAIN, MAX_AMBIENCE_GAIN,
-  FOOTSTEP_SURFACES, footstepSurface
+  FOOTSTEP_SURFACES, footstepSurface, laneBedGainAt, MURMUR_OCCLUDED_GAIN
 } from '../src/audio.js';
+import { crowdMurmurGain } from '../src/crowd-murmur.js';
+import { LANE } from '../src/areas.js';
 
 test('note frequencies match equal temperament', () => {
   assert.equal(Math.round(noteFrequency(69)), 440, 'A4 is 440 Hz');
@@ -498,4 +500,60 @@ test('the default surface reproduces the old footstep filter exactly', () => {
   assert.equal(footstepSurface().cutoff, FOOTSTEP.cutoff, 'no surface keeps the old cutoff');
   assert.equal(footstepSurface().q, FOOTSTEP.q, 'no surface keeps the old q');
   assert.equal(footstepSurface().gain, 1, 'no surface keeps the old gain');
+});
+
+// --- Round 159: the north wall in the lane-bed path -------------------------
+// laneBedGainAt is the position-driven bed level. Round 159 multiplies the
+// crowd-murmur distance gain by occlusion.js's wall scalar, so the plaza behind
+// the wall is quieter than the gateway or the lane, but never silenced.
+test('laneBedGainAt muffles behind the wall, full through the gateway and lane', () => {
+  const lane = laneBedGainAt({ x: 10, z: -22 });
+  const gateway = laneBedGainAt({ x: 9.5, z: -16 });
+  const behindGate = laneBedGainAt({ x: 9.5, z: -10 });
+  const behindWall = laneBedGainAt({ x: 0, z: -15.5 });
+  // The lane is the loudest spot (distance gain 1), the gateway throat sits just
+  // outside the lane so it is slightly under it, and the wall cuts a fixed
+  // fraction off whatever the distance rule allows.
+  assert.ok(lane > 0, 'the lane must hear the bed');
+  assert.ok(Math.abs(lane - LANE_BED_GAIN) < 1e-12, 'in the lane the bed is at its full gain');
+  assert.ok(behindGate > 0 && behindGate <= lane + 1e-12);
+  assert.ok(behindWall > 0, 'the wall muffles, it does not silence');
+  assert.ok(behindWall < gateway, 'behind the wall is quieter than in the gateway');
+  assert.ok(behindWall < behindGate, 'behind the wall is quieter than dead behind the gate');
+  assert.ok(gateway > 0);
+});
+
+test('laneBedGainAt applies MURMUR_OCCLUDED_GAIN to the distance gain behind stone', () => {
+  // (2, -10) is behind the west wall segment, well within hearing distance of
+  // the lane, so the bed is exactly the distance gain times the occluded fraction.
+  const occluded = laneBedGainAt({ x: 2, z: -10 });
+  const distanceOnly = laneBedGainAt({ x: 2, z: -10 }, { muted: true });
+  assert.equal(distanceOnly, 0, 'muted stays silent');
+  assert.ok(occluded > 0 && occluded < LANE_BED_GAIN);
+  // The distance rule's own answer at that spot, times the wall's fraction, is
+  // what the position-driven bed must return: occlusion is the only difference.
+  const distanceGain = crowdMurmurGain(2, -10, { lane: LANE, maxGain: MAX_AMBIENCE_GAIN });
+  assert.ok(distanceGain > 0);
+  assert.ok(Math.abs(occluded - distanceGain * MURMUR_OCCLUDED_GAIN) < 1e-12,
+    `expected ${distanceGain * MURMUR_OCCLUDED_GAIN}, got ${occluded}`);
+});
+
+test('laneBedGainAt keeps the area fallback for a missing or broken listener', () => {
+  // These callers have no usable position, so the old area rule must still hold:
+  // in the lane with sound on the bed plays, elsewhere it is silent.
+  assert.equal(laneBedGainAt(null, { area: 'lane' }), LANE_BED_GAIN);
+  assert.equal(laneBedGainAt(undefined, { area: 'plaza' }), 0);
+  assert.equal(laneBedGainAt({ x: NaN, z: 0 }, { area: 'lane' }), LANE_BED_GAIN);
+  assert.equal(laneBedGainAt({ x: 0, z: 'x' }, { area: 'lane' }), LANE_BED_GAIN);
+  assert.equal(laneBedGainAt({ x: 10, z: -22 }, { muted: true }), 0);
+});
+
+test('laneBedGainAt never exceeds the ambience cap for any listener', () => {
+  for (let x = -20; x <= 20; x += 2) {
+    for (let z = -28; z <= 18; z += 2) {
+      const g = laneBedGainAt({ x, z });
+      assert.ok(Number.isFinite(g), `non-finite at ${x},${z}`);
+      assert.ok(g >= 0 && g <= MAX_AMBIENCE_GAIN, `out of range at ${x},${z}: ${g}`);
+    }
+  }
 });
