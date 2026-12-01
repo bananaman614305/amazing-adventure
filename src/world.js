@@ -6000,8 +6000,12 @@ export function buildWorld(renderer) {
     //   paintLaneDapple(phaseId, nightNumber)    -> main.js per-frame style (night ramp)
     //   paintLaneDapple(phaseId, laneLit, tier)  -> explicit
     let night = 1;
-    let laneLit = environment.laneOn;
-    let tier = environment.quality;
+    let laneLit;
+    let tier;
+    try { laneLit = environment.laneOn; } catch { laneLit = false; }
+    try { tier = environment.quality; } catch { tier = 'full'; }
+    if (laneLit === undefined) laneLit = false;
+    if (tier === undefined) tier = 'full';
     if (typeof second === 'boolean') {
       laneLit = second;
       if (typeof third === 'string') tier = third;
@@ -6038,8 +6042,6 @@ export function buildWorld(renderer) {
     if (dappleMesh.instanceColor) dappleMesh.instanceColor.needsUpdate = true;
     dappleMaterial.opacity = s;
     dappleMesh.visible = dappleSpawnsList.length > 0 && lanternPoolEnabled(tier) && s > 0;
-    environment.laneDapplePhase = dapplePhase;
-    environment.laneDappleLaneLit = dappleLaneLit;
     return s;
   }
 
@@ -6060,9 +6062,17 @@ export function buildWorld(renderer) {
     if (dappleMesh.instanceColor) dappleMesh.instanceColor.needsUpdate = true;
     return dappleTime;
   }
-  // A dark lane at day is the honest initial state; applyPhase and setQuality
-  // re-derive it from the real phase and lane round on the first frame.
-  paintLaneDapple('day', false, 'full');
+  // A dark lane at day is the honest initial state. We cannot paint here through
+  // paintLaneDapple, because the `environment` handle has not been created yet
+  // (it is declared hundreds of lines below) and resolvePaintArgs would read it
+  // in the TDZ. applyPhase() and setQuality() re-derive the field on the first
+  // frame, so the defaults below are enough to keep the mesh dark until then.
+  dapplePhase = 'day';
+  dappleLaneLit = false;
+  dappleNight = 1;
+  dappleStrength = 0;
+  dappleMaterial.opacity = 0;
+  dappleMesh.visible = false;
 
   // --- Ivy on the border walls ---------------------------------------------
   const ivySpawnsList = ivyEnabled('full')

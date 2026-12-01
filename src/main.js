@@ -766,7 +766,7 @@ function syncPhase(force = false) {
   // the same night ramp as the window spill; updateLaneDapple then breathes
   // each pool on its own seeded shimmer clock.
   if (environment.paintLaneDapple) environment.paintLaneDapple(environment.phase, nightFraction(clockSeconds));
-  if (environment.updateLaneDapple) environment.updateLaneDapple(dt);
+  if (environment.updateLaneDapple) environment.updateLaneDapple(0);
   if (environment.paintMoonHalo) environment.paintMoonHalo(environment.phase, nightFraction(clockSeconds));
   setNPCRoutine(npcs, phase.id);
   clockPhase.textContent = phase.label;
@@ -2192,6 +2192,10 @@ function frame() {
 
   clockSeconds = wrapClock(clockSeconds + dt);
   syncPhase();
+  // Round 164: breathe the lane pools on their seeded shimmer clock. Done here,
+  // outside syncPhase(), so a dt that is only in scope in frame() is used and
+  // the non-frame syncPhase() call sites (boot, setClock) stay safe.
+  if (environment.updateLaneDapple) environment.updateLaneDapple(dt);
   // Fog follows a smooth curve over the whole cycle rather than the per-phase
   // constants applyPhase() installs, so the distance haze never steps at a
   // phase boundary. applyPhase() still sets the baseline (so a single forced
