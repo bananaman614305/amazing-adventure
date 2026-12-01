@@ -1,9 +1,9 @@
 ## Current task
 
-Round 163 (footstep stereo pan) is implemented and committed: pure `src/step-pan.js` (listener/source/yaw → StereoPanner value, clamped, total), `audio.step()` now takes `pan` and records it, `src/main.js` wires NPC steps through `stepPan` and exposes `api.npcFootsteps.panOf()`/`panLog()` plus `api.stepPan`, `collectNpcSteps` echoes x/z, manifest updated. Unit tests: step-pan 14/14, audio 64/64, npc-footsteps 41/41; full suite 2276/2276 green after dist rebuild (214 files, commit 53aef50). Desktop browser check `scripts/test-round163.mjs` is running for evidence. Releases: fdd3e12f (162) and 45e4fbac (161) both phase pull_request (PR #63); e5c4cf05 still host-blocked stale_evidence.
+Round 164 (lantern light dapple) is implemented and committed: pure `src/lanternpool.js` (lanternPools, lanternPoolStrength, lanternPoolShimmer, lanternPoolLit, lanternPoolAmount, lanternPoolEnabled, 30/30 unit tests), one additive instanced `lane-lantern-dapple` mesh built from the three lane lantern positions in `src/world.js`, paint/update hooks (`environment.paintLaneDapple(phaseId, laneLit)` and `environment.updateLaneDapple(dt)`), quality re-derivation, API on `environment` and `api.lanternPool`. Browser check `scripts/test-round164.mjs` 13/13 PASS at head 1c93dec (screenshot 467527 bytes); full suite 2307/2307 green after dist rebuild (215 files, head 5b14048). Releases: fdd3e12f (162) and 45e4fbac (161) both phase pull_request (PR #63); e5c4cf05 still host-blocked stale_evidence.
 
 ## Next steps
 
-1. Collect desktop + mobile browser evidence for Round 163 (`scripts/test-round163.mjs`), fix any failures, then queue trusted release at clean HEAD with verify ids.
-2. Watch releases fdd3e12f / 45e4fbac (advance when the host allows; report deployed only after the exact Pages build is verified) and keep reporting the e5c4cf05 host gate in needs-supervision.json at head 53aef50.
-3. After pan: lantern light dapple at night on the lane floor, then keep the lane murmur bed honest at night.
+1. Queue trusted release at clean committed HEAD 5b14048 for Round 164: run `grunt-release verify release tests|browser|mobile`, poll full-UUID verify-status/verify-result, then `prepare` with all three verification ids, self-review, and `advance`; report deployed only after the exact Pages build is verified.
+2. Watch releases fdd3e12f / 45e4fbac (advance when the host allows) and keep reporting the e5c4cf05 host gate in needs-supervision.json at head 5b14048.
+3. Next round: keep the lane murmur bed honest at night (crowd-murmur murmurPhaseGain night 0.35) -- pure module + browser evidence.
