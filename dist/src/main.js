@@ -51,6 +51,7 @@ import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } fro
 import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
 import { murmurOcclusion } from './occlusion.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
+import { stepPan } from './step-pan.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
@@ -616,6 +617,22 @@ function ensureFirstEnvironmentMap() {
 }
 const npcs = createNPCs(scene);
 const npcStepState = createNpcStepState(npcs.map((n) => n.id));
+// Round 163: the stereo placement of recent villager steps, for the browser
+// checks. Same ring-and-counter shape as the soundscape's stepLog: the counter
+// never resets so a check can tell "nothing stepped" from "log was cleared".
+const NPC_PAN_LOG_CAP = 32;
+const npcPanLog = [];
+let npcPanCount = 0;
+function noteNpcPan(id, x, z, pan) {
+  npcPanCount += 1;
+  npcPanLog.push(Object.freeze({
+    id: typeof id === 'string' ? id : String(id),
+    x: Number.isFinite(Number(x)) ? Number(x) : 0,
+    z: Number.isFinite(Number(z)) ? Number(z) : 0,
+    pan: Number.isFinite(pan) ? pan : 0
+  }));
+  if (npcPanLog.length > NPC_PAN_LOG_CAP) npcPanLog.shift();
+}
 // Upgrade the cast from procedural figures to the modelled rigs in the
 // background, the same way the plaza props upgrade. Resolves to a count, so
 // tests can tell the truth about which mode actually rendered.
@@ -2270,8 +2287,14 @@ function frame() {
       stride: NPC_STEP_STRIDE,
       minSpeed: NPC_STEP_MIN_SPEED
     });
+    const listenerSpot = { x: player.position.x, z: player.position.z };
     for (const ev of npcStepEvents) {
       if (ev.gainScale <= 0) continue;
+      // Stereo placement from the same pure module the debug hook reads, so the
+      // check and the mixer cannot disagree. The yaw is the player's facing, not
+      // the camera's pitch-adjusted look, because a head tilted down should not
+      // move a villager across the stereo field.
+      const placement = stepPan(listenerSpot, { x: ev.x, z: ev.z }, player.yaw);
       sound.step({
         speed: ev.speed,
         walkSpeed: ev.walkSpeed,
@@ -2282,8 +2305,10 @@ function frame() {
         // same square because the pure maths sees the same numbers both ways.
         stride: ev.stride,
         surface: ev.surface,
-        gainScale: ev.gainScale
+        gainScale: ev.gainScale,
+        pan: placement.pan
       });
+      noteNpcPan(ev.id, ev.x, ev.z, placement.pan);
     }
   }
   checkDuskWatch();
@@ -2443,8 +2468,24 @@ window.amazingAdventure = {
   surfaceAt,
   npcFootsteps: {
     state: () => npcStepState,
-    config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED })
+    config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED }),
+    // Debug hooks for the stereo checks (Round 163). panOf answers "where would a
+    // sound at this world point sit for the player right now", from the same pure
+    // stepPan the frame loop uses, so a check can compare a real scheduled step
+    // against the maths without starting audio. Total: junk reports 0.
+    panOf: (x, z) => {
+      try {
+        return stepPan({ x: player.position.x, z: player.position.z }, { x, z }, player.yaw).pan;
+      } catch { return 0; }
+    },
+    // The most recent villager steps and the pan each was given. Only steps that
+    // really reached the mixer are recorded, and only when sound has started, so
+    // an empty log means "no villager stepped audibly", not "panning is off".
+    panLog: () => ({ count: npcPanCount, entries: npcPanLog.slice() })
   },
+  // The pure stereo maths itself, for a check that wants to compare the hook
+  // above against the module rather than against a hard-coded number.
+  stepPan: (listener, source, yaw) => stepPan(listener, source, yaw),
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
