@@ -207,9 +207,10 @@ export function footstepSurface(surface) {
   return FOOTSTEP_SURFACES.plaza;
 }
 
-/** Walk cadence in steps per second; running is quicker, not just faster. */
-export const STEP_RATE = { walk: 1.9, run: 2.7 };
-
+// Cadence is distance-driven (see createStepClock below), so there is no
+// separate steps-per-second table here: a time-based rate layer would count the
+// same pace twice, once through the clock and once through the rate. Removed
+// STEP_RATE on that audit; nothing in the game or its tests consumed it.
 /** Speeds under this are the damping tail, not walking: no steps for them. */
 export const STEP_MIN_SPEED = 0.6;
 

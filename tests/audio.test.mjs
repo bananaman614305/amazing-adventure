@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   noteFrequency, pentatonicNote, PENTATONIC, PHASE_TONES, phaseTone, CUES,
   envelope, cueDuration, clampGain, cueGain, ambienceGain, readPreference,
-  writePreference, createSoundscape, createStepClock, FOOTSTEP, STEP_RATE,
+  writePreference, createSoundscape, createStepClock, FOOTSTEP,
   footstepGain, STEP_MIN_SPEED, laneBedGain, LANE_BED_GAIN, LANE_BED_CUTOFF,
   AUDIO_KEY, MAX_CUE_GAIN, MAX_AMBIENCE_GAIN,
   FOOTSTEP_SURFACES, footstepSurface, laneBedGainAt, MURMUR_OCCLUDED_GAIN
@@ -341,6 +341,35 @@ test('resetting a step clock clears the accumulator', () => {
   clock.advance(2, 0.4);
   clock.reset();
   assert.equal(clock.travelled, 0);
+});
+
+test('cadence is distance over stride only: wall-clock time never changes the step count', () => {
+  // Two clocks with identical options must agree on identical advance sequences.
+  const a = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  const b = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  const seqA = [a.advance(2, 0.4), a.advance(2, 0.2), a.advance(2, 0.5)];
+  const seqB = [b.advance(2, 0.4), b.advance(2, 0.2), b.advance(2, 0.5)];
+  assert.deepEqual(seqA, seqB, 'identical options and inputs give identical step counts');
+  assert.equal(a.travelled, b.travelled, 'remainders match too');
+
+  // The same total distance delivered in one chunk vs many must agree.
+  const once = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  const stepsOnce = once.advance(2, 1.0);
+  const chunked = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  let stepsChunked = 0;
+  for (let i = 0; i < 10; i += 1) stepsChunked += chunked.advance(2, 0.1);
+  assert.ok(Math.abs(stepsChunked - stepsOnce) <= 1,
+    `chunking must not change the step count (got ${stepsChunked} vs ${stepsOnce})`);
+  assert.ok(Math.abs(chunked.travelled - once.travelled) < 1e-9,
+    'remainders must agree across chunking');
+
+  // Speed doubles the steps; doubling stride halves them. Exact expectations.
+  const fast = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  assert.equal(fast.advance(4, 1.0), 4, 'doubling speed doubles the steps');
+  const longStride = createStepClock({ stride: 2.0, minSpeed: 0.5 });
+  assert.equal(longStride.advance(4, 1.0), 2, 'doubling stride halves the steps');
+  const ref = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  assert.equal(ref.advance(2, 1.0), 2, 'the baseline is 2 steps');
 });
 
 test('footstep gain scales with speed but never exceeds the cue ceiling', () => {
