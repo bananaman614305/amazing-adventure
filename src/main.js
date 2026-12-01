@@ -2542,6 +2542,14 @@ window.amazingAdventure = {
     FOUNTAIN_MAX_GAIN,
     FOUNTAIN_MAX_HEAR_DISTANCE
   },
+  // Round 167: the pure audible-cue rule for overheard exchanges, so a browser
+  // check can compare the hook against the module rather than a constant.
+  ambientCue: {
+    canAmbientCue,
+    AMBIENT_CUE,
+    AMBIENT_CUE_GAIN,
+    AMBIENT_CUE_RANGE
+  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
