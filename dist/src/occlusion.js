@@ -50,7 +50,14 @@ export const GATE_OPENING = Object.freeze({ minX: GATE.minX, maxX: GATE.maxX, z:
  */
 export const MURMUR_OCCLUDED_GAIN = 0.35;
 
-/** The wall only exists across the plaza's north edge, so the span is bounded. */
+/**
+ * The wall's horizontal span: the plaza's full north edge, from x -17 to 17.
+ *
+ * Exported for checks and for callers that want to reason about the wall as
+ * geometry (e.g. a test that samples points either side of it). The occlusion
+ * rules do not branch on it, because every listener the game can report is
+ * inside the plaza or the lane, both of which lie within it.
+ */
 export const WALL_SPAN = Object.freeze({ minX: -17, maxX: 17 });
 
 // The lane's ground rectangle (areas.js). The wall maths only needs it to find
@@ -151,14 +158,18 @@ function nearestPointOnRect(x, z, rect) {
  * The rules, in the order they are applied:
  *  - Non-finite listener coordinates => 1. A broken position must not invent
  *    silence, so the failure mode is "nothing is blocking".
- *  - Listener on the lane side (z <= opening.z) => 1. There is no wall between
- *    it and the crowd, whatever it lines up with.
- *  - Listener north of the wall but outside the lane (z <= opening.z covers the
- *    lane side; the throat between the wall plane and the lane's south edge is
- *    z in (-17.5, -17], handled below) => 1.
- *  - Listener south of the wall (z > opening.z): project to the lane's nearest
- *    point and return 1 when the straight line to it passes through the gate,
- *    else MURMUR_OCCLUDED_GAIN.
+ *  - Listener in the lane or in the gateway throat (z <= opening.z, which
+ *    covers the lane and the 0.5 m of throat between the wall plane and the
+ *    lane's south edge) => 1. There is no wall between it and the crowd,
+ *    whatever it lines up with.
+ *  - Listener south of the wall (z > opening.z): project to the nearest point
+ *    of the lane rectangle and return 1 when the straight line from the
+ *    listener to that point crosses the wall plane inside the gate opening,
+ *    else MURMUR_OCCLUDED_GAIN. Projecting to the lane means a listener facing
+ *    the lane's nearest corner is judged on the line to that corner, which is
+ *    the way the sound actually arrives rather than a line to the gate centre.
+ * A listener already in the lane is never muffled; the wall only ever stands
+ * between the plaza and the lane, never inside the lane itself.
  *
  * `opts` may carry `{ opening, lane }` overrides for tests; a malformed opts
  * object is guarded the way crowd-murmur.js guards its own, and a malformed

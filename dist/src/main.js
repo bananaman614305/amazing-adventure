@@ -2535,8 +2535,10 @@ window.amazingAdventure = {
     crowdMurmur: {
       // The audible lane-bed gain at the player's spot: distance falloff from
       // crowd-murmur.js times the north wall's occlusion from occlusion.js, the
-      // same two factors audio.js multiplies for its bed. Behind the wall it is
-      // the distance gain scaled down, never silenced.
+      // same two factors audio.js's laneBedGainAt multiplies. The distance call
+      // omits the lane rectangle and the gain ceiling, which crowd-murmur.js
+      // defaults to exactly LANE and no ceiling, so the product matches the bed.
+      // Behind the wall it is the distance gain scaled down, never silenced.
       gain: () => {
         try {
           const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
