@@ -150,6 +150,28 @@ try {
       listenerCalls.present && listenerCalls.insideThrew === null && listenerCalls.farThrew === null,
       listenerCalls);
 
+    // --- 3b. Debug hook reads the gain without starting audio ---------------
+    // api.audio.crowdMurmur.gain() runs the same pure module audio.js drives
+    // its bed with, so the number the player's spot would ask for is readable
+    // without a gesture. Muted must read as silence, and it must never throw.
+    const hook = await page.evaluate(() => {
+      const a = window.amazingAdventure;
+      const out = { hasHook: false, inside: null, far: null, threw: null };
+      if (!a || !a.audio || !a.audio.crowdMurmur
+        || typeof a.audio.crowdMurmur.gain !== 'function') return out;
+      out.hasHook = true;
+      try {
+        a.player.placeAt(10, -22, 0, 0);
+        out.inside = a.audio.crowdMurmur.gain();
+        a.player.placeAt(0, 0, 0, 0);
+        out.far = a.audio.crowdMurmur.gain();
+      } catch (e) { out.threw = String(e && e.message ? e.message : e); }
+      return out;
+    });
+    check('api.audio.crowdMurmur.gain reads the distance-driven gain without throwing',
+      hook.hasHook && hook.threw === null
+        && hook.inside > 0 && hook.far === 0, hook);
+
     // --- 4. Player placement smoke (lane centre then far away) -------------
     const placement = await page.evaluate(async () => {
       const a = window.amazingAdventure;
