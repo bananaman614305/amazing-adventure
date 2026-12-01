@@ -26,6 +26,25 @@ export const MURMUR_MAX_GAIN = 0.03;
 // callers can pass the real LANE; tests can pass small rectangles.
 export const DEFAULT_LANE_RECT = Object.freeze({ minX: 6, maxX: 14, minZ: -26, maxZ: -17.5 });
 
+// How the crowd bed scales with the day cycle: full by day, quieter at dusk,
+// much quieter at night. Multiplied into the murmur gain before the ceiling
+// clamp, so it can only attenuate, never push the bed above MURMUR_MAX_GAIN.
+// Frozen so a bad caller cannot mutate the shared table.
+export const MURMUR_PHASE_GAIN = Object.freeze({ day: 1, dusk: 0.7, night: 0.35 });
+
+/**
+ * Total phase scalar for the crowd bed. Accepts the phase id strings used by
+ * daynight.js ('day'/'dusk'/'night'); any other value (null, undefined, NaN,
+ * numbers, arrays, objects, unknown strings, empty string) returns 1, i.e.
+ * behaves like day. Never throws, never returns NaN/Infinity.
+ */
+export function murmurPhaseGain(phase) {
+  if (typeof phase !== 'string') return 1;
+  if (!Object.hasOwn(MURMUR_PHASE_GAIN, phase)) return 1;
+  const n = MURMUR_PHASE_GAIN[phase];
+  return Number.isFinite(n) ? n : 1;
+}
+
 function finiteOr(value, fallback) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
@@ -71,11 +90,12 @@ export function murmurGainScale(distance) {
  * @param {number} [opts.volume=1] - master volume scale 0..1 (clamped)
  * @param {object} [opts.lane=DEFAULT_LANE_RECT] - lane rectangle
  * @param {number} [opts.maxGain=MURMUR_MAX_GAIN] - upper clamp
+ * @param {string} [opts.phase='day'] - day cycle phase id ('day'/'dusk'/'night')
  * @returns {number} gain in [0, maxGain]
  */
 export function crowdMurmurGain(x, z, opts = {}) {
   const o = (opts && typeof opts === 'object') ? opts : {};
-  const { muted = false, volume = 1, lane = DEFAULT_LANE_RECT, maxGain = MURMUR_MAX_GAIN } = o;
+  const { muted = false, volume = 1, lane = DEFAULT_LANE_RECT, maxGain = MURMUR_MAX_GAIN, phase = 'day' } = o;
   if (muted) return 0;
   const vol = Number(volume);
   const v = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 0;
@@ -84,6 +104,7 @@ export function crowdMurmurGain(x, z, opts = {}) {
   const ceiling = Number.isFinite(cap) && cap >= 0 ? cap : MURMUR_MAX_GAIN;
   const dist = distanceToRect(x, z, lane);
   const scale = murmurGainScale(dist);
-  const raw = MURMUR_MAX_GAIN * v * scale;
+  const phaseGain = murmurPhaseGain(phase);
+  const raw = MURMUR_MAX_GAIN * v * scale * phaseGain;
   return Math.max(0, Math.min(ceiling, raw));
 }

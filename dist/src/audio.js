@@ -9,7 +9,7 @@
 //     in a browser, behind a user gesture, because browsers block audio that
 //     starts on its own.
 
-import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE } from './crowd-murmur.js';
+import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE, murmurPhaseGain } from './crowd-murmur.js';
 import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
 import { stepVariety } from './step-variety.js';
@@ -137,15 +137,16 @@ export function laneBedGain(area, muted, volume = 1) {
  */
 export function laneBedGainAt(listener, opts = {}) {
   const o = (opts && typeof opts === 'object') ? opts : {};
-  const { muted = false, volume = 1, area = 'lane' } = o;
+  const { muted = false, volume = 1, area = 'lane', phase = 'day' } = o;
   if (!listener || !Number.isFinite(Number(listener.x)) || !Number.isFinite(Number(listener.z))) {
-    return laneBedGain(area, muted, volume);
+    return clampGain(laneBedGain(area, muted, volume) * murmurPhaseGain(phase), MAX_AMBIENCE_GAIN);
   }
   const distanceGain = crowdMurmurGain(listener.x, listener.z, {
     muted,
     volume,
     lane: LANE,
-    maxGain: MAX_AMBIENCE_GAIN
+    maxGain: MAX_AMBIENCE_GAIN,
+    phase
   });
   // Occlusion multiplies the already-clamped distance gain, so the result can
   // only get quieter. Both factors are totals, so this stays finite for every
@@ -323,7 +324,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
    * disagree about which rule is in force.
    */
   function bedGain() {
-    return laneBedGainAt(listener, { muted: !enabled, volume, area: currentArea });
+    return laneBedGainAt(listener, { muted: !enabled, volume, area: currentArea, phase: currentPhase });
   }
 
   /**
@@ -494,10 +495,16 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       return volume;
     },
 
-    /** Follows the day cycle: the drone shifts root and level with the phase. */
+    /** Follows the day cycle: the drone shifts root and level with the phase,
+     *  and the lane bed fades to its phase-scaled gain so the market crowd is
+     *  quieter at dusk and much quieter at night. */
     setPhase(phase) {
       if (phase === currentPhase) return;
       currentPhase = phase;
+      // Fade the bed even when the audio graph has not started yet, so a phase
+      // change before start() is still reflected by the tracked phase on the
+      // next start()/bedGain() call. When the bed node exists, fade it now.
+      if (ctx && bed && started) fade(bed.gain, bedGain(), 0.8);
       if (!ctx || !drone) return;
       const tone = phaseTone(phase);
       setTimeout(() => {
