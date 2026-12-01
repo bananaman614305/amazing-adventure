@@ -2428,18 +2428,6 @@ window.amazingAdventure = {
     state: () => npcStepState,
     config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED })
   },
-  // Debug hook: the crowd-bed gain the player's current spot asks for, from the
-  // same pure module audio.js drives its bed with. Lets a bug report or a
-  // browser check read the number without starting audio (which needs a
-  // gesture). Muted is folded in so "sound off" reads as silence. Total: a
-  // broken position or module never throws out of here, it reports 0.
-  crowdMurmur: {
-    gain: () => {
-      try {
-        return crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
-      } catch { return 0; }
-    }
-  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
@@ -2538,6 +2526,18 @@ window.amazingAdventure = {
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },
     get listener() { return sound.listener; },
     setListenerPosition: (x, z) => { try { return sound.setListenerPosition(x, z); } catch { return null; } },
+    // Debug hook: the crowd-bed gain the player's current spot asks for, from the
+    // same pure module audio.js drives its bed with. Lets a bug report or a
+    // browser check read the number without starting audio (which needs a
+    // gesture). Muted is folded in so "sound off" reads as silence. Total: a
+    // broken position or module never throws out of here, it reports 0.
+    crowdMurmur: {
+      gain: () => {
+        try {
+          return crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+        } catch { return 0; }
+      }
+    },
     toggle: () => { const on = sound.toggle(); syncSoundToggle(); announce(controlAnnouncement('sound', { on }), { urgent: false }); return on; },
     setEnabled: (on) => { const value = sound.setEnabled(on); syncSoundToggle(); announce(controlAnnouncement('sound', { on: value }), { urgent: false }); return value; }
   },
