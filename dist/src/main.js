@@ -52,6 +52,11 @@ import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
 import { murmurOcclusion } from './occlusion.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { stepPan } from './step-pan.js';
+import {
+  lanternPools, lanternPoolStrength, lanternPoolShimmer, lanternPoolLit,
+  lanternPoolAmount, lanternPoolEnabled,
+  LANTERN_POOL_MAX_OPACITY, LANTERN_POOL_SHIMMER_DEPTH
+} from './lanternpool.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
@@ -757,6 +762,11 @@ function syncPhase(force = false) {
   if (environment.paintRoomGlow) environment.paintRoomGlow(environment.phase, nightFraction(clockSeconds));
   if (environment.paintWetStreak) environment.paintWetStreak(environment.phase, nightFraction(clockSeconds));
   if (environment.paintLampHalo) environment.paintLampHalo(environment.phase, nightFraction(clockSeconds));
+  // Round 164: the lane lanterns throw warm pools on the lane floor, driven by
+  // the same night ramp as the window spill; updateLaneDapple then breathes
+  // each pool on its own seeded shimmer clock.
+  if (environment.paintLaneDapple) environment.paintLaneDapple(environment.phase, nightFraction(clockSeconds));
+  if (environment.updateLaneDapple) environment.updateLaneDapple(dt);
   if (environment.paintMoonHalo) environment.paintMoonHalo(environment.phase, nightFraction(clockSeconds));
   setNPCRoutine(npcs, phase.id);
   clockPhase.textContent = phase.label;
@@ -2486,6 +2496,18 @@ window.amazingAdventure = {
   // The pure stereo maths itself, for a check that wants to compare the hook
   // above against the module rather than against a hard-coded number.
   stepPan: (listener, source, yaw) => stepPan(listener, source, yaw),
+  // Round 164: the pure lane-lantern pool maths, for a browser check that wants
+  // to compare the painted field against the module rather than a constant.
+  lanternPool: {
+    lanternPools,
+    lanternPoolStrength,
+    lanternPoolShimmer,
+    lanternPoolLit,
+    lanternPoolAmount,
+    lanternPoolEnabled,
+    LANTERN_POOL_MAX_OPACITY,
+    LANTERN_POOL_SHIMMER_DEPTH
+  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,

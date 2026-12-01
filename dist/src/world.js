@@ -67,6 +67,8 @@ import { mossSpawns, mossDarkness, mossGlowLevel, mossEnabled,
   MOSS_SEAM_WIDTH, MOSS_DECAL_LIFT } from './moss.js';
 import { shadowDecals, shadowOpacity, shadowsEnabled, SHADOW_DECAL_LIFT, contactShadowYaw } from './contactshadows.js';
 import { spillDecals, spillStrength, spillEnabled, SPILL_DECAL_LIFT, SPILL_MIN_RADIUS, SPILL_MAX_RADIUS } from './lightspill.js';
+import { lanternPools, lanternPoolStrength, lanternPoolShimmer, lanternPoolLit, lanternPoolEnabled,
+  LANTERN_POOL_DECAL_LIFT, LANTERN_POOL_MAX_OPACITY } from './lanternpool.js';
 import { bleedDecals, bleedStrength, bleedEnabled, BLEED_WALL_LIFT, BLEED_MIN_RADIUS, BLEED_MAX_RADIUS } from './windowbleed.js';
 import { roomGlowDecals, roomGlowStrength, roomGlowEnabled, ROOMGLOW_RECESS } from './roomglow.js';
 import { roomToneFor, roomToneSpread as roomToneSpreadOf } from './roomtone.js';
@@ -5899,6 +5901,169 @@ export function buildWorld(renderer) {
   }
   paintSpill('day', 0, 'full');
 
+  // --- Warm lantern-light pools on the lane floor -------------------------
+  // The lane's three bunting lanterns are emissive bulbs that cast nothing, so at
+  // night the lane glows from floating points of light with no ground to agree.
+  // A soft warm pool under each bulb, breathing slowly and independently, is the
+  // cheapest cue that the light is a fixture standing on the paving rather than
+  // a sticker on a wall. One InstancedMesh, additive, no lights, no extra
+  // passes, dropped on the low tier alongside the windows.
+  // The pool anchors come from the same LANE_LANTERNS placements the lights use,
+  // so light and pool cannot drift apart. `laneLamps` is declared above, and
+  // each entry carries its point light; the placement (x,z) is recovered from
+  // the light's position rather than re-deriving, which keeps the two in lockstep.
+  const dappleAnchors = [];
+  for (const ll of laneLamps) {
+    const light = ll && ll.light;
+    if (!light || !light.position) continue;
+    dappleAnchors.push({ x: light.position.x, z: light.position.z, height: 2.6 });
+  }
+  const dappleSpawnsList = lanternPoolEnabled('full')
+    ? lanternPools(dappleAnchors.length ? dappleAnchors : [{ x: 9.1, z: -19.4, height: 2.6 }, { x: 8.3, z: -21.6, height: 2.5 }, { x: 9.9, z: -23.8, height: 2.4 }])
+    : [];
+
+  function createDappleTexture(size = 64) {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    g.addColorStop(0, 'rgba(255,200,120,1.0)');
+    g.addColorStop(0.45, 'rgba(255,170,90,0.5)');
+    g.addColorStop(0.85, 'rgba(255,140,60,0.12)');
+    g.addColorStop(1, 'rgba(255,120,40,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  const dappleGeometry = new THREE.PlaneGeometry(1, 1);
+  const dappleMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    map: createDappleTexture(),
+    transparent: true,
+    opacity: 1,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: true,
+    blending: THREE.AdditiveBlending
+  });
+  dappleMaterial.name = 'LaneDapple';
+  dappleMaterial.vertexColors = true;
+  const dappleMesh = new THREE.InstancedMesh(
+    dappleGeometry, dappleMaterial, Math.max(1, dappleSpawnsList.length)
+  );
+  dappleMesh.name = 'lane-lantern-dapple';
+  dappleMesh.count = dappleSpawnsList.length;
+  dappleMesh.frustumCulled = false;
+  dappleMesh.renderOrder = 2;
+  scene.add(dappleMesh);
+
+  const _ddMatrix = new THREE.Matrix4();
+  const _ddPos = new THREE.Vector3();
+  const _ddScale = new THREE.Vector3();
+  const _ddQuat = new THREE.Quaternion();
+  const _ddFlat = new THREE.Quaternion();
+  const _ddYaw = new THREE.Quaternion();
+  const _ddUp = new THREE.Vector3(0, 1, 0);
+  _ddFlat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+  const _ddColor = new THREE.Color(0xffc07a);
+  for (let i = 0; i < dappleSpawnsList.length; i += 1) {
+    const pool = dappleSpawnsList[i];
+    _ddYaw.setFromAxisAngle(_ddUp, pool.yaw);
+    _ddQuat.copy(_ddYaw).multiply(_ddFlat);
+    _ddPos.set(pool.x, surfaceHeightAt(pool.x, pool.z) + LANTERN_POOL_DECAL_LIFT, pool.z);
+    _ddScale.set(pool.radius * 2, pool.radius * 2, 1);
+    _ddMatrix.compose(_ddPos, _ddQuat, _ddScale);
+    dappleMesh.setMatrixAt(i, _ddMatrix);
+    _ddColor.setHex(0xffc07a).multiplyScalar(pool.opacity);
+    dappleMesh.setColorAt(i, _ddColor);
+  }
+  dappleMesh.instanceMatrix.needsUpdate = true;
+  if (dappleMesh.instanceColor) dappleMesh.instanceColor.needsUpdate = true;
+
+  let dappleTime = 0;
+  let dapplePhase = 'day';
+  let dappleLaneLit = false;
+  let dappleNight = 1;
+  let dappleStrength = 0;
+
+  function resolvePaintArgs(phaseId, second, third) {
+    // `paintLaneDapple` is called three ways:
+    //   paintLaneDapple(phaseId)                 -> night defaults to 1, laneLit to laneOn
+    //   paintLaneDapple(phaseId, laneLitBool)    -> browser/applyPhase style (laneLit gate)
+    //   paintLaneDapple(phaseId, nightNumber)    -> main.js per-frame style (night ramp)
+    //   paintLaneDapple(phaseId, laneLit, tier)  -> explicit
+    let night = 1;
+    let laneLit = environment.laneOn;
+    let tier = environment.quality;
+    if (typeof second === 'boolean') {
+      laneLit = second;
+      if (typeof third === 'string') tier = third;
+    } else if (typeof second === 'number') {
+      night = second;
+      if (typeof third === 'boolean') laneLit = third;
+      if (typeof third === 'string') tier = third;
+    } else if (second === undefined) {
+      // keep defaults
+    } else {
+      // unknown second arg: treat truthy as laneLit
+      laneLit = Boolean(second);
+    }
+    if (typeof third === 'string') tier = third;
+    return { phaseId: typeof phaseId === 'string' ? phaseId : environment.phase, night, laneLit, tier };
+  }
+
+  function paintLaneDapple(phaseId, second, third) {
+    const { phaseId: pid, night, laneLit, tier } = resolvePaintArgs(phaseId, second, third);
+    dapplePhase = pid;
+    dappleLaneLit = Boolean(laneLit);
+    dappleNight = night;
+    const s = lanternPoolStrength(pid, night, dappleLaneLit);
+    dappleStrength = s;
+    // Per-pool opacity lives in the instance colours (pool.opacity * shimmer),
+    // the material opacity carries the field strength, so a single write drives
+    // the whole field and the shimmer still varies pool by pool.
+    for (let i = 0; i < dappleSpawnsList.length; i += 1) {
+      const pool = dappleSpawnsList[i];
+      const sh = lanternPoolShimmer(dappleTime, pool.phase);
+      _ddColor.setHex(0xffc07a).multiplyScalar(pool.opacity * sh);
+      dappleMesh.setColorAt(i, _ddColor);
+    }
+    if (dappleMesh.instanceColor) dappleMesh.instanceColor.needsUpdate = true;
+    dappleMaterial.opacity = s;
+    dappleMesh.visible = dappleSpawnsList.length > 0 && lanternPoolEnabled(tier) && s > 0;
+    environment.laneDapplePhase = dapplePhase;
+    environment.laneDappleLaneLit = dappleLaneLit;
+    return s;
+  }
+
+  function updateLaneDapple(dt) {
+    const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+    dappleTime += step;
+    // Advance the clock even when the field is dark so the shimmer resumes where
+    // it would have been, but do not rewrite the instance buffer then: the low
+    // tier and daylight must cost nothing per frame, and per-pool colours are
+    // re-derived by paintLaneDapple the moment the field comes back.
+    if (!dappleMesh.visible) return dappleTime;
+    for (let i = 0; i < dappleSpawnsList.length; i += 1) {
+      const pool = dappleSpawnsList[i];
+      const sh = lanternPoolShimmer(dappleTime, pool.phase);
+      _ddColor.setHex(0xffc07a).multiplyScalar(pool.opacity * sh);
+      dappleMesh.setColorAt(i, _ddColor);
+    }
+    if (dappleMesh.instanceColor) dappleMesh.instanceColor.needsUpdate = true;
+    return dappleTime;
+  }
+  // A dark lane at day is the honest initial state; applyPhase and setQuality
+  // re-derive it from the real phase and lane round on the first frame.
+  paintLaneDapple('day', false, 'full');
+
   // --- Ivy on the border walls ---------------------------------------------
   const ivySpawnsList = ivyEnabled('full')
     ? ivySpawns({
@@ -8208,6 +8373,24 @@ export function buildWorld(renderer) {
     get windowSpillOn() {
       return spillEnabled(environment.quality);
     },
+    // Round 164: warm lantern-light pools on the lane floor.
+    laneDapple: dappleMesh,
+    laneDappleCount: dappleSpawnsList.length,
+    paintLaneDapple(phaseId, second, third) {
+      return paintLaneDapple(phaseId, second, third);
+    },
+    updateLaneDapple(dt) {
+      return updateLaneDapple(dt);
+    },
+    get laneDappleOn() {
+      return lanternPoolEnabled(environment.quality);
+    },
+    get laneDapplePhase() {
+      return dapplePhase;
+    },
+    get laneDappleLaneLit() {
+      return dappleLaneLit;
+    },
     // Round 113: warm light bleed on the walls around lit panes.
     windowBleed: bleedMesh,
     windowBleedCount: bleedSpawnsList.length,
@@ -8421,6 +8604,14 @@ export function buildWorld(renderer) {
       // both dropped on low; a tier flip must re-derive their visibility
       // rather than leave the last tier's answer standing.
       if (environment.paintPassers) environment.paintPassers(environment.phase);
+      // Round 164: the lane dapple is a full-tier decal pass; a tier flip must
+      // re-derive its visibility from the phase and lane state it last painted
+      // rather than leave the previous tier's answer standing. The lane state is
+      // read back from the field itself (dappleLaneLit), because a forced paint
+      // in a browser check may have set a lane state the world has not.
+      if (environment.paintLaneDapple) {
+        environment.paintLaneDapple(dapplePhase, dappleLaneLit);
+      }
       // Contact darkening rides on vertex colours baked into the geometry's
       // `color` attribute -- no per-frame work -- so round 105 keeps it on at
       // every tier. It is still re-derived here rather than skipped, because
@@ -8828,6 +9019,13 @@ export function applyPhase(environment, phaseId, laneLit = true) {
   environment.laneOn = laneOn;
   if (environment.applyGlass) {
     environment.applyGlass(phaseId, { laneLit: laneOn, low: environment.quality === 'low' });
+  }
+  // Round 164: the warm pools under the lane lanterns follow the same settled
+  // lane state as the bulbs above them. A dark lane casts no pool, and the
+  // pool's strength is the phase amount -- no separate night term here, because
+  // applyPhase already lands on exactly one phase id at a time.
+  if (environment.paintLaneDapple) {
+    environment.paintLaneDapple(phaseId, laneOn);
   }
   environment.phase = phaseId;
 }
