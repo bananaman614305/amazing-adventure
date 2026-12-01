@@ -12,6 +12,8 @@
 // burst when the NPC resumes. The variant flips 0<->1 per emitted step so the
 // caller can alternate foot timbre deterministically.
 
+import { stepVariety } from './step-variety.js';
+
 export const NPC_STEP_FULL_GAIN_DISTANCE = 2.0;   // metres: at or within this, gainScale = 1
 export const NPC_STEP_MAX_HEAR_DISTANCE = 12.0;   // metres: at or beyond this, gainScale = 0
 export const NPC_STEP_STRIDE = 1.25;              // metres per step, slightly shorter than player 1.35
@@ -63,12 +65,26 @@ export function createNpcStepState(npcIds) {
  * stride: default NPC_STEP_STRIDE. If non-finite/<=0 use NPC_STEP_STRIDE.
  * minSpeed: default NPC_STEP_MIN_SPEED. If non-finite/<=0 use NPC_STEP_MIN_SPEED.
  *
- * Returns array of step events: { id, surface, gainScale, variant, speed, walkSpeed }
+ * Each npc descriptor may also carry `stride` (metres per step). It is the length
+ * the villager's own gait covers, and it feeds the pace/timbre maths; a missing,
+ * non-finite or non-positive value falls back to NPC_STEP_STRIDE (villagers take
+ * shorter strides than the player). This is separate from the top-level `stride`
+ * argument, which only sets the distance accumulator that decides *when* a step
+ * is emitted.
+ *
+ * Returns array of step events:
+ *   { id, surface, gainScale, variant, speed, walkSpeed, stride, strideScale, pace }
  * - gainScale from npcStepGainScale(distance from player to NPC)
  * - surface from surfaceAtFn(npc.x, npc.z)
  * - variant: 0 or 1 alternating per emitted step globally in this call? Or per-npc? Either is fine as long as deterministic; prefer per-npc alternating based on step count (track variant in state as variant: 0|1, flip on each emitted step).
  * - speed: the npc speed passed in (sanitised)
  * - walkSpeed: the npc speed passed in as "walkSpeed" reference (use same value or 1.4 default) - actually better pass walkSpeed through; include walkSpeed in npc descriptor as optional, default 1.4.
+ * - stride: the villager's own gait length (its descriptor `stride`, or
+ *   NPC_STEP_STRIDE), reported raw. The sound layer re-derives the same pace maths
+ *   from it, so pre-multiplying by strideScale here would apply the stride ratio
+ *   twice and report a pace for a fictitious longer-legged villager.
+ * - strideScale, pace: from stepVariety({ speed, walkSpeed, strideLength }) in
+ *   src/step-variety.js, so the pure maths is never re-implemented here.
  *
  * Deterministic: same inputs + same state => same result and same state mutation.
  * Total: never throws.
@@ -135,6 +151,21 @@ export function collectNpcSteps({ npcs, playerPosition, dt, state, surfaceAtFn, 
     const gain = npcStepGainScale(dist);
     const surface = surfaceFn(wx, wz);
 
+    // The villager's own stride, or the module default. A junk stride falls back
+    // rather than poisoning the pace maths, which is total anyway but would read
+    // source 'speed' and give a misleadingly pace-looking result.
+    const strideRaw = Number(npc.stride);
+    const strideLength = Number.isFinite(strideRaw) && strideRaw > 0 ? strideRaw : NPC_STEP_STRIDE;
+    // The pace/timbre decision is the same for every foot in this batch (the
+    // NPC does not change speed or stride mid-event), so compute it once.
+    //
+    // `stride` here is the villager's own gait length, NOT pre-multiplied by
+    // strideScale. The sound layer runs the same pure maths on whatever it is
+    // given, so handing it an already-scaled length would apply the stride ratio
+    // twice and quietly report a pace that belongs to a fictitious longer-legged
+    // villager. Round 160 originally did exactly that; the audit caught it.
+    const v = stepVariety({ speed: spd, walkSpeed: walkSpd, strideLength });
+
     for (let i = 0; i < count; i += 1) {
       steps.push({
         id,
@@ -142,7 +173,10 @@ export function collectNpcSteps({ npcs, playerPosition, dt, state, surfaceAtFn, 
         gainScale: gain,
         variant: entry.variant,
         speed: spd,
-        walkSpeed: walkSpd
+        walkSpeed: walkSpd,
+        stride: strideLength,
+        strideScale: v.strideScale,
+        pace: v.pace
       });
       entry.variant = entry.variant === 0 ? 1 : 0;
     }
