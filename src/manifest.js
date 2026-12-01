@@ -24,6 +24,9 @@ export const REQUIRED_FILES = [
   // The pace/stride maths every footstep reads, pure and importless so both the
   // player's step clock and the NPC walkers can ask the same question.
   'src/step-variety.js',
+  // The stereo placement of a step heard from somewhere else in the square,
+  // shared by the mixer and the NPC-footstep debug hook.
+  'src/step-pan.js',
   'src/crowd-murmur.js',
   'src/occlusion.js',
   'src/npcs.js',

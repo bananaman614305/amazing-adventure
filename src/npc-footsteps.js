@@ -169,6 +169,12 @@ export function collectNpcSteps({ npcs, playerPosition, dt, state, surfaceAtFn, 
     for (let i = 0; i < count; i += 1) {
       steps.push({
         id,
+        // The villager's world position, echoed back so the caller can place the
+        // step in the stereo field without re-looking-up the NPC. It is a copy of
+        // what was measured for distance, so the pan and the attenuation always
+        // describe the same spot.
+        x: wx,
+        z: wz,
         surface,
         gainScale: gain,
         variant: entry.variant,

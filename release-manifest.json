@@ -23,6 +23,7 @@
     "src/ground.js",
     "src/npc-footsteps.js",
     "src/step-variety.js",
+    "src/step-pan.js",
     "src/crowd-murmur.js",
     "src/occlusion.js",
     "src/npcs.js",

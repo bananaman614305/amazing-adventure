@@ -13,6 +13,7 @@ import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE, murmurPhaseGain } from './cr
 import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
 import { stepVariety } from './step-variety.js';
+import { stepPan } from './step-pan.js';
 
 // The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
 // loud the lane crowd is from where the player stands, fading with distance.
@@ -570,8 +571,16 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
      * npcStepGainScale(distance) so a far walker is faint and one across the
      * plaza is silent. Values above 1 clamp to 1, so no caller can raise a step
      * above the ceiling; a broken value falls back to 1.
+     * `pan` places the step in the stereo field, negative left, positive right
+     * (the StereoPannerNode convention). Default 0, centred, which is right for
+     * the player's own feet -- the listener never hears their own steps off to
+     * one side. NPC callers pass stepPan(...).pan so a villager on the player's
+     * left is heard on the left. A broken or non-finite value is centred rather
+     * than throwing. The pan is a plain constant per step, not an automatable
+     * curve: a footstep is ~0.16 s, shorter than a head turn, so interpolating
+     * across it would only smear the transient.
      */
-    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1, stride = 0 } = {}) {
+    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1, stride = 0, pan = 0 } = {}) {
       if (!enabled || !ctx || !master || !started) return false;
       if (typeof ctx.createBufferSource !== 'function') return false;
       const buffer = getNoiseBuffer();
@@ -609,9 +618,26 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.linearRampToValueAtTime(gainValue, now + FOOTSTEP.attack);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + FOOTSTEP.attack + FOOTSTEP.length + FOOTSTEP.release);
+      // The pan is clamped here rather than trusted from the caller: a NaN would
+      // silently mute the node on some implementations, and a value outside
+      // -1..1 means nothing. A context without a stereo panner (older Safari, and
+      // every unit-test fake) is a real possibility, so the graph falls back to
+      // the centred path instead of dropping the step.
+      const panRaw = Number(pan);
+      const panValue = Number.isFinite(panRaw) ? Math.max(-1, Math.min(1, panRaw)) : 0;
+      const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+      if (panner) panner.pan.value = panValue;
+      // Without a panner the step is centred whether or not a pan was asked for,
+      // so the log records the centred value rather than the request.
+      const appliedPan = panner ? panValue : 0;
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(master);
+      if (panner) {
+        gain.connect(panner);
+        panner.connect(master);
+      } else {
+        gain.connect(master);
+      }
       // Start at a random offset so consecutive steps never reuse the same
       // slice of noise; the buffer is a full second, the step is ~0.16 s.
       const offset = Math.random() * Math.max(0, (buffer.duration || 1) - 0.3);
@@ -636,6 +662,10 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
         gainScale: finiteOrNull(v.gainScale),
         cutoff: finiteOrNull(filter.frequency.value),
         gain: finiteOrNull(gainValue),
+        // The pan actually applied, after the clamp: evidence reads what was
+        // heard, so a junk input is recorded as the centred 0 it became.
+        pan: appliedPan,
+        panned: panner !== null,
         surface: typeof surface === 'string' ? surface : null
       }));
       if (stepEntries.length > STEP_LOG_CAP) stepEntries.shift();

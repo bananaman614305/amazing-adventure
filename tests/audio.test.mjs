@@ -150,7 +150,7 @@ test('a cue never plays while sound is off', () => {
 // The pure maths above is well covered; these cover the browser-facing object,
 // where the doc comments make promises the code has to keep.
 function recordingContext() {
-  const made = { oscillators: [], gains: [], filters: [], ramps: [], bufferSources: [] };
+  const made = { oscillators: [], gains: [], filters: [], ramps: [], bufferSources: [], panners: [] };
   class Fake {
     constructor() { this.state = 'running'; this.currentTime = 0; this.destination = { name: 'dest' }; this.sampleRate = 44100; }
     createGain() {
@@ -181,6 +181,12 @@ function recordingContext() {
     createBiquadFilter() {
       const node = { type: '', frequency: { value: 0 }, Q: { value: 0 }, connect(t) { node.connectedTo = t; } };
       made.filters.push(node);
+      return node;
+    }
+    // Web Audio's StereoPannerNode: a plain pan AudioParam in [-1, 1].
+    createStereoPanner() {
+      const node = { pan: { value: 0 }, connect(t) { node.connectedTo = t; } };
+      made.panners.push(node);
       return node;
     }
     createBuffer(channels, length, sampleRate) {
@@ -700,6 +706,75 @@ test('a stride argument is accepted and a junk stride changes nothing', () => {
   }
 });
 
+
+// --- Round 163: stereo placement of steps heard from elsewhere --------------
+test('a pan reaches the mixer through a StereoPannerNode and is recorded', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: -0.9 }), true);
+  assert.equal(made.panners.length, 1, 'one panner per scheduled step');
+  assert.equal(made.panners[0].pan.value, -0.9, 'the pan is the caller value, negative left');
+  const entry = sound.stepLog().entries[0];
+  assert.equal(entry.pan, -0.9, 'the log records what was heard');
+  assert.equal(entry.panned, true);
+
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: 0.9 }), true);
+  assert.equal(made.panners[1].pan.value, 0.9, 'positive pan is the right side');
+});
+
+test('a step pan is clamped to hard left/right and junk centres', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const cases = [
+    [5, 1, 'a value past hard right clamps'],
+    [-5, -1, 'a value past hard left clamps'],
+    [NaN, 0, 'NaN centres rather than muting the node'],
+    [Infinity, 0, 'Infinity centres'],
+    ['x', 0, 'a string centres'],
+    [undefined, 0, 'a missing pan leaves the step centred']
+  ];
+  for (const [input, expected, why] of cases) {
+    const before = made.panners.length;
+    assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: input }), true, why);
+    assert.equal(made.panners.length, before + 1);
+    const applied = made.panners[made.panners.length - 1].pan.value;
+    assert.equal(applied, expected, why);
+    assert.equal(sound.stepLog().entries.at(-1).pan, expected, `${why} (log)`);
+  }
+});
+
+test('a context without a stereo panner still plays the step, centred', () => {
+  // Older Safari has no createStereoPanner. A missing spatial cue must cost the
+  // caller nothing: the step still schedules, just without the node.
+  const { Fake, made } = recordingContext();
+  delete Fake.prototype.createStereoPanner;
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const before = made.bufferSources.length;
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: -0.7 }), true);
+  const entry = sound.stepLog().entries[0];
+  assert.equal(entry.panned, false, 'no panner existed, and the log says so');
+  assert.equal(entry.pan, 0, 'the recorded pan is the centred one that was actually used');
+  assert.equal(made.bufferSources.length, before + 1, 'the step itself still played');
+});
+
+test('the panner sits between the step gain and the master, not after it', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.step({ speed: 4.2, walkSpeed: 4.2, pan: 0.5 });
+  const panner = made.panners[0];
+  const master = made.gains[0];
+  // The step's own gain node is the last gain pushed during the step; the master
+  // was built back in start(). Following one hop from the panner backwards is the
+  // only way to identify it without depending on push order for everything else.
+  const stepGain = made.gains.find((g) => g.connectedTo === panner);
+  assert.ok(stepGain, 'some node feeds the panner');
+  assert.equal(panner.connectedTo, master, 'the panner feeds the master');
+  assert.notEqual(stepGain, master, 'the master itself must not be panned');
+});
 
 test('laneBedGainAt scales by phase', () => {
   const point = { x: 10, z: -22 };
