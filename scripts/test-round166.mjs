@@ -86,12 +86,14 @@ try {
         && constants.phaseDay === 1 && constants.phaseDusk === 0.85 && constants.phaseNight === 0.7,
       constants);
 
-    // 3. Start audio, set listener to the fountain centre (0,0), day clock
-    // -> full gain 0.025. setListenerPosition drives the graph the same way
-    // the frame loop does, so the hook must read it.
+    // 3. Start audio, teleport the player to the fountain centre (0,0), day
+    // clock -> full gain 0.025. The hook reads player.position (the frame
+    // loop's real source), so teleport the player mesh, not the soundscape's
+    // own listener handle.
     await page.evaluate(() => {
       const a = window.amazingAdventure;
-      a.audio.setListenerPosition(0, 0);
+      a.player.position.x = 0;
+      a.player.position.z = 0;
     });
     await page.evaluate(() => window.amazingAdventure.setClock(10));
     await sleep(200);
@@ -104,7 +106,8 @@ try {
     // 4. Far away (100,100) -> gain 0: beyond FOUNTAIN_MAX_HEAR_DISTANCE.
     await page.evaluate(() => {
       const a = window.amazingAdventure;
-      a.audio.setListenerPosition(100, 100);
+      a.player.position.x = 100;
+      a.player.position.z = 100;
     });
     await page.evaluate(() => window.amazingAdventure.setClock(10));
     await sleep(100);
@@ -114,7 +117,8 @@ try {
     // 5. Back at the origin: day > dusk > night, and night ≈ day × 0.7.
     await page.evaluate(() => {
       const a = window.amazingAdventure;
-      a.audio.setListenerPosition(0, 0);
+      a.player.position.x = 0;
+      a.player.position.z = 0;
     });
     await page.evaluate(() => window.amazingAdventure.setClock(10));
     await sleep(200);
@@ -134,7 +138,8 @@ try {
     await page.evaluate(() => window.amazingAdventure.audio.setEnabled(false));
     await page.evaluate(() => {
       const a = window.amazingAdventure;
-      a.audio.setListenerPosition(0, 0);
+      a.player.position.x = 0;
+      a.player.position.z = 0;
     });
     await sleep(100);
     const mutedGain = await page.evaluate(() => window.amazingAdventure.audio.fountainWater.gain());
