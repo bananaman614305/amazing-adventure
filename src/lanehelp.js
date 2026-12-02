@@ -389,11 +389,17 @@ export function lendHand(state, position, options) {
   try {
     standing = applyStanding(state, { factionId: help.factionId, delta: 2, rivals: help.rivals });
   } catch (e) {
+    // applyStanding writes the primary score before it walks the rivals, so a
+    // hostile rival score can throw after the primary has already been paid. The
+    // snapshot above exists for exactly this: put everything back before refusing,
+    // or the message "nothing changed" would be a lie and the payment could repeat.
+    restoreScores(state, before);
     return { changed: false, message: 'Nobody was watching, and nothing changed.', advanceTime: false };
   }
   if (!standing.changed) {
     // The cap check should have caught this; if the table moved under us, refuse
     // rather than eat the place for an announcement with no payment in it.
+    restoreScores(state, before);
     return { changed: false, message: 'Nobody was watching, and nothing changed.', advanceTime: false };
   }
   let token = false;

@@ -457,3 +457,42 @@ test('a non-object reputation is refused instead of throwing mid-payment', () =>
   delete fresh.reputation;
   assert.equal(lendHand(fresh, stall).changed, true);
 });
+
+test('standing that cannot be written is rolled back, so a refusal never pays', () => {
+  // applyStanding writes the place's own score before it walks the rivals, so a
+  // hostile rival score throws after the primary faction has already been paid.
+  // The refusal says "nothing changed", and every score must make that true.
+  const stall = spotPoint('stall');
+  const shapes = {
+    'frozen table': (scores) => Object.freeze(scores),
+    'throwing rival setter': (scores) => Object.defineProperty(scores, 'keepers', {
+      get() { return 0; }, set() { throw new Error('rival set boom'); }, configurable: true, enumerable: true
+    }),
+    'throwing rival getter': (scores) => Object.defineProperty(scores, 'keepers', {
+      get() { throw new Error('rival get boom'); }, configurable: true, enumerable: true
+    })
+  };
+  for (const [label, break_] of Object.entries(shapes)) {
+    const state = createInitialState();
+    break_(state.reputation);
+    let result;
+    assert.doesNotThrow(() => { result = lendHand(state, stall); }, `${label} must not throw`);
+    assert.equal(result.changed, false, `${label}: the help is refused`);
+    assert.equal(result.advanceTime, false, `${label}: no stretch of the day is spent`);
+    assert.equal(reputation(state, 'trade'), 0, `${label}: the primary score is put back`);
+    assert.equal(hasItem(state, LANE_HELP_ITEM), false, `${label}: no token is minted`);
+    assert.equal(laneHelpDone(state, 'stall'), false, `${label}: the place is not consumed`);
+    // Fifty attempts must not climb: the refusal has to be a refusal.
+    for (let i = 0; i < 50; i += 1) {
+      try { lendHand(state, stall); } catch (e) { assert.fail(`${label} attempt ${i} threw: ${e.message}`); }
+    }
+    assert.equal(reputation(state, 'trade'), 0, `${label}: fifty attempts still pay nothing`);
+  }
+  // A NaN score is not hostile: clampReputation() normalises it to 0 first, so the
+  // help goes through and the rival reaction is the ordinary one.
+  const nan = createInitialState();
+  nan.reputation.keepers = NaN;
+  assert.equal(lendHand(nan, stall).changed, true);
+  assert.equal(reputation(nan, 'trade'), 2);
+  assert.equal(reputation(nan, 'keepers'), -1);
+});
