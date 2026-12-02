@@ -983,6 +983,7 @@ const wren = {
         : '“Mind the ledger.”',
       [
         { label: 'How are the accounts?', next: () => node('Wren the Toll Clerk', '“Balanced. Do not tell anyone, they might expect it more often.”') },
+        ...vouchChoice(state),
         end('Leave')
       ]
     );
