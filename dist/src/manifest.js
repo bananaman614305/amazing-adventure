@@ -57,6 +57,9 @@ export const REQUIRED_FILES = [
   'src/ambientcue.js',
   'src/lanecarries.js',
   'src/lanehelp.js',
+  // The rule for which interactable the hint names when two are in reach: a
+  // one-shot pickup outranks a place action that stays available forever.
+  'src/interactorder.js',
   'src/controlannounce.js',
   'src/dialogueannounce.js',
   'src/helptext.js',

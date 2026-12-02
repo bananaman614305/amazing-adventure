@@ -77,6 +77,7 @@ import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
 import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
+import { orderInteractables, interactPriority, ONE_SHOT_KINDS } from './interactorder.js';
 import {
   LANE_HELP_SPOTS, LANE_HELP_ITEM, laneHelpSpot, laneHelpAt, laneHelpDone,
   canLendHand, lendHand, spendLaneFavour, laneHelpHint, laneHelpPoint
@@ -1359,8 +1360,12 @@ function interactables() {
     });
   }
 
-  list.sort((a, b) => a.distance - b.distance);
-  return list;
+  // Order by the rule in interactorder.js, not by distance alone: a one-shot
+  // world pickup (the brass key, the toll ledger) outranks a place action that
+  // stays available forever. Round 169's barrel work spot sat closer to the
+  // ledger's nook than the ledger did, so distance alone hid the pickup behind
+  // a chore that could never be missed.
+  return orderInteractables(list);
 }
 
 /**
@@ -2658,6 +2663,13 @@ window.amazingAdventure = {
     laneHelpHint,
     laneHelpPoint,
     hint: () => laneHelpHint(state, player.position)
+  },
+  // Round 170: the ordering rule itself, so a check can ask the live game why
+  // the hint named what it did instead of re-implementing the sort.
+  interactOrder: {
+    ONE_SHOT_KINDS,
+    interactPriority,
+    orderInteractables
   },
   overheardFrame: () => ({ ...overheardFrame }),
   // Test-only seam: stage a known ambient exchange and render it through the real
