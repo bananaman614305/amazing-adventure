@@ -26,11 +26,14 @@
 // exported functions are total -- junk state, a hostile spot list or a throwing
 // getter degrade to the safe answer rather than throwing or emitting NaN. The
 // mutating exports go further: they refuse outright on a state they cannot
-// safely write, so a place is never consumed for a payment that did not land.
+// safely write, so a place is never consumed for a payment that did not land; and
+// if writing the one-time flag fails anyway (a Proxy can pass a descriptor probe
+// and still throw on set), the payment is put back and the help is refused. There
+// is therefore no state in which a place can be helped twice for its standing.
 
 import { LANE_WORKSPOTS } from './lanecarries.js';
 import { hasItem, setFlag, addItem, removeItem, applyStanding } from './state.js';
-import { reputation, REPUTATION_MAX } from './factions.js';
+import { reputation, REPUTATION_MAX, FACTIONS } from './factions.js';
 
 /**
  * The working places the lane offers a hand at, in the order the player meets
@@ -153,7 +156,48 @@ export function laneHelpFlag(spotId) {
 /** The shipped help spot with this id, or null. */
 export function laneHelpSpot(spotId) {
   if (typeof spotId !== 'string') return null;
-  return LANE_HELP_SPOTS.find((spot) => spot.id === spotId) || null;
+  const spots = Array.isArray(LANE_HELP_SPOTS) ? LANE_HELP_SPOTS : [];
+  // The table is exported and therefore mutable, so every field is read through
+  // read(): a corrupt or hostile entry must make this lookup return null, not
+  // throw out of a prompt that is rebuilt every frame. An entry this module would
+  // refuse to act on is not a help spot, so it is not returned.
+  for (const spot of spots) {
+    const help = usableSpot(spot);
+    if (help && help.id === spotId) return spot;
+  }
+  return null;
+}
+
+/**
+ * A table entry in the shape this module promises its callers, or null.
+ *
+ * LANE_HELP_SPOTS is exported, so a caller can push anything into it. Rather than
+ * trusting the entry, every lookup that would act on one passes it through this
+ * funnel: the id must be a non-empty string (it becomes a flag name and a lookup
+ * key), the name a string, the faction one the table in factions.js knows, the
+ * rivals an array of {id, delta} whose ids are known factions, and the line a
+ * string. A malformed entry is treated as "no place here" -- the safe answer --
+ * instead of reaching applyStanding with a faction that would make it throw.
+ */
+function usableSpot(spot) {
+  const id = read(spot, 'id');
+  if (typeof id !== 'string' || id.length === 0) return null;
+  const name = read(spot, 'name');
+  if (typeof name !== 'string' || name.length === 0) return null;
+  const factionId = read(spot, 'factionId');
+  if (typeof factionId !== 'string' || !Object.hasOwn(FACTIONS, factionId)) return null;
+  const line = read(spot, 'line');
+  if (typeof line !== 'string') return null;
+  const rawRivals = read(spot, 'rivals');
+  if (!Array.isArray(rawRivals)) return null;
+  const rivals = [];
+  for (const rival of rawRivals) {
+    const rivalId = read(rival, 'id');
+    const delta = finite(read(rival, 'delta'));
+    if (typeof rivalId !== 'string' || !Object.hasOwn(FACTIONS, rivalId) || delta === undefined) return null;
+    rivals.push({ id: rivalId, delta });
+  }
+  return { spot, id, name, factionId, rivals, line };
 }
 
 /**
@@ -170,14 +214,30 @@ export function laneHelpAt(position, options) {
   const px = finite(read(position, 'x'));
   const pz = finite(read(position, 'z'));
   if (px === undefined || pz === undefined) return null;
+  const spots = Array.isArray(LANE_HELP_SPOTS) ? LANE_HELP_SPOTS : [];
   let best = null;
-  for (const help of LANE_HELP_SPOTS) {
+  for (const candidate of spots) {
+    const help = usableSpot(candidate);
+    if (!help) continue;
     const point = laneHelpPoint(help.id, options);
     if (!point) continue;
     const distance = Math.hypot(point.x - px, point.z - pz);
-    if (distance > point.reach) continue;
+    if (!Number.isFinite(distance) || distance > point.reach) continue;
     if (!best || distance < best.distance) {
-      best = { ...help, spot: help.id, x: point.x, z: point.z, radius: point.reach, distance };
+      // Built field by field from the sanitised entry rather than spread from the
+      // raw one: a spread would invoke every getter on a hostile entry.
+      best = {
+        id: help.id,
+        name: help.name,
+        factionId: help.factionId,
+        rivals: help.rivals,
+        line: help.line,
+        spot: help.id,
+        x: point.x,
+        z: point.z,
+        radius: point.reach,
+        distance
+      };
     }
   }
   return best;
@@ -193,7 +253,37 @@ function usableState(state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
   const flags = read(state, 'flags');
   if (!flags || typeof flags !== 'object' || Array.isArray(flags)) return false;
-  return Array.isArray(read(state, 'inventory'));
+  if (!Array.isArray(read(state, 'inventory'))) return false;
+  // The standing table is written through factions.changeReputation, which does
+  // `state.reputation[factionId] = score`. A reputation that is present but not a
+  // plain object (a number, a string, an array) passes the checks above and then
+  // throws mid-payment, after the flag is already written. Refuse it here instead.
+  const scores = read(state, 'reputation');
+  if (scores !== undefined && scores !== null) {
+    if (typeof scores !== 'object' || Array.isArray(scores)) return false;
+  }
+  return true;
+}
+
+/**
+ * Whether writing the per-place flag would actually stick.
+ *
+ * A frozen flags object, a non-writable property or a Proxy whose traps throw all
+ * accept `state.flags[flag] = true` syntactically and fail at runtime. Probing the
+ * descriptor costs nothing and lets canLendHand refuse up front, so the prompt and
+ * the action tell the player the same story. The probe is advisory -- a lying Proxy
+ * trap can still defeat it -- which is why lendHand also guards the write itself.
+ */
+function canWriteFlag(flags, flag) {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(flags, flag);
+    if (descriptor) {
+      return descriptor.writable === true || typeof descriptor.set === 'function';
+    }
+    return Object.isExtensible(flags) !== false;
+  } catch (e) {
+    return false;
+  }
 }
 
 /** Whether the player has already lent a hand at this place, ever. */
@@ -220,6 +310,39 @@ function scoreOf(state, factionId) {
 }
 
 /**
+ * Everything both the refusal check and the action need, read once.
+ *
+ * canLendHand and lendHand used to call laneHelpAt separately, so a position that
+ * was in reach on the first read and out of reach on the second produced a refusal
+ * with an empty message -- and, worse, a payment validated against one place and
+ * applied to another. Reading the spot once and passing the answer down makes the
+ * two functions agree by construction.
+ */
+function inspect(state, position, options) {
+  const help = laneHelpAt(position, options);
+  if (!help) return { ok: false, reason: 'There is nothing here that needs a hand.' };
+  if (!usableState(state)) return { ok: false, reason: 'You cannot lend a hand right now.' };
+  const flags = read(state, 'flags');
+  const flag = laneHelpFlag(help.id);
+  if (!flag) return { ok: false, reason: 'You cannot lend a hand right now.' };
+  if (laneHelpDone(state, help.id)) {
+    return { ok: false, reason: `You have already helped at ${help.name}.` };
+  }
+  const score = scoreOf(state, help.factionId);
+  if (score === undefined) return { ok: false, reason: 'You cannot lend a hand right now.' };
+  if (score >= REPUTATION_MAX) {
+    return { ok: false, reason: `They could not think better of you than they already do.` };
+  }
+  // The place is remembered by a flag, so if that flag cannot be written the help
+  // could be lent over and over for standing. Refuse before paying rather than
+  // discover it after.
+  if (!canWriteFlag(flags, flag)) {
+    return { ok: false, reason: 'You cannot lend a hand right now.' };
+  }
+  return { ok: true, reason: '', help, flags, flag };
+}
+
+/**
  * Whether a hand can be lent here right now, and if not, why. The reason is a
  * whole sentence the caller can show or speak unchanged.
  *
@@ -230,22 +353,8 @@ function scoreOf(state, factionId) {
  * cannot safely write.
  */
 export function canLendHand(state, position, options) {
-  const help = laneHelpAt(position, options);
-  if (!help) return { ok: false, reason: 'There is nothing here that needs a hand.' };
-  if (!usableState(state)) {
-    return { ok: false, reason: 'You cannot lend a hand right now.' };
-  }
-  if (laneHelpDone(state, help.id)) {
-    return { ok: false, reason: `You have already helped at ${help.name}.` };
-  }
-  const score = scoreOf(state, help.factionId);
-  if (score === undefined) {
-    return { ok: false, reason: 'You cannot lend a hand right now.' };
-  }
-  if (score >= REPUTATION_MAX) {
-    return { ok: false, reason: `They could not think better of you than they already do.` };
-  }
-  return { ok: true, reason: '' };
+  const found = inspect(state, position, options);
+  return { ok: found.ok, reason: found.reason };
 }
 
 /**
@@ -260,27 +369,52 @@ export function canLendHand(state, position, options) {
  * identical favour is not a new thing to put in the pack; if the item table
  * refused it the help still stands, but the result says so rather than claiming a
  * token that is not there.
+ *
+ * The last step -- writing the one-time flag -- is guarded, and the scores are
+ * snapshotted first. inspect() has already refused a flags table it cannot write,
+ * but a Proxy can pass that probe and still throw on set; if the flag then does
+ * not stick, the payment is put back exactly and the help is refused, so no state
+ * exists in which the lane's places can be farmed for standing.
  */
 export function lendHand(state, position, options) {
-  const allowed = canLendHand(state, position, options);
-  if (!allowed.ok) return { changed: false, message: allowed.reason, advanceTime: false };
-  const help = laneHelpAt(position, options);
-  if (!help) return { changed: false, message: allowed.reason, advanceTime: false };
-  const standing = applyStanding(state, { factionId: help.factionId, delta: 2, rivals: help.rivals });
+  const found = inspect(state, position, options);
+  if (!found.ok) return { changed: false, message: found.reason, advanceTime: false };
+  const { help, flags, flag } = found;
+  const before = new Map();
+  before.set(help.factionId, scoreOf(state, help.factionId));
+  for (const rival of help.rivals) {
+    if (!before.has(rival.id)) before.set(rival.id, scoreOf(state, rival.id));
+  }
+  let standing;
+  try {
+    standing = applyStanding(state, { factionId: help.factionId, delta: 2, rivals: help.rivals });
+  } catch (e) {
+    return { changed: false, message: 'Nobody was watching, and nothing changed.', advanceTime: false };
+  }
   if (!standing.changed) {
     // The cap check should have caught this; if the table moved under us, refuse
     // rather than eat the place for an announcement with no payment in it.
     return { changed: false, message: 'Nobody was watching, and nothing changed.', advanceTime: false };
   }
   let token = false;
-  if (!hasItem(state, LANE_HELP_ITEM)) {
+  let carries = false;
+  try {
+    carries = hasItem(state, LANE_HELP_ITEM) === true;
+  } catch (e) {
+    carries = true; // cannot tell, so do not try to mint a second one
+  }
+  if (!carries) {
     try {
       token = addItem(state, LANE_HELP_ITEM) === true;
     } catch (e) {
       token = false;
     }
   }
-  setFlag(state, laneHelpFlag(help.id), true);
+  if (!writeFlag(state, flags, flag)) {
+    restoreScores(state, before);
+    if (token) removeQuietly(state);
+    return { changed: false, message: 'The help did not take, and nothing changed.', advanceTime: false };
+  }
   const parts = [help.line];
   if (standing.message) parts.push(standing.message);
   if (token) parts.push(`You keep the lane favour as a reminder.`);
@@ -292,6 +426,40 @@ export function lendHand(state, position, options) {
     standing,
     token
   };
+}
+
+/** Writes the one-time flag, reporting whether it actually stuck. */
+function writeFlag(state, flags, flag) {
+  try {
+    setFlag(state, flag, true);
+  } catch (e) {
+    return false;
+  }
+  return read(flags, flag) === true;
+}
+
+/** Puts the standing back exactly as it was before a help that did not take. */
+function restoreScores(state, before) {
+  const scores = read(state, 'reputation');
+  if (!scores || typeof scores !== 'object') return;
+  for (const [factionId, score] of before) {
+    if (score === undefined) continue;
+    try {
+      scores[factionId] = score;
+    } catch (e) {
+      // A hostile table that refuses the restore leaves the reverted help short
+      // of its payment; nothing more can be done, and the refusal still says so.
+    }
+  }
+}
+
+/** Takes back a token minted for a help that then did not take. */
+function removeQuietly(state) {
+  try {
+    removeItem(state, LANE_HELP_ITEM);
+  } catch (e) {
+    // Same as restoreScores: best effort on a table that throws.
+  }
 }
 
 /**
