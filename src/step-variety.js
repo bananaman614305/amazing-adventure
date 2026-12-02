@@ -19,13 +19,19 @@
 // a scale is derived from it, because a scale must stay inside its documented
 // range while the raw pace must stay honest.
 //
-// Why `rateScale` exists but is wired up nowhere: `createStepClock` in audio.js
-// advances by distance, not by time, so cadence already follows ground covered and
-// multiplying by a rate scale there would count the same thing twice. It is
-// exposed anyway because the step clock's `stride` argument is its natural
-// consumer (a caller may pass `stride: STRIDE * v.strideScale`), and because the
-// browser check reads it as evidence that variety was actually computed. This
-// module deliberately does not import audio.js; that would be a cycle.
+// The `rateScale` contract: metadata only, consumed by nothing. `createStepClock`
+// in audio.js advances by distance, not by time, so the game's cadence already
+// follows ground covered — a walker covering twice the ground fires twice the
+// steps, and pushing into a wall fires none. A time-based steps-per-second layer
+// would count the very same pace twice, so the contract is that NO consumer may
+// derive timing from `rateScale`: it exists so the step report can show the full
+// pace picture in one object (browser checks read it as evidence variety was
+// computed), and because the step clock's `stride` argument is the natural place
+// a future caller would express cadence — by passing a different stride, never by
+// multiplying this scale into the clock. If someone changes the clock's meaning
+// or wires `rateScale` into it, the guard tests in tests/step-variety.test.mjs
+// and tests/audio.test.mjs fail loudly. This module deliberately does not import
+// audio.js; that would be a cycle.
 //
 // No Three.js, no DOM, no clock reads, no imports. Every export is total: junk,
 // missing, NaN and Infinity inputs return finite, sensible values and never throw.
@@ -123,6 +129,11 @@ export function stepPace(speed, walkSpeed, strideLength) {
  * above the pace ceil, just as it ramps the other scales. Only pace exactly 1
  * restores the neutral walk, and only `gainScale` and `rateScale` are literally
  * 1 there; the other two keep their documented midpoint offsets.
+ *
+ * `rateScale` is metadata only: it is computed, frozen and returned so the step
+ * report shows the full pace picture and a browser check can prove variety was
+ * derived, but nothing in the game consumes it (see the header for why cadence
+ * must stay distance-driven). Treat it as evidence, never as an input.
  */
 export function stepVariety(options = {}) {
   // `= {}` only covers `undefined`, so an explicit `null` (or a number, string,
