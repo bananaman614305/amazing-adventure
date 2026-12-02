@@ -55,6 +55,7 @@ export const REQUIRED_FILES = [
   'src/screenannounce.js',
   'src/ambientannounce.js',
   'src/ambientcue.js',
+  'src/lanecarries.js',
   'src/controlannounce.js',
   'src/dialogueannounce.js',
   'src/helptext.js',
