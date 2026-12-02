@@ -4,6 +4,6 @@ Round 169 — a one-time "lend a hand" action at the market lane's three working
 
 ## Next steps
 
-1. Poll the browser and mobile verification results; keep the tree clean. When all three are exitCode 0 `unchanged:true`, `grunt-release prepare --head 6a76e3d --branch grunt/round72-bunting-felt --body-file /worker/state/round169-release-body.md` with all three ids, then record the self-review verdict.
+1. Poll the browser and mobile verification results; keep the tree clean. When all three are exitCode 0 `unchanged:true`, `grunt-release prepare --head <final head> --branch grunt/round72-bunting-felt --body-file /worker/state/round169-release-body.md` with all three ids, then record the self-review verdict.
 2. If browser/mobile fail again with execution_failed, refresh `/worker/state/outbox/needs-supervision.json` with the new head and ids (host-side runner fault, not code) and re-queue once at the same head rather than changing the source.
 3. Next round: give an existing but unspent item an honest use — the `lane_favour` token Round 169 grants has no consumer yet. Audit `src/*.js` for items with no spender and pick the smallest consumer that fits the existing faction/economy rules (hasItem-guarded, one-time, no restock, no dawn reset).
