@@ -77,6 +77,10 @@ import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
 import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
+import {
+  LANE_HELP_SPOTS, LANE_HELP_ITEM, laneHelpSpot, laneHelpAt, laneHelpDone,
+  canLendHand, lendHand, spendLaneFavour, laneHelpHint, laneHelpPoint
+} from './lanehelp.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
@@ -1325,6 +1329,23 @@ function interactables() {
     });
   }
 
+  // The lane's working places: the stall, the crates and the barrel. A hand is
+  // lent once per place, ever, so the entry is pushed only when the player is
+  // actually within reach of a workspot -- an area with no reachable spot must
+  // not offer a phantom interaction, and laneHelpHint returns '' for one, which
+  // would render as a blank prompt. The distance is measured to the spot the
+  // player is at (the one laneHelpAt returned), not to a fixed point, so the
+  // hint sorts truthfully against the other interactables.
+  const helpSpot = laneHelpAt(player.position);
+  if (helpSpot) {
+    list.push({
+      kind: 'lend',
+      distance: Math.hypot(helpSpot.x - player.position.x, helpSpot.z - player.position.z),
+      label: laneHelpHint(state, player.position),
+      run: () => performLendHand()
+    });
+  }
+
   // The wick round's hotspot: the plaza lanterns, trimmed at dusk. It answers
   // at any hour so a player who walks up at noon is told why there is nothing
   // to trim rather than finding an inert lantern.
@@ -1388,6 +1409,38 @@ function performWicksTrim() {
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
     refreshHUD();
     autoSave();
+  }
+  return result;
+}
+
+/**
+ * Lend a hand at one of the lane's working places, from the interaction to the
+ * screen. Same shape as the lamp and wick rounds: the interactable and the
+ * exposed test hook run the same code rather than two copies that can drift.
+ */
+function performLendHand() {
+  // The help's own sentence names the place and what was done there, but it
+  // cannot know the standing the act moved, so the reputation diff is spoken on
+  // top of it exactly as the lamp and wick rounds do.
+  const before = snapshotForAnnouncements();
+  const result = lendHand(state, player.position);
+  if (result.changed) {
+    // A hand costs the stretch of day up to the next phase -- the same currency
+    // the bench and the work board spend -- so the act itself is what moves the
+    // clock, and the new phase has to be painted in the same tick.
+    clockSeconds = nextPhaseStart(clockSeconds);
+    syncPhase(true);
+    cue('work');
+    toast(result.message);
+    announce(result.message);
+    announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
+    refreshHUD();
+    autoSave();
+  } else {
+    // A returning player is told why the place has gone quiet rather than being
+    // left with a prompt that silently refuses them.
+    toast(result.message);
+    announce(result.message);
   }
   return result;
 }
@@ -2590,6 +2643,21 @@ window.amazingAdventure = {
     CARRIES_LINE,
     CARRIES_RANGE,
     LANE_CARRIES_SPOTS
+  },
+  // Round 169: the lane-help rule and its state mutators, exposed so a browser
+  // check drives the same functions the player does rather than copies of them.
+  laneHelp: {
+    LANE_HELP_SPOTS,
+    LANE_HELP_ITEM,
+    laneHelpSpot,
+    laneHelpAt,
+    laneHelpDone,
+    canLendHand,
+    lendHand,
+    spendLaneFavour,
+    laneHelpHint,
+    laneHelpPoint,
+    hint: () => laneHelpHint(state, player.position)
   },
   overheardFrame: () => ({ ...overheardFrame }),
   // Test-only seam: stage a known ambient exchange and render it through the real
