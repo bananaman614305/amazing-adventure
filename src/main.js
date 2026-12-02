@@ -76,6 +76,7 @@ import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
+import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
@@ -1986,6 +1987,16 @@ const ambient = {
   finished: false
 };
 
+// The lane-framing decision from the last time the panel rendered, so a browser
+// check can ask what the player would actually see rather than recomputing it.
+// Reset to the all-false answer whenever the panel hides.
+let overheardFrame = { carries: false, line: '', spot: null };
+// Whether the framing line has already been sent to the live region for the
+// current exchange. The panel re-renders on every line, but the frame is the
+// setting rather than the words, so a screen reader should hear it once when it
+// first applies instead of before each line.
+let framingSpoken = false;
+
 function ambientBusyIds() {
   return ambient.lines.length ? ambient.speakerIds : [];
 }
@@ -1996,12 +2007,16 @@ function resetAmbient() {
   ambient.speakerIds = [];
   ambient.spokenIndex = -1;
   ambient.finished = false;
+  framingSpoken = false;
   ambientElHide();
 }
 
 function ambientElHide() {
   overheardEl.hidden = true;
   overheardLines.innerHTML = '';
+  // Nothing is on screen, so nothing is being framed. A debug read should not
+  // report a stale lane line for a panel the player cannot see.
+  overheardFrame = { carries: false, line: '', spot: null };
 }
 
 /** Starts an exchange between the pair ambient.js picks for this moment. */
@@ -2151,8 +2166,25 @@ function renderAmbient() {
     speakAmbientThrough(current, false);
     return;
   }
+  // Whether the words are being said where the player is standing. The overheard
+  // panel already fires on distance alone, so the lane's own working places never
+  // entered into it; this frames the same words as the lane's talk when the
+  // player is at one of them. Kept to a single line so it reads as the setting,
+  // not as another speaker, and computed from the current speaker's position so
+  // it can never disagree with what the panel is actually showing.
+  const frame = laneCarries(player.position, ambientSpeakerPosition(current));
+  overheardFrame = frame;
+  const frameLine = frame.carries
+    ? `<div class="overheard-line carries">${escapeHtml(frame.line)}</div>`
+    : '';
+  // Speak the framing once per exchange: it describes the setting the words are
+  // spoken in, so repeating it before every line would bury the words it frames.
+  if (frame.carries && !framingSpoken) {
+    framingSpoken = true;
+    announce(frame.line, { urgent: false });
+  }
   overheardEl.hidden = false;
-  overheardLines.innerHTML = ambient.lines
+  overheardLines.innerHTML = frameLine + ambient.lines
     .slice(0, current + 1)
     .map((entry, index) => `<div class="overheard-line${index === current ? ' speaking' : ''}"><b>${escapeHtml(entry.speakerName)}</b> — ${escapeHtml(entry.text)}</div>`)
     .join('');
@@ -2550,6 +2582,16 @@ window.amazingAdventure = {
     AMBIENT_CUE_GAIN,
     AMBIENT_CUE_RANGE
   },
+  // Round 168: the lane-workspot framing rule for overheard words, plus the
+  // decision from the panel's last render, so a browser check can compare the
+  // hook against the module without guessing.
+  laneCarries: {
+    laneCarries,
+    CARRIES_LINE,
+    CARRIES_RANGE,
+    LANE_CARRIES_SPOTS
+  },
+  overheardFrame: () => ({ ...overheardFrame }),
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
