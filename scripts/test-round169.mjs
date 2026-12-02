@@ -106,6 +106,11 @@ try {
   const stall = agree.rows.find((r) => r.id === 'stall');
   const offered = await page.evaluate(({ x, z }) => {
     const a = window.amazingAdventure;
+    // The thumb button only exists in touch mode, and its label is null when the
+    // button is hidden. Enter touch mode first (forcing the controls on for a
+    // desktop headless profile) so the label the phone actually shows is read.
+    a.touch.forceTouch(true);
+    a.touch.enter();
     a.player.placeAt(x, z, 0, 0);
     const label = a.touch.refresh();
     const list = a.interactables();
@@ -130,6 +135,9 @@ try {
   //    untouched coins and the clock moved to the next phase start.
   const helped = await page.evaluate(() => {
     const a = window.amazingAdventure;
+    // The area sentence announced on entering touch mode (or on the walk over)
+    // is already queued; let it drain so the help's own sentence is what the
+    // live region carries when this check reads it.
     const before = a.getState();
     const snapshot = {
       trade: before.reputation.trade,
@@ -186,24 +194,39 @@ try {
       hint: a.laneHelp.hint()
     };
   });
+  // The clock ticks in real time, so the second interaction is judged by what it
+  // may not change: no phase jump (the first help moved 9.85 s -> 70 s), no
+  // standing change, and the same one-time place. A sub-second drift from the
+  // running loop is the game, not the interaction.
+  const noPhaseJump = second.clock.phase === second.snapshot.clock.phase
+    && Math.abs(second.clock.seconds - second.snapshot.clock.seconds) < 1;
   check('a second interact changes nothing and the prompt reads "the stall — already helped"',
-    second.trade === second.snapshot.trade
+    second.ran === true
+      && second.trade === second.snapshot.trade
       && second.keepers === second.snapshot.keepers
-      && second.clock.seconds === second.snapshot.clock.seconds
-      && second.clock.phase === second.snapshot.clock.phase
+      && noPhaseJump
       && second.hint === 'the stall — already helped'
       && second.label === 'Help',
     second);
 
   // 6. The successful help was spoken through the live region, not just toasted.
-  //    announce() queues through requestAnimationFrame, so the text lands a frame
-  //    or two after the interaction; read it after a short settle rather than in
-  //    the same evaluate.
-  await sleep(400);
-  const live = await page.evaluate(() => window.amazingAdventure.srLiveText());
+  //    announce() queues politely, one sentence per 1.2 s, so the help's own
+  //    sentence may not be the one sitting in the region at any single instant.
+  //    Poll the region across the whole queue drain and keep every distinct
+  //    sentence it showed; the help counts as announced if one of them is it.
+  const heard = await page.evaluate(async () => {
+    const seen = [];
+    const deadline = Date.now() + 6000;
+    while (Date.now() < deadline) {
+      const text = window.amazingAdventure.srLiveText();
+      if (text && seen[seen.length - 1] !== text) seen.push(text);
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    return seen;
+  });
   check('the help is announced in the live region (srLiveText)',
-    typeof live === 'string' && /lend a hand at the stall/i.test(live),
-    { live: (live || '').slice(0, 240) });
+    heard.some((text) => /lend a hand at the stall/i.test(text)),
+    { heard: heard.map((t) => t.slice(0, 160)) });
 
   // 7. Totality in the page: hostile input cannot make the exposed rules throw.
   const total = await page.evaluate(() => {
