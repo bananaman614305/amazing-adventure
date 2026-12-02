@@ -28,8 +28,24 @@ test('every shipped workspot carries the line when the player stands on it', () 
     const out = at(spot.x, spot.z, spot.x + 1, spot.z);
     assert.equal(out.carries, true, `expected ${spot.id} to carry`);
     assert.equal(out.line, CARRIES_LINE);
+    // The spot the predicate names must be a real string for the match, not merely
+    // truthy. With overlapping radii the shipped list resolves by order, so the
+    // named spot can differ from the iterated one (e.g. barrel before ledger-nook);
+    // the contract is "names a spot that was in range", not "names the iterator".
     assert.ok(typeof out.spot === 'string' && out.spot.length > 0, `spot should be named for ${spot.id}`);
   }
+});
+
+test('overlapping shipped workspots resolve by list order, earlier wins', () => {
+  // The barrel at (6.9, -24.4) with range 1.4 sits within 0.92 m of the ledger
+  // nook at (7.6, -25.0) with range 1.6, and the barrel is listed first. The
+  // shipped list documents order-based resolution, so the framing names the
+  // barrel — the earlier-listed spot that was in range.
+  const barrel = LANE_WORKSPOTS.find((s) => s.id === 'barrel');
+  const ledger = LANE_WORKSPOTS.find((s) => s.id === 'ledger-nook');
+  const out = at(ledger.x, ledger.z, ledger.x + 1, ledger.z);
+  assert.equal(out.carries, true);
+  assert.equal(out.spot, barrel.id);
 });
 
 test('the stall, crates, barrel, post, notice board and ledger nook are all present', () => {
@@ -127,6 +143,34 @@ test('a getter that throws is treated as missing data', () => {
   hostile.z = 0;
   const out = laneCarries({ x: 7.4, z: -21.5 }, hostile);
   assert.deepEqual(out, { carries: false, line: '', spot: null });
+});
+
+test('values Number() cannot convert (Symbol, throwing valueOf) never throw', () => {
+  // Number(Symbol) and a hostile valueOf both throw a TypeError inside the
+  // conversion. The module must absorb them as "missing data", not let them
+  // escape — the whole point of the totality guard.
+  const sym = Symbol('x');
+  const hostileValueOf = { valueOf() { throw new Error('boom'); } };
+  const junk = [sym, hostileValueOf];
+  for (const bad of junk) {
+    assert.deepEqual(
+      laneCarries({ x: bad, z: 0 }, { x: 0, z: 0 }),
+      { carries: false, line: '', spot: null }
+    );
+    assert.deepEqual(
+      laneCarries({ x: 7.4, z: -21.5 }, { x: bad, z: 0 }),
+      { carries: false, line: '', spot: null }
+    );
+    assert.deepEqual(
+      laneCarries({ x: 7.4, z: -21.5 }, { x: 8, z: -21.5 }, { range: bad }),
+      { carries: false, line: '', spot: null }
+    );
+    // A spot whose coordinates are unconvertible is skipped, not matched.
+    assert.deepEqual(
+      laneCarries({ x: 0, z: 0 }, { x: 0.5, z: 0 }, { workspots: [{ id: 'bad', x: bad, z: 0, range: 2 }] }),
+      { carries: false, line: '', spot: null }
+    );
+  }
 });
 
 test('determinism: 50 identical calls give byte-identical results', () => {

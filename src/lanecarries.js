@@ -82,7 +82,16 @@ function finite(value) {
     return undefined;
   }
   if (raw === null || raw === undefined) return undefined;
-  const n = Number(raw);
+  // Number() can itself throw — a Symbol, or an object whose valueOf is a
+  // hostile getter — so the conversion is inside the guard. Without this the
+  // module would break its "never throws" promise on data no real caller sends
+  // but a bug report or a unit test might.
+  let n;
+  try {
+    n = Number(raw);
+  } catch (e) {
+    return undefined;
+  }
   return Number.isFinite(n) ? n : undefined;
 }
 

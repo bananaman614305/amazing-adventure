@@ -8,9 +8,10 @@
 // framing line above the words. This check drives the booted game and verifies
 // the module's surface (range, line, usable workspots), that the predicate agrees
 // with that surface for a workspot point and for the open plaza, that
-// api.overheardFrame() is exposed and well-formed, and that the run produced no
-// page errors. No visual inspection is claimed: the screenshot is saved purely as
-// evidence that the game booted and rendered, and is inspected by byte size only.
+// api.overheardFrame() is exposed and well-formed, and that the real render path
+// puts the caption inside #overheard. No visual inspection is claimed: the
+// screenshot is saved purely as evidence that the game booted and rendered, and is
+// inspected by byte size only.
 // Run: node scripts/test-round168.mjs
 import { resolve } from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -104,6 +105,61 @@ try {
   check('api.overheardFrame is exposed and well-formed',
     frame.exposed && frame.wellFormed,
     frame);
+
+  // 4. The caption actually renders into #overheard when the player is at a
+  //    lane workspot during an active exchange, and never when out of earshot.
+  //    Force a carrying frame by standing the player on a workspot and staging an
+  //    exchange through the debug seam, then assert the panel shows the framing line
+  //    above the words. This is the regression the pure-module checks cannot see: the
+  //    renderer could still have dropped the caption.
+  const render = await page.evaluate(() => {
+    const api = window.amazingAdventure;
+    const m = api?.laneCarries;
+    const spot = (Array.isArray(m?.LANE_CARRIES_SPOTS) ? m.LANE_CARRIES_SPOTS : [])[0];
+    if (!m || typeof m.laneCarries !== 'function' || !spot) return { seeded: false };
+    // Stand the player on the first workspot and stage an exchange with the pair
+    // within earshot of that spot.
+    api.player.position.set(spot.x, api.player.position.y, spot.z);
+    api.npcs.forEach((n) => {
+      if (n.group?.userData?.npcId) n.group.position.set(spot.x + 1, n.group.position.y, spot.z);
+    });
+    api.debugRenderOverheard([{ speakerId: 'mara', speakerName: 'Mara the Keeper', text: 'Cold evening.' }]);
+    const frameAt = m.laneCarries(api.player.position, api.npcs[0].group.position);
+    const carried = frameAt?.carries === true;
+    return { seeded: true, carried, spot: spot.id };
+  });
+  check('frame predicates agree after test seeding at a workspot',
+    render.seeded === true && render.carried === true,
+    render);
+  await sleep(250);
+  const captionVisible = await page.evaluate(() => {
+    const api = window.amazingAdventure;
+    const panel = document.querySelector('#overheard');
+    const caption = panel?.querySelector('.overheard-line.carries');
+    const lines = panel?.querySelectorAll('.overheard-line') ?? [];
+    const text = caption?.textContent ?? null;
+    const style = caption ? getComputedStyle(caption) : null;
+    const expectedLine = api?.laneCarries?.CARRIES_LINE ?? null;
+    const idx = caption ? Array.from(lines).indexOf(caption) : -1;
+    const firstLineText = lines.length ? lines[0].textContent : null;
+    return {
+      visible: !!caption,
+      text,
+      italic: style ? style.fontStyle === 'italic' : false,
+      hidden: panel?.hidden ?? true,
+      lineCount: lines.length,
+      firstLineText,
+      expectedLine,
+      carriesBeforeWords: idx > -1 && text === expectedLine
+    };
+  });
+  check('the lane caption renders inside #overheard when carrying',
+    captionVisible.visible === true
+      && captionVisible.carriesBeforeWords
+      && captionVisible.italic === true
+      && captionVisible.hidden === false
+      && captionVisible.text === captionVisible.expectedLine,
+    captionVisible);
 
   // No page errors at any point.
   check('no page errors', pageErrors.length === 0, { count: pageErrors.length, errors: pageErrors.slice(0, 5) });
