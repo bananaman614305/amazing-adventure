@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   noteFrequency, pentatonicNote, PENTATONIC, PHASE_TONES, phaseTone, CUES,
   envelope, cueDuration, clampGain, cueGain, ambienceGain, readPreference,
-  writePreference, createSoundscape, createStepClock, FOOTSTEP, STEP_RATE,
+  writePreference, createSoundscape, createStepClock, FOOTSTEP,
   footstepGain, STEP_MIN_SPEED, laneBedGain, LANE_BED_GAIN, LANE_BED_CUTOFF,
   AUDIO_KEY, MAX_CUE_GAIN, MAX_AMBIENCE_GAIN,
   FOOTSTEP_SURFACES, footstepSurface, laneBedGainAt, MURMUR_OCCLUDED_GAIN
@@ -150,7 +150,7 @@ test('a cue never plays while sound is off', () => {
 // The pure maths above is well covered; these cover the browser-facing object,
 // where the doc comments make promises the code has to keep.
 function recordingContext() {
-  const made = { oscillators: [], gains: [], filters: [], ramps: [], bufferSources: [] };
+  const made = { oscillators: [], gains: [], filters: [], ramps: [], bufferSources: [], panners: [] };
   class Fake {
     constructor() { this.state = 'running'; this.currentTime = 0; this.destination = { name: 'dest' }; this.sampleRate = 44100; }
     createGain() {
@@ -181,6 +181,12 @@ function recordingContext() {
     createBiquadFilter() {
       const node = { type: '', frequency: { value: 0 }, Q: { value: 0 }, connect(t) { node.connectedTo = t; } };
       made.filters.push(node);
+      return node;
+    }
+    // Web Audio's StereoPannerNode: a plain pan AudioParam in [-1, 1].
+    createStereoPanner() {
+      const node = { pan: { value: 0 }, connect(t) { node.connectedTo = t; } };
+      made.panners.push(node);
       return node;
     }
     createBuffer(channels, length, sampleRate) {
@@ -225,6 +231,34 @@ test('stop() really stops: cues cannot play onto a shut-down output', () => {
   const before = made.oscillators.length;
   assert.equal(sound.play('quest'), false, 'a stopped soundscape must not play');
   assert.equal(made.oscillators.length, before, 'and must not create oscillators either');
+});
+
+test('playScaled plays a cue at a caller-chosen gain', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.playScaled('quest', 0.05), true);
+  assert.ok(made.oscillators.length > 0, 'a real oscillator was scheduled');
+});
+
+test('playScaled clamps a loud gain and silences a dead one', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.playScaled('quest', 5), true, 'a huge gain clamps, still plays');
+  assert.equal(sound.playScaled('quest', 0), false, 'a zero gain is silence');
+  assert.equal(sound.playScaled('quest', -3), false, 'a negative gain is silence');
+  assert.equal(sound.playScaled('quest', NaN), false, 'a NaN gain is silence');
+});
+
+test('playScaled is total like play: muted, unstarted, missing cue', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  assert.equal(sound.playScaled('quest', 0.05), false, 'unstarted is silent');
+  sound.start();
+  sound.setEnabled(false);
+  assert.equal(sound.playScaled('quest', 0.05), false, 'muted is silent');
+  assert.equal(sound.playScaled('does-not-exist', 0.05), false, 'a missing cue is silent');
 });
 
 test('the soundscape can be started again after stopping', () => {
@@ -341,6 +375,35 @@ test('resetting a step clock clears the accumulator', () => {
   clock.advance(2, 0.4);
   clock.reset();
   assert.equal(clock.travelled, 0);
+});
+
+test('cadence is distance over stride only: wall-clock time never changes the step count', () => {
+  // Two clocks with identical options must agree on identical advance sequences.
+  const a = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  const b = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  const seqA = [a.advance(2, 0.4), a.advance(2, 0.2), a.advance(2, 0.5)];
+  const seqB = [b.advance(2, 0.4), b.advance(2, 0.2), b.advance(2, 0.5)];
+  assert.deepEqual(seqA, seqB, 'identical options and inputs give identical step counts');
+  assert.equal(a.travelled, b.travelled, 'remainders match too');
+
+  // The same total distance delivered in one chunk vs many must agree.
+  const once = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  const stepsOnce = once.advance(2, 1.0);
+  const chunked = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  let stepsChunked = 0;
+  for (let i = 0; i < 10; i += 1) stepsChunked += chunked.advance(2, 0.1);
+  assert.ok(Math.abs(stepsChunked - stepsOnce) <= 1,
+    `chunking must not change the step count (got ${stepsChunked} vs ${stepsOnce})`);
+  assert.ok(Math.abs(chunked.travelled - once.travelled) < 1e-9,
+    'remainders must agree across chunking');
+
+  // Speed doubles the steps; doubling stride halves them. Exact expectations.
+  const fast = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  assert.equal(fast.advance(4, 1.0), 4, 'doubling speed doubles the steps');
+  const longStride = createStepClock({ stride: 2.0, minSpeed: 0.5 });
+  assert.equal(longStride.advance(4, 1.0), 2, 'doubling stride halves the steps');
+  const ref = createStepClock({ stride: 1.0, minSpeed: 0.5 });
+  assert.equal(ref.advance(2, 1.0), 2, 'the baseline is 2 steps');
 });
 
 test('footstep gain scales with speed but never exceeds the cue ceiling', () => {
@@ -669,4 +732,146 @@ test('a stride argument is accepted and a junk stride changes nothing', () => {
     assert.deepEqual(a.stepLog().entries[0], b.stepLog().entries[0],
       `stride ${String(junk)} must behave like no stride`);
   }
+});
+
+
+// --- Round 163: stereo placement of steps heard from elsewhere --------------
+test('a pan reaches the mixer through a StereoPannerNode and is recorded', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: -0.9 }), true);
+  assert.equal(made.panners.length, 1, 'one panner per scheduled step');
+  assert.equal(made.panners[0].pan.value, -0.9, 'the pan is the caller value, negative left');
+  const entry = sound.stepLog().entries[0];
+  assert.equal(entry.pan, -0.9, 'the log records what was heard');
+  assert.equal(entry.panned, true);
+
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: 0.9 }), true);
+  assert.equal(made.panners[1].pan.value, 0.9, 'positive pan is the right side');
+});
+
+test('a step pan is clamped to hard left/right and junk centres', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const cases = [
+    [5, 1, 'a value past hard right clamps'],
+    [-5, -1, 'a value past hard left clamps'],
+    [NaN, 0, 'NaN centres rather than muting the node'],
+    [Infinity, 0, 'Infinity centres'],
+    ['x', 0, 'a string centres'],
+    [undefined, 0, 'a missing pan leaves the step centred']
+  ];
+  for (const [input, expected, why] of cases) {
+    const before = made.panners.length;
+    assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: input }), true, why);
+    assert.equal(made.panners.length, before + 1);
+    const applied = made.panners[made.panners.length - 1].pan.value;
+    assert.equal(applied, expected, why);
+    assert.equal(sound.stepLog().entries.at(-1).pan, expected, `${why} (log)`);
+  }
+});
+
+test('a context without a stereo panner still plays the step, centred', () => {
+  // Older Safari has no createStereoPanner. A missing spatial cue must cost the
+  // caller nothing: the step still schedules, just without the node.
+  const { Fake, made } = recordingContext();
+  delete Fake.prototype.createStereoPanner;
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const before = made.bufferSources.length;
+  assert.equal(sound.step({ speed: 4.2, walkSpeed: 4.2, pan: -0.7 }), true);
+  const entry = sound.stepLog().entries[0];
+  assert.equal(entry.panned, false, 'no panner existed, and the log says so');
+  assert.equal(entry.pan, 0, 'the recorded pan is the centred one that was actually used');
+  assert.equal(made.bufferSources.length, before + 1, 'the step itself still played');
+});
+
+test('the panner sits between the step gain and the master, not after it', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.step({ speed: 4.2, walkSpeed: 4.2, pan: 0.5 });
+  const panner = made.panners[0];
+  const master = made.gains[0];
+  // The step's own gain node is the last gain pushed during the step; the master
+  // was built back in start(). Following one hop from the panner backwards is the
+  // only way to identify it without depending on push order for everything else.
+  const stepGain = made.gains.find((g) => g.connectedTo === panner);
+  assert.ok(stepGain, 'some node feeds the panner');
+  assert.equal(panner.connectedTo, master, 'the panner feeds the master');
+  assert.notEqual(stepGain, master, 'the master itself must not be panned');
+});
+
+test('laneBedGainAt scales by phase', () => {
+  const point = { x: 10, z: -22 };
+  const day = laneBedGainAt(point, { phase: 'day' });
+  const dusk = laneBedGainAt(point, { phase: 'dusk' });
+  const night = laneBedGainAt(point, { phase: 'night' });
+  assert.ok(Math.abs(day - LANE_BED_GAIN) < 1e-12);
+  assert.ok(Math.abs(dusk - 0.021) < 1e-12);
+  assert.ok(Math.abs(night - 0.0105) < 1e-12);
+  assert.ok(day > dusk && dusk > night);
+  assert.equal(laneBedGainAt(point, { muted: true, phase: 'night' }), 0);
+  assert.equal(laneBedGainAt(point, { phase: 'bogus' }), day);
+  assert.equal(laneBedGainAt(point, { phase: null }), day);
+});
+
+test('laneBedGainAt applies phase to the area fallback', () => {
+  assert.equal(laneBedGainAt(null, { area: 'lane', phase: 'day' }), LANE_BED_GAIN);
+  assert.ok(Math.abs(laneBedGainAt(null, { area: 'lane', phase: 'night' }) - 0.0105) < 1e-12);
+  assert.equal(laneBedGainAt(null, { area: 'plaza', phase: 'night' }), 0);
+});
+
+test('setPhase changes tracked phase even before start', () => {
+  const sound = createSoundscape({ AudioContextClass: null, preference: { enabled: true, volume: 0.7 } });
+  sound.setPhase('night');
+  assert.equal(sound.phase, 'night');
+  sound.setPhase('day');
+  assert.equal(sound.phase, 'day');
+});
+
+test('setPhase is a no-op when phase is unchanged', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.setListenerPosition(10, -22);
+  sound.setArea('lane');
+  const before = made.ramps.length;
+  sound.setPhase('day'); // same as default
+  assert.equal(made.ramps.length, before, 'no bed fade when phase unchanged');
+  sound.stop();
+});
+
+test('the fountain bed is built alongside the lane bed', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.ok(made.bufferSources.length >= 2, 'lane + fountain sources');
+  assert.ok(made.filters.some((f) => f.type === 'bandpass' && f.frequency.value === 900 && f.Q.value === 0.6), 'fountain bandpass filter');
+  sound.stop();
+});
+
+test('stop() tears down the fountain bed too', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const recorded = made.bufferSources.length;
+  assert.ok(recorded >= 2);
+  sound.stop();
+  assert.equal(made.bufferSources[1].stopped, true, 'fountain source stopped');
+  assert.equal(sound.started, false);
+});
+
+test('setPhase fades the fountain bed as well as the lane bed', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.setListenerPosition(10, -22);
+  sound.setArea('lane');
+  const before = made.ramps.length;
+  sound.setPhase('night');
+  assert.ok(made.ramps.length >= before + 2, 'lane + fountain fades');
+  sound.stop();
 });

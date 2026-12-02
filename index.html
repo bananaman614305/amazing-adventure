@@ -148,6 +148,17 @@
     #overheard .overheard-line:last-child { margin-bottom: 0; }
     #overheard .overheard-line b { color: #ffd479; font-weight: 600; }
     #overheard .overheard-line.speaking { color: #fff; }
+    /* This line is the lane speaking, not one of the pair: it explains why the
+       words below reached the player from this spot. Set dimmer and italic so it
+       reads as a caption over the exchange rather than a first speaker, and
+       fenced off from the lines beneath so the two are never merged by the eye. */
+    #overheard .overheard-line.carries {
+      color: #8698ae;
+      font-style: italic;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(134, 152, 174, 0.28);
+    }
 
     #toast-stack {
       position: fixed;

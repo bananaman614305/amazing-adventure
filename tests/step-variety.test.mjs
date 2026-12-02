@@ -258,3 +258,61 @@ test('a non-object first argument is treated exactly like the missing argument',
     assert.deepEqual(stepVariety(junk), empty, `${String(junk)} equals a bare call`);
   }
 });
+// --- rateScale contract: metadata only, consumed by nothing -------------------
+test('rateScale stays within its documented range for every pace, including extremes', () => {
+  const cases = [
+    { speed: 1e6, walkSpeed: 4.2 },
+    { speed: 1e-6, walkSpeed: 4.2 },
+    { speed: 0, walkSpeed: 4.2 },
+    { speed: 4.2, walkSpeed: 4.2, strideLength: 1.35 },
+    { speed: 7, walkSpeed: 4.2, strideLength: 2.5 },
+    { speed: 2, walkSpeed: 4.2, strideLength: 0.5 }
+  ];
+  for (const c of cases) {
+    const v = stepVariety(c);
+    assert.ok(v.rateScale >= STEP_RATE_MIN_SCALE,
+      `rateScale ${v.rateScale} below floor for ${JSON.stringify(c)}`);
+    assert.ok(v.rateScale <= STEP_RATE_MAX_SCALE,
+      `rateScale ${v.rateScale} above ceiling for ${JSON.stringify(c)}`);
+    assert.ok(Number.isFinite(v.rateScale), `rateScale must be finite for ${JSON.stringify(c)}`);
+  }
+  // The reference walk lands exactly on 1.
+  const ref = stepVariety({ speed: STEP_REFERENCE.walkSpeed, walkSpeed: STEP_REFERENCE.walkSpeed, strideLength: STEP_REFERENCE.stride });
+  assert.equal(ref.rateScale, 1, 'rateScale is exactly 1 at the reference walk');
+  assert.equal(ref.pace, 1);
+});
+
+test('rateScale is metadata: no hidden cadence state, result is frozen', () => {
+  // Calling the pure function twice with the same args is byte-identical: there
+  // is no accumulator the caller could be secretly reading timing from.
+  const args = { speed: 5.5, walkSpeed: 4.0, strideLength: 1.7, variant: 1 };
+  const a = stepVariety(args);
+  const b = stepVariety(args);
+  assert.deepEqual(a, b, 'identical inputs give identical steps (no hidden state)');
+  assert.equal(Object.isFrozen(a), true, 'the result is frozen');
+  assert.equal(Object.isFrozen(b), true, 'the result is frozen');
+  // A caller cannot mutate rateScale after the fact.
+  assert.throws(() => { 'use strict'; a.rateScale = 99; }, TypeError);
+});
+
+test('rateScale is metadata: the contract says no consumer may derive timing from it', () => {
+  // rateScale only ever encodes pace: monotone non-decreasing in speed at a
+  // fixed stride, and monotone non-increasing in stride at a fixed speed. If
+  // someone redefines it to mean something else, this fails loudly.
+  // Fixed stride, increasing speed -> non-decreasing rateScale.
+  const speeds = [2, 4.2, 6, 8];
+  let prev = -Infinity;
+  for (const s of speeds) {
+    const v = stepVariety({ speed: s, walkSpeed: 4.2, strideLength: 1.35 });
+    assert.ok(v.rateScale >= prev - 1e-12, `rateScale must not decrease as speed rises (got ${v.rateScale} after ${prev})`);
+    prev = v.rateScale;
+  }
+  // Fixed speed, increasing stride -> non-increasing rateScale.
+  const strides = [0.8, 1.35, 1.8, 2.5];
+  prev = Infinity;
+  for (const st of strides) {
+    const v = stepVariety({ speed: 4.2, walkSpeed: 4.2, strideLength: st });
+    assert.ok(v.rateScale <= prev + 1e-12, `rateScale must not increase as stride rises (got ${v.rateScale} after ${prev})`);
+    prev = v.rateScale;
+  }
+});

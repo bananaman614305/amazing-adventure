@@ -24,7 +24,14 @@ export const REQUIRED_FILES = [
   // The pace/stride maths every footstep reads, pure and importless so both the
   // player's step clock and the NPC walkers can ask the same question.
   'src/step-variety.js',
+  // The stereo placement of a step heard from somewhere else in the square,
+  // shared by the mixer and the NPC-footstep debug hook.
+  'src/step-pan.js',
+  // The warm pools under the lane's bunting lanterns: where each pool sits, how
+  // big it is and the slow shimmer that makes three flames breathe apart.
+  'src/lanternpool.js',
   'src/crowd-murmur.js',
+  'src/fountain-water.js',
   'src/occlusion.js',
   'src/npcs.js',
   'src/skin.js',
@@ -47,6 +54,12 @@ export const REQUIRED_FILES = [
   'src/pickupannounce.js',
   'src/screenannounce.js',
   'src/ambientannounce.js',
+  'src/ambientcue.js',
+  'src/lanecarries.js',
+  'src/lanehelp.js',
+  // The rule for which interactable the hint names when two are in reach: a
+  // one-shot pickup outranks a place action that stays available forever.
+  'src/interactorder.js',
   'src/controlannounce.js',
   'src/dialogueannounce.js',
   'src/helptext.js',

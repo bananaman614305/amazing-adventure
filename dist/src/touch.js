@@ -85,6 +85,7 @@ export function interactLabel(kind) {
     case 'gate': return 'Gate';
     case 'notice': return 'Read';
     case 'lanterns': return 'Light';
+    case 'lend': return 'Help';
     default: return 'Use';
   }
 }

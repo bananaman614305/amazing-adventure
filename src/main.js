@@ -48,9 +48,16 @@ import {
 } from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
 import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
-import { crowdMurmurGain } from './crowd-murmur.js';
+import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
+import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN, FOUNTAIN_MAX_HEAR_DISTANCE } from './fountain-water.js';
 import { murmurOcclusion } from './occlusion.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
+import { stepPan } from './step-pan.js';
+import {
+  lanternPools, lanternPoolStrength, lanternPoolShimmer, lanternPoolLit,
+  lanternPoolAmount, lanternPoolEnabled,
+  LANTERN_POOL_MAX_OPACITY, LANTERN_POOL_SHIMMER_DEPTH
+} from './lanternpool.js';
 import { WALK_SPEED_EXPORT } from './player.js';
 import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
@@ -68,6 +75,13 @@ import {
 import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
+import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
+import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
+import { orderInteractables, interactPriority, ONE_SHOT_KINDS } from './interactorder.js';
+import {
+  LANE_HELP_SPOTS, LANE_HELP_ITEM, laneHelpSpot, laneHelpAt, laneHelpDone,
+  canLendHand, lendHand, spendLaneFavour, laneHelpHint, laneHelpPoint
+} from './lanehelp.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
@@ -461,6 +475,17 @@ function cue(name) {
   // cue actually played so tests are not left asserting on nothing.
   try { return sound.play(name); } catch { return false; }
 }
+
+// The cue table is quiet on purpose; the ambient exchange is even quieter, so it
+// passes a fixed gain down rather than borrowing the table's louder default.
+function cueWithGain(name, gain) {
+  try {
+    // sound.play uses the cue's own gain, so a scaled call needs its own path:
+    // this is a thin overlay that fades the cue's envelope to the requested
+    // level. When audio is off or unstarted it is a no-op, like cue().
+    return sound.playScaled?.(name, gain) ?? sound.play(name);
+  } catch { return false; }
+}
 function syncSoundToggle() {
   const muted = !sound.enabled;
   soundToggle.textContent = muted ? '♪̸' : '♪';
@@ -616,6 +641,22 @@ function ensureFirstEnvironmentMap() {
 }
 const npcs = createNPCs(scene);
 const npcStepState = createNpcStepState(npcs.map((n) => n.id));
+// Round 163: the stereo placement of recent villager steps, for the browser
+// checks. Same ring-and-counter shape as the soundscape's stepLog: the counter
+// never resets so a check can tell "nothing stepped" from "log was cleared".
+const NPC_PAN_LOG_CAP = 32;
+const npcPanLog = [];
+let npcPanCount = 0;
+function noteNpcPan(id, x, z, pan) {
+  npcPanCount += 1;
+  npcPanLog.push(Object.freeze({
+    id: typeof id === 'string' ? id : String(id),
+    x: Number.isFinite(Number(x)) ? Number(x) : 0,
+    z: Number.isFinite(Number(z)) ? Number(z) : 0,
+    pan: Number.isFinite(pan) ? pan : 0
+  }));
+  if (npcPanLog.length > NPC_PAN_LOG_CAP) npcPanLog.shift();
+}
 // Upgrade the cast from procedural figures to the modelled rigs in the
 // background, the same way the plaza props upgrade. Resolves to a count, so
 // tests can tell the truth about which mode actually rendered.
@@ -740,6 +781,11 @@ function syncPhase(force = false) {
   if (environment.paintRoomGlow) environment.paintRoomGlow(environment.phase, nightFraction(clockSeconds));
   if (environment.paintWetStreak) environment.paintWetStreak(environment.phase, nightFraction(clockSeconds));
   if (environment.paintLampHalo) environment.paintLampHalo(environment.phase, nightFraction(clockSeconds));
+  // Round 164: the lane lanterns throw warm pools on the lane floor, driven by
+  // the same night ramp as the window spill; updateLaneDapple then breathes
+  // each pool on its own seeded shimmer clock.
+  if (environment.paintLaneDapple) environment.paintLaneDapple(environment.phase, nightFraction(clockSeconds));
+  if (environment.updateLaneDapple) environment.updateLaneDapple(0);
   if (environment.paintMoonHalo) environment.paintMoonHalo(environment.phase, nightFraction(clockSeconds));
   setNPCRoutine(npcs, phase.id);
   clockPhase.textContent = phase.label;
@@ -1284,6 +1330,23 @@ function interactables() {
     });
   }
 
+  // The lane's working places: the stall, the crates and the barrel. A hand is
+  // lent once per place, ever, so the entry is pushed only when the player is
+  // actually within reach of a workspot -- an area with no reachable spot must
+  // not offer a phantom interaction, and laneHelpHint returns '' for one, which
+  // would render as a blank prompt. The distance is measured to the spot the
+  // player is at (the one laneHelpAt returned), not to a fixed point, so the
+  // hint sorts truthfully against the other interactables.
+  const helpSpot = laneHelpAt(player.position);
+  if (helpSpot) {
+    list.push({
+      kind: 'lend',
+      distance: Math.hypot(helpSpot.x - player.position.x, helpSpot.z - player.position.z),
+      label: laneHelpHint(state, player.position),
+      run: () => performLendHand()
+    });
+  }
+
   // The wick round's hotspot: the plaza lanterns, trimmed at dusk. It answers
   // at any hour so a player who walks up at noon is told why there is nothing
   // to trim rather than finding an inert lantern.
@@ -1297,8 +1360,12 @@ function interactables() {
     });
   }
 
-  list.sort((a, b) => a.distance - b.distance);
-  return list;
+  // Order by the rule in interactorder.js, not by distance alone: a one-shot
+  // world pickup (the brass key, the toll ledger) outranks a place action that
+  // stays available forever. Round 169's barrel work spot sat closer to the
+  // ledger's nook than the ledger did, so distance alone hid the pickup behind
+  // a chore that could never be missed.
+  return orderInteractables(list);
 }
 
 /**
@@ -1347,6 +1414,38 @@ function performWicksTrim() {
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
     refreshHUD();
     autoSave();
+  }
+  return result;
+}
+
+/**
+ * Lend a hand at one of the lane's working places, from the interaction to the
+ * screen. Same shape as the lamp and wick rounds: the interactable and the
+ * exposed test hook run the same code rather than two copies that can drift.
+ */
+function performLendHand() {
+  // The help's own sentence names the place and what was done there, but it
+  // cannot know the standing the act moved, so the reputation diff is spoken on
+  // top of it exactly as the lamp and wick rounds do.
+  const before = snapshotForAnnouncements();
+  const result = lendHand(state, player.position);
+  if (result.changed) {
+    // A hand costs the stretch of day up to the next phase -- the same currency
+    // the bench and the work board spend -- so the act itself is what moves the
+    // clock, and the new phase has to be painted in the same tick.
+    clockSeconds = nextPhaseStart(clockSeconds);
+    syncPhase(true);
+    cue('work');
+    toast(result.message);
+    announce(result.message);
+    announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
+    refreshHUD();
+    autoSave();
+  } else {
+    // A returning player is told why the place has gone quiet rather than being
+    // left with a prompt that silently refuses them.
+    toast(result.message);
+    announce(result.message);
   }
   return result;
 }
@@ -1946,6 +2045,16 @@ const ambient = {
   finished: false
 };
 
+// The lane-framing decision from the last time the panel rendered, so a browser
+// check can ask what the player would actually see rather than recomputing it.
+// Reset to the all-false answer whenever the panel hides.
+let overheardFrame = { carries: false, line: '', spot: null };
+// Whether the framing line has already been sent to the live region for the
+// current exchange. The panel re-renders on every line, but the frame is the
+// setting rather than the words, so a screen reader should hear it once when it
+// first applies instead of before each line.
+let framingSpoken = false;
+
 function ambientBusyIds() {
   return ambient.lines.length ? ambient.speakerIds : [];
 }
@@ -1956,12 +2065,16 @@ function resetAmbient() {
   ambient.speakerIds = [];
   ambient.spokenIndex = -1;
   ambient.finished = false;
+  framingSpoken = false;
   ambientElHide();
 }
 
 function ambientElHide() {
   overheardEl.hidden = true;
   overheardLines.innerHTML = '';
+  // Nothing is on screen, so nothing is being framed. A debug read should not
+  // report a stale lane line for a panel the player cannot see.
+  overheardFrame = { carries: false, line: '', spot: null };
 }
 
 /** Starts an exchange between the pair ambient.js picks for this moment. */
@@ -2003,6 +2116,15 @@ function maybeStartAmbient(dt) {
   ambient.finished = false;
   ambient.timer = 0;
   noteExchange(state, pair.a.id, pair.b.id);
+  // A hearing player gets a marker too, not just the screen reader. The pair is
+  // silent in the soundscape otherwise, so a soft cue says "two people are
+  // talking" without pretending to be either voice. It only fires when the
+  // player is inside the same earshot the words use, so the sound and the text
+  // can never disagree about whether the exchange is audible.
+  if (canAmbientCue(pair.a.position, player.position, AMBIENT_CUE_RANGE)) {
+    const gain = AMBIENT_CUE_GAIN;
+    cueWithGain(AMBIENT_CUE, gain);
+  }
   renderAmbient();
 }
 
@@ -2102,8 +2224,25 @@ function renderAmbient() {
     speakAmbientThrough(current, false);
     return;
   }
+  // Whether the words are being said where the player is standing. The overheard
+  // panel already fires on distance alone, so the lane's own working places never
+  // entered into it; this frames the same words as the lane's talk when the
+  // player is at one of them. Kept to a single line so it reads as the setting,
+  // not as another speaker, and computed from the current speaker's position so
+  // it can never disagree with what the panel is actually showing.
+  const frame = laneCarries(player.position, ambientSpeakerPosition(current));
+  overheardFrame = frame;
+  const frameLine = frame.carries
+    ? `<div class="overheard-line carries">${escapeHtml(frame.line)}</div>`
+    : '';
+  // Speak the framing once per exchange: it describes the setting the words are
+  // spoken in, so repeating it before every line would bury the words it frames.
+  if (frame.carries && !framingSpoken) {
+    framingSpoken = true;
+    announce(frame.line, { urgent: false });
+  }
   overheardEl.hidden = false;
-  overheardLines.innerHTML = ambient.lines
+  overheardLines.innerHTML = frameLine + ambient.lines
     .slice(0, current + 1)
     .map((entry, index) => `<div class="overheard-line${index === current ? ' speaking' : ''}"><b>${escapeHtml(entry.speakerName)}</b> — ${escapeHtml(entry.text)}</div>`)
     .join('');
@@ -2165,6 +2304,10 @@ function frame() {
 
   clockSeconds = wrapClock(clockSeconds + dt);
   syncPhase();
+  // Round 164: breathe the lane pools on their seeded shimmer clock. Done here,
+  // outside syncPhase(), so a dt that is only in scope in frame() is used and
+  // the non-frame syncPhase() call sites (boot, setClock) stay safe.
+  if (environment.updateLaneDapple) environment.updateLaneDapple(dt);
   // Fog follows a smooth curve over the whole cycle rather than the per-phase
   // constants applyPhase() installs, so the distance haze never steps at a
   // phase boundary. applyPhase() still sets the baseline (so a single forced
@@ -2270,8 +2413,14 @@ function frame() {
       stride: NPC_STEP_STRIDE,
       minSpeed: NPC_STEP_MIN_SPEED
     });
+    const listenerSpot = { x: player.position.x, z: player.position.z };
     for (const ev of npcStepEvents) {
       if (ev.gainScale <= 0) continue;
+      // Stereo placement from the same pure module the debug hook reads, so the
+      // check and the mixer cannot disagree. The yaw is the player's facing, not
+      // the camera's pitch-adjusted look, because a head tilted down should not
+      // move a villager across the stereo field.
+      const placement = stepPan(listenerSpot, { x: ev.x, z: ev.z }, player.yaw);
       sound.step({
         speed: ev.speed,
         walkSpeed: ev.walkSpeed,
@@ -2282,8 +2431,10 @@ function frame() {
         // same square because the pure maths sees the same numbers both ways.
         stride: ev.stride,
         surface: ev.surface,
-        gainScale: ev.gainScale
+        gainScale: ev.gainScale,
+        pan: placement.pan
       });
+      noteNpcPan(ev.id, ev.x, ev.z, placement.pan);
     }
   }
   checkDuskWatch();
@@ -2443,7 +2594,96 @@ window.amazingAdventure = {
   surfaceAt,
   npcFootsteps: {
     state: () => npcStepState,
-    config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED })
+    config: () => ({ stride: NPC_STEP_STRIDE, minSpeed: NPC_STEP_MIN_SPEED }),
+    // Debug hooks for the stereo checks (Round 163). panOf answers "where would a
+    // sound at this world point sit for the player right now", from the same pure
+    // stepPan the frame loop uses, so a check can compare a real scheduled step
+    // against the maths without starting audio. Total: junk reports 0.
+    panOf: (x, z) => {
+      try {
+        return stepPan({ x: player.position.x, z: player.position.z }, { x, z }, player.yaw).pan;
+      } catch { return 0; }
+    },
+    // The most recent villager steps and the pan each was given. Only steps that
+    // really reached the mixer are recorded, and only when sound has started, so
+    // an empty log means "no villager stepped audibly", not "panning is off".
+    panLog: () => ({ count: npcPanCount, entries: npcPanLog.slice() })
+  },
+  // The pure stereo maths itself, for a check that wants to compare the hook
+  // above against the module rather than against a hard-coded number.
+  stepPan: (listener, source, yaw) => stepPan(listener, source, yaw),
+  // Round 164: the pure lane-lantern pool maths, for a browser check that wants
+  // to compare the painted field against the module rather than a constant.
+  lanternPool: {
+    lanternPools,
+    lanternPoolStrength,
+    lanternPoolShimmer,
+    lanternPoolLit,
+    lanternPoolAmount,
+    lanternPoolEnabled,
+    LANTERN_POOL_MAX_OPACITY,
+    LANTERN_POOL_SHIMMER_DEPTH
+  },
+  // Round 165: the pure plaza-fountain water bed maths, for a browser check
+  // that wants to compare the hook against the module rather than a constant.
+  fountainWater: {
+    fountainWaterGain,
+    fountainWaterPhaseGain,
+    FOUNTAIN_MAX_GAIN,
+    FOUNTAIN_MAX_HEAR_DISTANCE
+  },
+  // Round 167: the pure audible-cue rule for overheard exchanges, so a browser
+  // check can compare the hook against the module rather than a constant.
+  ambientCue: {
+    canAmbientCue,
+    AMBIENT_CUE,
+    AMBIENT_CUE_GAIN,
+    AMBIENT_CUE_RANGE
+  },
+  // Round 168: the lane-workspot framing rule for overheard words, plus the
+  // decision from the panel's last render, so a browser check can compare the
+  // hook against the module without guessing.
+  laneCarries: {
+    laneCarries,
+    CARRIES_LINE,
+    CARRIES_RANGE,
+    LANE_CARRIES_SPOTS
+  },
+  // Round 169: the lane-help rule and its state mutators, exposed so a browser
+  // check drives the same functions the player does rather than copies of them.
+  laneHelp: {
+    LANE_HELP_SPOTS,
+    LANE_HELP_ITEM,
+    laneHelpSpot,
+    laneHelpAt,
+    laneHelpDone,
+    canLendHand,
+    lendHand,
+    spendLaneFavour,
+    laneHelpHint,
+    laneHelpPoint,
+    hint: () => laneHelpHint(state, player.position)
+  },
+  // Round 170: the ordering rule itself, so a check can ask the live game why
+  // the hint named what it did instead of re-implementing the sort.
+  interactOrder: {
+    ONE_SHOT_KINDS,
+    interactPriority,
+    orderInteractables
+  },
+  overheardFrame: () => ({ ...overheardFrame }),
+  // Test-only seam: stage a known ambient exchange and render it through the real
+  // panel path, so a browser check can assert that the lane caption actually lands
+  // in the DOM without waiting on the real conversation scheduler. Not part of the
+  // public gameplay surface.
+  debugRenderOverheard: (lines) => {
+    ambient.lines = Array.isArray(lines) ? lines : [];
+    ambient.speakerIds = ambient.lines.length ? [ambient.lines[0].speakerId] : [];
+    ambient.index = 0;
+    ambient.spokenIndex = -1;
+    ambient.finished = false;
+    ambient.timer = 0;
+    renderAmbient();
   },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
@@ -2537,7 +2777,10 @@ window.amazingAdventure = {
     get enabled() { return sound.enabled; },
     get started() { return sound.started; },
     get phase() { return sound.phase; },
+    stop: () => { try { sound.stop(); return true; } catch { return false; } },
+    volume: () => { try { return sound.volume(); } catch { return 0.7; } },
     play: (name) => cue(name),
+    playScaled: (name, gain) => { try { return sound.playScaled?.(name, gain); } catch { return false; } },
     step: (opts) => { try { return sound.step(opts); } catch { return false; } },
     get area() { return sound.area; },
     setArea: (area) => { try { return sound.setArea(area); } catch { return null; } },
@@ -2571,22 +2814,44 @@ window.amazingAdventure = {
     // module never throws out of here, it reports 0.
     crowdMurmur: {
       // The lane-bed gain at the player's spot before the master volume:
-      // distance falloff from crowd-murmur.js times the north wall's occlusion
-      // from occlusion.js, the same two factors audio.js's laneBedGainAt
-      // multiplies. The distance call omits the lane rectangle and the ceiling,
-      // which crowd-murmur.js defaults to exactly LANE and its own 0.03 cap, so
-      // the product is laneBedGainAt's answer at volume 1. Behind the wall it is
-      // the distance gain scaled down, never silenced.
+      // distance falloff from crowd-murmur.js times the phase gain for the current
+      // clock phase (day/dusk/night) times the north wall's occlusion from
+      // occlusion.js, the same three factors audio.js's laneBedGainAt multiplies.
+      // The distance call omits the lane rectangle and the ceiling, which
+      // crowd-murmur.js defaults to exactly LANE and its own 0.03 cap, so the
+      // product is laneBedGainAt's answer at volume 1. Behind the wall it is the
+      // distance gain scaled down, never silenced.
       gain: () => {
         try {
-          const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled });
+          const distanceGain = crowdMurmurGain(player.position.x, player.position.z, { muted: !sound.enabled, phase: sound.phase });
           return distanceGain * murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
         } catch { return 0; }
+      },
+      // Just the current phase scalar, so a check can read the phase factor
+      // without depending on position or occlusion.
+      phase: () => {
+        try {
+          return murmurPhaseGain(sound.phase);
+        } catch { return 1; }
       },
       // Just the wall factor, so a check can tell "far away" from "behind stone".
       occlusion: () => {
         try {
           return murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 1; }
+      }
+    },
+    // Debug hook: the plaza fountain's water bed gain at the player's spot, from
+    // the same pure module. Total: never throws, reports 0 on a broken position.
+    fountainWater: {
+      gain: () => {
+        try {
+          return fountainWaterGain(player.position.x, player.position.z, { muted: !sound.enabled, phase: sound.phase });
+        } catch { return 0; }
+      },
+      phase: () => {
+        try {
+          return fountainWaterPhaseGain(sound.phase);
         } catch { return 1; }
       }
     },

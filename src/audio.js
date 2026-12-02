@@ -9,10 +9,15 @@
 //     in a browser, behind a user gesture, because browsers block audio that
 //     starts on its own.
 
-import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE } from './crowd-murmur.js';
+import { crowdMurmurGain, MURMUR_MAX_HEAR_DISTANCE, murmurPhaseGain } from './crowd-murmur.js';
+import {
+  fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN,
+  FOUNTAIN_MAX_HEAR_DISTANCE as FOUNTAIN_WATER_MAX_HEAR_DISTANCE
+} from './fountain-water.js';
 import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
 import { stepVariety } from './step-variety.js';
+import { stepPan } from './step-pan.js';
 
 // The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
 // loud the lane crowd is from where the player stands, fading with distance.
@@ -20,6 +25,7 @@ import { stepVariety } from './step-variety.js';
 // re-exports the horizon so tests and callers can read it without a second
 // import.
 export { MURMUR_MAX_HEAR_DISTANCE };
+export { FOUNTAIN_WATER_MAX_HEAR_DISTANCE };
 
 // Round 159: the plaza's north wall sits between most of the plaza and the lane,
 // so straight-line distance alone overstates the crowd bed behind it. occlusion.js
@@ -137,15 +143,16 @@ export function laneBedGain(area, muted, volume = 1) {
  */
 export function laneBedGainAt(listener, opts = {}) {
   const o = (opts && typeof opts === 'object') ? opts : {};
-  const { muted = false, volume = 1, area = 'lane' } = o;
+  const { muted = false, volume = 1, area = 'lane', phase = 'day' } = o;
   if (!listener || !Number.isFinite(Number(listener.x)) || !Number.isFinite(Number(listener.z))) {
-    return laneBedGain(area, muted, volume);
+    return clampGain(laneBedGain(area, muted, volume) * murmurPhaseGain(phase), MAX_AMBIENCE_GAIN);
   }
   const distanceGain = crowdMurmurGain(listener.x, listener.z, {
     muted,
     volume,
     lane: LANE,
-    maxGain: MAX_AMBIENCE_GAIN
+    maxGain: MAX_AMBIENCE_GAIN,
+    phase
   });
   // Occlusion multiplies the already-clamped distance gain, so the result can
   // only get quieter. Both factors are totals, so this stays finite for every
@@ -206,9 +213,10 @@ export function footstepSurface(surface) {
   return FOOTSTEP_SURFACES.plaza;
 }
 
-/** Walk cadence in steps per second; running is quicker, not just faster. */
-export const STEP_RATE = { walk: 1.9, run: 2.7 };
-
+// Cadence is distance-driven (see createStepClock below), so there is no
+// separate steps-per-second table here: a time-based rate layer would count the
+// same pace twice, once through the clock and once through the rate. Removed
+// STEP_RATE on that audit; nothing in the game or its tests consumed it.
 /** Speeds under this are the damping tail, not walking: no steps for them. */
 export const STEP_MIN_SPEED = 0.6;
 
@@ -307,6 +315,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   let master = null;
   let drone = null;
   let bed = null;
+  let fountainBed = null;
   let enabled = preference?.enabled ?? true;
   let volume = preference?.volume ?? 0.7;
   let currentPhase = 'day';
@@ -323,7 +332,25 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
    * disagree about which rule is in force.
    */
   function bedGain() {
-    return laneBedGainAt(listener, { muted: !enabled, volume, area: currentArea });
+    return laneBedGainAt(listener, { muted: !enabled, volume, area: currentArea, phase: currentPhase });
+  }
+
+  /**
+   * The fountain water bed gain for the current state. Position-driven when we
+   * know the listener (full near the fountain at (0,0), fading with distance),
+   * otherwise the area rule: audible in the plaza, silent in the lane. Phase
+   * scaling is inside the pure module.
+   */
+  function fountainBedGain() {
+    if (!listener || !Number.isFinite(Number(listener.x)) || !Number.isFinite(Number(listener.z))) {
+      if (currentArea !== 'plaza') return 0;
+      return clampGain(FOUNTAIN_MAX_GAIN * clampGain(volume, 1) * fountainWaterPhaseGain(currentPhase), MAX_AMBIENCE_GAIN);
+    }
+    return clampGain(fountainWaterGain(listener.x, listener.z, {
+      muted: !enabled,
+      volume,
+      phase: currentPhase
+    }), MAX_AMBIENCE_GAIN);
   }
 
   /**
@@ -337,6 +364,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     if (!Number.isFinite(nx) || !Number.isFinite(nz)) return listener;
     listener = { x: nx, z: nz };
     if (ctx && bed && started) fade(bed.gain, bedGain(), 0.3);
+    if (ctx && fountainBed && started) fade(fountainBed.gain, fountainBedGain(), 0.3);
     return listener;
   }
 
@@ -403,6 +431,29 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     return { gain, source, filter };
   }
 
+  /** A gentle, brighter filtered-noise bed for the plaza fountain's running water. */
+  function buildFountainBed() {
+    if (!ctx || typeof ctx.createBufferSource !== 'function') return null;
+    const buffer = getNoiseBuffer();
+    if (!buffer) return null;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    // Higher and wider than the lane bed so the water reads as splashing
+    // rather than the low market rumble.
+    filter.frequency.value = 900;
+    filter.Q.value = 0.6;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    try { source.start(); } catch { return null; }
+    return { gain, source, filter };
+  }
+
   function fade(node, to, seconds = 1.2) {
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -442,6 +493,29 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   const stepEntries = [];
   let stepCount = 0;
 
+  /**
+   * Stops the drone oscillators and both looping bed sources, and drops every
+   * node reference so nothing keeps scheduling onto a "stopped" world. The
+   * AudioContext itself is not closed: start() can still resume from where it
+   * left off, so this is a guest gesture to silence the world, not a browser
+   * reset. Internal so the return-object stop() is a thin guard.
+   */
+  function audioStop() {
+    if (drone) {
+      try { drone.oscA.stop(); drone.oscB.stop(); } catch { /* already stopped */ }
+    }
+    if (bed) {
+      try { bed.source.stop(); } catch { /* already stopped */ }
+    }
+    if (fountainBed) {
+      try { fountainBed.source.stop(); } catch { /* already stopped */ }
+    }
+    drone = null;
+    bed = null;
+    fountainBed = null;
+    started = false;
+  }
+
   return {
     get enabled() { return enabled; },
     get started() { return started; },
@@ -457,21 +531,15 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       fade(drone.gain, enabled ? phaseTone(currentPhase).gain : 0, 1.6);
       bed = buildBed();
       if (bed) fade(bed.gain, bedGain(), 1.6);
+      fountainBed = buildFountainBed();
+      if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 1.6);
       started = true;
       return true;
     },
 
     stop() {
       if (!ctx) return;
-      if (drone) {
-        try { drone.oscA.stop(); drone.oscB.stop(); } catch { /* already stopped */ }
-      }
-      if (bed) {
-        try { bed.source.stop(); } catch { /* already stopped */ }
-      }
-      drone = null;
-      bed = null;
-      started = false;
+      audioStop();
     },
 
     setEnabled(on) {
@@ -482,6 +550,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (!ctx || !master) return enabled;
       master.gain.setTargetAtTime(enabled ? clampGain(volume, 1) : 0, ctx.currentTime, 0.08);
       if (bed) fade(bed.gain, bedGain(), 0.3);
+      if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 0.3);
       return enabled;
     },
 
@@ -491,13 +560,21 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       volume = clampGain(next, 1);
       if (ctx && master && enabled) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.08);
       if (ctx && bed && enabled) fade(bed.gain, bedGain(), 0.3);
+      if (ctx && fountainBed && enabled) fade(fountainBed.gain, fountainBedGain(), 0.3);
       return volume;
     },
 
-    /** Follows the day cycle: the drone shifts root and level with the phase. */
+    /** Follows the day cycle: the drone shifts root and level with the phase,
+     *  and the lane bed fades to its phase-scaled gain so the market crowd is
+     *  quieter at dusk and much quieter at night. */
     setPhase(phase) {
       if (phase === currentPhase) return;
       currentPhase = phase;
+      // Fade the bed even when the audio graph has not started yet, so a phase
+      // change before start() is still reflected by the tracked phase on the
+      // next start()/bedGain() call. When the bed node exists, fade it now.
+      if (ctx && bed && started) fade(bed.gain, bedGain(), 0.8);
+      if (ctx && fountainBed && started) fade(fountainBed.gain, fountainBedGain(), 0.8);
       if (!ctx || !drone) return;
       const tone = phaseTone(phase);
       setTimeout(() => {
@@ -522,6 +599,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       currentArea = area || currentArea;
       if (!ctx || !bed || !started) return currentArea;
       fade(bed.gain, bedGain(), 1.0);
+      if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 1.0);
       return currentArea;
     },
 
@@ -562,8 +640,16 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
      * npcStepGainScale(distance) so a far walker is faint and one across the
      * plaza is silent. Values above 1 clamp to 1, so no caller can raise a step
      * above the ceiling; a broken value falls back to 1.
+     * `pan` places the step in the stereo field, negative left, positive right
+     * (the StereoPannerNode convention). Default 0, centred, which is right for
+     * the player's own feet -- the listener never hears their own steps off to
+     * one side. NPC callers pass stepPan(...).pan so a villager on the player's
+     * left is heard on the left. A broken or non-finite value is centred rather
+     * than throwing. The pan is a plain constant per step, not an automatable
+     * curve: a footstep is ~0.16 s, shorter than a head turn, so interpolating
+     * across it would only smear the transient.
      */
-    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1, stride = 0 } = {}) {
+    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1, stride = 0, pan = 0 } = {}) {
       if (!enabled || !ctx || !master || !started) return false;
       if (typeof ctx.createBufferSource !== 'function') return false;
       const buffer = getNoiseBuffer();
@@ -601,9 +687,26 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.linearRampToValueAtTime(gainValue, now + FOOTSTEP.attack);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + FOOTSTEP.attack + FOOTSTEP.length + FOOTSTEP.release);
+      // The pan is clamped here rather than trusted from the caller: a NaN would
+      // silently mute the node on some implementations, and a value outside
+      // -1..1 means nothing. A context without a stereo panner (older Safari, and
+      // every unit-test fake) is a real possibility, so the graph falls back to
+      // the centred path instead of dropping the step.
+      const panRaw = Number(pan);
+      const panValue = Number.isFinite(panRaw) ? Math.max(-1, Math.min(1, panRaw)) : 0;
+      const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+      if (panner) panner.pan.value = panValue;
+      // Without a panner the step is centred whether or not a pan was asked for,
+      // so the log records the centred value rather than the request.
+      const appliedPan = panner ? panValue : 0;
       source.connect(filter);
       filter.connect(gain);
-      gain.connect(master);
+      if (panner) {
+        gain.connect(panner);
+        panner.connect(master);
+      } else {
+        gain.connect(master);
+      }
       // Start at a random offset so consecutive steps never reuse the same
       // slice of noise; the buffer is a full second, the step is ~0.16 s.
       const offset = Math.random() * Math.max(0, (buffer.duration || 1) - 0.3);
@@ -628,6 +731,10 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
         gainScale: finiteOrNull(v.gainScale),
         cutoff: finiteOrNull(filter.frequency.value),
         gain: finiteOrNull(gainValue),
+        // The pan actually applied, after the clamp: evidence reads what was
+        // heard, so a junk input is recorded as the centred 0 it became.
+        pan: appliedPan,
+        panned: panner !== null,
         surface: typeof surface === 'string' ? surface : null
       }));
       if (stepEntries.length > STEP_LOG_CAP) stepEntries.shift();
@@ -648,7 +755,46 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       stepEntries.length = 0;
     },
 
-    /** Plays one of CUES. Silently does nothing if sound is off or unstarted. */
+    /** The soundscape's stored volume (0..1); debug read. */
+    volume() { return volume; },
+
+    /**
+     * A cue at a caller-chosen gain, for the ambient exchange's quiet marker.
+     * The whole soundscape stays quiet on purpose; the ambience is even quieter,
+     * so it scales the envelope rather than borrowing the table's louder
+     * default. Total: a missing cue, muted, or unstarted context is silent.
+     */
+    playScaled(name, gain) {
+      const cue = CUES[name];
+      if (!cue || !enabled || !ctx || !master || !started) return false;
+      if (ctx.state === 'suspended') ctx.resume?.();
+      const level = clampGain(Number(gain), MAX_CUE_GAIN);
+      if (level <= 0) return false;
+      const tone = phaseTone(currentPhase);
+      const midi = pentatonicNote(tone.root + 24, cue.degree);
+      const freq = noteFrequency(midi);
+      const env = envelope(level);
+      const now = ctx.currentTime;
+      const gainNode = ctx.createGain();
+      gainNode.gain.setValueAtTime(0.0001, now);
+      gainNode.gain.linearRampToValueAtTime(env.peak, now + env.attack);
+      gainNode.gain.linearRampToValueAtTime(env.peak * 0.6, now + env.attack + env.hold);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + env.attack + env.hold + cue.length + env.release);
+      gainNode.connect(master);
+      for (const [multiple, partialLevel] of cue.partials) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq * multiple;
+        const partialGain = ctx.createGain();
+        partialGain.gain.value = partialLevel;
+        osc.connect(partialGain);
+        partialGain.connect(gainNode);
+        osc.start(now);
+        osc.stop(now + cueDuration(cue) + 0.05);
+      }
+      return true;
+    },
+
     play(name) {
       const cue = CUES[name];
       // `started` is part of this contract, not just a convenience flag: after

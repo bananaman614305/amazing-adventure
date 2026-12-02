@@ -15,7 +15,8 @@ export const ITEMS = {
   keeper_receipt: { name: 'Keeper’s Receipt', description: 'Mara’s mark, dated and countersigned. Proof the plaza took the arrears in full.' },
   keeper_note: { name: 'Keeper’s Note', description: 'Mara’s writing, forgiving the lane’s arrears this quarter. Wren will not like the reason.' },
   night_order: { name: 'Night Order', description: 'Oswin’s paper chit for two lanterns before the moon is up, signed in his own hand.' },
-  rope: { name: 'Coil of Rope', description: 'Oswin’s good hemp rope. Strong enough to hold a gate shut.' }
+  rope: { name: 'Coil of Rope', description: 'Oswin’s good hemp rope. Strong enough to hold a gate shut.' },
+  lane_favour: { name: 'Lane Favour', description: 'A knot of dyed cord from the market lane. Someone there owes you a small kindness.' }
 };
 
 export const QUEST_ORDER = ['lanterns', 'key', 'cheer', 'toll', 'ledger', 'arrears', 'nightlight'];
