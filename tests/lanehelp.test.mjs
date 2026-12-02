@@ -106,7 +106,9 @@ test('options are guarded: null, a throwing getter and a junk range cannot throw
   // the default reach (radius 1.5 + 0.9) but outside the prop's own radius.
   assert.equal(laneHelpAt({ x: stall.x + 1.6, z: stall.z })?.id, 'stall');
   assert.equal(laneHelpAt({ x: stall.x + 1.6, z: stall.z }, { range: -1 }), null);
-  assert.doesNotThrow(() => lendHand(state, stall, hostile));
+  // A hostile options bag must not throw; the help itself will go through on the
+  // default reach, so this uses a throwaway state rather than the one above.
+  assert.doesNotThrow(() => lendHand(createInitialState(), stall, hostile));
 });
 
 test('laneHelpPoint resolves the point from lanecarries, or null when it is gone', () => {
@@ -311,4 +313,147 @@ test('determinism: the same calls from a fresh state produce identical messages'
     return { messages, trade: reputation(state, 'trade'), keepers: reputation(state, 'keepers') };
   };
   assert.deepEqual(run(), run());
+});
+
+// --- Regressions from the second independent review -------------------------
+// The four blocks below are the defects that review found in the first draft of
+// this module. They are kept as tests rather than as a note because each one was
+// a promise the module's header made and did not keep: a payment that cannot be
+// recorded must not happen at all, a corrupt table must not throw out of a prompt
+// that is rebuilt every frame, and a place must never be farmed for standing.
+
+test('a flags table that cannot be written refuses the help instead of farming standing', () => {
+  const stall = spotPoint('stall');
+
+  // Frozen: the write silently fails in sloppy mode and throws in strict mode.
+  const frozen = createInitialState();
+  Object.freeze(frozen.flags);
+  assert.equal(canLendHand(frozen, stall).ok, false, 'the prompt must agree with the action');
+  assert.doesNotThrow(() => lendHand(frozen, stall));
+  assert.equal(lendHand(frozen, stall).changed, false);
+
+  // Non-writable property that already exists on the flags table.
+  const locked = createInitialState();
+  Object.defineProperty(locked.flags, laneHelpFlag('stall'), {
+    value: undefined, writable: false, enumerable: true, configurable: false
+  });
+  assert.equal(canLendHand(locked, stall).ok, false);
+  const refused = lendHand(locked, stall);
+  assert.equal(refused.changed, false);
+  assert.equal(refused.advanceTime, false);
+  assert.ok(refused.message.length > 0, 'a refusal still says something');
+
+  // Fifty attempts must leave standing and the pack exactly where they started.
+  for (const broken of [frozen, locked]) {
+    for (let i = 0; i < 50; i += 1) {
+      try { lendHand(broken, stall); } catch (e) { assert.fail(`attempt ${i} threw: ${e.message}`); }
+    }
+    assert.equal(reputation(broken, 'trade'), 0, 'no standing is farmed from an unrecordable help');
+    assert.equal(reputation(broken, 'keepers'), 0);
+    assert.equal(hasItem(broken, LANE_HELP_ITEM), false, 'and no token is minted');
+  }
+});
+
+test('a lying Proxy flags table rolls the payment back rather than paying unrecorded', () => {
+  // The descriptor probe says "extensible" but the set trap throws: the flag does
+  // not stick, so the standing and the token must be put back exactly.
+  const flags = new Proxy({}, {
+    getOwnPropertyDescriptor() { return undefined; },
+    set() { throw new Error('set boom'); }
+  });
+  const state = createInitialState();
+  state.flags = flags;
+  let result;
+  assert.doesNotThrow(() => { result = lendHand(state, spotPoint('stall')); });
+  assert.equal(result.changed, false);
+  assert.equal(result.advanceTime, false);
+  assert.equal(reputation(state, 'trade'), 0, 'the paid standing is restored');
+  assert.equal(reputation(state, 'keepers'), 0, 'including the rival reaction');
+  assert.equal(hasItem(state, LANE_HELP_ITEM), false, 'the token is taken back');
+});
+
+test('a hostile entry in the mutable LANE_HELP_SPOTS table degrades to the safe answer', () => {
+  const stall = spotPoint('stall');
+  const hostileEntries = [
+    { get id() { throw new Error('id boom'); } },
+    { id: 'stall', get name() { throw new Error('name boom'); }, factionId: 'trade', rivals: [], line: 'x'.repeat(20) },
+    { id: 'stall', name: 'n', factionId: 'trade', rivals: [], get line() { throw new Error('line boom'); } },
+    { id: 'stall', name: 'n', get factionId() { throw new Error('faction boom'); }, rivals: [], line: 'x'.repeat(20) },
+    { id: 'stall', name: 'n', factionId: 'trade', get rivals() { throw new Error('rivals boom'); }, line: 'x'.repeat(20) },
+    { id: 'stall', name: 'n', factionId: 'trade', rivals: [null], line: 'x'.repeat(20) },
+    { id: 'stall', name: 'n', factionId: 'trade', rivals: [{ get id() { throw new Error('rival boom'); } }], line: 'x'.repeat(20) },
+    // A well-formed entry naming a faction the game does not have would reach
+    // factions.changeReputation and throw there, so it is not a usable place.
+    { id: 'stall', name: 'n', factionId: 'no-such-faction', rivals: [], line: 'x'.repeat(20) },
+    { id: 'stall', name: 'n', factionId: 'trade', rivals: [{ id: 'no-such-faction', delta: -1 }], line: 'x'.repeat(20) },
+    new Proxy({}, { get() { throw new Error('proxy get'); }, ownKeys() { throw new Error('proxy keys'); } }),
+    null, 'x', 7, []
+  ];
+  const length = LANE_HELP_SPOTS.length;
+  try {
+    for (const entry of hostileEntries) {
+      LANE_HELP_SPOTS.push(entry);
+      const state = createInitialState();
+      assert.doesNotThrow(() => laneHelpSpot('stall'), 'laneHelpSpot must not throw');
+      assert.doesNotThrow(() => laneHelpAt(stall), 'laneHelpAt must not throw');
+      assert.doesNotThrow(() => laneHelpHint(state, stall), 'laneHelpHint must not throw');
+      assert.doesNotThrow(() => canLendHand(state, stall), 'canLendHand must not throw');
+      assert.doesNotThrow(() => lendHand(state, stall), 'lendHand must not throw');
+      // The malformed entry must not shadow the shipped place it names.
+      assert.equal(laneHelpAt(stall)?.id, 'stall', 'the shipped stall is still the answer');
+      assert.equal(laneHelpSpot('stall')?.name, 'the stall', 'and still the shipped entry');
+      assert.equal(LANE_HELP_SPOTS.length, length + 1);
+      LANE_HELP_SPOTS.pop();
+    }
+  } finally {
+    LANE_HELP_SPOTS.length = length;
+  }
+  assert.equal(LANE_HELP_SPOTS.length, 3, 'the shipped table is left exactly as it was');
+});
+
+test('lendHand reads the position once, so a flaky coordinate cannot split the decision', () => {
+  // A position valid on the first read and throwing on the second used to yield a
+  // blank refusal, or pay for one place while validating another.
+  const stall = spotPoint('stall');
+  let reads = 0;
+  const flaky = {
+    get x() {
+      reads += 1;
+      if (reads > 1) throw new Error('x flipped');
+      return stall.x;
+    },
+    get z() { return stall.z; }
+  };
+  const state = createInitialState();
+  let result;
+  assert.doesNotThrow(() => { result = lendHand(state, flaky); });
+  assert.equal(result.changed, true, 'a single consistent read lets the help happen');
+  assert.equal(result.spot, 'stall');
+  assert.equal(result.message.length > 20, true);
+
+  // And a position unreadable from the start refuses with a whole sentence.
+  const unreadable = { get x() { throw new Error('no x'); }, z: stall.z };
+  const refusal = lendHand(createInitialState(), unreadable);
+  assert.equal(refusal.changed, false);
+  assert.ok(refusal.message.length > 10, 'the refusal is a sentence, not an empty string');
+});
+
+test('a non-object reputation is refused instead of throwing mid-payment', () => {
+  const stall = spotPoint('stall');
+  for (const scores of [5, 'trade', [], true]) {
+    const state = createInitialState();
+    state.reputation = scores;
+    const allowed = canLendHand(state, stall);
+    assert.equal(allowed.ok, false, `${String(scores)} cannot hold a reputation table`);
+    assert.doesNotThrow(() => lendHand(state, stall), `${String(scores)} must not throw`);
+    const result = lendHand(state, stall);
+    assert.equal(result.changed, false);
+    assert.ok(result.message.length > 0);
+    assert.equal(laneHelpDone(state, 'stall'), false, 'the place is not consumed');
+  }
+  // The shipped shape (no reputation yet) is still usable: changeReputation
+  // creates the table itself, as the rest of the game relies on.
+  const fresh = createInitialState();
+  delete fresh.reputation;
+  assert.equal(lendHand(fresh, stall).changed, true);
 });
