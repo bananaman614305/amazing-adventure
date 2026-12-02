@@ -496,6 +496,8 @@ export function laneHelpHint(state, position, options) {
   const help = laneHelpAt(position, options);
   if (!help) return '';
   if (!usableState(state)) return '';
+  const flag = laneHelpFlag(help.id);
+  if (!flag) return '';
   if (laneHelpDone(state, help.id)) return `${help.name} — already helped`;
   return `lend a hand at ${help.name}`;
 }
