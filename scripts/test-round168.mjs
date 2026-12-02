@@ -111,7 +111,11 @@ try {
   //    Force a carrying frame by standing the player on a workspot and staging an
   //    exchange through the debug seam, then assert the panel shows the framing line
   //    above the words. This is the regression the pure-module checks cannot see: the
-  //    renderer could still have dropped the caption.
+  //    renderer could still have dropped the caption. The game must actually be
+  //    running first: renderAmbient() treats the pre-play state as "not hearing
+  //    anything" and hides the panel, so stage the start the way a player does.
+  await page.click('#play').catch(() => {});
+  await sleep(500);
   const render = await page.evaluate(() => {
     const api = window.amazingAdventure;
     const m = api?.laneCarries;

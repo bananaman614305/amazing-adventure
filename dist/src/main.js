@@ -2592,6 +2592,19 @@ window.amazingAdventure = {
     LANE_CARRIES_SPOTS
   },
   overheardFrame: () => ({ ...overheardFrame }),
+  // Test-only seam: stage a known ambient exchange and render it through the real
+  // panel path, so a browser check can assert that the lane caption actually lands
+  // in the DOM without waiting on the real conversation scheduler. Not part of the
+  // public gameplay surface.
+  debugRenderOverheard: (lines) => {
+    ambient.lines = Array.isArray(lines) ? lines : [];
+    ambient.speakerIds = ambient.lines.length ? [ambient.lines[0].speakerId] : [];
+    ambient.index = 0;
+    ambient.spokenIndex = -1;
+    ambient.finished = false;
+    ambient.timer = 0;
+    renderAmbient();
+  },
   // Lets a test (or a bug report) ask what actually shipped rather than guessing.
   assetState: () => environment.assetState,
   assetsReady: () => assetsReady,
