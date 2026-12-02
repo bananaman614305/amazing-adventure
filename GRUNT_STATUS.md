@@ -6,7 +6,7 @@ Verified at clean head `5c9d924`: unit **2415/2415**, focused `scripts/test-roun
 
 ## Next steps
 
-1. RELEASE Round 171 (head `c501e7a6c3bccb81176971e1c12ccfc46ee83652`): run `grunt-release verify release tests`, `verify release browser`, `verify release mobile` and poll each id; then `grunt-release prepare --head c501e7a6c3bccb81176971e1c12ccfc46ee83652 --branch grunt/round72-bunting-felt --title "Round 171: the lane favour finds its spender — Wren vouches for you" --body-file FILE --verification-id ID...`; self-review `grunt-release review <id> --head c501e7a6c3bccb81176971e1c12ccfc46ee83652 --verdict approve --summary-file FILE`; then `advance` and confirm the Pages build.
+1. RELEASE Round 171 (head `1a2f84c6a4350653140d5b60ccda43169eae5063`): run `grunt-release verify release tests`, `verify release browser`, `verify release mobile` and poll each id; then `grunt-release prepare --head 1a2f84c6a4350653140d5b60ccda43169eae5063 --branch grunt/round72-bunting-felt --title "Round 171: the lane favour finds its spender — Wren vouches for you" --body-file FILE --verification-id ID...`; self-review `grunt-release review <id> --head 1a2f84c6a4350653140d5b60ccda43169eae5063 --verdict approve --summary-file FILE`; then `advance` and confirm the Pages build.
 2. Afterwards keep the economy honest: audit `src/state.js` ITEMS for any remaining item with no spender (Round 171's audit found none — keeper_promise, oswin_marker, pip_ribbon keepsake, all quest items have consumers).
 
 ## Current task (historical) — superseded
