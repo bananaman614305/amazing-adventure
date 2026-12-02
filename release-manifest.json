@@ -52,6 +52,7 @@
     "src/ambientcue.js",
     "src/lanecarries.js",
     "src/lanehelp.js",
+    "src/interactorder.js",
     "src/controlannounce.js",
     "src/dialogueannounce.js",
     "src/helptext.js",
