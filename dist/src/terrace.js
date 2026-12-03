@@ -20,6 +20,17 @@ export const REACTIONS = {
   tally: 'The tally is a walk out through the gate and back, past the barrels and into the lane. From up here you can see both ends of that walk before you start it, which is more than Halden gets from his post.'
 };
 
+// The menu labels are deliberately short: a dialogue choice is a button, and a
+// two-hundred-character sentence rendered as a button is unreadable on a phone
+// and untabbable on a keyboard. The full sentence stays the reply text.
+export const REACTION_LABELS = {
+  nightlight: 'About the lane lamps…',
+  ledger: 'What do you see from here?',
+  toll: 'What about the toll house?',
+  wicks: 'The wick round, from up here?',
+  tally: 'How does the tally look?'
+};
+
 /** A property read that cannot be sprung by a throwing getter. */
 function read(source, key) {
   if (!source || (typeof source !== 'object' && typeof source !== 'function')) return undefined;
@@ -106,5 +117,9 @@ export function terraceReactions(state) {
     if (!REACTIONS[questId]) continue;
     if (questStatus(state, questId) !== 'none') active.push(questId);
   }
-  return active.map((questId) => ({ quest: questId, line: REACTIONS[questId] }));
+  return active.map((questId) => ({
+    quest: questId,
+    label: REACTION_LABELS[questId] || 'What do you see?',
+    line: REACTIONS[questId]
+  }));
 }
