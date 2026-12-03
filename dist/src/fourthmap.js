@@ -92,10 +92,13 @@ function readingSeen(state, reading) {
 export function mapReadingAt(seconds) {
   if (!Number.isFinite(seconds)) return null;
   const phase = phaseAt(seconds).id;
-  if (phase === 'day') {
-    return wrapClock(seconds) < DAWN_WINDOW ? 'dawn' : 'day';
-  }
-  return phase === 'dusk' ? 'dusk' : 'night';
+  // An explicit table rather than a fallthrough to night: a phase this module
+  // has never heard of is not a reading, and silently filing it under "night"
+  // would let a renamed or future phase gift a sheet the player never watched.
+  if (phase === 'day') return wrapClock(seconds) < DAWN_WINDOW ? 'dawn' : 'day';
+  if (phase === 'dusk') return 'dusk';
+  if (phase === 'night') return 'night';
+  return null;
 }
 
 /** How many of the four readings the player has recorded. Total: 0 on junk. */
@@ -147,6 +150,11 @@ export function recordMapReading(state, reading, previous = null) {
     // reported as taken.
     return noChange();
   }
+  // A write can also fail silently: a Proxy with a no-op set trap, or a setter
+  // that accepts and discards. Re-read rather than trusting the call, or the
+  // player is told they hold a sheet that never landed and Sable's count is
+  // short by one with no way to see why.
+  if (!readingSeen(state, reading)) return noChange();
   const count = drawnCount(state);
   const label = reading.charAt(0).toUpperCase() + reading.slice(1);
   return {
@@ -212,24 +220,35 @@ export function drawMaps(state) {
 /** Closes the errand with Sable. Pays once, keyed on `mapsPaid`. */
 export function finishMaps(state) {
   if (!usable(state)) return noChange();
+  if (mapsStatus(state) !== 'drawn') return noChange('Sable is waiting on the four readings, not a promise.');
+  if (read(state, 'flags')?.mapsPaid === true) return noChange('Sable has already paid for this map.');
   try {
-    if (mapsStatus(state) !== 'drawn') return noChange('Sable is waiting on the four readings, not a promise.');
-    if (read(state, 'flags')?.mapsPaid === true) return noChange('Sable has already paid for this map.');
     setFlag(state, 'mapsPaid', true);
     setQuestStep(state, 'maps', 'done');
     addCoins(state, MAPS_REWARD.coins);
-    const standing = applyStanding(state, { factionId: MAPS_REWARD.factionId, delta: MAPS_REWARD.delta });
-    const parts = [`Quest complete: The Fourth Map (+${MAPS_REWARD.coins} coins). Sable sets her pen down.`];
-    if (standing.message) parts.push(standing.message);
-    return {
-      changed: true,
-      newlySeen: [],
-      message: parts.join(' '),
-      topic: 'maps_done',
-      opinion: 2,
-      reward: MAPS_REWARD.coins
-    };
   } catch (e) {
+    // Nothing below this point runs if the purse or the quest table refused:
+    // the errand stays open rather than half-closed.
     return noChange();
   }
+  // Standings are the least essential part of the reward, so a failure there
+  // must not turn a paid, completed quest into "nothing happened". Report the
+  // completion and leave the reputation sentence out.
+  let standing = { changed: false, message: '' };
+  try {
+    standing = applyStanding(state, { factionId: MAPS_REWARD.factionId, delta: MAPS_REWARD.delta })
+      || standing;
+  } catch (e) {
+    standing = { changed: false, message: '' };
+  }
+  const parts = [`Quest complete: The Fourth Map (+${MAPS_REWARD.coins} coins). Sable sets her pen down.`];
+  if (standing.message) parts.push(standing.message);
+  return {
+    changed: true,
+    newlySeen: [],
+    message: parts.join(' '),
+    topic: 'maps_done',
+    opinion: 2,
+    reward: MAPS_REWARD.coins
+  };
 }

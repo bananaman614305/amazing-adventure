@@ -24,7 +24,7 @@ export const REACTIONS = {
   toll: 'Look south past the gate. That is the toll house where the Watch sits, and Oswin’s debt is written in the lane’s ledgers. The plaza is bright; the lane is still counting.',
   wicks: 'The wick round is best done from up here, where you can see all four lantern flames at once. Trim them at dusk and the whole ring will burn steady, and Mara will know it.',
   tally: 'The tally is a walk out through the gate and back, past the barrels and into the lane. From up here you can see both ends of that walk before you start it, which is more than Halden gets from his post.',
-  maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at noon, at dusk and at night, and you will see the lanterns redraw it each time.'
+  maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at day, at dusk and at night, and you will see the lanterns redraw it each time.'
 };
 
 // The menu labels are deliberately short: a dialogue choice is a button, and a
