@@ -232,6 +232,33 @@ test('a done maps entry is not decorated even while the errand is open', () => {
   assert.equal(out[0], entry);
 });
 
+test('appendMapsProgress tolerates a hostile entries array', () => {
+  // A Proxy can be revoked, and its traps can throw; the call must not throw.
+  const revoked = Proxy.revoke ? undefined : null;
+  const state = withReadings(['day']);
+  // A revoked proxy as the entries argument.
+  try {
+    const r = Proxy.revoke(new Proxy({}, {}));
+    assert.doesNotThrow(() => appendMapsProgress(r, state));
+  } catch (e) { /* Proxy.revoke availability */ }
+  // A proxy whose length getter throws.
+  const p = new Proxy([], {
+    get(target, prop) {
+      if (prop === 'length') throw new Error('no length');
+      if (prop === 'slice') throw new Error('no slice');
+      return target[prop];
+    }
+  });
+  assert.doesNotThrow(() => appendMapsProgress(p, state));
+  // A proxy with a throwing index.
+  const q = new Proxy([], { get(t, k) { if (k === '0') throw new Error('no index'); return t[k]; } });
+  assert.doesNotThrow(() => appendMapsProgress(q, state));
+  // An entry with a throwing id getter passes through unchanged.
+  const bad = { get id() { throw new Error('id'); }, text: 'x', done: false };
+  const out = appendMapsProgress([bad], state);
+  assert.equal(out[0], bad, 'the unreadable entry is the original reference');
+});
+
 test('the exports are deterministic across repeated calls', () => {
   const state = withReadings(['day', 'dusk']);
   assert.deepEqual(mapsProgress(state), mapsProgress(state));

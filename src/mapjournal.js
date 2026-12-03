@@ -65,12 +65,22 @@ function joinList(items) {
  * `drawnCount` and `missingReadings` already refuse to invent progress.
  */
 export function mapsProgress(state) {
-  return {
-    status: mapsStatus(state),
-    drawn: drawnCount(state),
-    total: MAP_PHASES.length,
-    missing: missingReadings(state)
-  };
+  // `missingReadings` is the single source of truth for what is still owed, so
+  // `drawn` is derived from it. The two underlying counters are each total on
+  // their own; on a hostile `flags` whose getters disagree between reads they
+  // could contradict (drawn 3, owed empty). Deriving keeps the journal's
+  // sentence self-consistent -- "2 of 4 ... Still owed: night and dawn" can
+  // never say "3 of 4 ... Still owed: none" -- at the cost of the two pure
+  // counters agreeing only on real (non-hostile) states, which is all a save is.
+  let missing = [];
+  try {
+    missing = missingReadings(state);
+  } catch (e) {
+    missing = [];
+  }
+  if (!Array.isArray(missing)) missing = [];
+  const total = MAP_PHASES.length;
+  return { status: mapsStatus(state), drawn: total - missing.length, total, missing };
 }
 
 /**
@@ -102,31 +112,54 @@ export function mapsProgressLine(state) {
  * rewrite.
  */
 export function appendMapsProgress(entries, state) {
-  if (!Array.isArray(entries)) return [];
-  const progress = mapsProgress(state);
-  if (progress.status !== 'started') return entries.slice();
+  // The array is walked only after it is known to be a real array, and only via
+  // a guarded iteration, because `Array.isArray` on a Proxy can itself throw
+  // (a revoked proxy) and a hostile Proxy's `slice`/`Symbol.iterator` can throw.
+  if (!isUsableArray(entries)) return [];
+  // Snapshot first: a hostile `length` getter can throw or disagree with the
+  // iteration, and the decorator must not re-read the input mid-walk.
+  let length;
+  try {
+    length = entries.length;
+  } catch (e) { return []; }
+  if (typeof length !== 'number' || !Number.isFinite(length) || length < 0 || length > 100000) return [];
+  // The counter is appended only while the errand is open ('started') and not
+  // yet done: a drawn or finished map is already described by its own entry
+  // text, and the counter line is blank in those states anyway.
   const line = mapsProgressLine(state);
   if (!line) return entries.slice();
   const out = [];
-  for (const entry of entries) {
-    const id = read(entry, 'id');
-    if (id !== 'maps' || read(entry, 'done') !== false) {
-      out.push(entry);
-      continue;
-    }
-    const text = read(entry, 'text');
-    if (typeof text !== 'string') {
-      out.push(entry);
-      continue;
-    }
-    // Spreading a hostile entry can itself throw (a Proxy ownKeys trap, a
-    // throwing sibling getter). On failure the original is the only safe answer:
-    // the counter is a convenience, never worth a broken journal.
-    try {
-      out.push({ ...entry, text: `${text} ${line}` });
-    } catch (e) {
-      out.push(entry);
-    }
+  for (let i = 0; i < length; i += 1) {
+    let entry;
+    try { entry = entries[i]; } catch (e) { return entries; }
+    if (entry === null || typeof entry !== 'object') { out.push(entry); continue; }
+    out.push(decorateEntry(entry, state, line));
   }
   return out;
+}
+
+/**
+ * The one entry that gets a counter appended, if it qualifies: the entry for
+ * the errand and only while the errand is 'started' and not yet done.
+ */
+function decorateEntry(entry, state, line) {
+  try {
+    if (entry.id !== 'maps') return entry;
+    if (entry.done !== false) return entry;
+    const text = entry.text;
+    if (typeof text !== 'string') return entry;
+    // Idempotent: a caller that already decorated the entry (double call, or an
+    // entry built by another view) must not append the sentence twice.
+    if (text.endsWith(line)) return entry;
+    return { ...entry, text: `${text} ${line}` };
+  } catch (e) {
+    // An entry whose getters throw is passed through unchanged: an entry the
+    // module cannot read is one it must not rewrite.
+    return entry;
+  }
+}
+
+/** True for a real array (Array.isArray throws on a revoked proxy). */
+function isUsableArray(value) {
+  try { return Array.isArray(value); } catch (e) { return false; }
 }

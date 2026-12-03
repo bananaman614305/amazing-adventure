@@ -34,7 +34,12 @@ import {
 } from '../src/fourthmap.js';
 
 const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
-const MAX_CHOICES = 6;
+// Every choice a node offers is an edge out of the state, so capping this list
+// would silently drop real branches. `applyChoice` itself refuses an out-of-range
+// index, so the cap only ever protected against a runaway menu — and the longest
+// menu the game builds is well under this. Kept comfortably above the widest of
+// them and re-checked by the coverage test in tests/reachability.test.mjs.
+const MAX_CHOICES = 16;
 
 // The marker the fourth-map errand reads to tell a real dawn from the boot
 // clock. The world's frame loop keeps this outside the save (`lastMapReading` in
@@ -51,6 +56,49 @@ function mapMarker(state) {
   return typeof marker === 'string' ? marker : 'none';
 }
 
+/**
+ * The NPC-memory distinctions a dialogue branch can actually observe.
+ *
+ * This is the fix for the third way the old proof could lie, and the quietest of
+ * the three. `stateKey` did not carry `memory` at all, on the assumption that
+ * memory only changes prose. It does not: personal opinion is folded into the
+ * NPC tier by `npcStanding`, so the tier that gates some choices and ladder
+ * steps depends on it; dialogue forks on `mem.talks > 0`, `mem.opinion > 0`
+ * and the resulting tier's opinion line; and the wick round's hand-in, Halden's
+ * key return and Wren's whole ladder of choices sit behind `tierFor(npcStanding(...))`.
+ * Two states differing only in memory therefore offer *different choices*, were
+ * keyed alike, and the explorer expanded just one of them — a branch whose only
+ * route to the ending could be missed, which reports "no dead ends" for a graph
+ * it never walked.
+ *
+ * Raw memory would be worse than the bug: `remember` bumps `talks` on every
+ * conversation and stores the topic, so a talks-blind key explodes the graph
+ * with states no rule can tell apart. So each NPC is reduced to the only
+ * distinctions the rules can branch on: whether it has talked (tested
+ * against 0) and the sign of its personal opinion (only its sign is tested,
+ * and it enters the NPC tier through `base + 10 * sign`). The NPC tier is
+ * therefore recoverable from the reputation segment plus the sign, and
+ * `lastTopic` is read by no rule, so it is not recorded.
+ */
+function memorySegment(state) {
+  const memory = state?.memory;
+  if (!memory || typeof memory !== 'object') return '';
+  const out = [];
+  for (const npcId of Object.keys(memory).sort()) {
+    const entry = memory[npcId];
+    if (!entry || typeof entry !== 'object') continue;
+    const talks = Number.isFinite(entry.talks) && entry.talks > 0 ? 1 : 0;
+    let opinionSign = 0;
+    if (Number.isFinite(entry.opinion)) {
+      if (entry.opinion > 0) opinionSign = 1;
+      else if (entry.opinion < 0) opinionSign = -1;
+    }
+    if (!talks && opinionSign === 0) continue;
+    out.push(`${npcId}:t${talks}:o${opinionSign}`);
+  }
+  return out.join(';');
+}
+
 /** A canonical key for a state, so identical states are only explored once. */
 export function stateKey(state) {
   const quests = S.QUEST_ORDER.map((q) => state.quests[q]).join(',');
@@ -61,6 +109,9 @@ export function stateKey(state) {
   const perks = Object.keys(state.perks).filter((k) => state.perks[k]).sort().join(',');
   const inv = [...state.inventory].sort().join(',');
   const rep = ['keepers', 'trade', 'watch'].map((f) => reputation(state, f)).join(',');
+  // `memory` goes in next to reputation because the two are read together: the
+  // tier that gates a dialogue option is faction standing plus personal opinion.
+  const memory = memorySegment(state);
   // The marker's *value* matters, unlike the boolean flags below, so it is kept
   // out of the flags segment and named separately. Two states whose last reading
   // was night and day are genuinely different: dawn is only collectable from one.
@@ -69,9 +120,13 @@ export function stateKey(state) {
     .sort()
     .join(',');
   const outcomes = Object.entries(state.outcomes || {}).map(([k, v]) => `${k}=${v}`).sort().join(',');
-  // Coins matter only insofar as they gate the toll, so bucket them.
+  // Coins matter only insofar as they gate the toll and the rope, so bucket
+  // them; the exact balance is not something any rule branches on.
   const coinBucket = Math.min(state.flags.coins || 0, 12);
-  return `${quests}|${chores}|${perks}|${inv}|${rep}|${flags}|${outcomes}|c${coinBucket}|m${mapMarker(state)}`;
+  return [
+    quests, chores, perks, inv, rep, memory, flags, outcomes,
+    `c${coinBucket}`, `m${mapMarker(state)}`
+  ].join('|');
 }
 
 /**

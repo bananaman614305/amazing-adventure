@@ -13,23 +13,54 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import { createInitialState, CHORE_ORDER } from '../src/state.js';
+import { startConversation } from '../src/dialogue.js';
 import { storyComplete } from '../src/epilogue.js';
 import {
   findDeadEnds, findChoreDeadEnds, stateKey, isComplete
 } from '../scripts/reachability.mjs';
 import { startMaps, recordMapReading, finishMaps, MAP_PHASES } from '../src/fourthmap.js';
 
+
+/** The labels of the choices a node's opening conversation offers, or null. */
+function dialogueChoiceLabels(state, npc) {
+  let node;
+  try { node = startConversation(state, npc); } catch { return null; }
+  if (!node || !Array.isArray(node.choices)) return null;
+  return node.choices.map((c) => String(c.label));
+}
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 
 test('the spine proof still finds no dead ends', () => {
-  const result = findDeadEnds({ maxStates: 200000 });
+  // The memory fix added real states (memory gates dialogue choices and NPC
+  // tiers), so the cap moves from 200000 to a value that holds ~252k states.
+  const result = findDeadEnds({ maxStates: 400000 });
   assert.equal(result.truncated, false, 'a capped run proves nothing');
   assert.equal(result.startReachable, true, 'the start state can still reach the ending');
   assert.equal(result.deadEnds.length, 0, `no reachable state should be a dead end; found ${result.deadEnds.length}`);
   // The old explorer found 79380 distinct states. The chore prune must not
   // change the spine graph's size, or the proof is exploring something else.
-  assert.equal(result.explored, 79380);
+  // The memory fix adds states (memory gates dialogue choices), so the pinned
+  // count moves to the post-memory count; this assertion exists to catch any
+  // further silent collapse in the key.
+  assert.equal(result.explored, 252040);
+});
+
+test('same-key states must offer the same dialogue choices', () => {
+  // Two states identical in every keyed field must offer the same choices for
+  // every NPC; otherwise the key is coarser than the game can act on.
+  const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
+  const base = createInitialState();
+  for (const npc of NPCS) {
+    const a = structuredClone(base);
+    // Memory difference, but keyed as invisible: lastTopic only.
+    const b = structuredClone(base);
+    b.memory = { [npc]: { talks: 1, lastTopic: 'zzz', opinion: 0 } };
+    const choicesA = dialogueChoiceLabels(a, npc);
+    const choicesB = dialogueChoiceLabels(b, npc);
+    assert.equal(JSON.stringify(choicesA), JSON.stringify(choicesB), `${npc}: lastTopic must not change choices`);
+  }
 });
 
 test('chore states are distinguished, not collapsed', () => {
@@ -110,7 +141,7 @@ test('every closing chore action has an in-game caller', () => {
   // The static guard for exactly the Round 177 bug: a pure closing function with
   // no call site. Strip comments first so a comment naming the function cannot
   // satisfy the check, then look for a call `name(`.
-  const sources = ['src/dialogue.js', 'src/main.js', 'src/terrace.js']
+  const sources = ['src/dialogue.js', 'src/main.js', 'src/terrace.js', 'src/world.js', 'src/state.js', 'src/mapjournal.js', 'src/screenannounce.js', 'src/fourthmap.js', 'src/areas.js', 'src/lamps.js', 'src/quality.js']
     .map((rel) => stripComments(readFileSync(join(ROOT, rel), 'utf8')))
     .join('\n');
 

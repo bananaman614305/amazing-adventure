@@ -85,9 +85,9 @@ export function journalAnnouncement(state) {
     // Both calls stay inside the guard on purpose: `journalEntries` throws on a
     // junk state and that throw is the unreadable-fallback contract. Appending
     // the Fourth Map counter here keeps the spoken journal and the written one
-    // saying the same sentence; `appendMapsProgress` is itself total, but a
-    // hostile getter in an entry must still fall to the neutral fallback rather
-    // than half a summary.
+    // saying the same sentence. An entry whose getters throw is passed through
+    // by `appendMapsProgress` unchanged, so it still contributes its own title
+    // and text (or none if they are unreadable) rather than this summary.
     const entries = appendMapsProgress(journalEntries(state), state);
     if (!Array.isArray(entries) || entries.length === 0) return JOURNAL_EMPTY;
     const counts = questCounts(state);
