@@ -47,7 +47,7 @@ try {
   // 1. The exposed surface: the rule's answer, the scales, and the live lamp.
   const surface = await page.evaluate(() => {
     const api = window.amazingAdventure;
-    api.setClock(19 * 3600); // dusk
+    api.setClock(75); // dusk
     const g = api.plazaGlow?.();
     const lamps = api.environment?.lamps ?? [];
     return {
@@ -82,7 +82,7 @@ try {
     state.quests.wicks = 'started';
     state.flags.wicksTrimmed = false;
     state.flags.wicksPaid = false;
-    api.setClock(19 * 3600); // dusk
+    api.setClock(75); // dusk
     const before = api.plazaGlow();
     const result = api.performWicksTrim();
     const after = api.plazaGlow();
@@ -125,12 +125,12 @@ try {
   const cycle = await page.evaluate(() => {
     const api = window.amazingAdventure;
     const dusk = api.plazaGlow();
-    api.setClock(23 * 3600); // night
+    api.setClock(110); // night
     const night = api.plazaGlow();
-    api.setClock(9 * 3600); // day -> dawn reset has fired by here
+    api.setClock(10); // day -> dawn reset has fired by here
     const day = api.plazaGlow();
     const trimmedFlag = Boolean(api.getState().flags.wicksTrimmed);
-    api.setClock(19 * 3600); // back to dusk, untrimmed again
+    api.setClock(75); // back to dusk, untrimmed again
     const duskAfterDawn = api.plazaGlow();
     return { dusk, night, day, duskAfterDawn, trimmedFlag };
   });
@@ -150,7 +150,7 @@ try {
     const state = api.getState();
     state.quests.wicks = 'started';
     state.flags.wicksTrimmed = true;
-    api.setClock(19 * 3600);
+    api.setClock(75);
     api.save();
     const raw = window.localStorage.getItem('amazing-adventure:save:v2');
     // setClock ran syncPhase, which re-derives the glow from the state, so the
@@ -167,7 +167,7 @@ try {
     const api = window.amazingAdventure;
     const state = api.getState();
     state.quests.wicks = 'started';
-    api.setClock(19 * 3600);
+    api.setClock(75);
     const at = (x, z) => {
       api.player.position.set(x, api.player.position.y, z);
       return api.interactables().some((i) => i.kind === 'wicks');
