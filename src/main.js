@@ -82,6 +82,7 @@ import {
   LANE_HELP_SPOTS, LANE_HELP_ITEM, laneHelpSpot, laneHelpAt, laneHelpDone,
   canLendHand, lendHand, spendLaneFavour, laneHelpHint, laneHelpPoint
 } from './lanehelp.js';
+import { canVouchForYou, vouchReached, wrenVouchesForYou, LANE_VOUCH_REWARD, LANE_VOUCH_FLAG } from './lanevouch.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
@@ -2663,6 +2664,15 @@ window.amazingAdventure = {
     laneHelpHint,
     laneHelpPoint,
     hint: () => laneHelpHint(state, player.position)
+  },
+  // Round 171: the lane-favour consumer, exposed for a browser check that drives
+  // the same functions the dialogue choice runs rather than a copy.
+  laneVouch: {
+    canVouchForYou,
+    vouchReached,
+    wrenVouchesForYou,
+    LANE_VOUCH_REWARD,
+    LANE_VOUCH_FLAG
   },
   // Round 170: the ordering rule itself, so a check can ask the live game why
   // the hint named what it did instead of re-implementing the sort.
