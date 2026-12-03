@@ -7,6 +7,7 @@ import {
   startKey, pickUpKey, remember, coins, serialize, deserialize,
   createSaveStore, SAVE_KEY, hasItem
 } from '../src/state.js';
+import { noteExchange, exchangesBetween } from '../src/ambient.js';
 
 test('save round-trips quests, items, coins and memory', () => {
   const state = createInitialState();
@@ -164,4 +165,87 @@ test('the save store round-trips world data through the adapter', () => {
   assert.equal(loaded.state.quests.key, 'started');
   assert.deepEqual(loaded.world, { x: -4, z: 6, yaw: 0.5, clock: 120 });
   assert.equal(store.load().quests.key, 'started', 'load() still returns bare state');
+});
+
+// --- Overheard NPC exchange counts (state.ambient) -----------------------
+
+test('overheard exchanges survive a save round-trip, keyed sorted', () => {
+  const state = createInitialState();
+  assert.equal(noteExchange(state, 'halden', 'mara'), 1);
+  assert.equal(noteExchange(state, 'halden', 'mara'), 2);
+  assert.equal(noteExchange(state, 'mara', 'halden'), 3);
+  assert.equal(exchangesBetween(state, 'halden', 'mara'), 3);
+
+  const restored = deserialize(serialize(state));
+  assert.equal(exchangesBetween(restored, 'mara', 'halden'), 3,
+    'the exchanged count is restored, not reset');
+  assert.equal(restored.ambient['halden|mara'], 3);
+
+  // Several pairs survive independently.
+  const state2 = createInitialState();
+  noteExchange(state2, 'oswin', 'pip');
+  noteExchange(state2, 'oswin', 'pip');
+  noteExchange(state2, 'pip', 'sable');
+  const restored2 = deserialize(serialize(state2));
+  assert.equal(exchangesBetween(restored2, 'pip', 'oswin'), 2);
+  assert.equal(exchangesBetween(restored2, 'sable', 'pip'), 1);
+  assert.equal(exchangesBetween(restored2, 'mara', 'halden'), 0);
+});
+
+test('deserialize keeps only valid ambient keys and counts', () => {
+  const raw = JSON.stringify({
+    state: {
+      quests: {},
+      ambient: {
+        'halden|mara': 2,
+        'oswin|pip': 1,
+        'Mara|Halden': 5,
+        'a|b|c': 5,
+        'halden': 5,
+        'halden|mara|extra': 5,
+        'halden|': 5,
+        '|mara': 5,
+        '': 5
+      }
+    }
+  });
+  const state = deserialize(raw);
+  assert.deepEqual(state.ambient, { 'halden|mara': 2, 'oswin|pip': 1 });
+
+  // JSON cannot carry NaN or Infinity: both serialise to null, so null is the
+  // shape a non-finite count actually arrives in. Every other hostile count is
+  // a plain JSON value. Only the finite positive count survives; the huge one
+  // is capped and the fractional one floored.
+  const hostileRaw = JSON.stringify({
+    state: {
+      quests: {},
+      ambient: {
+        'halden|mara': 2,
+        'oswin|pip': 'lots',
+        'mara|sable': -3,
+        'pip|sable': 0,
+        'halden|oswin': 1e12,
+        'oswin|sable': 2.9,
+        'mara|oswin': null,      // what NaN and Infinity serialise to
+        'halden|halden': null
+      }
+    }
+  });
+  const hostile = deserialize(hostileRaw);
+  assert.deepEqual(hostile.ambient, { 'halden|mara': 2, 'halden|oswin': 999, 'oswin|sable': 2 });
+});
+
+test('ambient that is an array, null or a non-object is skipped, never a throw', () => {
+  for (const ambient of [[], null, 'nope', 5, true]) {
+    const raw = JSON.stringify({ state: { quests: {}, ambient } });
+    const state = deserialize(raw);
+    assert.deepEqual(state.ambient, {}, `ambient ${JSON.stringify(ambient)} is ignored`);
+  }
+});
+
+test('a save without any ambient section loads with an empty ambient', () => {
+  // createInitialState seeds ambient: {}, so a state built from a save
+  // without ambient carries an empty object rather than nothing.
+  const loaded = deserialize(JSON.stringify({ state: { quests: {} } }));
+  assert.deepEqual(loaded.ambient, {}, 'no ambient entries are invented');
 });

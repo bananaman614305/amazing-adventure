@@ -144,6 +144,18 @@ export const TOLL_COST = 5;
  */
 export const MAX_COINS = 9999;
 
+/**
+ * The most overheared-exchange counts a save may carry. Legitimate play never
+ * approaches this; it exists because a hand-edited save must not be able to
+ * smuggle Infinity or a huge number into the simulation.
+ */
+export const AMBIENT_MAX_COUNT = 999;
+
+// ambient.js keys are two lowercase npc ids joined by one '|', e.g.
+// 'halden|mara'. Anchored so 'a|b|c', 'Mara|Halden' or 'a|b' with junk
+// around them are rejected rather than round-tripped.
+const AMBIENT_KEY_RE = /^[a-z][a-z0-9_-]{0,23}\|[a-z][a-z0-9_-]{0,23}$/;
+
 // --- The late faction chores (round 60) ------------------------------------
 //
 // The Night Light (round 56) made the Market matter at the end of the game. The
@@ -255,7 +267,11 @@ export function createInitialState() {
     reputation: createInitialReputation(),
     // Which resolution a branching quest ended on, so the journal can describe
     // what actually happened instead of guessing at the last listed step.
-    outcomes: {}
+    outcomes: {},
+    // Overheard NPC-to-NPC exchange counts, keyed 'a|b' with the ids sorted.
+    // Seeded empty here so the shape is honest even before the first exchange;
+    // a save without any ambient entries leaves it empty too.
+    ambient: {}
   };
 }
 
@@ -1061,6 +1077,20 @@ export function deserialize(raw) {
         lastTopic: typeof memory.lastTopic === 'string' ? memory.lastTopic : null,
         opinion: Number.isFinite(memory.opinion) ? Math.max(-3, Math.min(3, memory.opinion)) : 0
       };
+    }
+  }
+  // Ambient exchange counts. ambient.js writes them into state.ambient under
+  // keys 'a|b' (ids sorted), so without this the load path would drop every
+  // overheard exchange and a replayed run would count them again. Only a
+  // plain object is accepted (arrays, null and strings are skipped), only
+  // keys matching the ambient.js shape are kept, and only finite positive
+  // counts survive, floored and capped so a doctored save cannot carry
+  // Infinity or a huge number.
+  if (saved.ambient && typeof saved.ambient === 'object' && !Array.isArray(saved.ambient)) {
+    for (const [key, count] of Object.entries(saved.ambient)) {
+      if (!AMBIENT_KEY_RE.test(key)) continue;
+      if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) continue;
+      state.ambient[key] = Math.min(AMBIENT_MAX_COUNT, Math.floor(count));
     }
   }
   return state;

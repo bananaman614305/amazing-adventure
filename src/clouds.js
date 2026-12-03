@@ -112,6 +112,18 @@ export function cloudColor(phaseId) {
 }
 
 /**
+ * Whether the sky-cloud deck draws at a given quality tier. The layer is 14
+ * broad translucent discs spanning much of the dome, so it is full-screen-scale
+ * overdraw -- exactly the kind of cost the low tier exists to drop. Only the
+ * exact string 'low' disables it; every other value (including junk) counts as
+ * enabled, so a bad tier can never silently blank the sky. The mesh stays built
+ * either way, so a flip back to full simply shows it again.
+ */
+export function cloudsEnabled(tier) {
+  return tier !== 'low';
+}
+
+/**
  * Per-cloud base size in world units (on the dome). Deterministic from index,
  * spread across [6, 14] so the layer is not a uniform grid of identical discs.
  */

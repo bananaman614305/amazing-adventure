@@ -3931,10 +3931,23 @@ try {
   // A star field sits inside the sky dome. At night it is full opacity and
   // twinkle-bright; at day it is hidden; dusk sits between. Checked live, on
   // the scene the real boot built.
-  await page.evaluate(() => {
+  // The twinkle is a full-tier effect: round 176 deliberately freezes the
+  // field at its mean size (0.855) on the low tier, which is still != 0.9, so a
+  // check that only asserts "size !== 0.9" would pass on a frozen field and
+  // stop proving the twinkle. This headless run is slow enough that adaptive
+  // quality may already have dropped, so pin full quality for the samples and
+  // restore the tier and adaptive flag afterwards. The restore crosses two
+  // separate evaluates (the night and day samples cannot be taken in one), so
+  // capture the starting state here in the page and carry it on the Node side.
+  const starStart = await page.evaluate(() => {
     const api = window.amazingAdventure;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    api.quality.setAdaptive(false);
+    api.quality.set('full');
     api.setClock(150); // deep night
     api.player.placeAt(0, 11, 0, -0.05, -0.6);
+    return { startTier, startAdaptive };
   });
   await new Promise((r) => setTimeout(r, 900));
   const starNight = await page.evaluate(() => {
@@ -3984,6 +3997,14 @@ try {
   checks.check('the star field is hidden at day',
     starInfo.day.opacity === 0 && starInfo.day.visible === false,
     JSON.stringify({ opacity: starInfo.day.opacity, visible: starInfo.day.visible }));
+  // Restore whatever tier the suite was in before this block, and resume
+  // adaptive switching if it was on, so the later checks see the same state
+  // they would have without this pin.
+  await page.evaluate((s) => {
+    const api = window.amazingAdventure;
+    api.quality.set(s.startTier);
+    if (s.startAdaptive) api.quality.setAdaptive(true);
+  }, starStart);
   await capture(page, 'round85-stars.png');
 
   // --- 28n1. Round 89: moon disc, cloud layer, ridge and lighting ------------

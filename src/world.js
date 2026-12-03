@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildStarField, starFieldOpacity, starFieldOpacityAt, starTwinkle } from './stars.js';
+import { buildStarField, starFieldOpacity, starFieldOpacityAt, starTwinkle,
+  STAR_BASE_SIZE, starFrozenSize } from './stars.js';
 import { MOON_DISTANCE, MOON_CORE_RADIUS, MOON_GLOW_RADIUS, MOON_COLOR,
   moonVisibility, MOON_POSITION, moonDiscPosition,
   MOON_GLOW_OPACITY } from './moon.js';
@@ -9,7 +10,8 @@ import { quantiseSun, sameSun } from './sunpath.js';
 import { glassHaloDescriptor, glassHaloStrength, glassHaloEnabled } from './glasshalo.js';
 import { CLOUD_COUNT, CLOUD_FIELD_RADIUS, CLOUD_SEED, cloudPositions,
   CLOUD_PHASE_OPACITY, cloudOpacity, CLOUD_BASE_COLOR, cloudColor,
-  cloudSize, cloudDrift, cloudOpacityAt, cloudColorAt, CLOUD_BLEND_WINDOW } from './clouds.js';
+  cloudSize, cloudDrift, cloudOpacityAt, cloudColorAt, CLOUD_BLEND_WINDOW,
+  cloudsEnabled } from './clouds.js';
 import { MOONLIGHT_COLOR, MOONLIGHT_INTENSITY, moonlightIntensity } from './moonlight.js';
 import { cloudDapple, raisePointToCloud, CLOUD_SHADOW_STRENGTH } from './cloudshadow.js';
 import { passerFootprints, passerAltitude, passerDrift, passerOpacity }
@@ -227,7 +229,7 @@ export function buildWorld(renderer) {
   starGeometry.setAttribute('position', new THREE.BufferAttribute(starFieldData.position, 3));
   starGeometry.setAttribute('color', new THREE.BufferAttribute(starFieldData.color, 3));
   const starMaterial = new THREE.PointsMaterial({
-    size: 0.9, vertexColors: true, sizeAttenuation: true,
+    size: STAR_BASE_SIZE, vertexColors: true, sizeAttenuation: true,
     fog: false, depthWrite: false, transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending
   });
@@ -657,14 +659,20 @@ export function buildWorld(renderer) {
     moonDisc.visible = intensity > 0;
   }
 
-  function paintClouds(phaseId) {
+  function paintClouds(phaseId, tier) {
+    // A build-time call (below) runs before `environment` is declared, so the
+    // tier is passed explicitly there, exactly like paintTreeline(). At runtime
+    // the optional argument is omitted and the guard reads the live tier. The
+    // guard only runs when `tier` is falsy, so the build-time call never touches
+    // the not-yet-declared binding (a TDZ `typeof` would still throw).
+    const t = tier || ((typeof environment !== 'undefined' && environment) ? environment.quality : 'full');
     const op = cloudOpacity(phaseId);
     const col = cloudColor(phaseId);
     for (const m of cloudMeshes) {
       m.material.color.setHex(col);
       m.material.opacity = op;
     }
-    cloudGroup.visible = op > 0;
+    cloudGroup.visible = op > 0 && cloudsEnabled(t);
   }
 
   // Round 135: the cloud layer blends opacity and tint across phase boundaries
@@ -676,6 +684,13 @@ export function buildWorld(renderer) {
     const op = environment.quality === 'low'
       ? cloudOpacity(phaseAt(t).id)
       : cloudOpacityAt(t);
+    // Round 176: the low tier hides the deck entirely (14 full-screen-scale
+    // discs are the overdraw it exists to drop), so there is nothing for the
+    // 14-material loop to paint. Set visibility and the clock, then leave.
+    if (!cloudsEnabled(environment.quality)) {
+      cloudGroup.visible = false;
+      return;
+    }
     const col = environment.quality === 'low'
       ? cloudColor(phaseAt(t).id)
       : cloudColorAt(t);
@@ -707,7 +722,7 @@ export function buildWorld(renderer) {
   paintSky(0x6fa8dc, 0x9fc4e8);
   paintSun(0xfff1d0, sunDiskIntensity('day'), PHASE_LOOKS.day.sunPosition);
   paintMoon(moonVisibility('day'));
-  paintClouds('day');
+  paintClouds('day', 'full');
 
   const colliders = [];
 
@@ -7924,8 +7939,12 @@ export function buildWorld(renderer) {
     // material's size with the pure twinkle maths from src/stars.js; the
     // per-phase opacity stays with applyPhase().
     updateStars(dt) {
-      starTime += dt;
-      starField.material.size = 0.9 * starTwinkle(0, starTime);
+      if (Number.isFinite(dt) && dt > 0) starTime += dt;
+      // Round 176: the low tier freezes the field at its twinkle mean instead
+      // of running the two-sine write every frame. setQuality() already wrote
+      // the frozen size on the flip, so there is nothing to do per frame here.
+      if (environment.quality === 'low') return;
+      starField.material.size = STAR_BASE_SIZE * starTwinkle(0, starTime);
     },
     // Round 134: the star field's opacity blends across phase boundaries
     // instead of stepping, so the dome never pops between night and day. The
@@ -7945,7 +7964,11 @@ export function buildWorld(renderer) {
       environment.starField.visible = safe > 0;
     },
     updateClouds(dt) {
-      cloudTime += dt;
+      if (Number.isFinite(dt) && dt > 0) cloudTime += dt;
+      // Round 176: the deck is hidden on the low tier, so neither the drift loop
+      // nor the ground dapple has anything to do. The clock still advances so a
+      // flip back to full resumes where the layer would have been.
+      if (environment.quality === 'low') return;
       for (let i = 0; i < cloudMeshes.length; i += 1) {
         const m = cloudMeshes[i];
         const d = cloudDrift(i, cloudTime);
@@ -8381,6 +8404,11 @@ export function buildWorld(renderer) {
       paintWindows(phaseId, night, environment.quality);
     },
     updateWindows(night) {
+      // Round 176: the low tier drops the window pass entirely. setQuality()
+      // already repaints the panes on a flip, so there is no per-frame schedule
+      // work to do here; the stale windowNight is re-derived by the next
+      // full-tier paint, which re-runs this whole check from scratch.
+      if (!windowsEnabled(environment.quality)) return;
       const next = Number.isFinite(night) ? Math.min(1, Math.max(0, night)) : 0;
       if (Math.abs(next - windowNight) < 0.01) return;
       paintWindows(environment.phase, next, environment.quality);
@@ -8529,6 +8557,20 @@ export function buildWorld(renderer) {
     setQuality(tier) {
       const low = tier === 'low';
       environment.quality = low ? 'low' : 'full';
+      // Round 176: a flip must never leave the other tier's star size standing.
+      // The low tier's frozen size is the twinkle's own time-average, so it
+      // reads as the same field at its mean rather than a smaller, dimmer one.
+      starField.material.size = low
+        ? starFrozenSize()
+        : STAR_BASE_SIZE * starTwinkle(0, starTime);
+      // Round 176: applyCloudDapple() stops running on the low tier, so the last
+      // full-tier dappled sun.intensity (e.g. 0.83x base) would otherwise stick.
+      // Reset it to the undimmed base on the flip; the next phase change writes
+      // the phase anchor anyway, and this only undoes the stale dapple.
+      if (low) {
+        cloudDim = 1;
+        sun.intensity = sunBaseIntensity;
+      }
       for (const lamp of lamps) lamp.light.visible = !low;
       for (const lampLight of laneLamps) lampLight.light.visible = !low;
       // Shadows are toggled on the sun rather than the renderer, so the

@@ -8,7 +8,7 @@ import {
   STAR_COUNT, STAR_FIELD_RADIUS, STAR_MIN_ELEVATION, STAR_SEED,
   STAR_PHASE_VISIBILITY, mulberry32, starPositions, starVisibility,
   starTwinkle, starColor, starSize, buildStarField, starFieldOpacity,
-  starFieldOpacityAt
+  starFieldOpacityAt, STAR_BASE_SIZE, STAR_TWINKLE_MEAN, starFrozenSize
 } from '../src/stars.js';
 
 test('mulberry32 is deterministic and lands in 0..1', () => {
@@ -132,4 +132,36 @@ test('starFieldOpacityAt is deterministic', () => {
   for (const t of [0, 35, 70, 80, 105, 150, 179.9, 180, 360]) {
     assert.equal(starFieldOpacityAt(t), starFieldOpacityAt(t));
   }
+});
+
+// Round 176: the low tier freezes the field instead of twinkling every frame.
+// These pin the frozen size to the twinkle's own mean so the low tier reads as
+// the same stars at rest, not a dimmer field, and hold the helper total.
+test('STAR_BASE_SIZE and STAR_TWINKLE_MEAN are the documented values', () => {
+  assert.equal(STAR_BASE_SIZE, 0.9);
+  assert.equal(STAR_TWINKLE_MEAN, 0.95);
+});
+
+test('starFrozenSize derives from the base and the twinkle mean', () => {
+  assert.ok(Math.abs(starFrozenSize() - 0.9 * 0.95) < 1e-12);
+  assert.ok(Math.abs(starFrozenSize(1) - 0.95) < 1e-12);
+  assert.ok(Math.abs(starFrozenSize(2) - 2 * 0.95) < 1e-12);
+});
+
+test('starFrozenSize sits inside the starTwinkle range of the base', () => {
+  for (const base of [0.1, 0.9, 2, 10]) {
+    const ratio = starFrozenSize(base) / base;
+    assert.ok(ratio >= 0.8 && ratio <= 1.2, `frozen ratio ${ratio} out of the twinkle band`);
+  }
+});
+
+test('starFrozenSize is total: hostile input yields a finite positive size', () => {
+  const bad = [undefined, null, NaN, Infinity, -Infinity, -1, 0, 'x', {}, [], () => {}];
+  for (const input of bad) {
+    const v = starFrozenSize(input);
+    assert.ok(Number.isFinite(v) && v > 0, `starFrozenSize(${String(input)}) returned ${v}`);
+  }
+  // A hostile arg falls back to the same value as no arg.
+  assert.equal(starFrozenSize('x'), starFrozenSize());
+  assert.equal(starFrozenSize(NaN), starFrozenSize());
 });
