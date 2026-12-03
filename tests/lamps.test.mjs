@@ -23,6 +23,14 @@ test('the plaza has exactly four lamp posts at the four corners', () => {
   const actual = asKeySet(PLAZA_LAMPS);
   const expected = asKeySet(EXPECTED.map(([x, z]) => ({ x, z })));
   assert.deepEqual(actual, expected);
+  // Shipped constant tables are frozen so a later round cannot mutate them into
+  // disagreeing with the meshes world.js already built (house convention, see
+  // tests/mist.test.mjs and the other seam suites).
+  assert.ok(Object.isFrozen(PLAZA_LAMPS), 'PLAZA_LAMPS is frozen');
+  assert.ok(PLAZA_LAMPS.every(Object.isFrozen), 'every plaza lamp entry is frozen');
+  assert.ok(Object.isFrozen(WICKS_LAMP), 'WICKS_LAMP is frozen');
+  assert.ok(Object.isFrozen(WICKS_SPOT), 'WICKS_SPOT is frozen');
+  assert.ok(Object.isFrozen(WICKS_GLOW), 'WICKS_GLOW is frozen');
 });
 
 test('the wick hotspot sits on a real lamp and stays post-side', () => {

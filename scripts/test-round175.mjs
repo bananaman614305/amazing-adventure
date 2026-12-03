@@ -161,7 +161,7 @@ try {
   check('the trimmed state is written to the save slot and re-derives the glow',
     saved.saved === true && saved.trimmed === true && saved.lightScale > 1, saved);
 
-  // 7. The hotspot answers from a real lamp: standing at the south-east post is
+  // 7. The hotspot answers from a real lamp: standing at the north-east post is
   //    within reach, and the middle of the plaza is not.
   const spot = await page.evaluate(() => {
     const api = window.amazingAdventure;
@@ -174,7 +174,7 @@ try {
     };
     return { onLamp: at(7, -7), plazaCentre: at(0, 0), range: api.WICKS_SPOT?.range ?? null };
   });
-  check('the wick hotspot answers at the south-east lamp and not from the plaza centre',
+  check('the wick hotspot answers at the north-east lamp and not from the plaza centre',
     spot.onLamp === true && spot.plazaCentre === false,
     spot);
 

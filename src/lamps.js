@@ -20,7 +20,9 @@ import { getFlag } from './state.js';
 
 /**
  * The four plaza lamp posts, in the order world.js has always built them
- * (north-east, north-west, south-east, south-west). This array is now the single
+ * (south-east, south-west, north-east, north-west -- north is -Z and east is
+ * +X, the compass src/compass.js fixes for the whole map). This array is now
+ * the single
  * source of truth shared by world.js, which builds the posts, and the wick-round
  * hotspot, so the hotspot can never drift off a real lamp again.
  */
@@ -32,15 +34,16 @@ export const PLAZA_LAMPS = Object.freeze([
 ]);
 
 /**
- * The south-east post is the one the wick round was always meant to be at: it is
- * the lamp nearest the old misplaced hotspot at (2.6, -6.2), so putting the
- * hotspot on this post keeps the chore where players were already being sent
- * while making it answer from an object that actually exists.
+ * The north-east post (x=7 is east, z=-7 is north) is the one the wick round
+ * was always meant to be at: it is the lamp nearest the old misplaced hotspot
+ * at (2.6, -6.2), so putting the hotspot on this post keeps the chore where
+ * players were already being sent while making it answer from an object that
+ * actually exists.
  */
 export const WICKS_LAMP = Object.freeze({ x: 7, z: -7 });
 
 /**
- * Where the wick round answers: the south-east lamp itself, with a 2.2 m reach.
+ * Where the wick round answers: the north-east lamp itself, with a 2.2 m reach.
  * That is deliberately a post-side hotspot and not a plaza-wide one: the post
  * collider is ±0.2 m, so 2.2 m lets the player interact from arm's reach on any
  * side of it while still refusing from the middle of the square, where the other

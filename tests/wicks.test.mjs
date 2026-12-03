@@ -7,16 +7,17 @@ import assert from 'node:assert/strict';
 import {
   createInitialState, coins, questStatus, getFlag, journalEntries, questCounts,
   startLanterns, startKey, setQuestStep, startWicks, trimWicks, finishWicks,
-  wicksUnlocked, wicksAtDawn, WICKS_REWARD, CHORE_ORDER, QUESTS, serialize, deserialize
+  wicksUnlocked, wicksAtDawn, WICKS_REWARD, CHORE_ORDER, QUEST_ORDER, QUESTS,
+  serialize, deserialize
 } from '../src/state.js';
+import { reputation } from '../src/factions.js';
+import { wicksActive, wicksHint } from '../src/areas.js';
+import { PLAZA_LAMPS, WICKS_SPOT } from '../src/lamps.js';
 
 /** Puts the key quest on the board so questCounts has something to attribute. */
 function startKeyQuest(state) {
   startKey(state);
 }
-import { reputation } from '../src/factions.js';
-import { wicksActive, wicksHint } from '../src/areas.js';
-import { PLAZA_LAMPS, WICKS_SPOT } from '../src/lamps.js';
 
 /** A state that has finished the lanterns quest, which is what unlocks Mara. */
 function afterLanterns() {
@@ -165,6 +166,6 @@ test('a done chore survives a save round trip and counts as a chore, not a spine
   assert.match(journalEntries(loaded).find((e) => e.id === 'wicks').text, /Mara knows it/);
   // The chores are tracked but stay outside the spine's order.
   assert.equal(QUESTS.wicks.title, 'The Wick Round');
-  assert.ok(!['lanterns', 'key', 'cheer', 'toll', 'ledger', 'arrears', 'nightlight'].includes('wicks'));
+  assert.ok(!QUEST_ORDER.includes('wicks'), 'the wick round is a chore, not a spine quest');
   assert.deepEqual(CHORE_ORDER, ['wicks', 'tally']);
 });
