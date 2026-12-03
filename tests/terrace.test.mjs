@@ -1,0 +1,80 @@
+// Round 172: the terrace view. The game never recorded that the player
+// reached the terrace; these tests hold the module's totality contract and
+// the Sable reaction lines: first visit is the only visit, the flag reads
+// total on junk, and reactions appear only for active quests at a seen
+// terrace, in quest order.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createInitialState, setQuestStep
+} from '../src/state.js';
+import {
+  visitTerrace, seenTerrace, terraceReaction, terraceReactions, REACTIONS
+} from '../src/terrace.js';
+
+const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
+
+test('visitTerrace is total: false on every junk input, never throws', () => {
+  for (const j of JUNK) {
+    assert.equal(visitTerrace(j), false);
+  }
+});
+
+test('seenTerrace is total: false on every junk input, never throws', () => {
+  for (const j of JUNK) {
+    assert.equal(seenTerrace(j), false);
+  }
+});
+
+test('a state without flags or quests tables is unusable', () => {
+  assert.equal(visitTerrace({}), false);
+  assert.equal(seenTerrace({}), false);
+  assert.deepEqual(terraceReactions({}), []);
+  assert.equal(terraceReaction({}, 'toll'), '');
+});
+
+test('first visit is the only visit', () => {
+  const state = createInitialState();
+  assert.equal(visitTerrace(state), true);
+  assert.equal(seenTerrace(state), true);
+  assert.equal(visitTerrace(state), false);
+  assert.equal(visitTerrace(state), false);
+});
+
+test('reactions are empty before the terrace is seen', () => {
+  const state = createInitialState();
+  setQuestStep(state, 'toll', 'started');
+  assert.equal(terraceReactions(state).length, 0);
+  for (const id of Object.keys(REACTIONS)) {
+    assert.equal(terraceReaction(state, id), '');
+  }
+});
+
+test('at a seen terrace, only active quests get a reaction, in quest order', () => {
+  const state = createInitialState();
+  // Only quests that have a reaction line can appear. toll is quest 4,
+  // wicks is a late chore; set their steps directly (startToll needs the
+  // gate open, so go through state instead of the guards).
+  setQuestStep(state, 'toll', 'started');
+  setQuestStep(state, 'wicks', 'started');
+  assert.equal(visitTerrace(state), true);
+  const reactions = terraceReactions(state);
+  assert.deepEqual(reactions.map((r) => r.quest), ['toll', 'wicks']);
+  for (const r of reactions) {
+    assert.equal(typeof r.line, 'string');
+    assert.ok(r.line.length > 0);
+    assert.ok(REACTIONS[r.quest] === r.line);
+  }
+});
+
+test('terraceReaction is total on unknown quest ids and junk state', () => {
+  const state = createInitialState();
+  assert.equal(terraceReaction(state, 'nope'), '');
+  assert.equal(terraceReaction(state, 42), '');
+  assert.equal(terraceReaction(state, undefined), '');
+  assert.equal(terraceReaction(null, 'toll'), '');
+  // seen but the toll quest is not active => ''
+  const state2 = createInitialState();
+  visitTerrace(state2);
+  assert.equal(terraceReaction(state2, 'toll'), '');
+});

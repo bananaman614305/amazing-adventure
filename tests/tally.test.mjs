@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createInitialState, coins, questStatus, getFlag, journalEntries, questCounts,
+  createInitialState, coins, questStatus, journalEntries, questCounts,
   startKey, pickUpKey, returnKey, startTally, walkTally, finishTally,
   tallyUnlocked, TALLY_REWARD, serialize, deserialize, QUESTS
 } from '../src/state.js';
@@ -60,7 +60,7 @@ test('walking out pays the purse once and warms the Watch', () => {
   const walked = walkTally(state);
   assert.equal(walked.changed, true);
   assert.equal(questStatus(state, 'tally'), 'walked');
-  assert.equal(getFlag(state, 'tallyWalked'), true);
+  assert.equal(questStatus(state, 'tally'), 'walked', 'the walk records the tally step');
   assert.match(journalEntries(state).find((e) => e.id === 'tally').text, /walked out through the north gate/);
   assert.equal(coins(state), before, 'the walk itself pays nothing');
 

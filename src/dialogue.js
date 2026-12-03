@@ -62,6 +62,7 @@ import { refusalFor, refusalHint } from './refusal.js';
 import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
+import { seenTerrace, terraceReactions } from './terrace.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -748,7 +749,7 @@ const sable = {
   name: 'Sable the Cartographer',
   talk(state) {
     const mem = memoryFor(state, 'sable');
-    const seenTerrace = state.flags.seen_terrace;
+    const hasSeenTerrace = seenTerrace(state);
     const knowsKey = questStatus(state, 'key') !== 'none';
     const knowsLanterns = questStatus(state, 'lanterns') !== 'none';
 
@@ -763,6 +764,33 @@ const sable = {
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp on the west end, past Mara’s house. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
+          end('Leave')
+        ]
+      );
+    }
+
+    if (hasSeenTerrace) {
+      const opening = mem.talks > 0
+        ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
+        : `So you made it up here. Now the whole ring is yours: all four lanterns, the gate, the lane beyond.${standingGreeting(state, 'sable')}`;
+      const reactionChoices = terraceReactions(state).map(({ line }) => ({
+        label: line,
+        next: () => node('Sable the Cartographer', line)
+      }));
+      return node(
+        'Sable the Cartographer',
+        opening,
+        [
+          ...reactionChoices,
+          {
+            label: 'Why four maps?',
+            do: () => ({ topic: 'maps', opinion: 1 }),
+            next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
+              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp on its west end and you will see all four lanterns together when they light.') },
+              { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
+            ])
+          },
+          { label: 'What do you know about the people here?', next: () => node('Sable the Cartographer', 'Mara keeps the light. Halden keeps the gate. Oswin keeps accounts of everyone. Pip keeps secrets badly.') },
           end('Leave')
         ]
       );

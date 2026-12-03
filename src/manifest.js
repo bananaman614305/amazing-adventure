@@ -19,6 +19,7 @@ export const REQUIRED_FILES = [
   'src/world.js',
   'src/areas.js',
   'src/terrain.js',
+  'src/terrace.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the

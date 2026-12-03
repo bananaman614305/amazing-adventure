@@ -20,6 +20,7 @@
     "src/world.js",
     "src/areas.js",
     "src/terrain.js",
+    "src/terrace.js",
     "src/ground.js",
     "src/npc-footsteps.js",
     "src/step-variety.js",
