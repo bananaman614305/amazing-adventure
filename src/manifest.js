@@ -18,8 +18,14 @@ export const REQUIRED_FILES = [
   'src/resilience.js',
   'src/world.js',
   'src/areas.js',
+  // The four plaza lamp posts and what a trimmed wick does to their glow, pure
+  // so world.js builds the posts and main.js derives the night from one list.
+  'src/lamps.js',
   'src/terrain.js',
   'src/terrace.js',
+  // Sable's four-reading terrace errand: the dawn rule, the per-reading flags
+  // and the one-time payment, pure so main.js and the dialogue only do timing.
+  'src/fourthmap.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the

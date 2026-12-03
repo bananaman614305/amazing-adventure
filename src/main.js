@@ -95,6 +95,7 @@ import {
 } from './touch.js';
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
+import { mapReadingAt, recordMapReading, drawnCount, missingReadings } from './fourthmap.js';
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
 import { buildManifest } from './manifest.js';
 
@@ -740,6 +741,11 @@ function syncPhase(force = false) {
   // round's act is dusk-scoped the same way, so dawn clears its walk.
   const dawn = laneLanternsAtDawn(state, phase.id);
   const wicksDawn = wicksAtDawn(state, phase.id);
+  // The plaza lamps' trim glow is derived from the state and the phase, so it is
+  // settled before the phase is painted: a saved trim lights the square on boot,
+  // dawn puts it back to the phase's own brightness, and the phase change carries
+  // the right number into applyPhase()'s lamp loop.
+  if (environment.setPlazaGlow) environment.setPlazaGlow(state, phase.id);
   applyPhase(environment, phase.id, laneLanternsShouldGlow(state, phase.id));
   // Exposure follows the same phase as the sky and sun, so the tone curve can
   // never disagree with the lighting it is exposing. The environment map is
@@ -1411,6 +1417,11 @@ function performWicksTrim() {
   const result = trimWicks(state, phase);
   toast(result.message);
   if (result.changed) {
+    // The act's only world-visible payoff: the four plaza lamps burn brighter for
+    // the rest of the night. This is the same repaint path a phase change uses,
+    // so the trim is visible in the same tick as its toast rather than waiting
+    // for dusk to tick over.
+    if (environment.setPlazaGlow) environment.setPlazaGlow(state, phase);
     cue('pickup');
     announce(result.message);
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
@@ -1519,6 +1530,37 @@ function checkDuskWatch() {
     refreshHUD();
     autoSave();
   }
+}
+
+// --- The fourth map (Sable's errand) -------------------------------------
+// Sable asks the player to watch the plaza through four readings — dawn, day,
+// dusk, night — from the terrace. The reading itself is decided by the pure
+// fourthmap module; this only decides when a reading counts: the player must be
+// on the terrace with the errand under way, and the reading is recorded once.
+//
+// `lastMapReading` is updated on EVERY frame, not just on the terrace. Dawn only
+// counts when the reading before it was night, and "before" has to mean the
+// world's previous hour, not the player's previous hour on the terrace: if it
+// only advanced while standing there, a player could walk up at noon, wait for
+// the wrap, and collect a dawn they never watched.
+let lastMapReading = null;
+
+function checkMapReadings() {
+  const reading = mapReadingAt(clockSeconds);
+  if (reading && questStatus(state, 'maps') === 'started'
+    && onTerrace(player.position.x, player.position.z)) {
+    const result = recordMapReading(state, reading, lastMapReading);
+    if (result.changed) {
+      toast(result.message);
+      // The toast vanishes after three seconds and is invisible to a screen
+      // reader; the same sentence goes to the live region so it is not lost.
+      announce(result.message);
+      refreshHUD();
+      autoSave();
+    }
+  }
+  // Advancing on every frame is what makes dawn honest; see the comment above.
+  if (reading) lastMapReading = reading;
 }
 
 // --- Terrace view ---------------------------------------------------------
@@ -2465,6 +2507,7 @@ function frame() {
   }
   checkTerraceView();
   checkDuskWatch();
+  checkMapReadings();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
 
@@ -2751,6 +2794,18 @@ window.amazingAdventure = {
   },
   checkTerraceView,
   terraceSeen: () => seenTerrace(state),
+  // Sable's fourth-map errand, read from the live game: the reading the clock is
+  // in right now, the reading the frame loop last saw, and how many of the four
+  // the player has recorded. A browser check drives the real frame path instead
+  // of re-implementing the dawn rule.
+  mapReadings: () => ({
+    status: questStatus(state, 'maps'),
+    reading: mapReadingAt(clockSeconds),
+    last: lastMapReading,
+    seen: drawnCount(state),
+    missing: missingReadings(state)
+  }),
+  checkMapReadings,
   restOnBench,
   refreshHUD,
   ambient,
@@ -2761,6 +2816,9 @@ window.amazingAdventure = {
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
   choose: (index) => choose(index),
   KEY_SPOT,
+  // The wick round's hotspot, so a check can stand at it and ask the game
+  // which interactable answers, rather than hard-coding the coordinate.
+  WICKS_SPOT,
   TERRACE,
   areaAt: () => areaAt(player.position.x, player.position.z),
   describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable),
@@ -2785,6 +2843,14 @@ window.amazingAdventure = {
   laneLanternsShouldGlow: () => laneLanternsShouldGlow(state, phaseAt(clockSeconds).id),
   performLaneLighting,
   performWicksTrim,
+  // What the plaza lamps are actually showing right now, so a browser check can
+  // prove the wick round's payoff without reaching into the scene graph: the
+  // rule's answer plus the numbers the four PointLights carry.
+  plazaGlow: () => ({
+    ...(environment.plazaGlow || { trimmed: false, lightScale: 1, emissiveScale: 1 }),
+    lampIntensity: environment.lamps?.[0]?.light?.intensity ?? null,
+    lampEmissive: environment.lamps?.[0]?.mesh?.material?.emissiveIntensity ?? null
+  }),
   nightLightWork,
   save: saveGame,
   touch: {

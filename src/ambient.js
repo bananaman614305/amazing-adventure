@@ -20,24 +20,6 @@ const PAIRS = [
 ];
 
 /**
- * Picks a topic for a pair based on the world state. Returns an id, which also
- * acts as the conversation's "seed" so lines stay stable.
- */
-export function topicFor(state, a, b) {
-  const facts = [];
-  if (questStatus(state, 'lanterns') === 'done') facts.push('lanterns_done');
-  else if (questStatus(state, 'lanterns') === 'started' || questStatus(state, 'lanterns') === 'oil_bought') facts.push('lanterns_pending');
-  if (questStatus(state, 'key') === 'done') facts.push('key_done');
-  if (questStatus(state, 'toll') === 'done') facts.push('toll_done');
-  if (questStatus(state, 'toll') === 'waived') facts.push('toll_waived');
-  if (questStatus(state, 'toll') === 'collected') facts.push('toll_collected');
-  if (state.perks?.oswin_debt) facts.push('oswin_debt');
-  if (state.perks?.oswin_favour) facts.push('oswin_favour');
-  // Dusk/night is passed separately as a phase id by the caller.
-  return facts;
-}
-
-/**
  * The line bank. Each entry is (speaker index, text) with the pair's ids
  * supplied by the caller, so the same script works for any two NPCs.
  */

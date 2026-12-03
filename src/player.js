@@ -8,7 +8,6 @@ const RUN_SPEED = 7.0;
 export const PLAYER_HEIGHT = 1.7;
 export const PLAYER_RADIUS = 0.42;
 export const WALK_SPEED_EXPORT = WALK_SPEED;
-export const RUN_SPEED_EXPORT = RUN_SPEED;
 const ACCELERATION = 40;
 const DAMPING = 12;
 

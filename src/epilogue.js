@@ -56,7 +56,7 @@ export function branchLines(state) {
 }
 
 /**
- * The two late faction chores live outside QUEST_ORDER, so the spine can finish
+ * The late faction chores live outside QUEST_ORDER, so the spine can finish
  * without ever touching them. They exist to make the Keepers and the Watch
  * matter in the final third, which only works if the ending remembers them: an
  * ending that stays silent about a walked wick round makes that work invisible.
@@ -64,7 +64,8 @@ export function branchLines(state) {
  */
 const SIDE_WORK_LINES = {
   wicks: 'You walked Mara’s wick round at dusk, and the plaza lanterns have burned steadier for it.',
-  tally: 'You gave Halden his gate count, and the open gate has a tally behind it now.'
+  tally: 'You gave Halden his gate count, and the open gate has a tally behind it now.',
+  maps: 'You brought Sable the fourth map: the plaza at dawn, at day, at dusk and at night, seen through your own eyes from the terrace.'
 };
 
 /** One line per late chore actually finished, in CHORE_ORDER. */
