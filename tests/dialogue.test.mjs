@@ -11,7 +11,7 @@ import {
   setQuestStep
 } from '../src/state.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
-import { startMaps, recordMapReading, drawMaps } from '../src/fourthmap.js';
+import { startMaps, recordMapReading } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
 
 const npcIds = Object.keys(DIALOGUE);
@@ -241,10 +241,12 @@ test('Sable reminds the player which readings are owed and then takes the hand-i
   assert.match(partial.next().text, /the dawn reading/);
 
   recordMapReading(state, 'dawn', 'night');
-  drawMaps(state);
+  // The hand-in has to be reachable from Sable's own menu once all four are in
+  // hand: nothing else in the game calls drawMaps, so a missing button here is
+  // a soft-lock, not a missing convenience.
   const handIn = startConversation(state, 'sable');
-  assert.ok(handIn.choices.some((c) => /all four readings/i.test(c.label)));
   const close = handIn.choices.find((c) => /all four readings/i.test(c.label));
+  assert.ok(close, 'Sable takes the hand-in once every reading is recorded');
   applyChoice(state, 'sable', close);
   assert.equal(questStatus(state, 'maps'), 'done');
   // Once done, Sable talks about it rather than offering or closing it again.

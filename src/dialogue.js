@@ -63,7 +63,7 @@ import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
-import { mapsUnlocked, startMaps, finishMaps, missingReadings } from './fourthmap.js';
+import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings } from './fourthmap.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -794,6 +794,26 @@ const sable = {
       });
     } else if (mapStatus === 'started') {
       const owed = missingReadings(state);
+      if (owed.length === 0) {
+        // All four are in hand, so this is the moment the errand can be closed.
+        // Without this branch the errand dead-ends: only `drawMaps` moves the
+        // quest from 'started' to 'drawn', and nothing in the game called it,
+        // so a player who did the watching had no way to hand it in. The two
+        // pure steps stay separate — drawing is the act, being paid is the
+        // close — and the button performs both in the order the playthrough
+        // script does.
+        mapChoices.push({
+          label: 'I have all four readings.',
+          do: () => {
+            const drawn = drawMaps(state);
+            if (!drawn.changed) return drawn;
+            return finishMaps(state);
+          },
+          next: () => node('Sable the Cartographer', questStatus(state, 'maps') === 'done'
+            ? '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is yours as much as mine.”'
+            : '“Not yet. Watch the plaza through every reading first.”')
+        });
+      }
       const owedLine = owed.length
         ? `“You still owe me the ${owed.join(', ')} reading${owed.length === 1 ? '' : 's'}. Watch it from the terrace and bring it back.”`
         : '“You have all four readings. Come down and tell me what changed between them.”';
