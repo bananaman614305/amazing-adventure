@@ -63,6 +63,7 @@ import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
+import { mapsUnlocked, startMaps, finishMaps, missingReadings } from './fourthmap.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -770,6 +771,51 @@ const sable = {
       }))
       : [];
 
+    // The fourth-map errand, built once here for the same reason the terrace
+    // reactions are: Sable has three different openings depending on what the
+    // player knows, and an errand that only appeared in one of them would be
+    // invisible to almost everyone. The offer is gated on the terrace visit —
+    // the whole premise is that the player has stood where all four readings
+    // can be seen — and the hand-in only appears once every reading is recorded,
+    // so the button never promises a sheet Sable would refuse.
+    const mapStatus = questStatus(state, 'maps');
+    const mapChoices = [];
+    if (mapStatus === 'none' && mapsUnlocked(state)) {
+      mapChoices.push({
+        label: 'Anything you need seen?',
+        next: () => node('Sable the Cartographer', 'Sable sets her pen down. “You have been up on the terrace. Then you can do something no one else here has: watch the plaza at dawn, at day, at dusk and at night, and come back and tell me what changed. Four readings, and I will draw the fourth map from them.”', [
+          {
+            label: 'I will watch them.',
+            do: () => startMaps(state),
+            next: () => node('Sable the Cartographer', '“Then go up at each hour. Dawn is the one you will have to wait for — the sky has to come up while you are watching it, or it does not count.”')
+          },
+          end('Not yet')
+        ])
+      });
+    } else if (mapStatus === 'started') {
+      const owed = missingReadings(state);
+      const owedLine = owed.length
+        ? `“You still owe me the ${owed.join(', ')} reading${owed.length === 1 ? '' : 's'}. Watch it from the terrace and bring it back.”`
+        : '“You have all four readings. Come down and tell me what changed between them.”';
+      mapChoices.push({
+        label: 'About the fourth map.',
+        next: () => node('Sable the Cartographer', owedLine)
+      });
+    } else if (mapStatus === 'drawn') {
+      mapChoices.push({
+        label: 'I have all four readings.',
+        do: () => finishMaps(state),
+        next: () => node('Sable the Cartographer', questStatus(state, 'maps') === 'done'
+          ? '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is yours as much as mine.”'
+          : '“Not yet. Watch the plaza through every reading first.”')
+      });
+    } else if (mapStatus === 'done') {
+      mapChoices.push({
+        label: 'How is the fourth map coming?',
+        next: () => node('Sable the Cartographer', '“Better than the last three. You watched the light change; most people only look at it.”')
+      });
+    }
+
     if (knowsKey || knowsLanterns) {
       const notes = [];
       if (knowsLanterns) notes.push('Mara’s lantern is the north one. You can see the whole ring from up on the terrace.');
@@ -784,6 +830,7 @@ const sable = {
         opening,
         [
           ...reactionChoices,
+          ...mapChoices,
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp on the west end, past Mara’s house. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
@@ -801,6 +848,7 @@ const sable = {
         opening,
         [
           ...reactionChoices,
+          ...mapChoices,
           {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
@@ -821,6 +869,7 @@ const sable = {
         ? `You again. Still no map of your own, I notice.${standingGreeting(state, 'sable')}`
         : `Mind the ink. This is the fourth map of this plaza I have drawn, and the only one that is right.${standingGreeting(state, 'sable')}`,
       [
+        ...mapChoices,
         {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),

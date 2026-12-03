@@ -116,6 +116,14 @@ export const QUESTS = {
       { id: 'walked', journal: 'You walked out through the north gate and back. Halden is at his post by the gate.' }
     ],
     done: 'You walked Halden’s gate tally. The open gate has a count, and the watch stands easier.'
+  },
+  maps: {
+    title: 'The Fourth Map', giver: 'sable',
+    steps: [
+      { id: 'started', journal: 'Sable draws the plaza four times, once for each changing light. Watch it from the north terrace at dawn, day, dusk and night, then come back down.' },
+      { id: 'drawn', journal: 'You watched the plaza through all four readings. Sable’s table is in the plaza, by the map she keeps redrawing.' }
+    ],
+    done: 'You watched the plaza through all four readings and brought them back to Sable. The fourth map is drawn from your eyes.'
   }
 };
 
@@ -128,7 +136,7 @@ export const PHASES = ['day', 'dusk', 'night'];
  * persisted, journalled and counted, so every place that walks quest state
  * walks this list too.
  */
-export const CHORE_ORDER = ['wicks', 'tally'];
+export const CHORE_ORDER = ['wicks', 'tally', 'maps'];
 
 /** Every quest-shaped id the game tracks: the spine first, then the chores. */
 const ALL_QUEST_IDS = [...QUEST_ORDER, ...CHORE_ORDER];
@@ -257,7 +265,7 @@ export function wicksAtDawn(state, phase) {
 export function createInitialState() {
   return {
     version: 2,
-    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none' },
+    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none', maps: 'none' },
     inventory: [],
     perks: {},
     flags: { coins: 6 },

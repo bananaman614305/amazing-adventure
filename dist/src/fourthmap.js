@@ -1,0 +1,235 @@
+// The Fourth Map: Sable's four-phase terrace errand.
+//
+// Sable the Cartographer's whole character is that she draws the same plaza four
+// times, once for each hour the light changes — and until now nothing in the
+// game asked the player to look. The terrace is the one spot where all four
+// lanterns and the whole ring are visible at once, so this chore turns her line
+// into an errand: stand up there in each of the four readings, then come back
+// down and tell her what changed between them.
+//
+// The interesting decision is where "dawn" comes from. A clock-only rule would
+// make the wrapped clock below DAWN_WINDOW the dawn reading, but the game boots
+// at clock 8 — inside that window — so a player standing on the terrace at spawn
+// would collect dawn for free without ever having watched a night end. Dawn
+// therefore only counts when the reading before it was night: the player has to
+// actually see the sky come up. Every other reading stands on its own.
+//
+// Everything here is pure: no Three.js, no DOM, no clock reads, no randomness.
+// The clock is passed in from main.js, and the phase tables come from daynight.js
+// so the errand can never disagree with the sky. Every export is total — junk
+// state, junk readings and throwing property getters degrade to a refusal rather
+// than an exception, because these functions are called from the frame loop.
+
+import { phaseAt, wrapClock } from './daynight.js';
+import { QUESTS, setQuestStep, setFlag, addCoins, applyStanding } from './state.js';
+import { seenTerrace } from './terrace.js';
+
+/** The four readings Sable draws, in the order her sheets are stacked. */
+export const MAP_PHASES = ['day', 'dusk', 'night', 'dawn'];
+
+/**
+ * Wrapped clock seconds after midnight that still read as dawn. The day phase
+ * runs 0..70; the first twenty seconds of it are the light coming up, which is
+ * the sheet Sable redraws least often because it lasts about a minute.
+ */
+export const DAWN_WINDOW = 20;
+
+/** The same purse shape as the two earlier chores: a few coins, a little standing. */
+export const MAPS_REWARD = { coins: 2, factionId: 'keepers', delta: 4 };
+
+// One flag per reading. The names are deliberately separate booleans rather than
+// a list, so a hand-edited save cannot claim an order the player did not act out,
+// and so a partially finished errand survives a reload exactly as it stood.
+const READING_FLAGS = {
+  day: 'mapSeenDay',
+  dusk: 'mapSeenDusk',
+  night: 'mapSeenNight',
+  dawn: 'mapSeenDawn'
+};
+
+const noChange = (message = '') => ({ changed: false, newlySeen: [], message });
+
+/** A property read that cannot be sprung by a throwing getter. */
+function read(source, key) {
+  if (!source || (typeof source !== 'object' && typeof source !== 'function')) return undefined;
+  try {
+    return source[key];
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/** True when the state carries the two tables every chore reads. */
+function usable(state) {
+  if (!state || typeof state !== 'object') return false;
+  const flags = read(state, 'flags');
+  const quests = read(state, 'quests');
+  return Boolean(flags && typeof flags === 'object' && quests && typeof quests === 'object');
+}
+
+/** The chore's own status, read safely: 'none' | 'started' | 'drawn' | 'done'. */
+function mapsStatus(state) {
+  const quests = read(state, 'quests');
+  if (!quests || typeof quests !== 'object') return 'none';
+  const status = read(quests, 'maps');
+  return typeof status === 'string' && status.length ? status : 'none';
+}
+
+/** Whether one reading's flag already holds. Total: false on junk. */
+function readingSeen(state, reading) {
+  const flags = read(state, 'flags');
+  if (!flags || typeof flags !== 'object') return false;
+  const flag = READING_FLAGS[reading];
+  if (!flag) return false;
+  return read(flags, flag) === true;
+}
+
+/**
+ * The reading a clock time belongs to, or null when the input is not a finite
+ * number. `phaseAt` already wraps and guards, but a null here lets callers tell
+ * "no reading" from "the day reading" instead of silently counting a NaN as noon.
+ */
+export function mapReadingAt(seconds) {
+  if (!Number.isFinite(seconds)) return null;
+  const phase = phaseAt(seconds).id;
+  if (phase === 'day') {
+    return wrapClock(seconds) < DAWN_WINDOW ? 'dawn' : 'day';
+  }
+  return phase === 'dusk' ? 'dusk' : 'night';
+}
+
+/** How many of the four readings the player has recorded. Total: 0 on junk. */
+export function drawnCount(state) {
+  let count = 0;
+  for (const reading of MAP_PHASES) {
+    if (readingSeen(state, reading)) count += 1;
+  }
+  return count;
+}
+
+/** True once every reading is recorded. Total: false on junk. */
+export function allReadingsSeen(state) {
+  return drawnCount(state) === MAP_PHASES.length;
+}
+
+/** The readings still owed, in sheet order. Handy for Sable's reminder line. */
+export function missingReadings(state) {
+  return MAP_PHASES.filter((reading) => !readingSeen(state, reading));
+}
+
+/**
+ * Records one reading. `previous` is the last reading the player stood in
+ * (whether or not they were on the terrace); it exists only so dawn can tell a
+ * real night-to-day edge from the game's mid-morning boot clock.
+ *
+ * Returns `{ changed, newlySeen, message }`. `newlySeen` is a one-element array
+ * on the frame that records something new, empty otherwise, so the caller can
+ * toast once and autosave once without re-deriving the diff. Totality: junk
+ * state, junk reading and junk previous all return the no-change shape; a frozen
+ * flags table refuses rather than throws.
+ */
+export function recordMapReading(state, reading, previous = null) {
+  if (!usable(state)) return noChange();
+  if (typeof reading !== 'string' || !MAP_PHASES.includes(reading)) return noChange();
+  // Read the quest before touching anything: a player who has not taken the
+  // errand is not collecting sheets, and the journal must not claim they were.
+  if (mapsStatus(state) !== 'started') return noChange();
+  // Dawn is the one reading that needs evidence of the night before it. The
+  // boot clock sits inside the window, so without this guard the errand's own
+  // opening minute would hand the player the edge they never watched.
+  if (reading === 'dawn' && previous !== 'night') return noChange();
+  if (readingSeen(state, reading)) return noChange();
+
+  try {
+    setFlag(state, READING_FLAGS[reading], true);
+  } catch (e) {
+    // A frozen or hostile flags table cannot take the record, so it must not be
+    // reported as taken.
+    return noChange();
+  }
+  const count = drawnCount(state);
+  const label = reading.charAt(0).toUpperCase() + reading.slice(1);
+  return {
+    changed: true,
+    newlySeen: [reading],
+    message: `Sable's ${label} sheet is in your head (${count} of ${MAP_PHASES.length}).`
+  };
+}
+
+/** Sable only offers the errand once the player has actually reached the terrace. */
+export function mapsUnlocked(state) {
+  try {
+    return seenTerrace(state);
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Takes Sable's errand: the promise to watch the plaza through all four readings. */
+export function startMaps(state) {
+  if (!usable(state)) return noChange();
+  if (!QUESTS.maps) return noChange();
+  try {
+    if (mapsStatus(state) !== 'none') return noChange('Sable has already given you the fourth map.');
+    if (!mapsUnlocked(state)) return noChange('Sable is still drawing. Come back when you have seen the plaza from the terrace.');
+    setQuestStep(state, 'maps', 'started');
+    return {
+      changed: true,
+      newlySeen: [],
+      message: 'Quest started: The Fourth Map',
+      topic: 'maps_started'
+    };
+  } catch (e) {
+    return noChange();
+  }
+}
+
+/**
+ * The act: bringing Sable the four readings. Only allowed once all four are in
+ * hand, so the sheet Sable draws last is genuinely the player's own observation
+ * rather than a promissory note.
+ */
+export function drawMaps(state) {
+  if (!usable(state)) return noChange();
+  if (mapsStatus(state) !== 'started') return noChange('You are not carrying the fourth map.');
+  if (!allReadingsSeen(state)) {
+    const owed = missingReadings(state).join(', ');
+    return noChange(`You still owe Sable the ${owed} reading${missingReadings(state).length === 1 ? '' : 's'}.`);
+  }
+  try {
+    setQuestStep(state, 'maps', 'drawn');
+  } catch (e) {
+    return noChange();
+  }
+  return {
+    changed: true,
+    newlySeen: [],
+    message: 'You bring Sable all four readings. The fourth map is drawn from your eyes.',
+    topic: 'maps_drawn'
+  };
+}
+
+/** Closes the errand with Sable. Pays once, keyed on `mapsPaid`. */
+export function finishMaps(state) {
+  if (!usable(state)) return noChange();
+  try {
+    if (mapsStatus(state) !== 'drawn') return noChange('Sable is waiting on the four readings, not a promise.');
+    if (read(state, 'flags')?.mapsPaid === true) return noChange('Sable has already paid for this map.');
+    setFlag(state, 'mapsPaid', true);
+    setQuestStep(state, 'maps', 'done');
+    addCoins(state, MAPS_REWARD.coins);
+    const standing = applyStanding(state, { factionId: MAPS_REWARD.factionId, delta: MAPS_REWARD.delta });
+    const parts = [`Quest complete: The Fourth Map (+${MAPS_REWARD.coins} coins). Sable sets her pen down.`];
+    if (standing.message) parts.push(standing.message);
+    return {
+      changed: true,
+      newlySeen: [],
+      message: parts.join(' '),
+      topic: 'maps_done',
+      opinion: 2,
+      reward: MAPS_REWARD.coins
+    };
+  } catch (e) {
+    return noChange();
+  }
+}
