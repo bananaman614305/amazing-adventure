@@ -82,6 +82,7 @@ import {
   LANE_HELP_SPOTS, LANE_HELP_ITEM, laneHelpSpot, laneHelpAt, laneHelpDone,
   canLendHand, lendHand, spendLaneFavour, laneHelpHint, laneHelpPoint
 } from './lanehelp.js';
+import { canVouchForYou, vouchReached, wrenVouchesForYou, LANE_VOUCH_REWARD, LANE_VOUCH_FLAG } from './lanevouch.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
@@ -93,6 +94,7 @@ import {
   interactLabel, STICK_RADIUS
 } from './touch.js';
 import { onTerrace } from './terrain.js';
+import { visitTerrace, seenTerrace } from './terrace.js';
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
 import { buildManifest } from './manifest.js';
 
@@ -1519,6 +1521,30 @@ function checkDuskWatch() {
   }
 }
 
+// --- Terrace view ---------------------------------------------------------
+// Sable the Cartographer's map is four drawings of the same plaza because the
+// view changes with the hour, so her late-game reactions key on whether the
+// player ever reached the terrace at all. The game previously recorded nothing
+// about reaching it, so there was nothing for those reactions to hang on. This
+// is a one-time flag: the first frame the player stands on the terrace at any
+// hour sets it, and every later frame is a cheap boolean read.
+function checkTerraceView() {
+  if (seenTerrace(state)) return null;
+  if (!onTerrace(player.position.x, player.position.z)) return null;
+  const visited = visitTerrace(state);
+  if (visited) {
+    const line = 'From up here you can see the whole ring — all four lanterns, the lane, the gate.';
+    toast(line);
+    // The toast carries real information and vanishes after three seconds; put
+    // the same sentence into the live region so it is not lost.
+    announce(line);
+    refreshHUD();
+    autoSave();
+    return true;
+  }
+  return null;
+}
+
 // --- Saving --------------------------------------------------------------
 /** Where the player is and what time it is, bundled with the quest state. */
 function worldSnapshot() {
@@ -2437,6 +2463,7 @@ function frame() {
       noteNpcPan(ev.id, ev.x, ev.z, placement.pan);
     }
   }
+  checkTerraceView();
   checkDuskWatch();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
@@ -2664,6 +2691,15 @@ window.amazingAdventure = {
     laneHelpPoint,
     hint: () => laneHelpHint(state, player.position)
   },
+  // Round 171: the lane-favour consumer, exposed for a browser check that drives
+  // the same functions the dialogue choice runs rather than a copy.
+  laneVouch: {
+    canVouchForYou,
+    vouchReached,
+    wrenVouchesForYou,
+    LANE_VOUCH_REWARD,
+    LANE_VOUCH_FLAG
+  },
   // Round 170: the ordering rule itself, so a check can ask the live game why
   // the hint named what it did instead of re-implementing the sort.
   interactOrder: {
@@ -2713,6 +2749,8 @@ window.amazingAdventure = {
     syncPhase(true);
     refreshHUD();
   },
+  checkTerraceView,
+  terraceSeen: () => seenTerrace(state),
   restOnBench,
   refreshHUD,
   ambient,

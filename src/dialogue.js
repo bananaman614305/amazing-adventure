@@ -61,6 +61,8 @@ import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
 import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
+import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
+import { seenTerrace, terraceReactions } from './terrace.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -747,7 +749,7 @@ const sable = {
   name: 'Sable the Cartographer',
   talk(state) {
     const mem = memoryFor(state, 'sable');
-    const seenTerrace = state.flags.seen_terrace;
+    const hasSeenTerrace = seenTerrace(state);
     const knowsKey = questStatus(state, 'key') !== 'none';
     const knowsLanterns = questStatus(state, 'lanterns') !== 'none';
 
@@ -762,6 +764,33 @@ const sable = {
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp on the west end, past Mara’s house. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
+          end('Leave')
+        ]
+      );
+    }
+
+    if (hasSeenTerrace) {
+      const opening = mem.talks > 0
+        ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
+        : `So you made it up here. Now the whole ring is yours: all four lanterns, the gate, the lane beyond.${standingGreeting(state, 'sable')}`;
+      const reactionChoices = terraceReactions(state).map(({ label, line }) => ({
+        label,
+        next: () => node('Sable the Cartographer', line)
+      }));
+      return node(
+        'Sable the Cartographer',
+        opening,
+        [
+          ...reactionChoices,
+          {
+            label: 'Why four maps?',
+            do: () => ({ topic: 'maps', opinion: 1 }),
+            next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
+              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp on its west end and you will see all four lanterns together when they light.') },
+              { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
+            ])
+          },
+          { label: 'What do you know about the people here?', next: () => node('Sable the Cartographer', 'Mara keeps the light. Halden keeps the gate. Oswin keeps accounts of everyone. Pip keeps secrets badly.') },
           end('Leave')
         ]
       );
@@ -788,6 +817,51 @@ const sable = {
   }
 };
 
+/**
+ * What Wren says after she has been handed the lane favour, or after the player
+ * declined to hand it over. Read after the action has run, so it can see whether
+ * the Market now deals with the player; if the vouch opened the gate, her quest
+ * is offered in the same breath rather than making the player close and reopen
+ * the conversation to discover it.
+ */
+function wrenAfterVouch(state) {
+  const tier = npcTier(state, 'wren').id;
+  if (!vouchReached(state)) {
+    return node('Wren the Toll Clerk', 'Wren turns the cord over once and gives it back. “Not today.”');
+  }
+  if (questStatus(state, 'ledger') === 'none' && ledgerUnlocked(state, tier)) {
+    return node(
+      'Wren the Toll Clerk',
+      'Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+      [
+        {
+          label: 'I could look for it.',
+          do: () => startLedger(state, npcTier(state, 'wren').id),
+          next: () => node('Wren the Toll Clerk', '“Then look. I want the ledger and I want the name of whoever took it.”')
+        },
+        end('Leave')
+      ]
+    );
+  }
+  return node(
+    'Wren the Toll Clerk',
+    'Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it well.”'
+  );
+}
+
+// The lane favour is the honest counterpart to the toll waive: Wren vouches for
+// the player and the Market will deal with them. It is offered wherever she is
+// reachable while the cord is held, for the same reason Oswin's marker is: a
+// token you cannot spend where you earned it is a dead item, and the player who
+// most needs the word (below Warm standing) is exactly the one she is refusing.
+// canVouchForYou is the rule, so the option vanishes at the cap, after the vouch
+// and when the cord is gone, instead of sitting there to be refused.
+const vouchChoice = (state) => (canVouchForYou(state).ok ? [{
+  label: `Hand Wren the lane favour — she speaks for you (Market +${LANE_VOUCH_REWARD.delta}, at least ${LANE_VOUCH_WARM_FLOOR})`,
+  do: () => wrenVouchesForYou(state),
+  next: () => wrenAfterVouch(state)
+}] : []);
+
 // Wren keeps the toll ledger in the market lane. She is the faction gate: her
 // quest is refused below Warm Market standing, which makes the reputation built
 // in the plaza the thing that opens the lane's story.
@@ -808,6 +882,7 @@ const wren = {
           `Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”${greeting}`,
           [
             { label: 'What would earn that trust?', next: () => node('Wren the Toll Clerk', 'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.') },
+            ...vouchChoice(state),
             end('Leave')
           ]
         );
@@ -829,6 +904,7 @@ const wren = {
             next: () => node('Wren the Toll Clerk', '“Then look. I want the ledger and I want the name of whoever took it.”')
           },
           { label: 'That sounds like your problem.', next: () => node('Wren the Toll Clerk', '“It is everybody’s problem. The toll is how the gate stays lit and the gate is how the lane stays open.”') },
+          ...vouchChoice(state),
           end('Leave')
         ]
       );
@@ -844,6 +920,7 @@ const wren = {
             do: () => hearLedgerRumour(state),
             next: () => node('Wren the Toll Clerk', 'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then look behind a barrel.”')
           },
+          ...vouchChoice(state),
           end('Leave')
         ]
       );
@@ -853,7 +930,7 @@ const wren = {
       return node(
         'Wren the Toll Clerk',
         '“Behind the barrels by the far wall. Go and look, and do not touch anything else.”',
-        [ end('Leave') ]
+        [ ...vouchChoice(state), end('Leave') ]
       );
     }
 
@@ -870,6 +947,7 @@ const wren = {
             label: 'Cover for the trader. (Market +20, Watch -10)',
             do: () => returnLedger(state, 'cover')
           },
+          ...vouchChoice(state),
           end('Not yet')
         ]
       );
@@ -888,6 +966,7 @@ const wren = {
             next: () => node('Wren the Toll Clerk', 'She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and give it to Mara herself.”')
           },
           { label: 'Why not send it with someone?', next: () => node('Wren the Toll Clerk', '“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that.”') },
+          ...vouchChoice(state),
           end('Leave')
         ]
       );
@@ -897,7 +976,7 @@ const wren = {
       return node(
         'Wren the Toll Clerk',
         '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You cannot miss her.”',
-        [ end('Leave') ]
+        [ ...vouchChoice(state), end('Leave') ]
       );
     }
 
@@ -919,6 +998,7 @@ const wren = {
               ? '“Then the lane is square. Take this for the walk — and for not making me do it.”'
               : '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”')
           }] : []),
+          ...vouchChoice(state),
           end('Not yet')
         ]
       );
@@ -931,6 +1011,7 @@ const wren = {
         : '“Mind the ledger.”',
       [
         { label: 'How are the accounts?', next: () => node('Wren the Toll Clerk', '“Balanced. Do not tell anyone, they might expect it more often.”') },
+        ...vouchChoice(state),
         end('Leave')
       ]
     );

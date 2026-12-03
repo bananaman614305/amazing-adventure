@@ -19,6 +19,7 @@ export const REQUIRED_FILES = [
   'src/world.js',
   'src/areas.js',
   'src/terrain.js',
+  'src/terrace.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the
@@ -57,6 +58,8 @@ export const REQUIRED_FILES = [
   'src/ambientcue.js',
   'src/lanecarries.js',
   'src/lanehelp.js',
+  // The lane favour's consumer: Wren speaks for the player when handed the cord.
+  'src/lanevouch.js',
   // The rule for which interactable the hint names when two are in reach: a
   // one-shot pickup outranks a place action that stays available forever.
   'src/interactorder.js',
