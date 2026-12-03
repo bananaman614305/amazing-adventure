@@ -23,6 +23,7 @@
     "src/terrain.js",
     "src/terrace.js",
     "src/fourthmap.js",
+    "src/mapjournal.js",
     "src/ground.js",
     "src/npc-footsteps.js",
     "src/step-variety.js",

@@ -12,6 +12,8 @@ import {
   screenAnnouncement
 } from '../src/screenannounce.js';
 import { createInitialState, QUEST_ORDER, startLanterns, startKey } from '../src/state.js';
+import { visitTerrace } from '../src/terrace.js';
+import { startMaps, recordMapReading } from '../src/fourthmap.js';
 import { buildEpilogue } from '../src/epilogue.js';
 
 const JOURNAL_EMPTY = 'Journal. No quests yet. Talk to the people in the plaza.';
@@ -70,6 +72,21 @@ test('quest counts pluralise correctly for zero, one and many active quests', ()
   assert.match(text, /^Journal\. 2 active quests, 0 completed\. /);
   assert.ok(text.includes('The Failing Lantern:'), 'first active quest is read');
   assert.ok(text.includes('Halden’s Missing Key:'), 'second active quest is read');
+});
+
+test('the spoken journal carries the Fourth Map counter the written one shows', () => {
+  // Spoken and written must agree: the screen reader reads the same appended
+  // sentence the journal panel prints, not just the static how-to text.
+  const state = createInitialState();
+  visitTerrace(state);
+  assert.equal(startMaps(state).changed, true);
+  assert.equal(recordMapReading(state, 'day', null).changed, true);
+  const text = journalAnnouncement(state);
+  assert.ok(
+    text.includes('1 of 4 readings in hand. Still owed:'),
+    `spoken journal missing the counter: ${text}`
+  );
+  assert.ok(text.includes('The Fourth Map:'), 'the map entry is still read by title');
 });
 
 test('a completed quest is announced as done rather than repeating its paragraph', () => {
