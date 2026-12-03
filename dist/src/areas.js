@@ -141,9 +141,10 @@ export function laneDressingClear({ sacks = LANE_SACKS, corridor = LANE_CORRIDOR
   const laneMax = corridor.maxX;
   const sorted = [...sacks].sort((a, b) => a.x - b.x);
   for (const sack of sacks) {
-    // Only sacks at a similar z constrain the same crossing.
-    const row = sorted.filter((other) => Math.abs(other.z - sack.z) < Math.abs(sack.x) + 1e9
-      && Math.abs(other.z - sack.z) < 2.0);
+    // Only sacks at a similar z constrain the same crossing. (An older guard
+    // here also compared the z gap to |sack.x| + 1e9, which could never be
+    // false; the 2 m row test is the one that does the work.)
+    const row = sorted.filter((other) => Math.abs(other.z - sack.z) < 2.0);
     const spans = row.map((other) => [other.x - reach, other.x + reach]);
     let best = 0;
     let cursor = laneMin;
