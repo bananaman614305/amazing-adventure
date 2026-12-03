@@ -177,6 +177,30 @@ test('an inventory that refuses the spend puts the score and the flag back', () 
   assert.equal(state.inventory.includes('lane_favour'), true, 'the cord never left');
 });
 
+test('an inventory whose includes() throws is a refusal, not a throw', () => {
+  // The totality header promises no junk state can take either export down. The
+  // pack is the one part state.js reads without a guard, so this module reads it
+  // itself; a Proxy that throws from includes is the case that used to escape.
+  const state = withFavour();
+  const real = state.inventory;
+  state.inventory = new Proxy(real, {
+    get(target, key) {
+      if (key === 'includes') return () => { throw new Error('hostile includes'); };
+      return target[key];
+    }
+  });
+  const before = snapshot(state);
+  assert.doesNotThrow(() => canVouchForYou(state));
+  const check = canVouchForYou(state);
+  assert.equal(check.ok, false);
+  assert.match(check.reason, /no lane favour/i);
+  const result = wrenVouchesForYou(state);
+  assert.equal(result.changed, false);
+  assert.equal(typeof result.message, 'string');
+  assert.equal(reputation(state, 'trade'), before.trade, 'nothing was paid');
+  assert.notEqual(getFlag(state, LANE_VOUCH_FLAG), true, 'nothing was recorded');
+});
+
 test('a throwing reputation getter makes neither export throw', () => {
   const state = withFavour();
   state.reputation = new Proxy(state.reputation, {
