@@ -25,7 +25,7 @@
 import * as S from '../src/state.js';
 import * as A from '../src/areas.js';
 import { startConversation, applyChoice } from '../src/dialogue.js';
-import { tierFor, reputation } from '../src/factions.js';
+import { tierFor, reputation, npcStanding } from '../src/factions.js';
 import { storyComplete } from '../src/epilogue.js';
 import { runPlaythrough } from './playthrough.mjs';
 import { visitTerrace, seenTerrace } from '../src/terrace.js';
@@ -88,13 +88,22 @@ function memorySegment(state) {
     const entry = memory[npcId];
     if (!entry || typeof entry !== 'object') continue;
     const talks = Number.isFinite(entry.talks) && entry.talks > 0 ? 1 : 0;
-    let opinionSign = 0;
-    if (Number.isFinite(entry.opinion)) {
-      if (entry.opinion > 0) opinionSign = 1;
-      else if (entry.opinion < 0) opinionSign = -1;
-    }
-    if (!talks && opinionSign === 0) continue;
-    out.push(`${npcId}:t${talks}:o${opinionSign}`);
+    // The default memory (talks 0, opinion 0) adds nothing: the NPC's tier
+    // then equals its faction standing, which the `rep` segment already
+    // keys. Skip it so such an entry does not split a state from its twin
+    // that simply never talked or was never met.
+    const opinion = Number.isFinite(entry.opinion) ? entry.opinion : undefined;
+    if (!talks && (opinion === undefined || opinion === 0)) continue;
+    // The tier is the one thing the game can branch on for this NPC:
+    // `npcTier` (which gates dialogue choices and refusal rules) is a
+    // function of the faction standing plus the opinion's clamped
+    // magnitude (src/factions.js). Keying the tier id keeps states that
+    // agree on every keyed field offering the same choices.
+    let tierId = 'neutral';
+    try {
+      tierId = tierFor(npcStanding(state, npcId)).id;
+    } catch (e) { tierId = 'neutral'; }
+    out.push(`${npcId}:t${talks}:${tierId}`);
   }
   return out.join(';');
 }

@@ -232,6 +232,23 @@ test('a done maps entry is not decorated even while the errand is open', () => {
   assert.equal(out[0], entry);
 });
 
+test('appendMapsProgress tolerates a hostile entries array when there is no counter line', () => {
+  // The no-counter pass used to call entries.slice() unguarded, so a hostile
+  // array (throwing slice) killed the export in the common none/drawn/done
+  // states. It must now copy through the guarded iteration.
+  const fresh = createInitialState();
+  const bad = ['x', 'y'];
+  bad.slice = 42;
+  const out = appendMapsProgress(bad, fresh);
+  assert.deepEqual(out, ['x', 'y'], 'the untouched entries are returned as a new array');
+  // A proxy whose slice throws must not throw.
+  const p = new Proxy(['x', 'y'], { get(t, k) { if (k === 'slice') throw new Error('no slice'); return t[k]; } });
+  assert.doesNotThrow(() => appendMapsProgress(p, fresh));
+  // A proxy with a throwing index must not throw.
+  const q = new Proxy(['x', 'y'], { get(t, k) { if (k === '0') throw new Error('no index'); return t[k]; } });
+  assert.doesNotThrow(() => appendMapsProgress(q, fresh));
+});
+
 test('appendMapsProgress tolerates a hostile entries array', () => {
   // A Proxy can be revoked, and its traps can throw; the call must not throw.
   const revoked = Proxy.revoke ? undefined : null;

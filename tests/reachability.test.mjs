@@ -44,7 +44,7 @@ test('the spine proof still finds no dead ends', () => {
   // The memory fix adds states (memory gates dialogue choices), so the pinned
   // count moves to the post-memory count; this assertion exists to catch any
   // further silent collapse in the key.
-  assert.equal(result.explored, 252040);
+  assert.equal(result.explored, 275386);
 });
 
 test('same-key states must offer the same dialogue choices', () => {
@@ -60,6 +60,27 @@ test('same-key states must offer the same dialogue choices', () => {
     const choicesA = dialogueChoiceLabels(a, npc);
     const choicesB = dialogueChoiceLabels(b, npc);
     assert.equal(JSON.stringify(choicesA), JSON.stringify(choicesB), `${npc}: lastTopic must not change choices`);
+  }
+});
+
+test('opinion magnitude that crosses an NPC tier boundary must not collapse', () => {
+  // `npcStanding` (src/factions.js) weights the opinion's clamped magnitude
+  // by 10 points, so opinion -3 puts Mara in the cold tier while -1/-2/0 do
+  // not. The key must separate them: a shared key with different tiers would
+  // let the walk miss branches the dialogue gates.
+  const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
+  for (const npc of NPCS) {
+    const a = createInitialState();
+    a.memory = { [npc]: { talks: 1, opinion: -1 } };
+    const b = createInitialState();
+    b.memory = { [npc]: { talks: 1, opinion: -3 } };
+    assert.notEqual(stateKey(a), stateKey(b), `${npc}: -1 and -3 must differ (different tiers)`);
+    // And a state whose memory is default (no entry) must match the same
+    // state without the entry at all, because the default adds no tier.
+    const c = createInitialState();
+    c.memory = { [npc]: { talks: 0, lastTopic: null, opinion: 0 } };
+    const d = createInitialState();
+    assert.equal(stateKey(c), stateKey(d), 'a default memory entry must not split the key');
   }
 });
 

@@ -127,13 +127,28 @@ export function appendMapsProgress(entries, state) {
   // yet done: a drawn or finished map is already described by its own entry
   // text, and the counter line is blank in those states anyway.
   const line = mapsProgressLine(state);
-  if (!line) return entries.slice();
+  // When there is no counter line the entries are returned untouched, but
+  // still through a fresh array: the documented contract is that the input
+  // array and its objects are never mutated and the return is a new array.
+  // `slice` is itself hostile to call, so copy the snapshot instead.
+  if (!line) return copyEntries(entries, length);
   const out = [];
   for (let i = 0; i < length; i += 1) {
     let entry;
-    try { entry = entries[i]; } catch (e) { return entries; }
+    try { entry = entries[i]; } catch (e) { return out; }
     if (entry === null || typeof entry !== 'object') { out.push(entry); continue; }
     out.push(decorateEntry(entry, state, line));
+  }
+  return out;
+}
+
+/** A safe copy of the first `length` entries, for the no-counter pass. */
+function copyEntries(entries, length) {
+  const out = [];
+  for (let i = 0; i < length; i += 1) {
+    let entry;
+    try { entry = entries[i]; } catch (e) { break; }
+    out.push(entry);
   }
   return out;
 }
