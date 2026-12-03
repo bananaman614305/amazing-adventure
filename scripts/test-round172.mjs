@@ -122,7 +122,42 @@ try {
       && total.seen.threw === false && total.seen.returnedFalse === true,
     total);
 
-  // 6. Boot evidence only: saved screenshot, measured by size.
+  // 6. Sable's terrace branch is reachable after the visit and every reaction
+  //    choice is a short menu label (not the whole sentence) whose reply is the
+  //    long line. The choice labels double as dialogue buttons, so a 200-char
+  //    sentence as a button would be a real UI defect.
+  const sable = await page.evaluate(async () => {
+    const a = window.amazingAdventure;
+    const state = a.getState();
+    const { setQuestStep } = await import('./src/state.js');
+    const { startConversation } = await import('./src/dialogue.js');
+    const { REACTIONS, REACTION_LABELS } = await import('./src/terrace.js');
+    // Two quests with terrace reactions: one quest-order quest and one chore.
+    if (state.quests) {
+      setQuestStep(state, 'toll', 'started');
+      setQuestStep(state, 'wicks', 'started');
+    }
+    const node = startConversation(state, 'sable');
+    const labels = (node?.choices || []).map((c) => c.label);
+    const reactionLabels = ['toll', 'wicks'].map((id) => REACTION_LABELS[id]);
+    const stage = { labels, reactionLabels };
+    const choice = (node?.choices || []).find((c) => c.label === REACTION_LABELS.toll);
+    const reply = choice && typeof choice.next === 'function' ? choice.next() : null;
+    return {
+      reachable: Boolean(node),
+      labelsShort: reactionLabels.every((l) => typeof l === 'string' && l.length <= 40),
+      hasBothChoices: reactionLabels.every((l) => labels.includes(l)),
+      longSentencesNotButtons: Object.values(REACTIONS).every((line) => !labels.includes(line)),
+      replyIsLine: reply && reply.text === REACTIONS.toll,
+      stage
+    };
+  });
+  check('Sable offers one short-labelled terrace choice per active quest, reply is the full line',
+    sable.reachable === true && sable.labelsShort === true && sable.hasBothChoices === true
+      && sable.longSentencesNotButtons === true && sable.replyIsLine === true,
+    sable);
+
+  // 7. Boot evidence only: saved screenshot, measured by size.
   const shot = resolve(pwDir, 'round172-terrace-view.png');
   await page.screenshot({ path: shot });
   check('boot screenshot saved (byte size only; no visual inspection claimed)',

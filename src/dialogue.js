@@ -773,8 +773,8 @@ const sable = {
       const opening = mem.talks > 0
         ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
         : `So you made it up here. Now the whole ring is yours: all four lanterns, the gate, the lane beyond.${standingGreeting(state, 'sable')}`;
-      const reactionChoices = terraceReactions(state).map(({ line }) => ({
-        label: line,
+      const reactionChoices = terraceReactions(state).map(({ label, line }) => ({
+        label,
         next: () => node('Sable the Cartographer', line)
       }));
       return node(

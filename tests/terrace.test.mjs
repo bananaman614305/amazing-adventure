@@ -9,7 +9,8 @@ import {
   createInitialState, setQuestStep
 } from '../src/state.js';
 import {
-  visitTerrace, seenTerrace, terraceReaction, terraceReactions, REACTIONS
+  visitTerrace, seenTerrace, terraceReaction, terraceReactions,
+  REACTIONS, REACTION_LABELS
 } from '../src/terrace.js';
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
@@ -64,6 +65,19 @@ test('at a seen terrace, only active quests get a reaction, in quest order', () 
     assert.equal(typeof r.line, 'string');
     assert.ok(r.line.length > 0);
     assert.ok(REACTIONS[r.quest] === r.line);
+    // The choice is a button, so its label must be a short menu line, not the
+    // whole spoken sentence.
+    assert.equal(r.label, REACTION_LABELS[r.quest]);
+    assert.ok(r.label.length <= 40, `label for ${r.quest} is a menu line`);
+    assert.ok(r.label.length < r.line.length, `label for ${r.quest} is shorter than the reply`);
+  }
+});
+
+test('every reaction has a short label, and every label a reaction', () => {
+  assert.deepEqual(Object.keys(REACTION_LABELS).sort(), Object.keys(REACTIONS).sort());
+  for (const [questId, label] of Object.entries(REACTION_LABELS)) {
+    assert.equal(typeof label, 'string');
+    assert.ok(label.length > 0 && label.length <= 40, `${questId} label is short`);
   }
 });
 
