@@ -95,6 +95,7 @@ import {
 } from './touch.js';
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
+import { mapReadingAt, recordMapReading, drawnCount, missingReadings } from './fourthmap.js';
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
 import { buildManifest } from './manifest.js';
 
@@ -1531,6 +1532,37 @@ function checkDuskWatch() {
   }
 }
 
+// --- The fourth map (Sable's errand) -------------------------------------
+// Sable asks the player to watch the plaza through four readings — dawn, day,
+// dusk, night — from the terrace. The reading itself is decided by the pure
+// fourthmap module; this only decides when a reading counts: the player must be
+// on the terrace with the errand under way, and the reading is recorded once.
+//
+// `lastMapReading` is updated on EVERY frame, not just on the terrace. Dawn only
+// counts when the reading before it was night, and "before" has to mean the
+// world's previous hour, not the player's previous hour on the terrace: if it
+// only advanced while standing there, a player could walk up at noon, wait for
+// the wrap, and collect a dawn they never watched.
+let lastMapReading = null;
+
+function checkMapReadings() {
+  const reading = mapReadingAt(clockSeconds);
+  if (reading && questStatus(state, 'maps') === 'started'
+    && onTerrace(player.position.x, player.position.z)) {
+    const result = recordMapReading(state, reading, lastMapReading);
+    if (result.changed) {
+      toast(result.message);
+      // The toast vanishes after three seconds and is invisible to a screen
+      // reader; the same sentence goes to the live region so it is not lost.
+      announce(result.message);
+      refreshHUD();
+      autoSave();
+    }
+  }
+  // Advancing on every frame is what makes dawn honest; see the comment above.
+  if (reading) lastMapReading = reading;
+}
+
 // --- Terrace view ---------------------------------------------------------
 // Sable the Cartographer's map is four drawings of the same plaza because the
 // view changes with the hour, so her late-game reactions key on whether the
@@ -2475,6 +2507,7 @@ function frame() {
   }
   checkTerraceView();
   checkDuskWatch();
+  checkMapReadings();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
 
@@ -2761,6 +2794,18 @@ window.amazingAdventure = {
   },
   checkTerraceView,
   terraceSeen: () => seenTerrace(state),
+  // Sable's fourth-map errand, read from the live game: the reading the clock is
+  // in right now, the reading the frame loop last saw, and how many of the four
+  // the player has recorded. A browser check drives the real frame path instead
+  // of re-implementing the dawn rule.
+  mapReadings: () => ({
+    status: questStatus(state, 'maps'),
+    reading: mapReadingAt(clockSeconds),
+    last: lastMapReading,
+    seen: drawnCount(state),
+    missing: missingReadings(state)
+  }),
+  checkMapReadings,
   restOnBench,
   refreshHUD,
   ambient,

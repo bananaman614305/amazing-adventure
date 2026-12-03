@@ -681,19 +681,18 @@ export function buildWorld(renderer) {
   function paintCloudsAt(seconds) {
     const t = Number.isFinite(seconds) ? seconds : 0;
     environment.cloudClock = t;
-    const op = environment.quality === 'low'
-      ? cloudOpacity(phaseAt(t).id)
-      : cloudOpacityAt(t);
     // Round 176: the low tier hides the deck entirely (14 full-screen-scale
     // discs are the overdraw it exists to drop), so there is nothing for the
-    // 14-material loop to paint. Set visibility and the clock, then leave.
+    // 14-material loop to paint. Set visibility and the clock, then leave
+    // before even computing the opacity the loop would have used — it used to
+    // be derived here and discarded, which is dead work on every low-tier
+    // frame the clock moves.
     if (!cloudsEnabled(environment.quality)) {
       cloudGroup.visible = false;
       return;
     }
-    const col = environment.quality === 'low'
-      ? cloudColor(phaseAt(t).id)
-      : cloudColorAt(t);
+    const op = cloudOpacityAt(t);
+    const col = cloudColorAt(t);
     for (const m of cloudMeshes) {
       m.material.color.setHex(col);
       m.material.opacity = op;

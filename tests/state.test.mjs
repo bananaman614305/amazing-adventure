@@ -262,7 +262,7 @@ test('the chores are tracked outside the spine order, and a save keeps them', ()
   const state = createInitialState();
   // The spine is the seven quests; the chores are not part of its order.
   assert.equal(QUEST_ORDER.length, 7);
-  assert.deepEqual(CHORE_ORDER, ['wicks', 'tally']);
+  assert.deepEqual(CHORE_ORDER, ['wicks', 'tally', 'maps']);
   for (const id of CHORE_ORDER) {
     assert.ok(!QUEST_ORDER.includes(id), `${id} stays outside the spine`);
     assert.equal(questStatus(state, id), 'none', `${id} starts at none`);

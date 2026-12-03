@@ -11,6 +11,7 @@ import {
   setQuestStep
 } from '../src/state.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
+import { startMaps, recordMapReading, drawMaps } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
 
 const npcIds = Object.keys(DIALOGUE);
@@ -197,6 +198,58 @@ test('Sable offers terrace reactions once the terrace is seen, even with a quest
   const reply = typeof reaction.next === 'function' ? reaction.next() : reaction.next;
   assert.match(reply.text, /north one/);
   assert.ok(reply.text.length > reaction.label.length, 'the reply is the full line, not the button');
+});
+
+test('Sable offers the fourth map only after the terrace is reached', () => {
+  const state = createInitialState();
+  // A player who has not climbed the terrace is not offered the errand, in any
+  // of Sable's three openings.
+  const before = startConversation(state, 'sable');
+  assert.ok(!before.choices.some((c) => /need seen/i.test(c.label)),
+    'no errand before the terrace: ' + before.choices.map((c) => c.label).join(' | '));
+
+  visitTerrace(state);
+  const open = startConversation(state, 'sable');
+  const offer = open.choices.find((c) => /need seen/i.test(c.label));
+  assert.ok(offer, 'Sable offers the errand at a seen terrace: ' + open.choices.map((c) => c.label).join(' | '));
+  // The offer is a conversation, and only the explicit acceptance takes it.
+  const prompt = offer.next();
+  assert.match(prompt.text, /four readings|fourth map/i);
+  assert.equal(questStatus(state, 'maps'), 'none', 'reading the offer does not take it');
+  const accept = prompt.choices.find((c) => /I will watch them/i.test(c.label));
+  assert.ok(accept, 'the offer can be accepted');
+  applyChoice(state, 'sable', accept);
+  assert.equal(questStatus(state, 'maps'), 'started');
+});
+
+test('Sable reminds the player which readings are owed and then takes the hand-in', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  startMaps(state);
+
+  // With nothing recorded, the reminder names all four in sheet order.
+  const reminder = startConversation(state, 'sable');
+  const about = reminder.choices.find((c) => /fourth map/i.test(c.label));
+  assert.ok(about, 'Sable has a reminder once the errand is taken');
+  assert.match(about.next().text, /day, dusk, night, dawn/);
+
+  // Record three, and the reminder names only the one still owed.
+  recordMapReading(state, 'day', null);
+  recordMapReading(state, 'dusk', null);
+  recordMapReading(state, 'night', null);
+  const partial = startConversation(state, 'sable').choices.find((c) => /fourth map/i.test(c.label));
+  assert.match(partial.next().text, /the dawn reading/);
+
+  recordMapReading(state, 'dawn', 'night');
+  drawMaps(state);
+  const handIn = startConversation(state, 'sable');
+  assert.ok(handIn.choices.some((c) => /all four readings/i.test(c.label)));
+  const close = handIn.choices.find((c) => /all four readings/i.test(c.label));
+  applyChoice(state, 'sable', close);
+  assert.equal(questStatus(state, 'maps'), 'done');
+  // Once done, Sable talks about it rather than offering or closing it again.
+  const after = startConversation(state, 'sable');
+  assert.ok(after.choices.some((c) => /how is the fourth map coming/i.test(c.label)));
 });
 
 // --- The exhaustive sweep -------------------------------------------------

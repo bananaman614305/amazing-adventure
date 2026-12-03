@@ -22,6 +22,7 @@
     "src/lamps.js",
     "src/terrain.js",
     "src/terrace.js",
+    "src/fourthmap.js",
     "src/ground.js",
     "src/npc-footsteps.js",
     "src/step-variety.js",

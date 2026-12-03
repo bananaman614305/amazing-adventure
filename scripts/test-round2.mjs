@@ -3973,6 +3973,12 @@ try {
     };
   });
   const starInfo = { night: starNight };
+  // The live twinkle's multiplier is starTwinkle() = 0.85 + 0.1 + 0.05*sin +
+  // 0.05*sin, so its size sits in STAR_BASE_SIZE * [0.85, 1.05]. Assert the
+  // live band rather than "not 0.9": the low tier freezes at 0.855, which is
+  // also not 0.9, so the loose form could pass on a frozen field.
+  const LIVE_MIN_SIZE = 0.9 * 0.85;
+  const LIVE_MAX_SIZE = 0.9 * 1.05;
   await page.evaluate(() => {
     const api = window.amazingAdventure;
     api.setClock(10); // day
@@ -3991,9 +3997,10 @@ try {
       && starInfo.night.count === 260 && starInfo.night.radius > 110,
     JSON.stringify({ opacity: starInfo.night.opacity, visible: starInfo.night.visible,
                      count: starInfo.night.count, radius: starInfo.night.radius }));
-  checks.check('the star field twinkles (its size moved off the base 0.9)',
-    starInfo.night.size !== null && starInfo.night.size !== 0.9,
-    JSON.stringify({ size: starInfo.night.size }));
+  checks.check('the star field twinkles (its size inside the live 0.765..0.945 band)',
+    starInfo.night.size !== null
+      && starInfo.night.size >= LIVE_MIN_SIZE && starInfo.night.size <= LIVE_MAX_SIZE,
+    JSON.stringify({ size: starInfo.night.size, band: [LIVE_MIN_SIZE, LIVE_MAX_SIZE] }));
   checks.check('the star field is hidden at day',
     starInfo.day.opacity === 0 && starInfo.day.visible === false,
     JSON.stringify({ opacity: starInfo.day.opacity, visible: starInfo.day.visible }));

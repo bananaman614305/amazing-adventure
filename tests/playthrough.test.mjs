@@ -68,8 +68,9 @@ test('the late faction chores can be walked by real play, and the ending says so
   assert.equal(questStatus(state, 'tally'), 'done', 'Halden\'s gate tally is walkable');
   assert.equal(questStatus(state, 'wicks'), 'done', 'Mara\'s wick round is walkable');
   assert.equal(storyComplete(state), true, 'the spine is still finished');
-  assert.deepEqual(ended.sidework.map((line) => line.choreId), ['wicks', 'tally'],
-    'the ending names both chores, in a stable order');
+  assert.deepEqual(ended.sidework.map((line) => line.choreId), ['wicks', 'tally', 'maps'],
+    'the ending names every chore, in a stable order');
+  assert.match(ended.sidework[2].text, /fourth map/i);
   assert.equal(ended.branches.length, 3, 'the side work does not disturb the branch record');
 });
 

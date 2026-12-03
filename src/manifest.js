@@ -23,6 +23,9 @@ export const REQUIRED_FILES = [
   'src/lamps.js',
   'src/terrain.js',
   'src/terrace.js',
+  // Sable's four-reading terrace errand: the dawn rule, the per-reading flags
+  // and the one-time payment, pure so main.js and the dialogue only do timing.
+  'src/fourthmap.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the
