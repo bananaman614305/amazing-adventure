@@ -29,6 +29,17 @@ function started() {
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
 
+/** A state with all four readings in hand and the sheet drawn. */
+function drawn() {
+  const state = started();
+  for (const [seconds, previous] of [[40, 'dawn'], [80, 'day'], [150, 'dusk'], [8, 'night']]) {
+    const reading = mapReadingAt(seconds);
+    assert.equal(recordMapReading(state, reading, previous).changed, true, reading);
+  }
+  assert.equal(drawMaps(state).changed, true);
+  return state;
+}
+
 test('the module declares the four readings and the reward shape', () => {
   assert.deepEqual(MAP_PHASES, ['day', 'dusk', 'night', 'dawn']);
   assert.equal(DAWN_WINDOW, 20);
@@ -250,6 +261,45 @@ test('a frozen flags table cannot claim a reading', () => {
   const rec = recordMapReading(state, 'day', null);
   assert.equal(rec.changed, false);
   assert.equal(drawnCount(state), 0);
+});
+
+test('a flags table that silently drops the write cannot claim a reading', () => {
+  // The nastier case than a throw: the setter accepts and discards, so a
+  // module that trusted setFlag() would report a sheet the player never holds.
+  const state = started();
+  const store = state.flags;
+  state.flags = new Proxy(store, { set() { return true; } });
+  const rec = recordMapReading(state, 'day', null);
+  assert.equal(rec.changed, false, 'a dropped write is not a recorded reading');
+  assert.deepEqual(rec.newlySeen, []);
+  assert.equal(rec.message, '');
+  assert.equal(drawnCount(state), 0);
+  // The errand itself is untouched, so a later real write still lands.
+  state.flags = store;
+  assert.equal(recordMapReading(state, 'day', null).changed, true);
+});
+
+test('a failing standing update still completes the errand and pays once', () => {
+  // Standing is the least essential part of the reward. If the reputation table
+  // is hostile, the player must still get the completion and the coins rather
+  // than a "nothing happened" after the pack has already been debited.
+  const state = drawn();
+  let payouts = 0;
+  const realReputation = state.reputation;
+  Object.defineProperty(state, 'reputation', {
+    configurable: true,
+    get() { return realReputation; },
+    set() { payouts += 1; throw new Error('reputation refused'); }
+  });
+  const result = finishMaps(state);
+  assert.equal(result.changed, true, 'completion is reported even when standing fails');
+  assert.equal(questStatus(state, 'maps'), 'done');
+  assert.equal(coins(state), 8, 'the coins are paid');
+  assert.match(result.message, /Quest complete: The Fourth Map \(\+2 coins\)/);
+  assert.doesNotMatch(result.message, /Reputation:/, 'no reputation claim is made');
+  assert.equal(payouts, 1);
+  assert.equal(finishMaps(state).changed, false, 'the payment is still one-time');
+  assert.equal(coins(state), 8);
 });
 
 test('the reward is not a restock: createInitialState starts clean', () => {

@@ -19,7 +19,7 @@ import {
 import { lightLaneLanterns, laneLanternsAtDawn } from '../src/areas.js';
 import { startConversation, applyChoice } from '../src/dialogue.js';
 import { visitTerrace } from '../src/terrace.js';
-import { mapReadingAt, recordMapReading, drawMaps } from '../src/fourthmap.js';
+import { mapReadingAt, recordMapReading } from '../src/fourthmap.js';
 import { buildEpilogue, storyComplete } from '../src/epilogue.js';
 import { reputation, tierFor } from '../src/factions.js';
 
@@ -186,9 +186,10 @@ export function runPlaythrough({ log = () => {}, chores = false } = {}) {
       if (!recorded.changed) throw new Error(`recording the ${reading} reading failed: ${recorded.message}`);
       previous = reading;
     }
-    const drawn = drawMaps(state);
-    if (!drawn.changed) throw new Error(`drawing the fourth map failed: ${drawn.message}`);
-    log(`maps: ${drawn.message}`);
+    // Hand in through Sable's own menu and nothing else. Round 177 shipped a
+    // soft-lock because this script called drawMaps() directly: the pure act
+    // existed, so the playthrough passed, while no button in the game ever
+    // reached it. If the menu loses its hand-in choice, this must fail here.
     talk(state, 'sable', /I have all four readings/i, log);
     require(state, 'maps', log);
   }
