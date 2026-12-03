@@ -35,7 +35,7 @@
 // which the cord is gone and the standing was not paid, or the standing was paid
 // and the cord can be spent again.
 
-import { hasItem, setFlag, getFlag, addItem, LEDGER_MIN_TIER } from './state.js';
+import { setFlag, getFlag, addItem, LEDGER_MIN_TIER } from './state.js';
 import { spendLaneFavour } from './lanehelp.js';
 import {
   reputation,
@@ -147,6 +147,24 @@ function canWriteFlag(flags, flag) {
   }
 }
 
+/**
+ * Whether the pack holds the cord, read through the same guard as everything
+ * else. state.js's hasItem is a single unguarded `inventory.includes`, which is
+ * fine for the game's own save but not for the totality this module promises: an
+ * inventory Proxy whose includes() throws would take the check down and, worse,
+ * take the action down before its first restore. The shape check in usableState
+ * already ran, so this only has to survive a hostile method.
+ */
+function holdsCord(state) {
+  const inventory = read(state, 'inventory');
+  if (!Array.isArray(inventory)) return false;
+  try {
+    return inventory.includes('lane_favour') === true;
+  } catch (e) {
+    return false;
+  }
+}
+
 /** Has Wren already spoken for the player? */
 export function vouchReached(state) {
   const flags = read(state, 'flags');
@@ -175,7 +193,7 @@ function vouchGain(state) {
 export function canVouchForYou(state) {
   if (!usableState(state)) return { ok: false, reason: 'Wren cannot vouch for you right now.' };
   if (vouchReached(state)) return { ok: false, reason: 'Wren has already spoken for you.' };
-  if (hasItem(state, 'lane_favour') !== true) {
+  if (!holdsCord(state)) {
     return { ok: false, reason: 'You have no lane favour to hand over.' };
   }
   const gain = vouchGain(state);
