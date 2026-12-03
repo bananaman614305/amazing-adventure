@@ -11,6 +11,7 @@ import {
   setQuestStep
 } from '../src/state.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
+import { visitTerrace } from '../src/terrace.js';
 
 const npcIds = Object.keys(DIALOGUE);
 
@@ -173,6 +174,31 @@ test('Sable exists and reacts to what the player has done', () => {
   assert.notEqual(after.text, open.text);
 });
 
+test('Sable offers terrace reactions once the terrace is seen, even with a quest under way', () => {
+  // Before Round 174 the reaction choices only existed on the "no quest yet"
+  // branch, so a player who had spoken to Mara or Halden never saw them.
+  const unseen = createInitialState();
+  startLanterns(unseen);
+  const beforeRamp = startConversation(unseen, 'sable');
+  assert.ok(!beforeRamp.choices.some((c) => c.label === 'About Mara’s lantern?'),
+    'no terrace reaction before the terrace is seen');
+
+  const state = createInitialState();
+  visitTerrace(state);
+  startLanterns(state);
+  startKey(state);
+  const after = startConversation(state, 'sable');
+  const labels = after.choices.map((c) => c.label);
+  assert.ok(labels.includes('About Mara’s lantern?'), 'lantern reaction present with the quest started: ' + labels.join(' | '));
+  assert.ok(labels.includes('Where did Halden drop it?'), 'key reaction present with the quest started: ' + labels.join(' | '));
+
+  // Choose the lantern reaction and confirm the reply is the full terrace line.
+  const reaction = after.choices.find((c) => c.label === 'About Mara’s lantern?');
+  const reply = typeof reaction.next === 'function' ? reaction.next() : reaction.next;
+  assert.match(reply.text, /north one/);
+  assert.ok(reply.text.length > reaction.label.length, 'the reply is the full line, not the button');
+});
+
 // --- The exhaustive sweep -------------------------------------------------
 
 // Quest states worth testing: every NPC must produce a sane node in each.
@@ -293,6 +319,15 @@ test('Halden offers the gate tally in the dialogue once the gate is open', () =>
   assert.ok(finish, 'Halden offers to close a walked tally');
   applyChoice(state, 'halden', finish);
   assert.equal(questStatus(state, 'tally'), 'done');
+});
+
+test('Halden does not claim the gate is locked after the key is returned', () => {
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  assert.equal(questStatus(state, 'key'), 'done');
+  const open = startConversation(state, 'halden');
+  assert.doesNotMatch(open.text, /locked/i, 'the gate is open, so Halden must not say it is locked: ' + open.text);
+  assert.match(open.text, /open/i, 'Halden recognises the gate stands open: ' + open.text);
 });
 
 test('neither chore is offered before its gate opens', () => {
