@@ -141,9 +141,10 @@ export function laneDressingClear({ sacks = LANE_SACKS, corridor = LANE_CORRIDOR
   const laneMax = corridor.maxX;
   const sorted = [...sacks].sort((a, b) => a.x - b.x);
   for (const sack of sacks) {
-    // Only sacks at a similar z constrain the same crossing.
-    const row = sorted.filter((other) => Math.abs(other.z - sack.z) < Math.abs(sack.x) + 1e9
-      && Math.abs(other.z - sack.z) < 2.0);
+    // Only sacks at a similar z constrain the same crossing. (An older guard
+    // here also compared the z gap to |sack.x| + 1e9, which could never be
+    // false; the 2 m row test is the one that does the work.)
+    const row = sorted.filter((other) => Math.abs(other.z - sack.z) < 2.0);
     const spans = row.map((other) => [other.x - reach, other.x + reach]);
     let best = 0;
     let cursor = laneMin;
@@ -277,18 +278,6 @@ export function laneLightingStatus(state, phase) {
 }
 
 /**
- * Whether the traders have ever seen this player light the lane. This is the
- * gate on Oswin's night order, and it is permanent: a trader who watched you
- * light the lane last night still knows you did, which is what makes the offer
- * reachable on a night when the lane happens to be dark at talking time.
- * Falls back to the current flag so a save written before this existed still
- * counts the night it was lit.
- */
-export function laneRoundWasEverWalked(state) {
-  return Boolean(getFlag(state, 'laneEverLit')) || Boolean(getFlag(state, 'laneLanternsLit'));
-}
-
-/**
  * Do the lane lanterns actually glow? Pure, so the visual wiring in world.js and
  * the browser checks can ask the same question the rule answers, instead of each
  * re-deriving "is it dark and has someone lit them".
@@ -402,8 +391,17 @@ export function laneLightingHint(state, phase) {
 // phase. It answers at any hour so a noon visitor is told why there is nothing
 // to do rather than finding an inert lantern.
 
-/** Where the plaza lanterns stand, for the wick round's hotspot. */
-export const WICKS_SPOT = { x: 2.6, z: -6.2, range: 2.0 };
+/**
+ * Where the wick round answers, re-exported so existing importers keep reading
+ * it from here.
+ *
+ * The coordinate itself now lives in lamps.js, beside `PLAZA_LAMPS` — the same
+ * list world.js builds the posts from. Keeping the hotspot there means it cannot
+ * drift off a real lamp: the old hand-typed point (2.6, -6.2) was in the middle
+ * of the flagstones, so the chore offered "trim the plaza lanterns" while the
+ * player stood at no lantern at all.
+ */
+export { WICKS_SPOT } from './lamps.js';
 
 /** Whether the wick round's hotspot should answer at all right now. */
 export function wicksActive(state) {

@@ -37,10 +37,6 @@
 /** Seed for the streak generator. Fixed so every run lights the same plaza. */
 export const WETSTREAK_SEED = 0x2e7c4a;
 
-/** How many streaks the field holds when the caller does not say. Matches the
- *  plaza lamp count. */
-export const WETSTREAK_COUNT = 4;
-
 /** Hard ceiling on streaks per call. */
 export const WETSTREAK_MAX_COUNT = 32;
 

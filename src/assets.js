@@ -1200,13 +1200,6 @@ export function footprintFitsCollider(footprint, colliderHalfSize = FOUNTAIN_COL
   return reach <= colliderHalfSize;
 }
 
-/** Fetches the GLB and returns an ArrayBuffer, or null if unavailable. */
-export async function fetchFountain(url = FOUNTAIN_ASSET) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} -> ${response.status}`);
-  return response.arrayBuffer();
-}
-
 /**
  * Best-effort asset load. Never rejects: resolves to a report so the caller can
  * record honestly what actually happened (and tests can assert on it).
@@ -1980,29 +1973,11 @@ export function applyContactDarkeningGeometry({ THREE, geometry, groundY = 0, he
   return position.count ?? Math.floor(position.array.length / (position.itemSize || 3));
 }
 
-/** Convenience alias used by callers that prefer the longer name. */
-export const applyContactDarkening = applyContactDarkeningGeometry;
-
-// --- Aliases for the AO / contact-darkening helpers (round 69) ---------------
-export const PLAZA_AO_CHANNEL = PLAZA_AO_MAP_CHANNEL;
-export const plazaAoMapChannel = () => PLAZA_AO_MAP_CHANNEL;
-export const plazaAoIntensity = plazaAoMapIntensity;
-export const plazaAoMapIntensityValue = plazaAoMapIntensity;
+/**
+ * AO texture intensity by quality tier. The plaza's AO map is baked at full
+ * strength regardless of tier, so every tier returns the same value; callers
+ * (and tests) that ask by tier get one stable answer.
+ */
 export function plazaAoMapIntensityForQuality(tier) {
   return plazaAoMapIntensity();
 }
-export const createPlazaAoMap = createPlazaAoTexture;
-export const bakePlazaAoMap = createPlazaAoTexture;
-export const generatePlazaAoMap = createPlazaAoTexture;
-export const makePlazaAoMap = createPlazaAoTexture;
-export const PLAZA_AO_TEXTURE_FILES = PLAZA_FLOOR_TEXTURE_FILES;
-export const plazaAoTextureFiles = () => PLAZA_FLOOR_TEXTURE_FILES;
-
-export const contactDarkening = contactDarkeningColors;
-export const contactDarkenColors = contactDarkeningColors;
-export const computeContactDarkeningColors = contactDarkeningColors;
-export const contactDarkeningVertexColors = contactDarkeningColors;
-export const contactDarkenGeometry = applyContactDarkeningGeometry;
-export const applyContactDarkeningToGeometry = applyContactDarkeningGeometry;
-export const applyVertexContactDarkening = applyContactDarkeningGeometry;
-export const enableContactDarkening = applyContactDarkeningGeometry;

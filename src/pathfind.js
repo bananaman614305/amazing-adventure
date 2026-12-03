@@ -207,31 +207,3 @@ export function pathLength(path) {
   return total;
 }
 
-/**
- * The next few waypoints to walk towards, as directions. Long straight runs are
- * collapsed so the guidance reads as "go north, then east" rather than twenty
- * identical instructions.
- */
-export function summarisePath(path, yawAt = () => 0, relativeDirection, compassBearing) {
-  if (!path || path.length < 2) return [];
-  const steps = [];
-  // Walk the path looking for a change of concern: a turn, or a significant distance.
-  let travelled = 0;
-  let lastBearing = null;
-  for (let i = 1; i < path.length; i += 1) {
-    const previous = path[i - 1];
-    const current = path[i];
-    const segment = Math.hypot(current.x - previous.x, current.z - previous.z);
-    travelled += segment;
-    const bearing = compassBearing(current.x - previous.x, current.z - previous.z);
-    if (bearing !== lastBearing) {
-      if (lastBearing !== null && travelled > 0.4) {
-        steps.push({ bearing: lastBearing, distance: travelled });
-        travelled = 0;
-      }
-      lastBearing = bearing;
-    }
-  }
-  if (lastBearing !== null) steps.push({ bearing: lastBearing, distance: travelled });
-  return steps.filter((step) => step.distance >= 0.6);
-}

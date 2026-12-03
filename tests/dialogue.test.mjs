@@ -11,6 +11,8 @@ import {
   setQuestStep
 } from '../src/state.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
+import { startMaps, recordMapReading } from '../src/fourthmap.js';
+import { visitTerrace } from '../src/terrace.js';
 
 const npcIds = Object.keys(DIALOGUE);
 
@@ -173,6 +175,85 @@ test('Sable exists and reacts to what the player has done', () => {
   assert.notEqual(after.text, open.text);
 });
 
+test('Sable offers terrace reactions once the terrace is seen, even with a quest under way', () => {
+  // Before Round 174 the reaction choices only existed on the "no quest yet"
+  // branch, so a player who had spoken to Mara or Halden never saw them.
+  const unseen = createInitialState();
+  startLanterns(unseen);
+  const beforeRamp = startConversation(unseen, 'sable');
+  assert.ok(!beforeRamp.choices.some((c) => c.label === 'About Mara’s lantern?'),
+    'no terrace reaction before the terrace is seen');
+
+  const state = createInitialState();
+  visitTerrace(state);
+  startLanterns(state);
+  startKey(state);
+  const after = startConversation(state, 'sable');
+  const labels = after.choices.map((c) => c.label);
+  assert.ok(labels.includes('About Mara’s lantern?'), 'lantern reaction present with the quest started: ' + labels.join(' | '));
+  assert.ok(labels.includes('Where did Halden drop it?'), 'key reaction present with the quest started: ' + labels.join(' | '));
+
+  // Choose the lantern reaction and confirm the reply is the full terrace line.
+  const reaction = after.choices.find((c) => c.label === 'About Mara’s lantern?');
+  const reply = typeof reaction.next === 'function' ? reaction.next() : reaction.next;
+  assert.match(reply.text, /north one/);
+  assert.ok(reply.text.length > reaction.label.length, 'the reply is the full line, not the button');
+});
+
+test('Sable offers the fourth map only after the terrace is reached', () => {
+  const state = createInitialState();
+  // A player who has not climbed the terrace is not offered the errand, in any
+  // of Sable's three openings.
+  const before = startConversation(state, 'sable');
+  assert.ok(!before.choices.some((c) => /need seen/i.test(c.label)),
+    'no errand before the terrace: ' + before.choices.map((c) => c.label).join(' | '));
+
+  visitTerrace(state);
+  const open = startConversation(state, 'sable');
+  const offer = open.choices.find((c) => /need seen/i.test(c.label));
+  assert.ok(offer, 'Sable offers the errand at a seen terrace: ' + open.choices.map((c) => c.label).join(' | '));
+  // The offer is a conversation, and only the explicit acceptance takes it.
+  const prompt = offer.next();
+  assert.match(prompt.text, /four readings|fourth map/i);
+  assert.equal(questStatus(state, 'maps'), 'none', 'reading the offer does not take it');
+  const accept = prompt.choices.find((c) => /I will watch them/i.test(c.label));
+  assert.ok(accept, 'the offer can be accepted');
+  applyChoice(state, 'sable', accept);
+  assert.equal(questStatus(state, 'maps'), 'started');
+});
+
+test('Sable reminds the player which readings are owed and then takes the hand-in', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  startMaps(state);
+
+  // With nothing recorded, the reminder names all four in sheet order.
+  const reminder = startConversation(state, 'sable');
+  const about = reminder.choices.find((c) => /fourth map/i.test(c.label));
+  assert.ok(about, 'Sable has a reminder once the errand is taken');
+  assert.match(about.next().text, /day, dusk, night, dawn/);
+
+  // Record three, and the reminder names only the one still owed.
+  recordMapReading(state, 'day', null);
+  recordMapReading(state, 'dusk', null);
+  recordMapReading(state, 'night', null);
+  const partial = startConversation(state, 'sable').choices.find((c) => /fourth map/i.test(c.label));
+  assert.match(partial.next().text, /the dawn reading/);
+
+  recordMapReading(state, 'dawn', 'night');
+  // The hand-in has to be reachable from Sable's own menu once all four are in
+  // hand: nothing else in the game calls drawMaps, so a missing button here is
+  // a soft-lock, not a missing convenience.
+  const handIn = startConversation(state, 'sable');
+  const close = handIn.choices.find((c) => /all four readings/i.test(c.label));
+  assert.ok(close, 'Sable takes the hand-in once every reading is recorded');
+  applyChoice(state, 'sable', close);
+  assert.equal(questStatus(state, 'maps'), 'done');
+  // Once done, Sable talks about it rather than offering or closing it again.
+  const after = startConversation(state, 'sable');
+  assert.ok(after.choices.some((c) => /how is the fourth map coming/i.test(c.label)));
+});
+
 // --- The exhaustive sweep -------------------------------------------------
 
 // Quest states worth testing: every NPC must produce a sane node in each.
@@ -293,6 +374,15 @@ test('Halden offers the gate tally in the dialogue once the gate is open', () =>
   assert.ok(finish, 'Halden offers to close a walked tally');
   applyChoice(state, 'halden', finish);
   assert.equal(questStatus(state, 'tally'), 'done');
+});
+
+test('Halden does not claim the gate is locked after the key is returned', () => {
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  assert.equal(questStatus(state, 'key'), 'done');
+  const open = startConversation(state, 'halden');
+  assert.doesNotMatch(open.text, /locked/i, 'the gate is open, so Halden must not say it is locked: ' + open.text);
+  assert.match(open.text, /open/i, 'Halden recognises the gate stands open: ' + open.text);
 });
 
 test('neither chore is offered before its gate opens', () => {

@@ -3931,10 +3931,23 @@ try {
   // A star field sits inside the sky dome. At night it is full opacity and
   // twinkle-bright; at day it is hidden; dusk sits between. Checked live, on
   // the scene the real boot built.
-  await page.evaluate(() => {
+  // The twinkle is a full-tier effect: round 176 deliberately freezes the
+  // field at its mean size (0.855) on the low tier, which is still != 0.9, so a
+  // check that only asserts "size !== 0.9" would pass on a frozen field and
+  // stop proving the twinkle. This headless run is slow enough that adaptive
+  // quality may already have dropped, so pin full quality for the samples and
+  // restore the tier and adaptive flag afterwards. The restore crosses two
+  // separate evaluates (the night and day samples cannot be taken in one), so
+  // capture the starting state here in the page and carry it on the Node side.
+  const starStart = await page.evaluate(() => {
     const api = window.amazingAdventure;
+    const startTier = api.quality.tier;
+    const startAdaptive = api.quality.adaptive;
+    api.quality.setAdaptive(false);
+    api.quality.set('full');
     api.setClock(150); // deep night
     api.player.placeAt(0, 11, 0, -0.05, -0.6);
+    return { startTier, startAdaptive };
   });
   await new Promise((r) => setTimeout(r, 900));
   const starNight = await page.evaluate(() => {
@@ -3956,10 +3969,21 @@ try {
       count: star ? star.count : 0,
       radius: star ? seen.reduce((m, v) => Math.max(m, Math.abs(v)), 0) : 0,
       // Twinkle ran for a second: the size must have moved off its base 0.9.
-      size: material ? material.size : null
+      size: material ? material.size : null,
+      // Which tier actually produced that size. Pinned full above, but read it
+      // back so the check proves the live path ran rather than assuming it.
+      tier: api.quality.tier
     };
   });
   const starInfo = { night: starNight };
+  // The live twinkle's multiplier is starTwinkle() = 0.85 + 0.1 + 0.05*sin +
+  // 0.05*sin, so its size sits in STAR_BASE_SIZE * [0.85, 1.05]. The low tier's
+  // frozen size (starFrozenSize() = 0.9 * 0.95 = 0.855) lies *inside* that band,
+  // so the band alone does not prove motion; the check also requires the sample
+  // to be off that frozen value and to come from the full tier.
+  const LIVE_MIN_SIZE = 0.9 * 0.85;
+  const LIVE_MAX_SIZE = 0.9 * 1.05;
+  const FROZEN_SIZE = 0.9 * 0.95;
   await page.evaluate(() => {
     const api = window.amazingAdventure;
     api.setClock(10); // day
@@ -3978,12 +4002,24 @@ try {
       && starInfo.night.count === 260 && starInfo.night.radius > 110,
     JSON.stringify({ opacity: starInfo.night.opacity, visible: starInfo.night.visible,
                      count: starInfo.night.count, radius: starInfo.night.radius }));
-  checks.check('the star field twinkles (its size moved off the base 0.9)',
-    starInfo.night.size !== null && starInfo.night.size !== 0.9,
-    JSON.stringify({ size: starInfo.night.size }));
+  checks.check('the star field twinkles (full tier, inside the live 0.765..0.945 band, off the frozen 0.855)',
+    starInfo.night.size !== null
+      && starInfo.night.tier === 'full'
+      && starInfo.night.size >= LIVE_MIN_SIZE && starInfo.night.size <= LIVE_MAX_SIZE
+      && Math.abs(starInfo.night.size - FROZEN_SIZE) > 1e-6,
+    JSON.stringify({ size: starInfo.night.size, tier: starInfo.night.tier,
+                     band: [LIVE_MIN_SIZE, LIVE_MAX_SIZE], frozen: FROZEN_SIZE }));
   checks.check('the star field is hidden at day',
     starInfo.day.opacity === 0 && starInfo.day.visible === false,
     JSON.stringify({ opacity: starInfo.day.opacity, visible: starInfo.day.visible }));
+  // Restore whatever tier the suite was in before this block, and resume
+  // adaptive switching if it was on, so the later checks see the same state
+  // they would have without this pin.
+  await page.evaluate((s) => {
+    const api = window.amazingAdventure;
+    api.quality.set(s.startTier);
+    if (s.startAdaptive) api.quality.setAdaptive(true);
+  }, starStart);
   await capture(page, 'round85-stars.png');
 
   // --- 28n1. Round 89: moon disc, cloud layer, ridge and lighting ------------

@@ -18,6 +18,8 @@ import {
 } from '../src/state.js';
 import { lightLaneLanterns, laneLanternsAtDawn } from '../src/areas.js';
 import { startConversation, applyChoice } from '../src/dialogue.js';
+import { visitTerrace } from '../src/terrace.js';
+import { mapReadingAt, recordMapReading } from '../src/fourthmap.js';
 import { buildEpilogue, storyComplete } from '../src/epilogue.js';
 import { reputation, tierFor } from '../src/factions.js';
 
@@ -160,6 +162,36 @@ export function runPlaythrough({ log = () => {}, chores = false } = {}) {
     log(`wicks: ${trimmed.message}`);
     talk(state, 'mara', /The wick round is walked/i, log);
     require(state, 'wicks', log);
+
+    // Sable's fourth map is offered only after the terrace is reached, so the
+    // player has to do what the errand is about before it exists. Record the
+    // readings from real clock times through the same pure rule the frame loop
+    // uses, with dawn after a watched night, then draw and hand it in.
+    visitTerrace(state);
+    const offer = startConversation(state, 'sable');
+    const offerChoice = offer.choices.find((choice) => /Anything you need seen/i.test(choice.label));
+    if (!offerChoice) {
+      throw new Error(`sable: no fourth-map offer; offered: ${offer.choices.map((c) => c.label).join(' | ')}`);
+    }
+    const offerNode = offerChoice.next();
+    const accept = offerNode.choices.find((choice) => /I will watch them/i.test(choice.label));
+    if (!accept) throw new Error('sable: no acceptance to the fourth-map offer');
+    const accepted = applyChoice(state, 'sable', accept);
+    log(`maps: ${accepted.message}`);
+    requireStep(state, 'maps', 'started', log);
+    let previous = null;
+    for (const seconds of [40, 80, 150, 8]) {
+      const reading = mapReadingAt(seconds);
+      const recorded = recordMapReading(state, reading, previous);
+      if (!recorded.changed) throw new Error(`recording the ${reading} reading failed: ${recorded.message}`);
+      previous = reading;
+    }
+    // Hand in through Sable's own menu and nothing else. Round 177 shipped a
+    // soft-lock because this script called drawMaps() directly: the pure act
+    // existed, so the playthrough passed, while no button in the game ever
+    // reached it. If the menu loses its hand-in choice, this must fail here.
+    talk(state, 'sable', /I have all four readings/i, log);
+    require(state, 'maps', log);
   }
 
   return { state, counts: questCounts(state), ended: buildEpilogue(state) };

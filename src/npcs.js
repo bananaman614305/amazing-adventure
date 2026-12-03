@@ -717,22 +717,6 @@ function turnToward(current, desired, maxStep) {
   return current + Math.sign(delta) * maxStep;
 }
 
-/** Returns the nearest NPC within talking range, or null. */
-export function findNearestNPC(npcs, playerPosition) {
-  let nearest = null;
-  let nearestDistance = TALK_RANGE;
-  for (const npc of npcs) {
-    const dx = npc.group.position.x - playerPosition.x;
-    const dz = npc.group.position.z - playerPosition.z;
-    const distance = Math.hypot(dx, dz);
-    if (distance < nearestDistance) {
-      nearest = npc;
-      nearestDistance = distance;
-    }
-  }
-  return nearest;
-}
-
 export { TALK_RANGE };
 
 // ---------------------------------------------------------------------------

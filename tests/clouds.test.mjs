@@ -9,7 +9,7 @@ import {
   CLOUD_COUNT, CLOUD_FIELD_RADIUS, CLOUD_SEED, CLOUD_MIN_ELEVATION,
   CLOUD_MAX_ELEVATION, CLOUD_PHASE_OPACITY, CLOUD_BASE_COLOR, CLOUD_BLEND_WINDOW,
   mulberry32, cloudPositions, cloudOpacity, cloudColor, cloudSize, cloudDrift,
-  cloudOpacityAt, cloudColorAt
+  cloudOpacityAt, cloudColorAt, cloudsEnabled
 } from '../src/clouds.js';
 
 test('constants are numbers and sensible', () => {
@@ -172,5 +172,16 @@ test('cloud blending helpers are deterministic across calls', () => {
   for (const t of [0, 35, 69.9, 70.1, 87.5, 142.5, 179.9]) {
     assert.equal(cloudOpacityAt(t), cloudOpacityAt(t));
     assert.equal(cloudColorAt(t), cloudColorAt(t));
+  }
+});
+
+// Round 176: the 14 full-screen-scale discs are overdraw the low tier drops.
+// Only the exact string 'low' disables the deck; anything else (including junk)
+// keeps it enabled, so a bad tier can never silently blank the sky.
+test('cloudsEnabled drops the deck only on the exact low tier', () => {
+  assert.equal(cloudsEnabled('full'), true);
+  assert.equal(cloudsEnabled('low'), false);
+  for (const junk of [undefined, null, '', 42, {}, 'LOW', 'low ', false]) {
+    assert.equal(cloudsEnabled(junk), true, `junk tier ${String(junk)} counts as enabled`);
   }
 });

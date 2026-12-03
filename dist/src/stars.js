@@ -106,6 +106,34 @@ export function starTwinkle(index, time) {
 }
 
 /**
+ * The world's base point size for the star material. Kept here rather than as a
+ * bare literal in `world.js` so the material's size and the frozen-size helper
+ * below are derived from one number and cannot drift apart on a later edit.
+ */
+export const STAR_BASE_SIZE = 0.9;
+
+/**
+ * The exact time-average of starTwinkle: 0.85 + 0.1, since both sines average
+ * zero over a full cycle. Freezing the field at this multiplier makes the low
+ * tier read as the same stars at their mean brightness rather than a dimmer,
+ * smaller field.
+ */
+export const STAR_TWINKLE_MEAN = 0.95;
+
+/**
+ * The point size a star field rests at when it is not twinkling (the low tier).
+ * It is `base * STAR_TWINKLE_MEAN` for any finite positive base, and falls back
+ * to STAR_BASE_SIZE for anything hostile (missing, NaN, Infinity, zero or below,
+ * non-number), so a bad call can never put a NaN or a negative size on the
+ * material.
+ */
+export function starFrozenSize(base = STAR_BASE_SIZE) {
+  const ok = typeof base === 'number' && Number.isFinite(base) && base > 0;
+  const b = ok ? base : STAR_BASE_SIZE;
+  return b * STAR_TWINKLE_MEAN;
+}
+
+/**
  * Per-star colour (plain {r, g, b} in 0..1). Most stars are white, with a
  * handful tinted cool or warm. Deterministic from index.
  */

@@ -220,9 +220,6 @@ export function footstepSurface(surface) {
 /** Speeds under this are the damping tail, not walking: no steps for them. */
 export const STEP_MIN_SPEED = 0.6;
 
-/** Above this fraction of walk speed the cadence switches to the run rate. */
-export const RUN_SPEED_FRACTION = 0.75;
-
 /**
  * Pure step timing. Accumulates *distance*, not time, so the cadence follows
  * actual ground covered: pushing into a wall makes no sound, and a half-pushed

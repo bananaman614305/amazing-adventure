@@ -15,7 +15,7 @@ export const ITEMS = {
   keeper_receipt: { name: 'Keeper’s Receipt', description: 'Mara’s mark, dated and countersigned. Proof the plaza took the arrears in full.' },
   keeper_note: { name: 'Keeper’s Note', description: 'Mara’s writing, forgiving the lane’s arrears this quarter. Wren will not like the reason.' },
   night_order: { name: 'Night Order', description: 'Oswin’s paper chit for two lanterns before the moon is up, signed in his own hand.' },
-  rope: { name: 'Coil of Rope', description: 'Oswin’s good hemp rope. Strong enough to hold a gate shut.' },
+  rope: { name: 'Coil of Rope', description: 'Oswin’s good hemp rope, bought straight off the stall. Sturdy enough for anything you might haul.' },
   lane_favour: { name: 'Lane Favour', description: 'A knot of dyed cord from the market lane. Someone there owes you a small kindness.' }
 };
 
@@ -116,6 +116,14 @@ export const QUESTS = {
       { id: 'walked', journal: 'You walked out through the north gate and back. Halden is at his post by the gate.' }
     ],
     done: 'You walked Halden’s gate tally. The open gate has a count, and the watch stands easier.'
+  },
+  maps: {
+    title: 'The Fourth Map', giver: 'sable',
+    steps: [
+      { id: 'started', journal: 'Sable draws the plaza four times, once for each changing light. Watch it from the north terrace at dawn, day, dusk and night, then come back down.' },
+      { id: 'drawn', journal: 'You watched the plaza through all four readings. Sable’s table is in the plaza, by the map she keeps redrawing.' }
+    ],
+    done: 'You watched the plaza through all four readings and brought them back to Sable. The fourth map is drawn from your eyes.'
   }
 };
 
@@ -128,7 +136,7 @@ export const PHASES = ['day', 'dusk', 'night'];
  * persisted, journalled and counted, so every place that walks quest state
  * walks this list too.
  */
-export const CHORE_ORDER = ['wicks', 'tally'];
+export const CHORE_ORDER = ['wicks', 'tally', 'maps'];
 
 /** Every quest-shaped id the game tracks: the spine first, then the chores. */
 const ALL_QUEST_IDS = [...QUEST_ORDER, ...CHORE_ORDER];
@@ -143,6 +151,18 @@ export const TOLL_COST = 5;
  * and clamping only one end is arbitrary rather than safe.
  */
 export const MAX_COINS = 9999;
+
+/**
+ * The most overheared-exchange counts a save may carry. Legitimate play never
+ * approaches this; it exists because a hand-edited save must not be able to
+ * smuggle Infinity or a huge number into the simulation.
+ */
+export const AMBIENT_MAX_COUNT = 999;
+
+// ambient.js keys are two lowercase npc ids joined by one '|', e.g.
+// 'halden|mara'. Anchored so 'a|b|c', 'Mara|Halden' or 'a|b' with junk
+// around them are rejected rather than round-tripped.
+const AMBIENT_KEY_RE = /^[a-z][a-z0-9_-]{0,23}\|[a-z][a-z0-9_-]{0,23}$/;
 
 // --- The late faction chores (round 60) ------------------------------------
 //
@@ -245,7 +265,7 @@ export function wicksAtDawn(state, phase) {
 export function createInitialState() {
   return {
     version: 2,
-    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none' },
+    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none', maps: 'none' },
     inventory: [],
     perks: {},
     flags: { coins: 6 },
@@ -255,7 +275,11 @@ export function createInitialState() {
     reputation: createInitialReputation(),
     // Which resolution a branching quest ended on, so the journal can describe
     // what actually happened instead of guessing at the last listed step.
-    outcomes: {}
+    outcomes: {},
+    // Overheard NPC-to-NPC exchange counts, keyed 'a|b' with the ids sorted.
+    // Seeded empty here so the shape is honest even before the first exchange;
+    // a save without any ambient entries leaves it empty too.
+    ambient: {}
   };
 }
 
@@ -1061,6 +1085,20 @@ export function deserialize(raw) {
         lastTopic: typeof memory.lastTopic === 'string' ? memory.lastTopic : null,
         opinion: Number.isFinite(memory.opinion) ? Math.max(-3, Math.min(3, memory.opinion)) : 0
       };
+    }
+  }
+  // Ambient exchange counts. ambient.js writes them into state.ambient under
+  // keys 'a|b' (ids sorted), so without this the load path would drop every
+  // overheard exchange and a replayed run would count them again. Only a
+  // plain object is accepted (arrays, null and strings are skipped), only
+  // keys matching the ambient.js shape are kept, and only finite positive
+  // counts survive, floored and capped so a doctored save cannot carry
+  // Infinity or a huge number.
+  if (saved.ambient && typeof saved.ambient === 'object' && !Array.isArray(saved.ambient)) {
+    for (const [key, count] of Object.entries(saved.ambient)) {
+      if (!AMBIENT_KEY_RE.test(key)) continue;
+      if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) continue;
+      state.ambient[key] = Math.min(AMBIENT_MAX_COUNT, Math.floor(count));
     }
   }
   return state;

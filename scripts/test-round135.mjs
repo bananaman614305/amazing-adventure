@@ -114,7 +114,14 @@ try {
     full[150].fireflies.materialOpacity);
 
   // Low tier: phase interiors must hold the authored anchors, so a tier flip
-  // never leaves a mid-fade dome or a frozen field.
+  // never leaves a mid-fade dome or a frozen field. Round 176 changed the truth
+  // the cloud deck is held to: the low tier now hides it outright rather than
+  // matching the full tier's per-phase visibility. Fourteen dome-sized
+  // translucent discs are pure fill-rate overdraw, which is exactly the cost
+  // the tier exists to drop, so the deck is gone on low at every clock and the
+  // check below asserts that rather than "agreeing" with full. The fireflies
+  // still follow the same phase anchors on both tiers, so that comparison
+  // stands on its own.
   await page.evaluate(() => window.amazingAdventure.quality.set('low'));
   const interiors = [10, 60, 70, 80, 100, 105, 110, 150, 179];
   const low = {};
@@ -131,12 +138,10 @@ try {
       };
     });
   }
-  const lowAgrees = interiors.every((c) => {
-    const f = full[c];
-    const l = low[c];
-    return l.clouds === f.clouds.visible && l.firefliesVisible === f.fireflies.visible;
-  });
-  check('low tier agrees with full on phase interiors', lowAgrees, low);
+  check('low tier hides the sky-cloud deck (broad translucency is dropped on low)',
+    interiors.every((c) => low[c].clouds === false), low);
+  check('low tier agrees with full on firefly visibility',
+    interiors.every((c) => low[c].firefliesVisible === full[c].fireflies.visible), low);
   check('low tier paints the night anchors (150s)',
     low[150].firefliesVisible && low[150].firefliesMaterialOpacity === 1, low[150]);
   check('low tier keeps day fireflies off (10s)',

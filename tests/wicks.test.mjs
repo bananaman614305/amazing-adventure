@@ -7,15 +7,17 @@ import assert from 'node:assert/strict';
 import {
   createInitialState, coins, questStatus, getFlag, journalEntries, questCounts,
   startLanterns, startKey, setQuestStep, startWicks, trimWicks, finishWicks,
-  wicksUnlocked, wicksAtDawn, WICKS_REWARD, CHORE_ORDER, QUESTS, serialize, deserialize
+  wicksUnlocked, wicksAtDawn, WICKS_REWARD, CHORE_ORDER, QUEST_ORDER, QUESTS,
+  serialize, deserialize
 } from '../src/state.js';
+import { reputation } from '../src/factions.js';
+import { wicksActive, wicksHint } from '../src/areas.js';
+import { PLAZA_LAMPS, WICKS_SPOT } from '../src/lamps.js';
 
 /** Puts the key quest on the board so questCounts has something to attribute. */
 function startKeyQuest(state) {
   startKey(state);
 }
-import { reputation } from '../src/factions.js';
-import { WICKS_SPOT, wicksActive, wicksHint } from '../src/areas.js';
 
 /** A state that has finished the lanterns quest, which is what unlocks Mara. */
 function afterLanterns() {
@@ -128,6 +130,28 @@ test('the chore hotspot answers at noon but is not trim-able', () => {
   assert.equal(wicksHint(state, 'dusk'), 'trim the plaza lanterns');
   assert.equal(wicksHint(state, 'day'), 'the plaza lanterns');
   assert.ok(WICKS_SPOT.range > 0);
+  // The hotspot must sit on a real post, not a hand-typed point in open floor.
+  assert.ok(
+    PLAZA_LAMPS.some((lamp) => lamp.x === WICKS_SPOT.x && lamp.z === WICKS_SPOT.z),
+    'the wick hotspot is one of the plaza lamp posts'
+  );
+  assert.ok(WICKS_SPOT.range <= 3, 'the reach stays a post-side hotspot, not a plaza-wide one');
+});
+
+test('the wick hotspot sits on a plaza lamp, not the middle of the square', () => {
+  // The nearest post to the hotspot must be the hotspot itself: distance 0. If
+  // the old (2.6, -6.2) point came back, the nearest lamp would be metres away.
+  const nearest = Math.min(...PLAZA_LAMPS.map((lamp) => Math.hypot(lamp.x - WICKS_SPOT.x, lamp.z - WICKS_SPOT.z)));
+  assert.equal(nearest, 0, 'the hotspot is exactly on a lamp');
+
+  // And it is far from the plaza centre relative to its reach, so a hotspot in
+  // the middle of the flagstones could never satisfy both this and the line
+  // above at once.
+  const toCentre = Math.hypot(WICKS_SPOT.x, WICKS_SPOT.z);
+  assert.ok(
+    toCentre > WICKS_SPOT.range * 3,
+    `centre is ${toCentre} m away, far beyond the ${WICKS_SPOT.range} m reach`
+  );
 });
 
 test('a done chore survives a save round trip and counts as a chore, not a spine quest', () => {
@@ -142,6 +166,6 @@ test('a done chore survives a save round trip and counts as a chore, not a spine
   assert.match(journalEntries(loaded).find((e) => e.id === 'wicks').text, /Mara knows it/);
   // The chores are tracked but stay outside the spine's order.
   assert.equal(QUESTS.wicks.title, 'The Wick Round');
-  assert.ok(!['lanterns', 'key', 'cheer', 'toll', 'ledger', 'arrears', 'nightlight'].includes('wicks'));
-  assert.deepEqual(CHORE_ORDER, ['wicks', 'tally']);
+  assert.ok(!QUEST_ORDER.includes('wicks'), 'the wick round is a chore, not a spine quest');
+  assert.deepEqual(CHORE_ORDER, ['wicks', 'tally', 'maps']);
 });
