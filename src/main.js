@@ -22,6 +22,9 @@ import {
   inventoryItems,
   questCounts
 } from './state.js';
+// The journal's Fourth Map counter, pure so the HUD and the screen reader both
+// append the same sentence to the same entry.
+import { appendMapsProgress } from './mapjournal.js';
 import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js';
 import { reputationView, npcTier } from './factions.js';
 import {
@@ -870,7 +873,7 @@ function refreshHUD() {
   // setGateOpen is idempotent, which keeps this safe to call often.
   syncGate();
 
-  const entries = journalEntries(state);
+  const entries = appendMapsProgress(journalEntries(state), state);
   const counts = questCounts(state);
   if (entries.length === 0) {
     questList.innerHTML = '<p class="empty">No quests yet. Talk to the people in the plaza.</p>';

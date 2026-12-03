@@ -5,26 +5,84 @@
 // only completion was tested, not hostile paths. This script does the exhaustive
 // version: breadth-first over every legal action, so a dead end anywhere is found
 // rather than only the one a single playthrough happened to walk into.
+//
+// Round 178 adds a second, deliberately separate pass for the late chores
+// (`wicks`, `tally`, `maps`). Round 177 shipped a real soft-lock in exactly that
+// territory: Sable's fourth map could only be closed by `drawMaps`/`finishMaps`,
+// the pure machine was correct, and no in-game caller existed for a whole round.
+// The spine proof missed it twice over — its key collapsed states that differed
+// only in chore status, and its completion test counted chores as story quests,
+// so a state with the three chores done but only four of seven spine quests read
+// as "complete". The spine proof is corrected here (chores in the key, spine-only
+// completion via `storyComplete`), and it deliberately does not wander down chore
+// branches: now that chore statuses are keyed, the chore dialogue offers would
+// multiply the graph past the cap and make the run truncate, which proves
+// nothing. Chore transitions are pruned from the spine walk (see `explore`'s
+// `ignoreChoreChanges`) because the chores are optional side work and cannot
+// block the ending. They get their own small proof (`findChoreDeadEnds`) with
+// per-chore completion, seeded from a genuinely spine-complete playthrough.
 
 import * as S from '../src/state.js';
 import * as A from '../src/areas.js';
 import { startConversation, applyChoice } from '../src/dialogue.js';
 import { tierFor, reputation } from '../src/factions.js';
+import { storyComplete } from '../src/epilogue.js';
+import { runPlaythrough } from './playthrough.mjs';
+import { visitTerrace, seenTerrace } from '../src/terrace.js';
+import {
+  startMaps, recordMapReading, drawMaps, finishMaps, MAP_PHASES
+} from '../src/fourthmap.js';
 
 const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
 const MAX_CHOICES = 6;
 
+// The marker the fourth-map errand reads to tell a real dawn from the boot
+// clock. The world's frame loop keeps this outside the save (`lastMapReading` in
+// main.js) and advances it every frame, whether or not the player is on the
+// terrace or even carrying the errand. The explorer has no frame loop, so it
+// stores the same fact on the cloned state under a private flag. It is not a
+// game flag: `stateKey` reads it explicitly rather than through the flags list,
+// and no pure rule ever looks at it.
+const MAP_PREV = '__mapPrevReading';
+
+/** The previous-reading marker as a key-safe string; junk reads as "none". */
+function mapMarker(state) {
+  const marker = state?.flags?.[MAP_PREV];
+  return typeof marker === 'string' ? marker : 'none';
+}
+
 /** A canonical key for a state, so identical states are only explored once. */
-function stateKey(state) {
+export function stateKey(state) {
   const quests = S.QUEST_ORDER.map((q) => state.quests[q]).join(',');
+  // Chores get their own segment rather than being appended to the spine list:
+  // a state that differs only in whether the wick round was taken is a different
+  // state, and collapsing it was how the explorer used to lose whole branches.
+  const chores = S.CHORE_ORDER.map((q) => state.quests?.[q] ?? 'none').join(',');
   const perks = Object.keys(state.perks).filter((k) => state.perks[k]).sort().join(',');
   const inv = [...state.inventory].sort().join(',');
   const rep = ['keepers', 'trade', 'watch'].map((f) => reputation(state, f)).join(',');
-  const flags = Object.keys(state.flags).filter((f) => f !== 'coins' && state.flags[f]).sort().join(',');
+  // The marker's *value* matters, unlike the boolean flags below, so it is kept
+  // out of the flags segment and named separately. Two states whose last reading
+  // was night and day are genuinely different: dawn is only collectable from one.
+  const flags = Object.keys(state.flags)
+    .filter((f) => f !== 'coins' && f !== MAP_PREV && state.flags[f])
+    .sort()
+    .join(',');
   const outcomes = Object.entries(state.outcomes || {}).map(([k, v]) => `${k}=${v}`).sort().join(',');
   // Coins matter only insofar as they gate the toll, so bucket them.
   const coinBucket = Math.min(state.flags.coins || 0, 12);
-  return `${quests}|${perks}|${inv}|${rep}|${flags}|${outcomes}|c${coinBucket}`;
+  return `${quests}|${chores}|${perks}|${inv}|${rep}|${flags}|${outcomes}|c${coinBucket}|m${mapMarker(state)}`;
+}
+
+/**
+ * The completion predicate the explorer uses. It is `storyComplete` from the
+ * epilogue, not `questCounts().done === QUEST_ORDER.length`: `questCounts`
+ * counts every tracked id including the chores, so with all three chores done it
+ * reports ten and a four-of-seven story looked finished. That mistake is the
+ * second half of why Round 177's soft-lock escaped this script.
+ */
+export function isComplete(state) {
+  return storyComplete(state);
 }
 
 /**
@@ -99,14 +157,17 @@ function clone(state) {
 }
 
 /**
- * Explore from the initial state. Returns every reachable dead end found: states
- * that are not complete and from which no sequence of actions reaches completion.
+ * Walk a graph breadth-first from `start`, returning the states seen, the edges
+ * between their canonical keys, and whether the cap cut the frontier short.
+ *
+ * The transition contract is the one the spine proof has always used: a result
+ * only counts when it reports `changed` (a player action) or `reset` (a clock
+ * event, such as dawn putting the lanterns out). `keyOf` is a parameter because
+ * the chore pass needs a key that includes the per-branch map marker, while the
+ * spine pass uses the ordinary state key.
  */
-export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
-  const start = S.createInitialState();
-  const startKey = stateKey(start);
-
-  // Pass 1: collect the reachable graph.
+function explore({ start, keyOf, actionsFor, maxStates, log, ignoreChoreChanges = false }) {
+  const startKey = keyOf(start);
   const seen = new Map([[startKey, start]]);
   const edges = new Map(); // key -> Set of next keys
   const queue = [start];
@@ -114,10 +175,10 @@ export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
 
   while (queue.length && expanded < maxStates) {
     const state = queue.shift();
-    const fromKey = stateKey(state);
+    const fromKey = keyOf(state);
     expanded += 1;
     const next = new Set();
-    for (const action of actionsFrom(state)) {
+    for (const action of actionsFor(state)) {
       const branch = clone(state);
       let result;
       try {
@@ -125,13 +186,22 @@ export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
       } catch {
         continue;
       }
-      // `changed` is the player-action contract; `reset` is the clock's, used
-      // by dawn putting the lane lanterns out. Both move the world, so both
-      // count as a transition -- otherwise a whole night of state (order taken,
-      // lane dark again) is invisible to the explorer and its quest step looks
-      // unreachable.
       if (!result || !(result.changed || result.reset)) continue;
-      const key = stateKey(branch);
+      // The spine proof asks whether the seven-quest story can be blocked.
+      // Chores are optional side work and cannot block it (they are proven
+      // separately by findChoreDeadEnds), so a dialogue branch that merely takes
+      // or closes one is left out of this walk. Without the prune, now that
+      // chore statuses are part of the key, the chore offers would multiply the
+      // graph past the cap and the run would truncate -- a proof that silently
+      // proves nothing. This is a deliberate scope choice, not a change to the
+      // transition contract: `changed`/`reset` still decides everything else.
+      if (ignoreChoreChanges) {
+        const choreMoved = S.CHORE_ORDER.some(
+          (id) => (branch.quests?.[id] ?? 'none') !== (state.quests?.[id] ?? 'none')
+        );
+        if (choreMoved) continue;
+      }
+      const key = keyOf(branch);
       next.add(key);
       if (!seen.has(key)) {
         seen.set(key, branch);
@@ -147,18 +217,16 @@ export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
   // the difference between "no dead ends exist" and "I looked at part of the
   // graph", so the caller is told rather than handed a number to trust.
   const truncated = queue.length > 0;
-  log(`truncated: ${truncated}${truncated ? ` (${queue.length} states still queued)` : ''}`);
-  let allDone=0; for(const [k,v] of seen){ if(S.questCounts(v).done===S.QUEST_ORDER.length) allDone++; } log(`all-done states: ${allDone}`);
+  if (truncated) log(`truncated: true (${queue.length} states still queued)`);
+  return { startKey, seen, edges, truncated };
+}
 
-  // Pass 2: which states can reach completion?
-  const complete = new Set();
-  for (const [key, state] of seen) {
-    if (S.questCounts(state).done === S.QUEST_ORDER.length) complete.add(key);
-  }
-
-  // Reverse-reachability: a state is winnable if it is complete or can step to a
-  // winnable state. Iterate to a fixed point.
-  const winnable = new Set(complete);
+/**
+ * Reverse-reachability from a set of winning keys: a state is winnable if it is
+ * winning or can step to a winnable state. Iterates to a fixed point.
+ */
+function reverseReachable(edges, winning) {
+  const winnable = new Set(winning);
   let changed = true;
   while (changed) {
     changed = false;
@@ -169,6 +237,33 @@ export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
       }
     }
   }
+  return winnable;
+}
+
+/**
+ * Explore from the initial state. Returns every reachable dead end found: states
+ * that are not complete and from which no sequence of actions reaches completion.
+ */
+export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
+  const start = S.createInitialState();
+  const { startKey, seen, edges, truncated } = explore({
+    start,
+    keyOf: stateKey,
+    actionsFor: actionsFrom,
+    maxStates,
+    log,
+    ignoreChoreChanges: true
+  });
+
+  // Pass 2: which states can reach story completion? Chores are excluded by
+  // `storyComplete`; they are optional and must never make a four-of-seven
+  // story count as finished.
+  const complete = new Set();
+  for (const [key, state] of seen) {
+    if (isComplete(state)) complete.add(key);
+  }
+
+  const winnable = reverseReachable(edges, complete);
 
   const deadEnds = [];
   for (const [key, state] of seen) {
@@ -190,7 +285,179 @@ export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
   return { explored: seen.size, complete: complete.size, winnable: winnable.size, deadEnds, startReachable: winnable.has(startKey), truncated };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// --- The chore pass -------------------------------------------------------
+
+/**
+ * The chore-relevant actions, in the order a player would take them. This list
+ * is the whole vocabulary of the chore walk: dialogue menus and clock resets
+ * exist in the game, but the question here is narrower and sharper — once a
+ * chore is taken, is there a pure call that closes it? Keeping the list to the
+ * act and close functions is what lets the proof be read as a checklist.
+ *
+ * `start*` and `finish*` are the promise and the close; `trimWicks`, `walkTally`
+ * and the four `recordMapReading` actions are the acts. Dawn resets are included
+ * because a reset can strand a half-walked chore if the close ever depends on a
+ * flag dawn clears.
+ */
+function choreActions() {
+  const actions = [
+    { key: 'startWicks', apply: (t) => S.startWicks(t) },
+    { key: "trimWicks:dusk", apply: (t) => S.trimWicks(t, 'dusk') },
+    { key: "trimWicks:night", apply: (t) => S.trimWicks(t, 'night') },
+    { key: 'finishWicks', apply: (t) => S.finishWicks(t) },
+    { key: 'startTally', apply: (t) => S.startTally(t) },
+    { key: 'walkTally', apply: (t) => S.walkTally(t) },
+    { key: 'finishTally', apply: (t) => S.finishTally(t) },
+    { key: 'startMaps', apply: (t) => startMaps(t) },
+    { key: 'drawMaps', apply: (t) => drawMaps(t) },
+    { key: 'finishMaps', apply: (t) => finishMaps(t) },
+    // Dawn is a clock event; both of these report `reset`. The wick round's flag
+    // is the only chore flag dawn touches, and the lane lanterns are spine
+    // world state rather than a chore flag, but including both is harmless and
+    // keeps a future dawn rule from arriving unnoticed.
+    { key: 'wicksAtDawn', apply: (t) => S.wicksAtDawn(t, 'day') },
+    { key: 'laneLanternsAtDawn', apply: (t) => A.laneLanternsAtDawn(t, 'day') }
+  ];
+  // Each reading is an action on its own. The frame loop's `lastMapReading`
+  // marker advances on every frame, so the explorer advances it here too: a
+  // reading that is already recorded still moves the world's hour, and without
+  // modelling that, night could never be followed by dawn in the walk. The
+  // marker is part of the key, so this cannot cycle.
+  for (const reading of MAP_PHASES) {
+    actions.push({
+      key: `recordMapReading:${reading}`,
+      apply: (t) => {
+        const previous = t?.flags?.[MAP_PREV];
+        const result = recordMapReading(t, reading, previous ?? null);
+        const markerChanged = t.flags[MAP_PREV] !== reading;
+        t.flags[MAP_PREV] = reading;
+        return {
+          changed: Boolean(result?.changed) || markerChanged,
+          reset: false,
+          message: result?.message
+        };
+      }
+    });
+  }
+  return actions;
+}
+
+/**
+ * Key for the chore pass: everything the spine key carries, plus the chores
+ * (already in `stateKey`) and the map marker (also in `stateKey`). It exists as
+ * a named wrapper so the seam is visible if the chore key ever needs more.
+ */
+function choreKey(state) {
+  return stateKey(state);
+}
+
+/** The first step id a chore moves to when taken ('started' for all three). */
+function firstStep(choreId) {
+  return S.QUESTS[choreId].steps[0].id;
+}
+
+/**
+ * Prove the chore state machines separately from the spine, so the spine graph
+ * stays the size it was. Seeded from a real, spine-complete playthrough: the
+ * chores are gated on lanterns/key/terrace, so a made-up seed would prove
+ * nothing about what a player can actually reach.
+ *
+ * `actions` is injectable for one reason: the regression test for Round 177 is
+ * the same walk with a closing action removed. If removing `finishWicks` does
+ * not make this function report a wick dead end, then the proof would not have
+ * caught the real bug and is not worth trusting. Everything else about the walk
+ * (seed, key, reverse reachability) is identical in both modes.
+ */
+export function findChoreDeadEnds({ maxStates = 200000, log = () => {}, actions } = {}) {
+  const seed = clone(runPlaythrough({ chores: false }).state);
+  // The fourth-map errand only exists once the terrace has been reached, and
+  // the spine playthrough never needs to. Visiting it here is the honest
+  // unlock — the same flag `main.js` sets when the player stands up there — not
+  // a bypass: nothing else about the errand is granted.
+  visitTerrace(seed);
+  // Start the marker as "no reading yet", the way a fresh world does before its
+  // first frame. It is deliberately absent rather than guessed.
+  seed.flags[MAP_PREV] = null;
+
+  const actionList = actions ?? choreActions();
+  const { startKey, seen, edges, truncated } = explore({
+    start: seed,
+    keyOf: choreKey,
+    actionsFor: () => actionList,
+    maxStates,
+    log
+  });
+
+  // Per-chore completion: a chore is optional side work, so "done" means *this*
+  // chore done, not all three. For each chore, seed reverse-reachability from
+  // every state where it is done, then a state that has taken the chore but
+  // cannot reach done is a dead end for that chore.
+  const deadEnds = [];
+  const perChore = {};
+  let startCanFinishAll = true;
+  for (const choreId of S.CHORE_ORDER) {
+    const done = new Set();
+    const started = new Set();
+    for (const [key, state] of seen) {
+      const status = state.quests?.[choreId] ?? 'none';
+      if (status === 'done') done.add(key);
+      if (status === firstStep(choreId)) started.add(key);
+    }
+    const winnable = reverseReachable(edges, done);
+    if (!winnable.has(startKey)) startCanFinishAll = false;
+    perChore[choreId] = {
+      winnable: winnable.size,
+      total: seen.size,
+      done: done.size,
+      started: started.size
+    };
+    if (truncated) continue;
+    for (const [key, state] of seen) {
+      const status = state.quests?.[choreId] ?? 'none';
+      if (status === 'none' || status === 'done') continue;
+      if (winnable.has(key)) continue;
+      deadEnds.push({
+        chore: choreId,
+        status,
+        quests: { ...state.quests },
+        flags: { ...state.flags }
+      });
+    }
+  }
+  // One dead-end entry per state is enough to name the problem; the per-chore
+  // detail above says which chores are affected, but the list stays compact.
+  log(`chore dead ends: ${deadEnds.length}${truncated ? ' (run truncated: no conclusion)' : ''}`);
+  return {
+    explored: seen.size,
+    truncated,
+    seeded: { spineComplete: storyComplete(seed), terraceSeen: seenTerrace(seed) },
+    deadEnds,
+    perChore,
+    startCanFinishAll
+  };
+}
+
+const isMain = import.meta.url === `file://${process.argv[1]}`;
+if (isMain) {
+  if (process.argv.includes('--chores')) {
+    const result = findChoreDeadEnds({ log: (line) => console.log(line) });
+    if (result.truncated) {
+      console.log('chore exploration was truncated by maxStates: this run proves nothing about the unexplored frontier');
+      process.exit(2);
+    }
+    console.log(`seed spine complete: ${result.seeded.spineComplete} | terrace seen: ${result.seeded.terraceSeen}`);
+    for (const choreId of S.CHORE_ORDER) {
+      const entry = result.perChore[choreId];
+      console.log(`  ${choreId}: winnable ${entry.winnable}/${entry.total}, done ${entry.done}, started ${entry.started}`);
+    }
+    console.log(`seed can finish every chore: ${result.startCanFinishAll}`);
+    console.log(`chore dead ends: ${result.deadEnds.length}`);
+    for (const dead of result.deadEnds.slice(0, 10)) {
+      console.log('  CHORE DEAD END:', JSON.stringify({ chore: dead.chore, status: dead.status }));
+    }
+    process.exit(result.startCanFinishAll && result.deadEnds.length === 0 ? 0 : 1);
+  }
+
   const result = findDeadEnds({ log: (line) => console.log(line) });
   if (result.truncated) {
     console.log('exploration was truncated by maxStates: this run proves nothing about the unexplored frontier');

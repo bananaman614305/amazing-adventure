@@ -1,0 +1,261 @@
+// The Fourth Map's journal counter.
+//
+// The properties that matter: the line names the exact count and the owed
+// readings in sheet order; the hand-in sentence appears only while the errand is
+// open with all four in hand; the counter touches only the open maps entry and
+// leaves every other entry, and the caller's array, alone; and every export is
+// total on hostile state, junk entries and throwing getters, because the frame
+// loop and the screen reader both call it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createInitialState, startLanterns, journalEntries
+} from '../src/state.js';
+import { visitTerrace } from '../src/terrace.js';
+import {
+  recordMapReading, startMaps, drawMaps, finishMaps,
+  drawnCount, missingReadings, MAP_PHASES
+} from '../src/fourthmap.js';
+import { mapsProgress, mapsProgressLine, appendMapsProgress } from '../src/mapjournal.js';
+
+/** A state with the terrace seen and the errand started. */
+function started() {
+  const state = createInitialState();
+  visitTerrace(state);
+  const result = startMaps(state);
+  assert.equal(result.changed, true, 'the errand starts from a seen terrace');
+  return state;
+}
+
+/** Records the named readings, in sheet order, with the dawn edge handled. */
+function withReadings(readings) {
+  const state = started();
+  for (const reading of readings) {
+    const previous = reading === 'dawn' ? 'night' : null;
+    assert.equal(recordMapReading(state, reading, previous).changed, true, reading);
+  }
+  return state;
+}
+
+const JUNK = [undefined, null, 0, 1, 'x', {}, [], () => {}, Symbol('s')];
+
+test('a fresh save reports an untouched errand and a blank line', () => {
+  const fresh = createInitialState();
+  assert.deepEqual(mapsProgress(fresh), {
+    status: 'none',
+    drawn: 0,
+    total: 4,
+    missing: ['day', 'dusk', 'night', 'dawn']
+  });
+  assert.equal(mapsProgressLine(fresh), '');
+});
+
+test('a partial errand mirrors drawnCount and missingReadings exactly', () => {
+  for (const readings of [[], ['day'], ['day', 'dusk'], ['day', 'dusk', 'night'], ['day', 'dusk', 'night', 'dawn']]) {
+    const state = withReadings(readings);
+    const progress = mapsProgress(state);
+    assert.equal(progress.drawn, drawnCount(state), `drawn for ${readings.join(',')}`);
+    assert.deepEqual(progress.missing, missingReadings(state), `missing for ${readings.join(',')}`);
+    assert.equal(progress.total, MAP_PHASES.length);
+    assert.equal(progress.status, 'started');
+  }
+});
+
+test('the opening line counts nothing yet, in the exact words', () => {
+  const state = started();
+  assert.equal(
+    mapsProgressLine(state),
+    '0 of 4 readings in hand. Still owed: day, dusk, night and dawn.'
+  );
+});
+
+test('partial lines name the count and the owed readings, with one "and"', () => {
+  assert.equal(
+    mapsProgressLine(withReadings(['day'])),
+    '1 of 4 readings in hand. Still owed: dusk, night and dawn.'
+  );
+  assert.equal(
+    mapsProgressLine(withReadings(['day', 'dusk'])),
+    '2 of 4 readings in hand. Still owed: night and dawn.'
+  );
+  assert.equal(
+    mapsProgressLine(withReadings(['day', 'dusk', 'night'])),
+    '3 of 4 readings in hand. Still owed: dawn.'
+  );
+});
+
+test('all four in hand while still open gives the hand-in sentence', () => {
+  const state = withReadings(['day', 'dusk', 'night', 'dawn']);
+  assert.equal(mapsProgress(state).status, 'started');
+  assert.equal(
+    mapsProgressLine(state),
+    'All 4 readings in hand. Bring them to Sable at her table in the plaza.'
+  );
+});
+
+test('a drawn or finished errand leaves the line blank and the entry untouched', () => {
+  const state = withReadings(['day', 'dusk', 'night', 'dawn']);
+  assert.equal(drawMaps(state).changed, true);
+  assert.equal(mapsProgressLine(state), '', 'the drawn entry already tells its own story');
+  // Byte-identical to the plain journal view at the drawn step.
+  const drawnEntries = journalEntries(state);
+  assert.equal(
+    appendMapsProgress(drawnEntries, state).find((e) => e.id === 'maps').text,
+    drawnEntries.find((e) => e.id === 'maps').text
+  );
+
+  assert.equal(finishMaps(state).changed, true);
+  assert.equal(mapsProgressLine(state), '');
+  const doneEntries = journalEntries(state);
+  assert.equal(
+    appendMapsProgress(doneEntries, state).find((e) => e.id === 'maps').text,
+    doneEntries.find((e) => e.id === 'maps').text,
+    'the done paragraph is byte-identical'
+  );
+});
+
+test('appendMapsProgress only touches the open maps entry', () => {
+  const state = withReadings(['day']);
+  startLanterns(state);
+  const entries = journalEntries(state);
+  const snapshot = JSON.stringify(state);
+  const mapsIndex = entries.findIndex((entry) => entry.id === 'maps');
+  assert.ok(mapsIndex >= 0, 'the maps entry exists while the errand is open');
+
+  const out = appendMapsProgress(entries, state);
+  assert.notEqual(out, entries, 'a new array is returned');
+  assert.equal(out.length, entries.length, 'same length');
+  assert.deepEqual(out.map((e) => e.id), entries.map((e) => e.id), 'same order');
+
+  out.forEach((entry, i) => {
+    if (i === mapsIndex) {
+      assert.notEqual(entry, entries[i], 'the maps entry is a new object');
+      assert.equal(
+        entry.text,
+        `${entries[i].text} 1 of 4 readings in hand. Still owed: dusk, night and dawn.`
+      );
+      assert.equal(entry.title, entries[i].title, 'only text changes');
+    } else {
+      assert.equal(entry, entries[i], 'every other entry is the same reference');
+    }
+  });
+
+  assert.equal(JSON.stringify(state), snapshot, 'the state is not mutated');
+  assert.equal(
+    entries[mapsIndex].text.includes('readings in hand'),
+    false,
+    'the input entry object is not mutated'
+  );
+});
+
+test('a journal with no maps entry comes back reference-for-reference', () => {
+  const state = createInitialState();
+  startLanterns(state);
+  const entries = journalEntries(state);
+  const out = appendMapsProgress(entries, state);
+  assert.notEqual(out, entries);
+  assert.equal(out.length, entries.length);
+  out.forEach((entry, i) => assert.equal(entry, entries[i]));
+});
+
+test('every export is total on junk state', () => {
+  for (const junk of JUNK) {
+    assert.doesNotThrow(() => mapsProgress(junk));
+    assert.deepEqual(mapsProgress(junk), {
+      status: 'none',
+      drawn: 0,
+      total: 4,
+      missing: ['day', 'dusk', 'night', 'dawn']
+    });
+    assert.equal(mapsProgressLine(junk), '');
+    assert.deepEqual(appendMapsProgress(junk, createInitialState()), []);
+  }
+});
+
+test('appendMapsProgress(junk, realState) is an empty array', () => {
+  const state = withReadings(['day']);
+  for (const junk of JUNK) {
+    assert.deepEqual(appendMapsProgress(junk, state), []);
+  }
+});
+
+test('a state whose quests or flags getter throws degrades without throwing', () => {
+  const noQuests = { get quests() { throw new Error('no quests'); } };
+  assert.doesNotThrow(() => mapsProgress(noQuests));
+  assert.equal(mapsProgress(noQuests).status, 'none');
+  assert.equal(mapsProgressLine(noQuests), '');
+
+  const noFlags = {
+    quests: { maps: 'started' },
+    get flags() { throw new Error('no flags'); }
+  };
+  assert.doesNotThrow(() => mapsProgress(noFlags));
+  assert.deepEqual(mapsProgress(noFlags), {
+    status: 'started',
+    drawn: 0,
+    total: 4,
+    missing: ['day', 'dusk', 'night', 'dawn']
+  });
+  assert.equal(
+    mapsProgressLine(noFlags),
+    '0 of 4 readings in hand. Still owed: day, dusk, night and dawn.'
+  );
+});
+
+test('an unknown quest status is not described as an errand', () => {
+  const state = createInitialState();
+  state.quests.maps = 'halfway';
+  assert.equal(mapsProgress(state).status, 'none');
+  assert.equal(mapsProgressLine(state), '');
+});
+
+test('an entry with a throwing id getter passes through unchanged', () => {
+  const state = withReadings(['day']);
+  const hostile = { get id() { throw new Error('id'); }, text: 'x', done: false };
+  const entries = [hostile];
+  const out = appendMapsProgress(entries, state);
+  assert.equal(out.length, 1);
+  assert.equal(out[0], hostile, 'the unreadable entry is the original reference');
+});
+
+test('an entry whose text is not a string is left alone', () => {
+  const state = withReadings(['day']);
+  const entry = { id: 'maps', text: 42, done: false };
+  const out = appendMapsProgress([entry], state);
+  assert.equal(out[0], entry);
+});
+
+test('a done maps entry is not decorated even while the errand is open', () => {
+  const state = withReadings(['day']);
+  const entry = { id: 'maps', text: 'old text', done: true };
+  const out = appendMapsProgress([entry], state);
+  assert.equal(out[0], entry);
+});
+
+test('the exports are deterministic across repeated calls', () => {
+  const state = withReadings(['day', 'dusk']);
+  assert.deepEqual(mapsProgress(state), mapsProgress(state));
+  assert.equal(mapsProgressLine(state), mapsProgressLine(state));
+  assert.deepEqual(
+    appendMapsProgress(journalEntries(state), state),
+    appendMapsProgress(journalEntries(state), state)
+  );
+});
+
+test('no line ever leaks NaN, undefined or null', () => {
+  const lines = [
+    mapsProgressLine(createInitialState()),
+    mapsProgressLine(started()),
+    mapsProgressLine(withReadings(['day'])),
+    mapsProgressLine(withReadings(['day', 'dusk'])),
+    mapsProgressLine(withReadings(['day', 'dusk', 'night'])),
+    mapsProgressLine(withReadings(['day', 'dusk', 'night', 'dawn']))
+  ];
+  for (const junk of JUNK) lines.push(mapsProgressLine(junk));
+  for (const output of lines) {
+    assert.equal(typeof output, 'string');
+    for (const forbidden of ['NaN', 'undefined', 'null']) {
+      assert.ok(!output.includes(forbidden), `${forbidden} found in ${JSON.stringify(output)}`);
+    }
+  }
+});
