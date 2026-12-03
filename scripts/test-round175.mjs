@@ -182,7 +182,7 @@ try {
   check('no page errors were captured', pageErrors.length === 0, { pageErrors });
 } finally {
   await close();
-  await server.close();
+  await server.stop();
 }
 
 console.log(lines.join('\n'));
