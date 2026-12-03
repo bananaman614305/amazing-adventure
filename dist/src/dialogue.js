@@ -627,7 +627,10 @@ const halden = {
         });
       }
       choices.push(end('Leave'));
-      return node('Halden the Guard', 'Gate is locked proper again. Much obliged.', choices);
+      // The gate opens the moment the key is returned, so by the time this
+      // branch runs it always stands open; the old 'locked proper again' line
+      // contradicted the door the player had just walked through.
+      return node('Halden the Guard', 'The gate stands open, and the Watch is easier for it. Much obliged.', choices);
     }
 
     if (status === 'started') {
@@ -753,14 +756,34 @@ const sable = {
     const knowsKey = questStatus(state, 'key') !== 'none';
     const knowsLanterns = questStatus(state, 'lanterns') !== 'none';
 
+    // Sable's terrace reactions are the reward for coming back up with a task
+    // in hand, so they must lead the choice list whenever the player has stood
+    // on the terrace — whether or not a quest has been started. Before this
+    // they hung only off the "knows nothing yet" branch below, which meant that
+    // any player who had talked to Mara or Halden (i.e. almost everyone within a
+    // minute of play, and always, since quest status never resets) never saw a
+    // single one. Build them once here and reuse them in every opening.
+    const reactionChoices = hasSeenTerrace
+      ? terraceReactions(state).map(({ label: reactionLabel, line }) => ({
+        label: reactionLabel,
+        next: () => node('Sable the Cartographer', line)
+      }))
+      : [];
+
     if (knowsKey || knowsLanterns) {
       const notes = [];
       if (knowsLanterns) notes.push('Mara’s lantern is the north one. You can see the whole ring from up on the terrace.');
       if (knowsKey) notes.push('Halden’s key will be in the grass. Small brass things always are.');
+      const opening = hasSeenTerrace
+        ? mem.talks > 0
+          ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
+          : `So you made it up here. Now the whole ring is yours, and your errands read differently from this height.${standingGreeting(state, 'sable')}`
+        : `You have been busy. ${notes[0]}`;
       return node(
         'Sable the Cartographer',
-        `You have been busy. ${notes[0]}`,
+        opening,
         [
+          ...reactionChoices,
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp on the west end, past Mara’s house. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
@@ -773,10 +796,6 @@ const sable = {
       const opening = mem.talks > 0
         ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
         : `So you made it up here. Now the whole ring is yours: all four lanterns, the gate, the lane beyond.${standingGreeting(state, 'sable')}`;
-      const reactionChoices = terraceReactions(state).map(({ label, line }) => ({
-        label,
-        next: () => node('Sable the Cartographer', line)
-      }));
       return node(
         'Sable the Cartographer',
         opening,

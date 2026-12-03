@@ -13,6 +13,12 @@ import { setFlag, questStatus, QUEST_ORDER } from './state.js';
 import { CHORE_ORDER } from './state.js';
 
 export const REACTIONS = {
+  // The two opening quests, so a player who has just spoken to Mara or Halden
+  // and hasn't yet been up the ramp still finds Sable has something to say
+  // about the work in their pocket. Without these the very earliest errands —
+  // and the only ones active before any later quest unlocks — had no line.
+  lanterns: 'Mara’s spark lantern is the north one. From up here you can see the whole ring it has to light, and why she keeps such careful count of the oil.',
+  key: 'Halden’s brass key is a small thing to hold a gate. Look down at the grass south-east of him, by the crates: that is where a dropped thing would fall and not be seen.',
   nightlight: 'The terrace has the best seat for the lane lamps, but you will still have to walk the post at the far end, past the barrels. The lamp does not carry itself.',
   ledger: 'From up here the lane reads like a ledger: every stall a column, every light a figure. Wren’s book is somewhere down there, and the north end of the lane, past the barrels, is where the numbers stop adding up.',
   toll: 'Look south past the gate. That is the toll house where the Watch sits, and Oswin’s debt is written in the lane’s ledgers. The plaza is bright; the lane is still counting.',
@@ -24,6 +30,8 @@ export const REACTIONS = {
 // two-hundred-character sentence rendered as a button is unreadable on a phone
 // and untabbable on a keyboard. The full sentence stays the reply text.
 export const REACTION_LABELS = {
+  lanterns: 'About Mara’s lantern?',
+  key: 'Where did Halden drop it?',
   nightlight: 'About the lane lamps…',
   ledger: 'What do you see from here?',
   toll: 'What about the toll house?',
