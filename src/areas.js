@@ -277,18 +277,6 @@ export function laneLightingStatus(state, phase) {
 }
 
 /**
- * Whether the traders have ever seen this player light the lane. This is the
- * gate on Oswin's night order, and it is permanent: a trader who watched you
- * light the lane last night still knows you did, which is what makes the offer
- * reachable on a night when the lane happens to be dark at talking time.
- * Falls back to the current flag so a save written before this existed still
- * counts the night it was lit.
- */
-export function laneRoundWasEverWalked(state) {
-  return Boolean(getFlag(state, 'laneEverLit')) || Boolean(getFlag(state, 'laneLanternsLit'));
-}
-
-/**
  * Do the lane lanterns actually glow? Pure, so the visual wiring in world.js and
  * the browser checks can ask the same question the rule answers, instead of each
  * re-deriving "is it dark and has someone lit them".
