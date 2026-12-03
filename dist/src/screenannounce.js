@@ -4,8 +4,9 @@
 // them. A sighted player sees the quest list or the ending; a screen-reader user
 // opens the same panel and hears nothing, because a text node added to the page
 // is not sent to the live region. This module decides what each panel says from
-// the same pure views the panels are built from: `journalEntries` and
-// `questCounts` for the journal, and the object `buildEpilogue` returns for the
+// the same pure views the panels are built from: `journalEntries` (plus the
+// Fourth Map counter from `appendMapsProgress`) and `questCounts` for the
+// journal, and the object `buildEpilogue` returns for the
 // ending. Keeping the wording here means the spoken panel and the written panel
 // cannot slowly drift apart in two different call sites.
 //
@@ -17,6 +18,7 @@
 // saying nothing is better than inventing a story the game did not record.
 
 import { journalEntries, questCounts } from './state.js';
+import { appendMapsProgress } from './mapjournal.js';
 
 /** Spoken when there is no journal to read at all. */
 const JOURNAL_EMPTY = 'Journal. No quests yet. Talk to the people in the plaza.';
@@ -80,7 +82,13 @@ function listLines(value) {
  */
 export function journalAnnouncement(state) {
   try {
-    const entries = journalEntries(state);
+    // Both calls stay inside the guard on purpose: `journalEntries` throws on a
+    // junk state and that throw is the unreadable-fallback contract. Appending
+    // the Fourth Map counter here keeps the spoken journal and the written one
+    // saying the same sentence; `appendMapsProgress` is itself total, but a
+    // hostile getter in an entry must still fall to the neutral fallback rather
+    // than half a summary.
+    const entries = appendMapsProgress(journalEntries(state), state);
     if (!Array.isArray(entries) || entries.length === 0) return JOURNAL_EMPTY;
     const counts = questCounts(state);
     if (!counts || !Number.isInteger(counts.active) || counts.active < 0
