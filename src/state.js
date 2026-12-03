@@ -217,7 +217,6 @@ export function startTally(state) {
 export function walkTally(state) {
   if (questStatus(state, 'tally') !== 'started') return noChange('You are not carrying the gate tally.');
   if (!tallyUnlocked(state)) return noChange('The gate is shut; there is nothing to tally.');
-  setFlag(state, 'tallyWalked', true);
   setQuestStep(state, 'tally', 'walked');
   return { changed: true, message: 'You walk out through the north gate and back. The watch has its count.', topic: 'tally_walked' };
 }
@@ -435,7 +434,6 @@ export function buyOilWithCoins(state) {
   addCoins(state, -4);
   addItem(state, 'lantern_oil');
   setQuestStep(state, 'lanterns', 'oil_bought');
-  setFlag(state, 'paid_oswin', true);
   return { changed: true, message: 'Bought lantern oil for 4 coins.' };
 }
 
@@ -445,7 +443,6 @@ export function buyOilWithPromise(state) {
   addItem(state, 'lantern_oil');
   addPerk(state, 'oswin_debt', true);
   setQuestStep(state, 'lanterns', 'oil_bought');
-  setFlag(state, 'paid_oswin', false);
   return { changed: true, message: 'Oswin gave you the oil and wrote your name in his ledger.' };
 }
 
@@ -493,7 +490,6 @@ export function returnKey(state) {
   removeItem(state, 'brass_key');
   addItem(state, 'oswin_marker');
   if (owedOswin) addPerk(state, 'oswin_debt', false);
-  setFlag(state, 'paid_oswin', true);
   setQuestStep(state, 'key', 'done');
   // Halden's vouch is worth more than a coin: the Watch warms to you, and the
   // Market forgives a promise because the guard made it good.

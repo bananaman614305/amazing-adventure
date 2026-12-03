@@ -43,7 +43,7 @@ test('deserialize drops invalid steps, items and memory values', () => {
       quests: { lanterns: 'oil_bought', key: 'not-a-step', cheer: 42 },
       inventory: ['brass_key', 'not_an_item', 'brass_key'],
       perks: { oswin_debt: true, bad: 'yes' },
-      flags: { coins: -9, paid_oswin: true, junk: { nested: 1 } },
+      flags: { coins: -9, tallyPaid: true, junk: { nested: 1 } },
       memory: { mara: { talks: -5, lastTopic: 7, opinion: 99 }, broken: 'x' }
     }
   });

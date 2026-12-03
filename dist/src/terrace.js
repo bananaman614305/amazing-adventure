@@ -1,0 +1,125 @@
+// The north terrace: the game never recorded that the player reached it, even
+// though the terrace is the whole point of Sable's map — the one spot in the
+// plaza where all four lanterns, the whole ring, is visible at once — and even
+// though several quests visibly change what a watcher up there sees: the oil
+// quest saves the north lantern's light, the key opens the gate Wren paces,
+// the toll and ledger move the lane's money, the night light and the wick round
+// are walks the terrace overlooks. Sable is the character who would notice all
+// of this; these lines are what he says when you come back up with a task in
+// your pocket. The reactions are keyed to quests, not to steps, so the same
+// line holds whether the task is new or already done — the terrace view is the
+// framing, the quest is the point.
+import { setFlag, questStatus, QUEST_ORDER } from './state.js';
+import { CHORE_ORDER } from './state.js';
+
+export const REACTIONS = {
+  nightlight: 'The terrace has the best seat for the lane lamps, but you will still have to walk the post at the far end, past the barrels. The lamp does not carry itself.',
+  ledger: 'From up here the lane reads like a ledger: every stall a column, every light a figure. Wren’s book is somewhere down there, and the north end of the lane, past the barrels, is where the numbers stop adding up.',
+  toll: 'Look south past the gate. That is the toll house where the Watch sits, and Oswin’s debt is written in the lane’s ledgers. The plaza is bright; the lane is still counting.',
+  wicks: 'The wick round is best done from up here, where you can see all four lantern flames at once. Trim them at dusk and the whole ring will burn steady, and Mara will know it.',
+  tally: 'The tally is a walk out through the gate and back, past the barrels and into the lane. From up here you can see both ends of that walk before you start it, which is more than Halden gets from his post.'
+};
+
+// The menu labels are deliberately short: a dialogue choice is a button, and a
+// two-hundred-character sentence rendered as a button is unreadable on a phone
+// and untabbable on a keyboard. The full sentence stays the reply text.
+export const REACTION_LABELS = {
+  nightlight: 'About the lane lamps…',
+  ledger: 'What do you see from here?',
+  toll: 'What about the toll house?',
+  wicks: 'The wick round, from up here?',
+  tally: 'How does the tally look?'
+};
+
+/** A property read that cannot be sprung by a throwing getter. */
+function read(source, key) {
+  if (!source || (typeof source !== 'object' && typeof source !== 'function')) return undefined;
+  try {
+    return source[key];
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/** A flags table that is an object, or undefined when the state is unusable. */
+function flagsTable(state) {
+  const flags = read(state, 'flags');
+  if (!flags || typeof flags !== 'object') return undefined;
+  return flags;
+}
+
+/** A quests table that is an object, or undefined when the state is unusable. */
+function questsTable(state) {
+  const quests = read(state, 'quests');
+  if (!quests || typeof quests !== 'object') return undefined;
+  return quests;
+}
+
+/**
+ * Whether the state can be read safely. The game state always has both a flags
+ * and a quests table, so a state without them is hostile (junk, a Proxy that
+ * throws) and every export must degrade to a refusal rather than throw.
+ */
+function usableState(state) {
+  if (!state || typeof state !== 'object') return false;
+  if (!flagsTable(state)) return false;
+  if (!questsTable(state)) return false;
+  return true;
+}
+
+/** Does the seen_terrace flag already hold? Total on hostile state. */
+function getSeen(state) {
+  const flags = flagsTable(state);
+  if (!flags) return false;
+  return flags.seen_terrace === true;
+}
+
+/** Marks the terrace as visited. Returns true only on the first visit. */
+export function visitTerrace(state) {
+  if (!usableState(state)) return false;
+  if (getSeen(state)) return false;
+  try {
+    setFlag(state, 'seen_terrace', true);
+  } catch (e) {
+    // A frozen flags table is hostile: the flag cannot stick, so the visit
+    // must not be reported as done.
+    return false;
+  }
+  return true;
+}
+
+/** True once the player has been up on the terrace. Total: false on junk. */
+export function seenTerrace(state) {
+  if (!usableState(state)) return false;
+  return Boolean(getSeen(state));
+}
+
+/** Sable's line for one quest at the terrace, or '' when he has nothing to say. */
+export function terraceReaction(state, questId) {
+  if (!usableState(state)) return '';
+  if (typeof questId !== 'string' || !REACTIONS[questId]) return '';
+  if (!getSeen(state)) return '';
+  if (questStatus(state, questId) === 'none') return '';
+  return REACTIONS[questId];
+}
+
+/**
+ * Every quest Sable will talk about from the terrace, in the order the quests
+ * live in state, so the choices read like a story and not like a list.
+ * Array, possibly empty. Total: [] on junk.
+ */
+export function terraceReactions(state) {
+  if (!usableState(state)) return [];
+  if (!getSeen(state)) return [];
+  const questIds = [...QUEST_ORDER, ...CHORE_ORDER];
+  const active = [];
+  for (const questId of questIds) {
+    if (!REACTIONS[questId]) continue;
+    if (questStatus(state, questId) !== 'none') active.push(questId);
+  }
+  return active.map((questId) => ({
+    quest: questId,
+    label: REACTION_LABELS[questId] || 'What do you see?',
+    line: REACTIONS[questId]
+  }));
+}
