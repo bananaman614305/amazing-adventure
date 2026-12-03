@@ -19,6 +19,7 @@
     "src/resilience.js",
     "src/world.js",
     "src/areas.js",
+    "src/lamps.js",
     "src/terrain.js",
     "src/terrace.js",
     "src/ground.js",

@@ -740,6 +740,11 @@ function syncPhase(force = false) {
   // round's act is dusk-scoped the same way, so dawn clears its walk.
   const dawn = laneLanternsAtDawn(state, phase.id);
   const wicksDawn = wicksAtDawn(state, phase.id);
+  // The plaza lamps' trim glow is derived from the state and the phase, so it is
+  // settled before the phase is painted: a saved trim lights the square on boot,
+  // dawn puts it back to the phase's own brightness, and the phase change carries
+  // the right number into applyPhase()'s lamp loop.
+  if (environment.setPlazaGlow) environment.setPlazaGlow(state, phase.id);
   applyPhase(environment, phase.id, laneLanternsShouldGlow(state, phase.id));
   // Exposure follows the same phase as the sky and sun, so the tone curve can
   // never disagree with the lighting it is exposing. The environment map is
@@ -1411,6 +1416,11 @@ function performWicksTrim() {
   const result = trimWicks(state, phase);
   toast(result.message);
   if (result.changed) {
+    // The act's only world-visible payoff: the four plaza lamps burn brighter for
+    // the rest of the night. This is the same repaint path a phase change uses,
+    // so the trim is visible in the same tick as its toast rather than waiting
+    // for dusk to tick over.
+    if (environment.setPlazaGlow) environment.setPlazaGlow(state, phase);
     cue('pickup');
     announce(result.message);
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
@@ -2761,6 +2771,9 @@ window.amazingAdventure = {
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
   choose: (index) => choose(index),
   KEY_SPOT,
+  // The wick round's hotspot, so a check can stand at it and ask the game
+  // which interactable answers, rather than hard-coding the coordinate.
+  WICKS_SPOT,
   TERRACE,
   areaAt: () => areaAt(player.position.x, player.position.z),
   describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable),
@@ -2785,6 +2798,14 @@ window.amazingAdventure = {
   laneLanternsShouldGlow: () => laneLanternsShouldGlow(state, phaseAt(clockSeconds).id),
   performLaneLighting,
   performWicksTrim,
+  // What the plaza lamps are actually showing right now, so a browser check can
+  // prove the wick round's payoff without reaching into the scene graph: the
+  // rule's answer plus the numbers the four PointLights carry.
+  plazaGlow: () => ({
+    ...(environment.plazaGlow || { trimmed: false, lightScale: 1, emissiveScale: 1 }),
+    lampIntensity: environment.lamps?.[0]?.light?.intensity ?? null,
+    lampEmissive: environment.lamps?.[0]?.mesh?.material?.emissiveIntensity ?? null
+  }),
   nightLightWork,
   save: saveGame,
   touch: {

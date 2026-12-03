@@ -86,6 +86,9 @@ import {
   LANE_BUNTING, LANE_SACKS, LANE_LANTERNS, LANTERN_HEIGHT, lanternPlacement,
   lampArmFacing, nearestLaneLantern
 } from './areas.js';
+// The plaza posts are declared once, in a pure module, so the wick-round hotspot
+// and the meshes built below can never disagree about where a lamp stands.
+import { PLAZA_LAMPS, wickGlow } from './lamps.js';
 import {
   FOUNTAIN_SPOT, FOUNTAIN_COLLIDER, canLoadAssets, textureRepeat,
   plazaFloorMaterialParams, loadFountain, loadMaterialTextures,
@@ -1692,7 +1695,9 @@ export function buildWorld(renderer) {
   const LAMP_LANTERN_OFFSET = 0.6;
   const LAMP_LANTERN_Y = LAMP_MODEL_SIZE.postHeight - 0.15 - LAMP_MODEL_SIZE.lanternHeight / 2 + 0.05;
   const lamps = [];
-  for (const [x, z] of [[7, 7], [-7, 7], [7, -7], [-7, -7]]) {
+  // The posts themselves come from the pure module so the wick-round hotspot,
+  // which reads the same list, is guaranteed to answer from a lamp that exists.
+  for (const { x, z } of PLAZA_LAMPS) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 3, 10), wood);
     post.position.set(x, 1.5, z);
     post.castShadow = true;
@@ -7874,6 +7879,15 @@ export function buildWorld(renderer) {
   let sunLastDir = null;
   let sunRepaintCount = 0;
 
+  // The plaza's lamps burn a little brighter on a night the player has trimmed
+  // their wicks. Applying that lives here as a setter rather than a flag read
+  // inside applyPhase(), because applyPhase() is called on every phase change
+  // and on a tier flip, and the glow belongs to a quest act that happens between
+  // those: main.js drops the state in when the trim succeeds, and every later
+  // repaint re-derives the same look. `null` means "the trim reads nothing yet",
+  // which is exactly what a lamp looks like before the module existed.
+  let plazaGlow = { trimmed: false, lightScale: 1, emissiveScale: 1 };
+
   const environment = {
     scene,
     quality: 'full',
@@ -8465,6 +8479,38 @@ export function buildWorld(renderer) {
     // position by this so the light keeps its authored direction while the
     // frustum stays pointed at the middle of the whole world, lane included.
     shadowCentre: shadowBox.centre,
+    /**
+     * Records how the plaza lamps should look once the wick round has been
+     * walked, and repaints them immediately so the trim is visible the instant
+     * it happens rather than at the next phase change. The rule lives in
+     * lamps.js; this only caches its answer for applyPhase() and exposes it so a
+     * browser check can read back what the game actually used.
+     *
+     * Called from main.js on boot (so a saved trim still glows) and after a
+     * successful trim. Passing junk is harmless: wickGlow() is total and the
+     * neutral answer leaves the lamps exactly as the phase table set them.
+     */
+    setPlazaGlow(state, phaseId) {
+      const phase = typeof phaseId === 'string' ? phaseId : environment.phase;
+      plazaGlow = wickGlow(state, phase);
+      // applyPhase() is module scope, so the current answer has to travel on the
+      // handle rather than in a closure only this literal can see.
+      environment.plazaGlowState = plazaGlow;
+      // Re-derive the lamps from the phase table rather than multiplying the
+      // values that are already on the meshes: a second trim (or a save reload)
+      // must land on the same numbers, not compound them.
+      const look = PHASE_LOOKS[phase];
+      if (look) {
+        for (const lamp of lamps) {
+          lamp.light.intensity = look.lampIntensity * plazaGlow.lightScale;
+          lamp.mesh.material.emissiveIntensity = look.lampGlow * plazaGlow.emissiveScale;
+        }
+      }
+      return { ...plazaGlow };
+    },
+    get plazaGlow() {
+      return { ...plazaGlow };
+    },
     lamps,
     laneLamps,
     postLamp,
@@ -9002,9 +9048,16 @@ export function applyPhase(environment, phaseId, laneLit = true) {
     look.sunPosition[2] + aim.z
   );
   fill.intensity = look.fillIntensity;
+  // The plaza lamps have a second input: a night whose wicks the player has
+  // walked burns brighter. `plazaGlowState` is the last answer from the pure rule
+  // (stamped by setPlazaGlow on the handle, because this function is module
+  // scope), scaled here so every repaint -- phase change, tier flip, boot --
+  // lands on the same look. Before any trim it is 1/1 and this loop is exactly
+  // what it has always been.
+  const plazaGlow = environment.plazaGlowState || { lightScale: 1, emissiveScale: 1 };
   for (const lamp of lamps) {
-    lamp.light.intensity = look.lampIntensity;
-    lamp.mesh.material.emissiveIntensity = look.lampGlow;
+    lamp.light.intensity = look.lampIntensity * plazaGlow.lightScale;
+    lamp.mesh.material.emissiveIntensity = look.lampGlow * plazaGlow.emissiveScale;
   }
   // The market lane follows the plaza's darkness, but its bunting lanterns are
   // the player's to light: they stay dark until someone walks the round, then

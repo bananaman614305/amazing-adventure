@@ -18,6 +18,9 @@ export const REQUIRED_FILES = [
   'src/resilience.js',
   'src/world.js',
   'src/areas.js',
+  // The four plaza lamp posts and what a trimmed wick does to their glow, pure
+  // so world.js builds the posts and main.js derives the night from one list.
+  'src/lamps.js',
   'src/terrain.js',
   'src/terrace.js',
   'src/ground.js',

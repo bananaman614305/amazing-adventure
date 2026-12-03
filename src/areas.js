@@ -390,8 +390,17 @@ export function laneLightingHint(state, phase) {
 // phase. It answers at any hour so a noon visitor is told why there is nothing
 // to do rather than finding an inert lantern.
 
-/** Where the plaza lanterns stand, for the wick round's hotspot. */
-export const WICKS_SPOT = { x: 2.6, z: -6.2, range: 2.0 };
+/**
+ * Where the wick round answers, re-exported so existing importers keep reading
+ * it from here.
+ *
+ * The coordinate itself now lives in lamps.js, beside `PLAZA_LAMPS` — the same
+ * list world.js builds the posts from. Keeping the hotspot there means it cannot
+ * drift off a real lamp: the old hand-typed point (2.6, -6.2) was in the middle
+ * of the flagstones, so the chore offered "trim the plaza lanterns" while the
+ * player stood at no lantern at all.
+ */
+export { WICKS_SPOT } from './lamps.js';
 
 /** Whether the wick round's hotspot should answer at all right now. */
 export function wicksActive(state) {

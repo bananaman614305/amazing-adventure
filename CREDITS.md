@@ -54,41 +54,88 @@ licence, `vendor/THREE-LICENSE.txt`), included so the game can be served as a
 self-contained static preview with no CDN or network dependency. It is
 third-party code and is not modified.
 
-## Graphics rounds 28–33: Blender models and Kaggle-generated textures
+## Shipped graphics assets: Blender models and Kaggle-generated textures
 
 All art below was generated for this game by Grunt. Nothing was downloaded from
-an asset store, stock site or third-party model repository. The generation
-scripts are committed under `art/` so every asset is reproducible.
+an asset store, stock site or third-party model repository. Every shipped model
+and texture has a generating script committed under `art/`, so the set is
+reproducible and each asset carries the same licence as the game. The two tables
+below are the complete shipped set (21 `.glb` models, 25 texture families = 75
+`.webp` maps); the per-round sections after them are the history of how each was
+added.
 
 ### Models (headless Blender, `art/blender/`)
 
-| Asset | Script | Contents | Licence |
+Every row is "Generated for this game; same licence as the game". Blender runs
+headless via `/worker/state/grunt-blender`; meshes are built explicitly with
+`bmesh` (no boolean operations), flat-shaded, and exported as GLB with Y-up
+conversion. Footprints are asserted against the game's colliders in each
+script. The GLB loader (`src/glb.js`) was written for this game.
+
+| Asset (`assets/`) | Script (`art/blender/`) | Contents |
+| --- | --- | --- |
+| `fountain.glb` | `make_fountain.py` | 332 tris, 12 meshes, 3 materials (Stone/StoneDark/Water), 22.6 KB |
+| `barrel.glb` | `make_barrel.py` | 3 meshes (body + 2 hoops), 15.9 KB |
+| `stall.glb` | `make_stall.py` | 96 tris, 8 meshes, 3 materials, 9.8 KB |
+| `lamp.glb` | `make_lamp.py` | 96 tris, 6 meshes (post/base/arm/housing/cap/bulb), 8.9 KB |
+| `banner.glb` | `make_banner.py` | 4 meshes (BannerCanvas/BannerRod/BannerFinial/BannerStrap), 17.6 KB |
+| `market_stall.glb` | `make_market_stall.py` | 72 tris, 6 meshes, 3 materials (MarketWood/MarketRoof/MarketIron), 7.4 KB |
+| `bench.glb` | `make_bench.py` | 96 tris, 8 meshes, 2 materials (BenchWood/BenchIron), 9.4 KB |
+| `notice.glb` | `make_notice.py` | 108 tris, 9 meshes, 3 materials (NoticeWood/NoticeFace/NoticeIron), 10.7 KB |
+| `crates.glb` | `make_crates.py` | 120 tris, 10 meshes, 2 materials (CrateWood/CrateIron), 11.6 KB |
+| `gate_door.glb` | `make_gate_door.py` | 132 tris, 11 meshes, 2 materials (DoorWood/DoorIron), 12.7 KB |
+| `house.glb` | `make_house.py` | 172 tris, 15 meshes, 5 materials (HouseRoof/HouseBrick/HouseStone/HouseGlass/HouseDoorWood), 17.6 KB |
+| `house-detail.glb` | `make_house_detail.py` | 164 tris, overlay (shutters, window boxes, step, doormat, guttering, chimney pot), materials HouseDoorWood/HouseStone/HouseGutterIron/HouseBrick/HouseDoormat, 15.5 KB |
+| `terrace-detail.glb` | `make_terrace_detail.py` | 168 tris, pergola + two planters, materials TerraceTimber/TerraceTimberDark/TerraceStone/TerraceSoil, 13.1 KB |
+| `tree.glb` | `make_tree.py` | 168 tris, 2 meshes (TreeTrunk/TreeCanopy), 18.7 KB |
+| `tree_v2.glb` | `make_tree_v2.py` | 640 tris, 12 meshes (TreeTrunk, TreeBranch0..3, TreeCanopy0..6), 2 materials (Trunk/Canopy), 44.1 KB |
+| `npc_mara.glb`, `npc_oswin.glb`, `npc_pip.glb`, `npc_halden.glb`, `npc_sable.glb`, `npc_wren.glb` | `make_cast.py` | Six humanoid figures, 328–436 tris each (re-exported in rounds 46–47 with faces, mitten hands and neck pivots), 27–34 KB each; Pip is authored at 0.72 scale |
+
+### Textures (Kaggle notebook, `art/kaggle/`)
+
+Every family below is fully procedural — tileable value noise, explicit
+block/plank patterns, Sobel normals, no outside images or datasets — and was
+generated for this game, so each carries the same licence as the game. Each job
+measures seam ratios (wrap difference ÷ interior neighbour difference) and
+asserts them below 3. Files live in `assets/textures/`.
+
+| Family | Script | Shipped files | Encoding |
 | --- | --- | --- | --- |
-| `assets/fountain.glb` | `art/blender/make_fountain.py` | 332 tris, 12 meshes, 3 materials (Stone/StoneDark/Water), 22.6 KB | Generated for this game; same licence as the game |
-| `assets/barrel.glb` | `art/blender/make_barrel.py` | 3 meshes (body + 2 hoops), 15.9 KB | Generated for this game; same licence as the game |
-| `assets/stall.glb` | `art/blender/make_stall.py` | 96 tris, 8 meshes, 3 materials, 9.8 KB | Generated for this game; same licence as the game |
-| `assets/lamp.glb` | `art/blender/make_lamp.py` | 96 tris, 6 meshes (post/base/arm/housing/cap/bulb), 8.9 KB | Generated for this game; same licence as the game |
-| `assets/banner.glb` | `art/blender/make_banner.py` | 4 meshes (BannerCanvas/BannerRod/BannerFinial/BannerStrap), 17.6 KB | Generated for this game; same licence as the game |
+| stone | `stone_textures.py` | `stone_albedo.webp`, `stone_normal.webp`, `stone_rough.webp` | lossless |
+| wood | `wood_brick_textures.py` | `wood_albedo.webp`, `wood_normal.webp`, `wood_rough.webp` | lossless |
+| brick | `wood_brick_textures.py` | `brick_albedo.webp`, `brick_normal.webp`, `brick_rough.webp` | lossless |
+| plaster | `plaster_textures.py` | `plaster_albedo.webp`, `plaster_normal.webp`, `plaster_rough.webp` | lossless |
+| cobble | `cobble_textures.py` | `cobble_albedo.webp`, `cobble_normal.webp`, `cobble_rough.webp` | lossless |
+| bark | `bark_textures.py` | `bark_albedo.webp`, `bark_normal.webp`, `bark_rough.webp` | lossless |
+| lamp | `lamp_metal_textures.py` | `lamp_albedo.webp`, `lamp_normal.webp`, `lamp_rough.webp` | lossless |
+| grass | `grass_textures.py` | `grass_albedo.webp`, `grass_normal.webp`, `grass_rough.webp` | lossless |
+| plaza_floor | `plaza_floor_textures.py` | `plaza_floor_albedo.webp`, `plaza_floor_normal.webp`, `plaza_floor_rough.webp` | lossy |
+| plaza_floor_v2 | `plaza_floor_v2_textures.py` | `plaza_floor_v2_albedo.webp`, `plaza_floor_v2_normal.webp`, `plaza_floor_v2_rough.webp` | lossy |
+| roof_shingle | `roof_shingle_textures.py` | `roof_shingle_albedo.webp`, `roof_shingle_normal.webp`, `roof_shingle_rough.webp` | lossless |
+| banner | `banner_textures.py` | `banner_albedo.webp`, `banner_normal.webp`, `banner_rough.webp` | albedo lossy; normal, rough lossless |
+| felt | `felt_textures.py` | `felt_albedo.webp`, `felt_normal.webp`, `felt_rough.webp` | lossless |
+| water | `water_textures.py` | `water_albedo.webp`, `water_normal.webp`, `water_rough.webp` | lossless |
+| skin | `skin_textures.py` | `skin_albedo.webp`, `skin_normal.webp`, `skin_rough.webp` | lossless |
+| hair | `skin_textures.py` | `hair_albedo.webp`, `hair_normal.webp`, `hair_rough.webp` | lossless |
+| leather | `leather_textures.py` | `leather_albedo.webp`, `leather_normal.webp`, `leather_rough.webp` | lossless |
+| paper | `paper_textures.py` | `paper_albedo.webp`, `paper_normal.webp`, `paper_rough.webp` | lossless |
+| cloth | `cloth_textures.py` | `cloth_albedo.webp`, `cloth_normal.webp`, `cloth_rough.webp` | lossless |
+| rope | `rope_textures.py` | `rope_albedo.webp`, `rope_normal.webp`, `rope_rough.webp` | lossless |
+| roof | `roof_foliage_textures.py` | `roof_albedo.webp`, `roof_normal.webp`, `roof_rough.webp` | lossy |
+| leaf | `roof_foliage_textures.py` | `leaf_albedo.webp`, `leaf_normal.webp`, `leaf_rough.webp` | lossy |
+| doormat | `ground_textures.py` | `doormat_albedo.webp`, `doormat_normal.webp`, `doormat_rough.webp` | lossless |
+| soil | `ground_textures.py` | `soil_albedo.webp`, `soil_normal.webp`, `soil_rough.webp` | lossless |
+| terrain_v3 | `terrain_variation.py` → `terrain_variation_to_webp.py` | `terrain_v3_albedo.webp`, `terrain_v3_normal.webp`, `terrain_v3_rough.webp` | lossy |
 
-Blender runs headless via `/worker/state/grunt-blender`. Meshes are built
-explicitly with `bmesh` (no boolean operations), flat-shaded, exported as GLB
-with Y-up conversion. Footprints are asserted against the game's colliders in
-each script. The GLB loader (`src/glb.js`) was written for this game.
-
-### Textures (Kaggle dual-T4 notebook, `art/kaggle/`)
-
-| Family | Script | Files | GPU / runtime | Licence |
-| --- | --- | --- | --- | --- |
-| stone | `art/kaggle/stone_textures.py` | `assets/textures/stone_{albedo,normal,rough}.png` | Tesla T4, CuPy, ~11 s | Generated for this game; same licence as the game |
-| wood + brick | `art/kaggle/wood_brick_textures.py` | `assets/textures/wood_*.png`, `assets/textures/brick_*.png` | Tesla T4, CuPy | Generated for this game; same licence as the game |
-| plaster | `art/kaggle/plaster_textures.py` | `assets/textures/plaster_{albedo,normal,rough}.png` | Tesla T4, CuPy, ~10 s | Generated for this game; same licence as the game |
-
-All textures are fully procedural (tileable value noise, explicit block/plank
-patterns, Sobel normals), 512×512, no external inputs. Each job measures
-seam ratios (wrap difference ÷ interior neighbour difference) and asserts they
-are below 3. The stone job's T4 output was verified byte-identical to a local
-NumPy run. PNGs were re-encoded losslessly with PIL (`optimize=True`) in
-round 31; pixel content is unchanged.
+**Why WebP, and which maps are lossy.** WebP is the shipped format. Round 49
+(`f75fe4c`) swapped the original 21 PNG maps to lossless WebP and verified the
+decoded pixels were identical to the PNGs; later jobs write lossless WebP
+directly. A few maps are deliberately lossy at high quality to keep the preview
+small: `plaza_floor_*` and `plaza_floor_v2_*` (Pillow quality 88), `terrain_v3_*`
+(quality 90), and the `roof_*` / `leaf_*` foliage pair; `banner_albedo.webp` is
+lossy while its normal and roughness maps are lossless. The lossless/lossy
+column above was read from each file's own WebP chunk (`VP8L` = lossless,
+`VP8` = lossy), not from prose.
 
 Every model and texture is an **upgrade, never a dependency**: if a fetch
 fails, a decoder is missing, or a model exceeds its collider, the game keeps
@@ -133,7 +180,7 @@ its procedural stand-in or flat colour and stays fully playable.
   2 materials (DoorWood/DoorIron), 12.7 KB. Four planks, two hinge straps, a
   handle and four studs. Parented to the existing door mesh so the open/shut
   lift animation is unchanged. Same licence as the game (generated).
-- `assets/textures/cobble_*.png` — `art/kaggle/cobble_textures.py`, run on the
+- `assets/textures/cobble_*.webp` — `art/kaggle/cobble_textures.py`, run on the
   private Kaggle notebook (Tesla T4, CuPy backend, 12.2 s). Periodic-Voronoi
   cobblestone: albedo/normal/roughness 512x512, seam ratios albedo [0.517, 0.26],
   normal [1.369, 0.518], rough [0.199, 0.115] (all < 3 = no visible seam).
@@ -163,7 +210,7 @@ its procedural stand-in or flat colour and stays fully playable.
 
 ### Round 45 additions
 
-- `assets/textures/grass_*.png` — `art/kaggle/grass_textures.py`, run on the
+- `assets/textures/grass_*.webp` — `art/kaggle/grass_textures.py`, run on the
   private Kaggle notebook (Tesla T4, CuPy backend, 10.7 s). Procedural meadow:
   clumps, blade strokes and dry patches; albedo/normal/roughness 512x512, seam
   ratios albedo [1.183, 0.692], normal [1.096, 0.838], rough [1.258, 0.685]
