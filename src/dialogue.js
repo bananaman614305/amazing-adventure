@@ -63,7 +63,7 @@ import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
-import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings } from './fourthmap.js';
+import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -814,8 +814,12 @@ const sable = {
             : '“Not yet. Watch the plaza through every reading first.”')
         });
       }
+      // `joinList` so Sable names the owed readings the same way the terrace
+      // hint, the recording toast and the journal do: "day, dusk, night and
+      // dawn", not a bare comma list. A player who reads the journal and then
+      // hears Sable should not have to work out whether the two lists match.
       const owedLine = owed.length
-        ? `“You still owe me the ${owed.join(', ')} reading${owed.length === 1 ? '' : 's'}. Watch it from the terrace and bring it back.”`
+        ? `“You still owe me the ${joinList(owed)} reading${owed.length === 1 ? '' : 's'}. Watch it from the terrace and bring it back.”`
         : '“You have all four readings. Come down and tell me what changed between them.”';
       mapChoices.push({
         label: 'About the fourth map.',
