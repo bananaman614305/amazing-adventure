@@ -26,6 +26,9 @@ export const REQUIRED_FILES = [
   // Sable's four-reading terrace errand: the dawn rule, the per-reading flags
   // and the one-time payment, pure so main.js and the dialogue only do timing.
   'src/fourthmap.js',
+  // The journal's counter for that errand: the same four readings as a written
+  // sentence, appended to the open map entry so the player need not ask Sable.
+  'src/mapjournal.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the
