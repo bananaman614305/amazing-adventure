@@ -11,7 +11,7 @@ import {
   setQuestStep
 } from '../src/state.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
-import { startMaps, recordMapReading } from '../src/fourthmap.js';
+import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
 
 const npcIds = Object.keys(DIALOGUE);
@@ -231,7 +231,10 @@ test('Sable reminds the player which readings are owed and then takes the hand-i
   const reminder = startConversation(state, 'sable');
   const about = reminder.choices.find((c) => /fourth map/i.test(c.label));
   assert.ok(about, 'Sable has a reminder once the errand is taken');
-  assert.match(about.next().text, /day, dusk, night, dawn/);
+  // The reminder goes through joinList (Oxford "and"), matching the toast,
+  // the terrace hint and the journal. Round 181 fixed the drift where Sable
+  // alone used a bare comma list.
+  assert.match(about.next().text, /the day, dusk, night and dawn readings/);
 
   // Record three, and the reminder names only the one still owed.
   recordMapReading(state, 'day', null);
@@ -471,4 +474,34 @@ test('Oswin offers to honour his marker only while it is held', () => {
   assert.equal(hasItem(state, 'oswin_marker'), false);
   const again = startConversation(state, 'oswin');
   assert.ok(!again.choices.some((c) => /Call in Oswin/.test(c.label)), 'the choice disappears once spent');
+});
+
+test('every fourth-map owed list uses the same wording', () => {
+  // Round 181: Sable's reminder and the drawMaps refusal used a bare comma
+  // join while the toast, hint and journal used joinList, so the same state
+  // was described two ways. Pin the agreement on a partially-done errand:
+  // the reminder Sable speaks and the refusal the act returns must both carry
+  // joinList's rendering of the owed readings.
+  const state = createInitialState();
+  visitTerrace(state);
+  startMaps(state);
+  recordMapReading(state, 'day', null);
+  recordMapReading(state, 'dusk', null);
+  const owed = missingReadings(state);
+  assert.deepEqual(owed, ['night', 'dawn'], 'sanity: two readings owed, sheet order');
+  const joined = joinList(owed);
+  assert.equal(joined, 'night and dawn');
+
+  const about = startConversation(state, 'sable').choices.find((c) => /fourth map/i.test(c.label));
+  assert.ok(about, 'Sable still offers the reminder');
+  assert.ok(about.next().text.includes(`the ${joined} readings`),
+    `Sable must use joinList ("the night and dawn readings"); got: ${about.next().text}`);
+
+  const refusal = drawMaps(state);
+  assert.equal(refusal.changed, false, 'two readings is not four');
+  assert.ok(refusal.message.includes(`the ${joined} reading`),
+    `the refusal must use joinList; got: ${refusal.message}`);
+  // And no bare comma list remains in either sentence.
+  assert.ok(!/night, dawn/.test(about.next().text), 'no comma-only list in Sable\'s line');
+  assert.ok(!/night, dawn/.test(refusal.message), 'no comma-only list in the refusal');
 });

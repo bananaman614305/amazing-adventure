@@ -310,8 +310,12 @@ export function drawMaps(state) {
   if (!usable(state)) return noChange();
   if (mapsStatus(state) !== 'started') return noChange('You are not carrying the fourth map.');
   if (!allReadingsSeen(state)) {
-    const owed = missingReadings(state).join(', ');
-    return noChange(`You still owe Sable the ${owed} reading${missingReadings(state).length === 1 ? '' : 's'}.`);
+    // `joinList`, not a bare join: this refusal and Sable's spoken reminder
+    // used to name the owed readings with a comma and no "and", so the same
+    // sentence read two ways. Every other owed-list surface (the toast, the
+    // hint, the journal) already goes through joinList.
+    const owed = missingReadings(state);
+    return noChange(`You still owe Sable the ${joinList(owed)} reading${owed.length === 1 ? '' : 's'}.`);
   }
   try {
     setQuestStep(state, 'maps', 'drawn');

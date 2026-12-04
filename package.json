@@ -14,7 +14,8 @@
     "test:round136": "node scripts/test-round136.mjs",
     "test:round179": "node scripts/test-round179.mjs",
     "test:round180": "node scripts/test-round180.mjs",
-    "release:manifest": "node scripts/write-manifest.mjs"
+    "release:manifest": "node scripts/write-manifest.mjs",
+    "test:round181": "node scripts/test-round181.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^23.11.1"
