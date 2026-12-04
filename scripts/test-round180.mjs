@@ -188,14 +188,12 @@ try {
       second.owedMentions === 0 && secondFlags.hintShown === true && secondFlags.missing.length === 4,
       { toasts: second, flags: secondFlags });
 
-    // The flag survives a real reload: save, reload, continue, climb off then on.
-    await page.evaluate(() => {
-      const a = window.amazingAdventure;
-      a.saves.save(a.getState(), {
-        x: a.player.position.x, z: a.player.position.z, yaw: a.player.yaw, clock: a.getClock().seconds
-      });
-    });
-    await sleep(400);
+    // The flag survives a real reload, and it must get there through the game's
+    // *own* autosave: the hint fires on a later climb, where checkTerraceView's
+    // autosave has already run, so only checkMapHint's own autosave can persist
+    // it. Deliberately do NOT call saves.save here — waiting for the debounce is
+    // what proves the fix. Reload, continue, then step off and back on.
+    await sleep(700);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForBoot(page);
     await sleep(400);
