@@ -123,7 +123,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Sable draws the plaza four times, once for each changing light. Watch it from the north terrace at dawn, day, dusk and night, then come back down.' },
       { id: 'drawn', journal: 'You watched the plaza through all four readings. Sable’s table is in the plaza, by the map she keeps redrawing.' }
     ],
-    done: 'You watched the plaza through all four readings and brought them back to Sable. The fourth map is drawn from your eyes.'
+    done: 'You watched the plaza through all four readings and brought them back to Sable. The fourth map is drawn from your eyes. Two coins and the Keepers’ thanks is not a lot of money, but it is a promise kept.'
   }
 };
 
