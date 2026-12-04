@@ -173,10 +173,22 @@ const end = (label) => ({ label, end: true });
 
 // Closing out Oswin's ledger is offered anywhere he is owed money, so a player
 // who changes their mind can still make good on the promise.
-const settleDebtChoice = (state) => ({
+// `via` is who is holding the conversation, not who is owed: the same choice is
+// offered at Oswin's stall and (since round 184) at Mara's door, and a refusal
+// spoken in Oswin's voice while standing in front of Mara is the exact kind of
+// mismatch this round exists to remove. Only the refusal line varies; the debt
+// is Oswin's either way.
+const settleDebtChoice = (state, via = 'oswin') => ({
   label: 'Settle the debt — 4 coins.',
   do: () => {
-    if (coins(state) < 4) return { changed: false, message: 'Oswin taps the ledger. “Four coins. I can wait.”' };
+    if (coins(state) < 4) {
+      return {
+        changed: false,
+        message: via === 'mara'
+          ? 'Mara glances at your purse. “Four coins. He can wait a while yet — but not forever.”'
+          : 'Oswin taps the ledger. “Four coins. I can wait.”'
+      };
+    }
     state.flags.coins = coins(state) - 4;
     state.perks.oswin_debt = false;
     return { changed: true, message: 'Debt settled with Oswin.', topic: 'settled' };
@@ -190,7 +202,7 @@ const settleDebtChoice = (state) => ({
  * promise could be buried under an offer the player keeps saying yes to and
  * never become payable again.
  */
-const debtChoices = (state) => (state.perks.oswin_debt ? [settleDebtChoice(state)] : []);
+const debtChoices = (state, via = 'oswin') => (state.perks.oswin_debt ? [settleDebtChoice(state, via)] : []);
 
 // Oswin's marker is a one-time favour he owes. It is offered wherever he is
 // reachable, and spending it consumes the token so it cannot be farmed.
@@ -309,6 +321,7 @@ const mara = {
           do: () => redeemKeeperPromise(state),
           next: () => node('Mara the Keeper', 'Mara nods once. “A word given is a word kept. Take this, and the plaza remembers.”')
         }] : []),
+        ...debtChoices(state, 'mara'),
         { label: 'Who keeps the lanterns usually?', next: () => node('Mara the Keeper', 'I do. Twenty years of trimming wicks. My hands know the work better than my eyes do.') },
         { label: 'Ask about Oswin.', next: () => node('Mara the Keeper', state.perks.oswin_debt ? 'Oswin tells me you owe him. Settle it when you can — he remembers every debt.' : 'Oswin is honest enough, for a trader. He just never lets a favour go.') }
       ];
@@ -1022,7 +1035,11 @@ const wren = {
       return node(
         'Wren the Toll Clerk',
         '“Behind the barrels by the far wall. Go and look, and do not touch anything else.”',
-        [ ...vouchChoice(state), end('Leave') ]
+        [
+          { label: 'Where was it again?', next: () => node('Wren the Toll Clerk', 'Wren sighs and points. “Barrels. Far wall. Do not make me say it twice.”') },
+          ...vouchChoice(state),
+          end('Leave')
+        ]
       );
     }
 
