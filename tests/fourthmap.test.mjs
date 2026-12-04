@@ -15,7 +15,7 @@ import { visitTerrace } from '../src/terrace.js';
 import {
   mapReadingAt, recordMapReading, drawnCount, allReadingsSeen, missingReadings,
   mapsUnlocked, startMaps, drawMaps, finishMaps, MAP_PHASES, DAWN_WINDOW, MAPS_REWARD,
-  joinList
+  joinList, nextReadingHint, mapHintShown, offerMapHint, MAP_HINT_FLAG
 } from '../src/fourthmap.js';
 import { reputation } from '../src/factions.js';
 
@@ -173,6 +173,48 @@ test('joinList turns a reading list into prose and is total on junk', () => {
   for (const junk of [null, undefined, 'a, b', 0, {}, () => {}, Symbol('s')]) {
     assert.doesNotThrow(() => joinList(junk));
     assert.equal(joinList(junk), '');
+  }
+});
+
+test('nextReadingHint names the owed readings in sheet order and is total', () => {
+  // A fresh started state owes all four.
+  const state = started();
+  assert.equal(
+    nextReadingHint(state),
+    'Still owed: day, dusk, night and dawn.'
+  );
+  // Record day: the owed list shrinks to dusk, night and dawn.
+  assert.equal(recordMapReading(state, 'day', null).changed, true, 'day records');
+  assert.equal(
+    nextReadingHint(state),
+    'Still owed: dusk, night and dawn.'
+  );
+  // The remaining three (dusk, night), then dawn, with the night edge.
+  for (const [seconds, previous] of [[80, 'day'], [150, 'day']]) {
+    const reading = mapReadingAt(seconds);
+    assert.equal(recordMapReading(state, reading, previous).changed, true, reading);
+  }
+  const dawn = mapReadingAt(8);
+  assert.equal(recordMapReading(state, dawn, 'night').changed, true, dawn);
+  assert.ok(nextReadingHint(state).startsWith('All 4 readings in hand'), nextReadingHint(state));
+  // Junk state is total: missingReadings reads it as nothing seen, so the
+  // hint names all four rather than throwing.
+  for (const j of JUNK) {
+    assert.doesNotThrow(() => nextReadingHint(j));
+  }
+});
+
+test('the map hint is offered once via a flag and is total', () => {
+  const state = started();
+  assert.equal(mapHintShown(state), false, 'not offered yet');
+  assert.equal(offerMapHint(state), true, 'first offer sets the flag');
+  assert.equal(mapHintShown(state), true, 'flag now set');
+  assert.equal(offerMapHint(state), false, 'second offer is a no-op');
+  assert.equal(mapHintShown(state), true);
+  // Junk states are total no-ops.
+  for (const j of JUNK) {
+    assert.equal(mapHintShown(j), false, 'junk never claims shown');
+    assert.equal(offerMapHint(j), false, 'junk offer is a no-op');
   }
 });
 

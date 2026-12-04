@@ -98,7 +98,7 @@ import {
 } from './touch.js';
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
-import { mapReadingAt, recordMapReading, drawnCount, missingReadings } from './fourthmap.js';
+import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
 import { buildManifest } from './manifest.js';
 
@@ -1558,6 +1558,10 @@ function checkMapReadings() {
       // The toast vanishes after three seconds and is invisible to a screen
       // reader; the same sentence goes to the live region so it is not lost.
       announce(result.message);
+      // This message already names the readings still owed, which is exactly
+      // what `checkMapHint` would say on the same climb. Mark the hint spent so
+      // the player never sees the owed list twice back to back.
+      offerMapHint(state);
       refreshHUD();
       autoSave();
     }
@@ -1585,9 +1589,43 @@ function checkTerraceView() {
     announce(line);
     refreshHUD();
     autoSave();
+    // Sable's errand and the terrace are made for each other — the chore is to
+    // watch the plaza from here — but a player who takes the errand after this
+    // first climb would learn what is owed only from the recording toasts, which
+    // fire one reading at a time. The owed-list hint therefore lives in its own
+    // `checkMapHint` rather than here: that function fires on the first climb
+    // that happens after the errand is under way, whether that is this visit or
+    // a later one, and it names every reading still owed in one line so it can
+    // never contradict the toasts or the journal.
     return true;
   }
   return null;
+}
+
+/**
+ * The once-only offer of the full owed list, on whichever climb first happens
+ * after the errand is under way. Deliberately separate from the `seenTerrace`
+ * branch above: that flag records the *view*, and a player who has already seen
+ * the view but takes the errand afterwards still deserves to be told what is
+ * owed without walking back to Sable. Gates nothing and changes nothing the
+ * reachability graph reads, which is why its flag stays out of the stateKey.
+ */
+function checkMapHint() {
+  if (questStatus(state, 'maps') !== 'started') return null;
+  if (mapHintShown(state)) return null;
+  if (!onTerrace(player.position.x, player.position.z)) return null;
+  // A climb that records a reading is already told what is owed: round 179's
+  // recording toast names the post-recording owed list. `checkMapReadings`
+  // consumes this flag on such a frame so the same list is never shown twice,
+  // and this early-return then finds the hint already spent.
+  // Only a state with readings still owed gets a hint line; all in hand is
+  // already described by the recording toasts and the journal.
+  if (!missingReadings(state).length) return null;
+  const hint = nextReadingHint(state);
+  toast(hint);
+  announce(hint);
+  offerMapHint(state);
+  return hint;
 }
 
 // --- Saving --------------------------------------------------------------
@@ -2510,7 +2548,11 @@ function frame() {
   }
   checkTerraceView();
   checkDuskWatch();
+  // After the readings check on purpose: a frame that records a reading toasts
+  // the owed list itself, and marks the one-time hint spent, so the hint below
+  // stays quiet and the player never sees the two owed lists back to back.
   checkMapReadings();
+  checkMapHint();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
 
@@ -2796,6 +2838,7 @@ window.amazingAdventure = {
     refreshHUD();
   },
   checkTerraceView,
+  checkMapHint,
   terraceSeen: () => seenTerrace(state),
   // Sable's fourth-map errand, read from the live game: the reading the clock is
   // in right now, the reading the frame loop last saw, and how many of the four
