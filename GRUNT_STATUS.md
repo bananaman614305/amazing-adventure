@@ -1,17 +1,17 @@
 ## Current task
 
-Round 184 (**The conversations do what they say**) — implemented and committed on `grunt/round184-dialogue-completion`; sources at `73c53cf`, dist rebuilt and committed at `925be02`. Round 183 is **published as PR #71** (head `cca28fd`). Round 182 needs no separate publish: its head `2108b87` is an ancestor of `cca28fd`, so PR #71 already carries it.
+Round 184 (**The conversations do what they say**) — complete, verified, committed at `6f82dbc` on `grunt/round184-dialogue-completion`. Trusted release `7c02941e-65dd-4cbf-b45e-90fc229c7dee` came back `blocked / release_not_advanced` ("Publication requires a clean, fully committed project containing the current base") even though the tree is clean and `origin/main` (`9ac0a43`) is an ancestor of HEAD — the same host-side gate that blocked round 182. Falling back to the PR-only channel, stacked on round 183's open PR branch.
 
-Three small dialogue/journal fixes, each a place where the UI told the player something it would not let them act on:
+Three fixes, each a place where the UI told the player something it would not let them act on:
 
-1. **Mara's door settles the debt.** Her done node now spreads `...debtChoices(state, 'mara')`; `settleDebtChoice` takes a `via` so the light-purse refusal is spoken by whoever holds the conversation (Mara: "Four coins. He can wait a while yet — but not forever." / Oswin keeps his own line). No new keyed state, so the reachability pin stays 275386.
+1. **Mara's door settles the debt.** Her done node spreads `...debtChoices(state, 'mara')`; `settleDebtChoice` takes a `via` so the light-purse refusal is spoken by whoever holds the conversation (Mara has her own line, Oswin keeps his). No new keyed state: reachability stays 275386, 0 dead ends.
 2. **Wren repeats the barrel hint.** The `booked` node leads with "Where was it again?" → the exact barrel reply, no state change.
-3. **The key's journal names its reward.** `QUESTS.key.done` now names the `oswin_marker` and the one favour; `key` left the round-183 audit's `leaveAsIs`, with a focused quest-walk test replacing it.
+3. **The key's journal names its reward.** `QUESTS.key.done` names the trader's marker and its one favour; `key` left the round-183 audit's `leaveAsIs`, replaced by a start → pick up → return test.
 
-Evidence: unit suite **2517/2517 pass**; focused `scripts/test-round184.mjs` **16/16 pass** in the real booted page (Mara 9→5 coins, Mara-voice and Oswin-voice refusals, Wren labels + exact reply, key clause in both the module view and the post-reload DOM, screenshot 737353 bytes, no page errors); reachability 9/9 at explored 275386, 0 dead ends; **desktop browser 463/463**; **mobile 184/184** (4 phone profiles). dist rebuilt on a clean tree at `73c53cf` and committed at `925be02`.
+Verified: unit **2517/2517**; focused round-184 browser check **16/16**; desktop **463/463**; mobile **184/184**; trusted receipts tests `4afd8bf3`, browser `b27d8504`, mobile `102c6fc8` all completed exit 0, unchanged at `6f82dbc`. dist rebuilt on a clean tree and committed.
 
 ## Next steps
 
-1. Release round 184 through the trusted channel at the checkpoint head: `grunt-release verify release tests|browser|mobile`, poll each id, `prepare`, review, `advance`. Any post-prepare commit invalidates the receipts.
-2. If the host blocks the release (`release_not_advanced` or no channel), write the PR-only fallback `/worker/state/outbox/publish.json` and end the turn for the supervisor to push.
-3. Round 185 candidate (already surveyed, evidence in the round-184 survey results): the journal still hides granted favours — `ledger` cover branch grants `oswin_favour` and names no perk; `toll` collected branch sets the `dues_paid` unlock without saying so; `cheer` grants `pip_ribbon` while the done text never names it. Name each in the done text, drop them from `leaveAsIs`, and add a quest-walk test per branch.
+1. Read `/worker/state/outbox/publish-result.json` next cycle: round 184 should be open as a PR stacked on `grunt/round183-quest-pay-voice` (round 183's PR #71 is still open at `cca28fd`). If the supervisor reports a conflict, rebase onto `main` and re-run the checks.
+2. **Round 185 — the journal names the favours it grants.** Surveys confirmed three done texts still hide a real consequence: `ledger` cover grants `oswin_favour` and names no perk (and the perk is invisible in every HUD surface — only ambient chatter reads it); `toll` collected sets `dues_paid`, which unlocks Wren's ledger quest regardless of standing, without saying so; `cheer` grants `pip_ribbon` while the done text never names it. Fix: name each in the done text, remove all three from `leaveAsIs`, add a quest-walk test per branch, and keep the round-183 audit enforcing them.
+3. Round 186 candidate: `oswin_favour` has no spend action anywhere — either give it one (a small Oswin choice) or stop describing it as a debt ("owes you a favour he will not enjoy repaying") in `epilogue.js:40` and `state.js:72/76`, so the player is not promised a token they can never use.
