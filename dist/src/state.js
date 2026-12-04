@@ -30,7 +30,7 @@ export const QUESTS = {
       { id: 'oil_bought', journal: 'You have lantern oil. Mara is waiting by the fountain.' },
       { id: 'delivered', journal: 'Mara has the oil. The lanterns will burn through the night.' }
     ],
-    done: 'Mara has the oil. The lanterns burn all night without a flicker.'
+    done: 'Mara has the oil. The lanterns burn all night without a flicker. Mara presses three coins into your hand, and her promise is in your pack — the Keepers owe you a favour now.'
   },
   key: {
     title: 'Halden’s Missing Key',
@@ -84,8 +84,8 @@ export const QUESTS = {
       { id: 'delivered', journal: 'Mara has settled the arrears. Carry her mark back north to Wren in the market lane.' }
     ],
     doneBy: {
-      pay: 'Mara took the lane’s arrears in full and signed for them. Wren’s books balance for the first time in a month.',
-      forgive: 'Mara forgave the arrears instead of taking them. Wren has her note, and the Watch will have questions about the shortfall.'
+      pay: 'Mara took the lane’s arrears in full and signed for them. Wren’s books balance for the first time in a month. Wren pays you three coins for the errand, and the books still balance.',
+      forgive: 'Mara forgave the arrears instead of taking them. Wren has her note, and the Watch will have questions about the shortfall. She still finds three coins for you, and will not hear of anything less.'
     }
   },
   nightlight: {
@@ -107,7 +107,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Mara asked you to walk the plaza’s wick round at dusk, checking every lantern the oil quest saved.' },
       { id: 'trimmed', journal: 'You trimmed the plaza lanterns at dusk. Mara is by the fountain, north side.' }
     ],
-    done: 'You walked the plaza’s wick round at dusk. The lanterns burn steady, and Mara knows it.'
+    done: 'You walked the plaza’s wick round at dusk. The lanterns burn steady, and Mara knows it. Two coins for the round, and the Keepers’ thanks besides.'
   },
   tally: {
     title: 'The Gate Tally', giver: 'halden',
@@ -115,7 +115,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Halden wants a walked gate tally for the open gate. Step out into the market lane and back so the watch has a count.' },
       { id: 'walked', journal: 'You walked out through the north gate and back. Halden is at his post by the gate.' }
     ],
-    done: 'You walked Halden’s gate tally. The open gate has a count, and the watch stands easier.'
+    done: 'You walked Halden’s gate tally. The open gate has a count, and the watch stands easier. Halden counts two coins into your hand and does not grumble about it.'
   },
   maps: {
     title: 'The Fourth Map', giver: 'sable',
