@@ -97,6 +97,22 @@ test('chore states are distinguished, not collapsed', () => {
   }
 });
 
+test('the terrace hint flag is not keyed, so it cannot split the proof graph', () => {
+  // Round 180's hint sets `mapHintShown` purely for a one-time toast. Nothing
+  // branches on it, so if it entered the state key every state it can hold would
+  // be explored twice and the pinned state count would move. This pins the
+  // exclusion in reachability.mjs; the flag name must match fourthmap.js's
+  // MAP_HINT_FLAG.
+  const a = createInitialState();
+  const b = createInitialState();
+  b.flags.mapHintShown = true;
+  assert.equal(stateKey(a), stateKey(b), 'the cosmetic hint flag must not split the key');
+  // A real gameplay flag still does, so the exclusion is targeted, not a blanket.
+  const c = createInitialState();
+  c.flags.mapsPaid = true;
+  assert.notEqual(stateKey(a), stateKey(c), 'a gameplay flag must stay in the key');
+});
+
 test('chore-only quests never count as story completion', () => {
   const state = createInitialState();
   for (const chore of CHORE_ORDER) state.quests[chore] = 'done';

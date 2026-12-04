@@ -124,8 +124,14 @@ export function stateKey(state) {
   // The marker's *value* matters, unlike the boolean flags below, so it is kept
   // out of the flags segment and named separately. Two states whose last reading
   // was night and day are genuinely different: dawn is only collectable from one.
+  // A flag goes in unless something reads it: `coins` is bucketed below, the
+  // map marker is named separately, and the terrace hint is pure cosmetics (it
+  // adds one toast and gates nothing). Keying a flag that no rule branches on
+  // splits every state it can hold in two and doubles the proof graph for no
+  // safety. Keep this list and `fourthmap.js`'s MAP_HINT_FLAG in step.
+  const hints = ['mapHintShown'];
   const flags = Object.keys(state.flags)
-    .filter((f) => f !== 'coins' && f !== MAP_PREV && state.flags[f])
+    .filter((f) => f !== 'coins' && f !== MAP_PREV && !hints.includes(f) && state.flags[f])
     .sort()
     .join(',');
   const outcomes = Object.entries(state.outcomes || {}).map(([k, v]) => `${k}=${v}`).sort().join(',');

@@ -14,7 +14,7 @@ import {
 import { visitTerrace } from '../src/terrace.js';
 import {
   recordMapReading, startMaps, drawMaps, finishMaps,
-  drawnCount, missingReadings, MAP_PHASES
+  drawnCount, missingReadings, MAP_PHASES, joinList, mapsInHandLine
 } from '../src/fourthmap.js';
 import { mapsProgress, mapsProgressLine, appendMapsProgress } from '../src/mapjournal.js';
 
@@ -284,6 +284,43 @@ test('the exports are deterministic across repeated calls', () => {
     appendMapsProgress(journalEntries(state), state),
     appendMapsProgress(journalEntries(state), state)
   );
+});
+
+test('the line and the recording toast name the same owed readings', () => {
+  // The journal line and the spoken toast are built from the same counters but
+  // in different modules; if one reworded its list the player would be told two
+  // different things about the same state. Pin them together at each step.
+  const state = started();
+  for (const reading of ['day', 'dusk', 'night']) {
+    const previous = null;
+    const result = recordMapReading(state, reading, previous);
+    assert.equal(result.changed, true, reading);
+    const owed = missingReadings(state);
+    assert.ok(
+      result.message.endsWith(`Still owed: ${joinList(owed)}.`),
+      `${reading} toast and journal disagree: ${result.message}`
+    );
+    assert.ok(
+      mapsProgressLine(state).endsWith(`Still owed: ${joinList(owed)}.`),
+      `${reading} journal line names a different list`
+    );
+  }
+});
+
+test('the all-in-hand toast and the journal line share the one completion sentence', () => {
+  // The completion sentence must exist in one place: the shared
+  // `mapsInHandLine` helper. If the toast's clause and the journal's line
+  // drift, the same finished map is described two ways, which is exactly the
+  // Round 179 bug the shared helper exists to prevent.
+  const state = started();
+  for (const reading of ['day', 'dusk', 'night']) {
+    assert.equal(recordMapReading(state, reading, null).changed, true, reading);
+  }
+  const last = recordMapReading(state, 'dawn', 'night');
+  assert.equal(last.changed, true, 'dawn records last');
+  const shared = mapsInHandLine(MAP_PHASES.length);
+  assert.ok(last.message.endsWith(shared), `toast must end with the shared completion line; got: ${last.message}`);
+  assert.equal(mapsProgressLine(state), shared, 'the journal line must be the shared completion line');
 });
 
 test('no line ever leaks NaN, undefined or null', () => {
