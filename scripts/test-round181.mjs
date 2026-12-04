@@ -12,7 +12,7 @@
 //   1. Sable's reminder before any reading → "the day, dusk, night and dawn
 //      readings".
 //   2. The journal line and Sable's reminder after two readings agree, both
-//      saying "night and dawn" and never "night, dawn".
+//      saying "dusk and dawn" and never "dusk, dawn".
 //   3. The drawMaps refusal, called in the page, names the owed readings the
 //      same way.
 //
@@ -117,7 +117,10 @@ try {
       && !/day, dusk, night, dawn/.test(first.text),
     first);
 
-  // 2. Take two readings through the real frame loop: night, then day.
+  // 2. Take two readings through the real frame loop: night, then day. Those
+  //    two are taken, so what remains owed is dusk and dawn — the script asserts
+  //    on the live state below rather than assuming, but the constant is written
+  //    out so a change in which readings record is visible in the diff.
   await page.evaluate((c) => window.amazingAdventure.setClock(c), NIGHT_CLOCK);
   await sleep(120);
   await place(TERRACE_X, TERRACE_Z);
@@ -130,15 +133,24 @@ try {
   await sleep(400);
   const readings = await page.evaluate(() => window.amazingAdventure.mapReadings());
   check('two readings were recorded by the shipped loop', readings.seen === 2, readings);
+  // What is owed is read from the shipped state, not assumed: `dusk and dawn`
+  // is the join of that list, and asserting the list first means a change in
+  // which readings record shows up as this check failing, not as a baffling
+  // wording mismatch three checks later.
+  const owedExpected = ['dusk', 'dawn'];
+  const owedJoined = 'dusk and dawn';
+  check('the two readings taken were night and day, so dusk and dawn are owed',
+    JSON.stringify(readings.missing) === JSON.stringify(owedExpected),
+    { missing: readings.missing });
 
   const second = await sableReminder();
   const journal = await journalLine();
   check('Sable’s reminder and the journal name the same owed readings the same way',
     second.found
-      && second.text.includes('the night and dawn readings')
-      && journal.includes('Still owed: night and dawn.')
-      && !/night, dawn/.test(second.text)
-      && !/night, dawn/.test(journal),
+      && second.text.includes(`the ${owedJoined} readings`)
+      && journal.includes(`Still owed: ${owedJoined}.`)
+      && !/dusk, dawn/.test(second.text)
+      && !/dusk, dawn/.test(journal),
     { sable: second, journal });
 
   // 3. The drawMaps refusal, in the page, uses the same joined wording.
@@ -150,8 +162,8 @@ try {
   });
   check('the drawMaps refusal joins the owed readings the same way',
     refusal.changed === false
-      && refusal.message.includes('the night and dawn readings')
-      && !/night, dawn/.test(refusal.message),
+      && refusal.message.includes(`the ${owedJoined} readings`)
+      && !/dusk, dawn/.test(refusal.message),
     refusal);
 
   await page.screenshot({ path: resolve(pwDir, 'round181-sable-reminder.png') });
