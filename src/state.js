@@ -39,7 +39,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Halden dropped the brass gate key near the crates south-east of the fountain.' },
       { id: 'found', journal: 'You found the brass key in the grass by the crates. Halden is at his post.' }
     ],
-    done: 'Halden has his brass key back, and the north gate stands open.'
+    done: 'Halden has his brass key back, and the north gate stands open. He vouched for you with Oswin — the trader’s marker in your pack is good for one favour.'
   },
   cheer: {
     title: 'Pip’s Small Favour',

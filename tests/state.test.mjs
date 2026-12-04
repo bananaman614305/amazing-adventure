@@ -436,7 +436,7 @@ test('every quest done text names its reward or is on the audit leave-as-is list
   // their pay; ledger's name branch says "collected the reward" and its cover
   // branch pays 0 by design; toll has no coin reward at all; cheer's ribbon is
   // a narrative keepsake whose beat is in the text.
-  const leaveAsIs = ['nightlight', 'maps', 'ledger', 'toll', 'cheer', 'key'];
+  const leaveAsIs = ['nightlight', 'maps', 'ledger', 'toll', 'cheer'];
 
   for (const questId of [...QUEST_ORDER, ...CHORE_ORDER]) {
     const quest = entryFor(questId);
@@ -461,4 +461,43 @@ test('every quest done text names its reward or is on the audit leave-as-is list
   assert.ok(journalEntries(state).find((e) => e.id === 'arrears').text.includes('Wren pays you three coins'));
   state.outcomes = { arrears: 'forgive' };
   assert.ok(journalEntries(state).find((e) => e.id === 'arrears').text.includes('still finds three coins'));
+});
+
+// Round 184: the key quest pays the trader's marker, so its done text must name
+// the marker instead of stopping at the open gate. The marker is granted on
+// every returnKey path, so the same closing line must render whether or not the
+// player walked in carrying Oswin's debt.
+test('the key quest done text names the trader’s marker it grants', () => {
+  const state = createInitialState();
+  startKey(state);
+  pickUpKey(state);
+  assert.equal(returnKey(state).changed, true);
+
+  assert.equal(questStatus(state, 'key'), 'done');
+  assert.equal(hasItem(state, 'oswin_marker'), true, 'the marker is granted');
+  assert.equal(hasItem(state, 'brass_key'), false, 'the key is handed back');
+
+  const text = journalEntries(state).find((e) => e.id === 'key').text;
+  assert.match(text, /trader’s marker/);
+  assert.match(text, /one favour/);
+  assert.ok(QUESTS.key.done.includes('trader’s marker'), 'the done string names the marker');
+  assert.ok(QUESTS.key.done.includes('one favour'), 'the done string names the favour');
+
+  // The debt path: create oswin_debt the real way (buying oil with a promise),
+  // then walk the key quest. returnKey clears the debt, and the closing line is
+  // unchanged because the text must not depend on which path was walked.
+  const owed = createInitialState();
+  startLanterns(owed);
+  buyOilWithPromise(owed);
+  assert.equal(owed.perks.oswin_debt, true, 'the promise buy sets the debt');
+  startKey(owed);
+  pickUpKey(owed);
+  assert.equal(returnKey(owed).changed, true);
+
+  assert.equal(owed.perks.oswin_debt, false, 'returnKey clears the debt');
+  assert.equal(hasItem(owed, 'oswin_marker'), true);
+  const owedText = journalEntries(owed).find((e) => e.id === 'key').text;
+  assert.equal(owedText, text, 'the done text does not depend on the debt path');
+  assert.match(owedText, /trader’s marker/);
+  assert.match(owedText, /one favour/);
 });
