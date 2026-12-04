@@ -159,6 +159,12 @@ test('journal and counts track active versus completed quests', () => {
   assert.equal(entries.find((e) => e.id === 'lanterns').done, true);
   assert.equal(entries.find((e) => e.id === 'key').done, false);
   assert.match(entries.find((e) => e.id === 'lanterns').text, /lanterns burn all night/);
+  // Round 183: the failing lantern is the first paid quest, and its done text
+  // names both the purse (3 coins, matching deliverOil's addCoins) and the
+  // keeper_promise item that deliverOil adds on every purchase path.
+  assert.match(entries.find((e) => e.id === 'lanterns').text, /presses three coins into your hand/);
+  assert.match(entries.find((e) => e.id === 'lanterns').text, /her promise is in your pack/);
+  assert.ok(hasItem(state, 'keeper_promise'), 'the promise is in the pack');
   // A completed quest must describe the finished state, not an instruction.
   assert.doesNotMatch(entries.find((e) => e.id === 'lanterns').text, /tell|waiting|should|need/i);
 });
@@ -370,4 +376,89 @@ test('favours: redeeming without the token is refused', () => {
   const state = createInitialState();
   assert.equal(redeemKeeperPromise(state).changed, false);
   assert.equal(redeemTraderMarker(state).changed, false);
+});
+
+// --- Round 183: the failing lantern done text names the pay ----------------
+// Mara's "three coins into your hand, and her promise is in your pack" clause
+// must agree with the reward on both purchase paths: exactly 3 coins from
+// deliverOil and the keeper_promise item, which deliverOil grants for both the
+// coin buy and the promise buy.
+
+test('lanterns: the done text names the pay and the promise after a coin buy', () => {
+  const state = createInitialState();
+  startLanterns(state);
+  buyOilWithCoins(state);
+  const before = coins(state);
+  deliverOil(state);
+  const text = journalEntries(state).find((e) => e.id === 'lanterns').text;
+  assert.ok(text.includes('Mara presses three coins into your hand, and her promise is in your pack — the Keepers owe you a favour now.'),
+    'the done clause names the purse and the token');
+  assert.equal(coins(state), before + 3, 'the text matches the purse exactly');
+  assert.equal(hasItem(state, 'keeper_promise'), true, 'the promise is in the pack the text promises');
+});
+
+test('lanterns: the done text names the pay and the promise after a promise buy', () => {
+  const state = createInitialState();
+  startLanterns(state);
+  buyOilWithPromise(state);
+  deliverOil(state);
+  const text = journalEntries(state).find((e) => e.id === 'lanterns').text;
+  assert.ok(text.includes('Mara presses three coins into your hand'),
+    'the done clause names the purse on the promise branch too');
+  assert.ok(text.includes('Keepers owe you a favour'), 'the favour is named either way');
+  assert.equal(hasItem(state, 'keeper_promise'), true,
+    'deliverOil grants the promise on both purchase paths');
+  assert.equal(coins(state), 9, 'starting six, paid three: the text matches the purse');
+});
+
+test('lanterns: the paying out clause lives in the done text, not the oil step', () => {
+  // The clause is a closing beat, so the journal must not read as already paid
+  // while the oil is still being carried to Mara.
+  const state = createInitialState();
+  startLanterns(state);
+  buyOilWithCoins(state);
+  const text = journalEntries(state).find((e) => e.id === 'lanterns').text;
+  assert.ok(!text.includes('three coins'), 'the step text stays about the oil');
+});
+
+// --- Round 183: every quest's done text accounts for its reward ------------
+// The audit (round183-audit) holds that a quest's closing journal line must
+// either name what the player was paid — coins, an item, or a thanks that
+// matches a standing change — or be on the leave-as-is list for quests whose
+// reward is purely narrative or already named. New pay clauses (wicks, tally,
+// arrears, lanterns) must not silently drift from the code that pays.
+
+test('every quest done text names its reward or is on the audit leave-as-is list', () => {
+  const state = createInitialState();
+  const entryFor = (id) => ({ id, ...QUESTS[id] });
+
+  // Quests on the audit leave-as-is list: nightlight and maps already name
+  // their pay; ledger's name branch says "collected the reward" and its cover
+  // branch pays 0 by design; toll has no coin reward at all; cheer's ribbon is
+  // a narrative keepsake whose beat is in the text.
+  const leaveAsIs = ['nightlight', 'maps', 'ledger', 'toll', 'cheer', 'key'];
+
+  for (const questId of [...QUEST_ORDER, ...CHORE_ORDER]) {
+    const quest = entryFor(questId);
+    if (leaveAsIs.includes(questId)) continue;
+    if (quest.doneBy) {
+      for (const ending of Object.values(quest.doneBy)) {
+        assert.ok(/coin|favour|promise|reward|thanks|paid/i.test(ending),
+          `${questId} ending must name its reward: ${ending.slice(-60)}`);
+      }
+    } else {
+      assert.ok(/coin|favour|promise|reward|thanks|paid/i.test(quest.done),
+        `${questId} done text must name its reward: ${quest.done.slice(-60)}`);
+    }
+  }
+
+  // And the four round-183 clauses must render the text the player actually
+  // sees for a finished quest: doneBy[outcome] where the quest branches.
+  state.quests.lanterns = 'done';
+  assert.ok(journalEntries(state).find((e) => e.id === 'lanterns').text.includes('three coins'));
+  state.outcomes = { arrears: 'pay' };
+  state.quests.arrears = 'done';
+  assert.ok(journalEntries(state).find((e) => e.id === 'arrears').text.includes('Wren pays you three coins'));
+  state.outcomes = { arrears: 'forgive' };
+  assert.ok(journalEntries(state).find((e) => e.id === 'arrears').text.includes('still finds three coins'));
 });

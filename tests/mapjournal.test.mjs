@@ -93,6 +93,19 @@ test('all four in hand while still open gives the hand-in sentence', () => {
   );
 });
 
+test('the done entry names the pay once the errand is closed', () => {
+  const state = withReadings(['day', 'dusk', 'night', 'dawn']);
+  assert.equal(drawMaps(state).changed, true);
+  assert.equal(finishMaps(state).changed, true);
+  const mapsText = journalEntries(state).find((e) => e.id === 'maps').text;
+  assert.ok(mapsText.includes('Two coins and the Keepers’ thanks'),
+    'the done paragraph acknowledges the pay');
+  // The existing sentences are untouched; the pay clause is appended, not a
+  // rewrite of the errand's own words.
+  assert.ok(mapsText.startsWith('You watched the plaza through all four readings'),
+    'the first sentence is unchanged');
+});
+
 test('a drawn or finished errand leaves the line blank and the entry untouched', () => {
   const state = withReadings(['day', 'dusk', 'night', 'dawn']);
   assert.equal(drawMaps(state).changed, true);
