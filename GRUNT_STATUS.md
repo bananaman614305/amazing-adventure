@@ -1,16 +1,16 @@
 ## Current task
 
-Round 182 (**The fourth map's pay, visible and proven**) is complete at head `f599dd8` on `grunt/round182-map-paid`. Round 181 and 180 are deployed at the same URL.
+Round 183 (**The paid quests name their pay in the journal**) is in flight on `grunt/round183-quest-pay-voice` (branched from the frozen round-182 head `2108b87`). The round-182 release is **blocked host-side** and is reported in `needs-supervision.json`.
 
-- **The journal now names the pay.** The maps quest's `done` entry ends with a pay clause — "Two coins and the Keepers' thanks is not a lot of money, but it is a promise kept." — matching the voice ledger ("collected the reward") and nightlight ("He paid, and he remembers.") already use. The two original sentences are untouched (append, not rewrite). This lives in `src/state.js`, not `mapjournal.js`: the counter is deliberately 'started'-only, so the pay is a closing fact in the quest's own done text, like the other paid quests.
-- **The paid path is browser-proven across a reload.** `scripts/test-round182.mjs` (17/17): round 177 hands in and pays but never reloads after paying; round 179 reloads mid-errand but never pays. This drives terrace → accept → all four readings through the real frame loop (including the night→dawn edge) → hand in via Sable's menu → save → reload → continue, asserting the paid state (coins, standing, mapsPaid, done, all four readings) survives.
-- **The pay-once guard is structural.** Once done, Sable's menu drops the hand-in choice, so a second payment is unreachable through dialogue; `finishMaps`' `mapsPaid` flag refusing direct calls is pinned by round 177.
-- **Design note** at `/worker/state/outbox/round182-design.md`; includes the reminder that the payoff sentence is static text that must change if MAPS_REWARD ever does.
+- **Four pay clauses appended** in `src/state.js` (existing beats untouched, per house style): wicks — "Two coins for the round, and the Keepers' thanks besides."; tally — "Halden counts two coins into your hand and does not grumble about it."; arrears (both doneBy branches) — "Wren pays you three coins for the errand, and the books still balance." / "She still finds three coins for you, and will not hear of anything less."; lanterns — "Mara presses three coins into your hand, and her promise is in your pack — the Keepers owe you a favour now." Each agrees with the code's reward (WICKS_REWARD/TALLY_REWARD = 2 coins, ARREARS_REWARD = 3, deliverOil = 3 + keeper_promise) and with the NPC offer lines (dialogue.js:319, 612).
+- **The arrears edge**: no literal `done` — journalEntries renders doneBy[outcome] (state.js:940), so both branch strings carry their own clause.
+- **The wicks edge**: trimWicks pays once (wicksPaid) and wicksAtDawn clears the trim but not the pay; the clause is the same promise-kept shape as round 182's maps line, so left as-is.
+- **Design note** at `/worker/state/outbox/round183-design.md`; audit that picked the four at `/worker/state/outbox/round183-audit.md`.
 
-Checks: full unit suite **2504/2504** (incl. preview digest match after dist rebuild); round-182 browser **17/17**; dist rebuilt and committed on a clean tree. Release verifications (tests/browser/mobile) are being queued at `f599dd8`.
+Checks so far: focused units pass. Three subagents running in parallel: unit tests pinning the four clauses (incl. both arrears branches), `scripts/test-round183.mjs` browser check driving each quest to done and asserting the clause in the journal, and an independent review of the four edits.
 
 ## Next steps
 
-1. Drive the round-182 release: queue `grunt-release verify release tests|browser|mobile` on the frozen clean tree at `f599dd8`, poll to completed/exit 0/unchanged, `prepare`, self-review, `advance` (one stage per call) until deployed, checking the exact Pages build.
-2. While the host processes the release, no repo edits (the release head is frozen).
-3. Next round candidate: the design note's "remaining surfaces" audit — wicks and tally chores also have pay that no journal surface names, and the seventh spine quest (which one?) may have the same gap; sweep all ten quests for done-texts that never mention their reward and decide which deserve a pay clause in the same voice.
+1. Integrate the three subagent results: apply any fixes from the review, run the new unit tests + focused suites, run `node scripts/test-round183.mjs`.
+2. Commit sources, rebuild dist (`node scripts/build-preview.mjs`, clean tree), commit dist, run the full unit + browser + mobile suites once.
+3. Drive the round-182 release when the host unblocks it (verifications 25036de3/e5fb1c1f/f320d506 all valid at 2108b87; prepare 514f6a77/63580683 blocked on `release_not_advanced`).
