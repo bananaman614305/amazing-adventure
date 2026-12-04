@@ -7,10 +7,10 @@ Round 183 (**The paid quests name their pay in the journal**) is in flight on `g
 - **The wicks edge**: trimWicks pays once (wicksPaid) and wicksAtDawn clears the trim but not the pay; the clause is the same promise-kept shape as round 182's maps line, so left as-is.
 - **Design note** at `/worker/state/outbox/round183-design.md`; audit that picked the four at `/worker/state/outbox/round183-audit.md`.
 
-Checks so far: focused units pass. Three subagents running in parallel: unit tests pinning the four clauses (incl. both arrears branches), `scripts/test-round183.mjs` browser check driving each quest to done and asserting the clause in the journal, and an independent review of the four edits.
+Checks so far: unit tests **76/76** (wicks/tally/arrears/state, incl. both arrears branches, guard cases, and an all-ten-quests audit cross-check), independently re-verified; mapjournal/dialogue regression **50/50**. Independent review of the four edits: **no defects** — fact agreement (each clause matches its paying code), arrears branch coverage (both doneBy branches, no third path), voice/dialogue (all curly apostrophes, no NPC contradiction, epilogue clean), determinism (exactly four string edits, no logic touched). Commits: `1e54d9c` (the four edits) and `8c083b2` (the tests). Only the `scripts/test-round183.mjs` browser check is still running.
 
 ## Next steps
 
-1. Integrate the three subagent results: apply any fixes from the review, run the new unit tests + focused suites, run `node scripts/test-round183.mjs`.
-2. Commit sources, rebuild dist (`node scripts/build-preview.mjs`, clean tree), commit dist, run the full unit + browser + mobile suites once.
+1. Finish the `scripts/test-round183.mjs` browser check (agent a604172a still running): run it, confirm all checks pass.
+2. Rebuild dist (`node scripts/build-preview.mjs`, clean tree), commit dist, run the full unit + browser + mobile suites once.
 3. Drive the round-182 release when the host unblocks it (verifications 25036de3/e5fb1c1f/f320d506 all valid at 2108b87; prepare 514f6a77/63580683 blocked on `release_not_advanced`).
