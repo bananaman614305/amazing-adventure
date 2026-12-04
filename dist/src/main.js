@@ -1624,7 +1624,11 @@ function checkMapHint() {
   const hint = nextReadingHint(state);
   toast(hint);
   announce(hint);
-  offerMapHint(state);
+  // Persist the once flag here rather than relying on a later autosave: this
+  // branch is reached on a *later* climb, where `checkTerraceView`'s own
+  // autosave has long since run, so without this a player could see the hint,
+  // quit immediately and be shown it again after the reload.
+  if (offerMapHint(state)) autoSave();
   return hint;
 }
 
