@@ -119,6 +119,71 @@ test('paying upfront leaves no debt for Mara to mention', () => {
   assert.match(oswinTalk.next().text, /never lets a favour go/);
 });
 
+test('Mara offers to settle Oswin\'s debt at her door once the lanterns are saved', () => {
+  // Round 184: Mara's done node used to tell an indebted player to settle up
+  // and then give them no way to do it, because the settle choice only existed
+  // on Oswin's own nodes. The same helper is now spread in here.
+  const state = createInitialState();
+  setQuestStep(state, 'lanterns', 'done');
+  state.perks.oswin_debt = true;
+  assert.equal(coins(state), 6);
+
+  const open = startConversation(state, 'mara');
+  const labels = open.choices.map((c) => c.label);
+  assert.ok(labels.includes('Settle the debt — 4 coins.'),
+    'Mara offers the settlement: ' + labels.join(' | '));
+
+  const settle = open.choices.find((c) => c.label === 'Settle the debt — 4 coins.');
+  const result = applyChoice(state, 'mara', settle);
+  assert.equal(result.changed, true);
+  assert.equal(state.perks.oswin_debt, false);
+  assert.equal(coins(state), 2, '6 starting coins minus the 4-coin debt');
+
+  // The choice disappears once the debt is gone.
+  const after = startConversation(state, 'mara');
+  assert.ok(!after.choices.some((c) => c.label === 'Settle the debt — 4 coins.'),
+    'no settlement offered once paid: ' + after.choices.map((c) => c.label).join(' | '));
+
+  // A light purse still sees the offer, but applying it refuses and keeps the debt.
+  const broke = createInitialState();
+  setQuestStep(broke, 'lanterns', 'done');
+  broke.perks.oswin_debt = true;
+  addCoins(broke, -4);
+  assert.equal(coins(broke), 2);
+  const lightOpen = startConversation(broke, 'mara');
+  const lightSettle = lightOpen.choices.find((c) => c.label === 'Settle the debt — 4 coins.');
+  assert.ok(lightSettle, 'the offer is still shown when coins are short');
+  const refused = applyChoice(broke, 'mara', lightSettle);
+  assert.equal(refused.changed, false);
+  // The refusal is spoken by the person in front of you: at Mara's door it is
+  // her line, not Oswin's, or the game would answer a Keeper in a trader's voice.
+  assert.ok(/^Mara .*Four coins/.test(refused.message), 'Mara speaks the refusal at her own door');
+  assert.ok(!/Oswin taps the ledger/.test(refused.message), 'Oswin does not speak through Mara');
+  assert.equal(broke.perks.oswin_debt, true, 'the debt survives a refusal');
+  assert.equal(coins(broke), 2);
+});
+
+test('Wren repeats the barrel hint while the ledger is booked', () => {
+  // Round 184: the booked node used to offer only the vouch and Leave, so a
+  // player who had heard the hint could not re-hear it — a dialogue dead end.
+  const state = createInitialState();
+  setQuestStep(state, 'ledger', 'booked');
+
+  const open = startConversation(state, 'wren');
+  const labels = open.choices.map((c) => c.label);
+  assert.ok(labels.includes('Where was it again?'),
+    'Wren repeats the hint: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the booked node still offers Leave: ' + labels.join(' | '));
+
+  const ask = open.choices.find((c) => c.label === 'Where was it again?');
+  const reply = ask.next();
+  assert.match(reply.text, /barrel/i, 'the reply names the barrels');
+
+  const result = applyChoice(state, 'wren', ask);
+  assert.equal(result.changed, false, 're-hearing the hint changes nothing');
+  assert.equal(questStatus(state, 'ledger'), 'booked', 'the quest stays booked');
+});
+
 test('Halden gives the key quest and accepts the key back', () => {
   const state = createInitialState();
   const open = startConversation(state, 'halden');
