@@ -24,8 +24,62 @@ import { phaseAt, wrapClock } from './daynight.js';
 import { QUESTS, setQuestStep, setFlag, addCoins, applyStanding } from './state.js';
 import { seenTerrace } from './terrace.js';
 
+/**
+ * A list as prose: 'a', 'a and b', 'a, b and c', 'a, b, c and d'. Both the
+ * spoken toast below and the journal's written counter name the readings still
+ * owed, and two copies of this rule would drift the moment one was reworded.
+ * It lives here rather than in `mapjournal.js` because that module already
+ * imports from this one; the other direction would close the pair into a cycle.
+ *
+ * The total rule on junk: anything that is not an array is '', and within an
+ * array only string entries are kept, in order, so a null, a number or a
+ * throwing getter is skipped rather than stringified into 'null' or 'undefined'
+ * on a line the player reads. Every read is guarded, so no input can throw.
+ */
+export function joinList(items) {
+  let list;
+  try {
+    list = Array.isArray(items) ? items : [];
+  } catch (e) {
+    return '';
+  }
+  const parts = [];
+  let length;
+  try {
+    length = list.length;
+  } catch (e) {
+    return '';
+  }
+  if (typeof length !== 'number' || !Number.isFinite(length) || length < 0) return '';
+  for (let i = 0; i < length && parts.length < 100000; i += 1) {
+    let item;
+    try { item = list[i]; } catch (e) { break; }
+    if (typeof item === 'string' && item.length) parts.push(item);
+  }
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0];
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 /** The four readings Sable draws, in the order her sheets are stacked. */
 export const MAP_PHASES = ['day', 'dusk', 'night', 'dawn'];
+
+/**
+ * The closing sentence for a map whose four readings are all in hand, used by
+ * *both* the recording toast here and the journal's written counter in
+ * `mapjournal.js`. It lives here for the same reason `joinList` does — the
+ * journal already imports this module — and because the completion sentence must
+ * not exist in two spellings. Round 179 shipped it as two: the toast said
+ * "in hand — bring them" and the journal "in hand. Bring them", so the same
+ * finished map was described two ways and a reword of one would have left the
+ * other behind. The total is interpolated from the caller's own count, never
+ * written as a literal four.
+ */
+export function mapsInHandLine(total) {
+  const count = Number.isFinite(total) ? total : MAP_PHASES.length;
+  return `All ${count} readings in hand. Bring them to Sable at her table in the plaza.`;
+}
 
 /**
  * Wrapped clock seconds after midnight that still read as dawn. The day phase
@@ -155,12 +209,23 @@ export function recordMapReading(state, reading, previous = null) {
   // player is told they hold a sheet that never landed and Sable's count is
   // short by one with no way to see why.
   if (!readingSeen(state, reading)) return noChange();
+  // The toast names the count and, more usefully, what is still owed: a player
+  // who has just climbed down from the terrace should not have to walk back to
+  // Sable to learn which hour they are missing. `missingReadings` is total, so
+  // the owed list and the count can never contradict each other here.
   const count = drawnCount(state);
+  const owed = missingReadings(state);
   const label = reading.charAt(0).toUpperCase() + reading.slice(1);
+  const head = `Sable's ${label} sheet is in your head (${count} of ${MAP_PHASES.length}).`;
+  // The total is interpolated from the phase table, never written as a literal
+  // four, so the sentence stays true if a fifth reading is ever drawn.
+  const message = owed.length
+    ? `${head} Still owed: ${joinList(owed)}.`
+    : `${head} ${mapsInHandLine(MAP_PHASES.length)}`;
   return {
     changed: true,
     newlySeen: [reading],
-    message: `Sable's ${label} sheet is in your head (${count} of ${MAP_PHASES.length}).`
+    message
   };
 }
 

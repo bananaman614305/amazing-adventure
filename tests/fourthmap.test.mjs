@@ -14,7 +14,8 @@ import {
 import { visitTerrace } from '../src/terrace.js';
 import {
   mapReadingAt, recordMapReading, drawnCount, allReadingsSeen, missingReadings,
-  mapsUnlocked, startMaps, drawMaps, finishMaps, MAP_PHASES, DAWN_WINDOW, MAPS_REWARD
+  mapsUnlocked, startMaps, drawMaps, finishMaps, MAP_PHASES, DAWN_WINDOW, MAPS_REWARD,
+  joinList
 } from '../src/fourthmap.js';
 import { reputation } from '../src/factions.js';
 
@@ -122,6 +123,57 @@ test('a duplicate reading is a no-op with no toast', () => {
   assert.equal(dup.changed, false);
   assert.deepEqual(dup.newlySeen, []);
   assert.equal(drawnCount(state), 1);
+});
+
+test('the recording toast names the readings still owed', () => {
+  const state = started();
+  // Day first: three sheets left, in sheet order, with the list's one "and".
+  const first = recordMapReading(state, 'day', null);
+  assert.equal(
+    first.message,
+    "Sable's Day sheet is in your head (1 of 4). Still owed: dusk, night and dawn."
+  );
+  // Dusk second: the count moves and the owed list shrinks to two, so the pair
+  // of numbers on the line can never disagree with the flags behind them.
+  const second = recordMapReading(state, 'dusk', null);
+  assert.equal(
+    second.message,
+    "Sable's Dusk sheet is in your head (2 of 4). Still owed: night and dawn."
+  );
+  assert.ok(second.message.endsWith('Still owed: night and dawn.'));
+});
+
+test('the final recording toast says all readings are in hand', () => {
+  const state = started();
+  for (const [reading, previous] of [['day', null], ['dusk', null], ['night', null]]) {
+    assert.equal(recordMapReading(state, reading, previous).changed, true, reading);
+  }
+  const last = recordMapReading(state, 'dawn', 'night');
+  assert.equal(last.changed, true);
+  assert.equal(
+    last.message,
+    "Sable's Dawn sheet is in your head (4 of 4). All 4 readings in hand. Bring them to Sable at her table in the plaza."
+  );
+  assert.match(last.message, /4 of 4/);
+  assert.match(last.message, /All 4 readings in hand/);
+  assert.doesNotMatch(last.message, /Still owed/);
+});
+
+test('joinList turns a reading list into prose and is total on junk', () => {
+  assert.equal(joinList([]), '');
+  assert.equal(joinList(['a']), 'a');
+  assert.equal(joinList(['a', 'b']), 'a and b');
+  assert.equal(joinList(['a', 'b', 'c']), 'a, b and c');
+  assert.equal(joinList(['a', 'b', 'c', 'd']), 'a, b, c and d');
+  // The interesting total rule: non-string entries are skipped rather than
+  // stringified, so no line can ever read "Still owed: null".
+  assert.equal(joinList(['a', null, 'b']), 'a and b');
+  assert.equal(joinList([null]), '');
+  // Non-arrays (and junk of every shape) read as an empty list, never throw.
+  for (const junk of [null, undefined, 'a, b', 0, {}, () => {}, Symbol('s')]) {
+    assert.doesNotThrow(() => joinList(junk));
+    assert.equal(joinList(junk), '');
+  }
 });
 
 test('missingReadings and allReadingsSeen agree, in sheet order', () => {
