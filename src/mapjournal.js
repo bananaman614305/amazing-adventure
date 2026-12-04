@@ -22,7 +22,7 @@
 // hand-edited save or a throwing getter degrades to 'none' rather than an
 // exception. Nothing here may emit 'NaN', 'undefined' or 'null'.
 
-import { MAP_PHASES, drawnCount, missingReadings } from './fourthmap.js';
+import { MAP_PHASES, drawnCount, missingReadings, joinList, mapsInHandLine } from './fourthmap.js';
 
 // The only statuses the errand can hold. Anything else a save claims is not a
 // status this journal knows how to describe, so it is treated as 'none'.
@@ -48,14 +48,6 @@ function mapsStatus(state) {
   if (!quests || typeof quests !== 'object') return 'none';
   const status = read(quests, 'maps');
   return typeof status === 'string' && STATUSES.has(status) ? status : 'none';
-}
-
-/** 'a', 'a and b', 'a, b and c', 'a, b, c and d' — the reading list as prose. */
-function joinList(items) {
-  if (items.length === 0) return '';
-  if (items.length === 1) return items[0];
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
 /**
@@ -95,7 +87,7 @@ export function mapsProgressLine(state) {
   const progress = mapsProgress(state);
   if (progress.status !== 'started') return '';
   if (progress.drawn >= progress.total) {
-    return `All ${progress.total} readings in hand. Bring them to Sable at her table in the plaza.`;
+    return mapsInHandLine(progress.total);
   }
   return `${progress.drawn} of ${progress.total} readings in hand. Still owed: ${joinList(progress.missing)}.`;
 }
