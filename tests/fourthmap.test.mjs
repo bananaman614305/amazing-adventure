@@ -253,7 +253,8 @@ test('the act refuses until all four readings are in hand', () => {
   recordMapReading(state, 'dusk', null);
   const early = drawMaps(state);
   assert.equal(early.changed, false, 'two readings is not four');
-  assert.match(early.message, /night, dawn/, 'the refusal names what is owed, in sheet order');
+  // joinList form, so the refusal reads like every other owed list.
+  assert.match(early.message, /night and dawn/, 'the refusal names what is owed, in sheet order, joined like the rest');
   assert.equal(questStatus(state, 'maps'), 'started');
   recordMapReading(state, 'night', null);
   recordMapReading(state, 'dawn', 'night');
