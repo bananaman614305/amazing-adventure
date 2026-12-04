@@ -175,6 +175,50 @@ export function missingReadings(state) {
 }
 
 /**
+ * The flag the one-time terrace hint sets, so it is offered once and never
+ * again. It is deliberately not part of the reachability `stateKey`: the hint
+ * has no gameplay effect, and keying it would explode the proof graph.
+ */
+export const MAP_HINT_FLAG = 'mapHintShown';
+
+/** Whether the one-time terrace hint has already been offered. Total: false on junk. */
+export function mapHintShown(state) {
+  try {
+    const flags = read(state, 'flags');
+    if (!flags || typeof flags !== 'object') return false;
+    return read(flags, MAP_HINT_FLAG) === true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * Offers the one-time terrace hint: sets the flag the first time. Total: a
+ * junk state or a hostile flags table is a no-op that returns false.
+ */
+export function offerMapHint(state) {
+  if (mapHintShown(state)) return false;
+  try {
+    if (!usable(state)) return false;
+    if (!setFlag(state, MAP_HINT_FLAG, true)) return false;
+  } catch (e) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The sentence naming the readings the player still owes, for the terrace
+ * hint. The owed list is read from the same source as the count, so the hint
+ * and the toasts can never disagree about what is missing.
+ */
+export function nextReadingHint(state) {
+  const owed = missingReadings(state);
+  if (owed.length === 0) return mapsInHandLine(MAP_PHASES.length);
+  return `Still owed: ${joinList(owed)}.`;
+}
+
+/**
  * Records one reading. `previous` is the last reading the player stood in
  * (whether or not they were on the terrace); it exists only so dawn can tell a
  * real night-to-day edge from the game's mid-morning boot clock.
