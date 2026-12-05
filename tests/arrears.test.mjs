@@ -229,6 +229,10 @@ test('the paying arrears ending names the pay Wren hands over', () => {
   const text = journalEntries(state).find((e) => e.id === 'arrears').text;
   assert.ok(text.includes('Wren pays you three coins for the errand, and the books still balance.'),
     'the pay ending names the purse and the settled books');
+  // finishArrears removes the receipt before the line renders, so the mark must
+  // be named as filed, not as carried in the pack.
+  assert.ok(text.includes('Wren reads the mark'), 'the mark is named as Wren files it');
+  assert.equal(text.includes('in your pack'), false, 'the receipt is filed, not carried');
   assert.equal(coins(state), before + ARREARS_REWARD, 'the text matches the purse exactly');
   assert.equal(text.includes('forgave'), false, 'the pay ending is not the forgiving text');
 });

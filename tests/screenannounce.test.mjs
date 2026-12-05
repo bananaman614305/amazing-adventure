@@ -11,7 +11,7 @@ import {
   epilogueClosedAnnouncement,
   screenAnnouncement
 } from '../src/screenannounce.js';
-import { createInitialState, QUEST_ORDER, startLanterns, startKey } from '../src/state.js';
+import { createInitialState, QUEST_ORDER, startLanterns, startKey, addPerk } from '../src/state.js';
 import { visitTerrace } from '../src/terrace.js';
 import { startMaps, recordMapReading } from '../src/fourthmap.js';
 import { buildEpilogue } from '../src/epilogue.js';
@@ -118,6 +118,46 @@ test('a state whose quest table throws a getter still yields the fallback', () =
   const hostile = { get quests() { throw new Error('no quests'); } };
   assert.doesNotThrow(() => journalAnnouncement(hostile));
   assert.equal(journalAnnouncement(hostile), JOURNAL_UNREADABLE);
+});
+
+test('the spoken journal names the favours the panel lists', () => {
+  // The panel gained a "Favours" section; a blind player must hear the same
+  // section a sighted player sees, appended after the quest entries.
+  const state = createInitialState();
+  startLanterns(state);
+  addPerk(state, 'oswin_favour', true);
+  const text = journalAnnouncement(state);
+  assert.ok(
+    text.endsWith('Favours: Oswin’s Favour.'),
+    `spoken journal must end with the favours: ${text}`
+  );
+  assert.ok(text.startsWith('Journal. 1 active quest, 0 completed. '), 'the summary still leads');
+});
+
+test('the same journal without favours is byte-identical to before', () => {
+  const state = createInitialState();
+  startLanterns(state);
+  assert.equal(
+    journalAnnouncement(state),
+    'Journal. 1 active quest, 0 completed. The Failing Lantern: Mara says the north lantern is failing. Oswin sells the only oil in the plaza.'
+  );
+  assert.equal(journalAnnouncement(state).includes('Favours'), false);
+});
+
+test('a malformed perk table neither throws nor changes the quest summary', () => {
+  // A throwing `perks` getter must read as "no favours", not take the whole
+  // journal down. Merged with defineProperty so the getter survives the merge
+  // instead of being invoked at setup.
+  const state = createInitialState();
+  startLanterns(state);
+  const baseline = journalAnnouncement(state);
+  Object.defineProperty(state, 'perks', {
+    get() { throw new Error('x'); },
+    configurable: true
+  });
+  assert.doesNotThrow(() => journalAnnouncement(state));
+  assert.equal(journalAnnouncement(state), baseline, 'the quest summary is unchanged');
+  assert.equal(journalAnnouncement(state).includes('Favours'), false);
 });
 
 test('the journal close announcement is the exact sentence', () => {

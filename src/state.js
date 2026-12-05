@@ -84,7 +84,10 @@ export const QUESTS = {
       { id: 'delivered', journal: 'Mara has settled the arrears. Carry her mark back north to Wren in the market lane.' }
     ],
     doneBy: {
-      pay: 'Mara took the lane’s arrears in full and signed for them. Wren’s books balance for the first time in a month. Wren pays you three coins for the errand, and the books still balance.',
+      // The paying ending names Mara's mark as filed, not carried: finishArrears
+      // removes the receipt before journalEntries renders this line, so the only
+      // honest wording is what Wren does with the mark while it is in her hands.
+      pay: 'Mara took the lane’s arrears in full and signed for them. Wren reads the mark, signs it off and files it with the quarter’s papers. Wren’s books balance for the first time in a month. Wren pays you three coins for the errand, and the books still balance.',
       forgive: 'Mara forgave the arrears instead of taking them. Wren has her note, and the Watch will have questions about the shortfall. She still finds three coins for you, and will not hear of anything less.'
     }
   },

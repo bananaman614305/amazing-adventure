@@ -66,6 +66,9 @@ import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
 import { stateChanges } from './statechanges.js';
+// The single wording source for the favours the pack holds and what changed when
+// one flips, so the panel and the live region say the same thing.
+import { PERK_ORDER, PERKS, perkItems, perkName, owedPerks, perkChanges } from './perks.js';
 import { choreAnnouncement } from './choreannounce.js';
 import { phaseAnnouncement } from './phaseannounce.js';
 import { gateAnnouncement, noticeAnnouncement, restAnnouncement } from './interactannounce.js';
@@ -343,6 +346,11 @@ function withAnnouncements(mutate) {
   const coins = coinAnnouncement(before, after);
   if (coins) announce(coins);
   for (const change of stateChanges(before, after)) announce(change.text);
+  // A favour is progression too, so a granted or spent perk is spoken at the
+  // moment it flips, in the module's own words.
+  for (const change of perkChanges(before, after)) {
+    announce(change.text, { urgent: change.kind === 'gain' });
+  }
   return result;
 }
 
@@ -354,7 +362,9 @@ function snapshotForAnnouncements() {
     // Arrays and the reputation table are copied the same way: a mutation that
     // replaces or edits them in place must not be visible to `before`.
     inventory: [...(Array.isArray(state.inventory) ? state.inventory : [])],
-    reputation: { ...(state.reputation || {}) }
+    reputation: { ...(state.reputation || {}) },
+    // A favour change must be visible to the diff, so copy the perk table too.
+    perks: { ...(state.perks || {}) }
   };
 }
 const continueButton = $('continue');
@@ -369,6 +379,7 @@ const tracker = $('quest-tracker');
 const questList = $('quest-list');
 const panel = $('panel');
 const inventoryList = $('inventory-list');
+const favoursList = $('favours-list');
 const journalList = $('journal-list');
 const standingList = $('standing-list');
 const overheardEl = $('overheard');
@@ -895,6 +906,14 @@ function refreshHUD() {
         .map((item) => `<li><span class="item-name">${escapeHtml(item.name)}</span><br>${escapeHtml(item.description)}</li>`)
         .join('')
     : '<li class="muted">Nothing yet.</li>';
+  const favours = perkItems(state);
+  favoursList.innerHTML = favours.length
+    ? favours
+        .map((item) => `<li><span class="item-name">${escapeHtml(item.name)}</span><br>${escapeHtml(item.description)}</li>`)
+        .join('')
+    : '<li class="muted">None yet.</li>';
+  // A browser check can read the count without parsing the prose above.
+  favoursList.dataset.count = String(favours.length);
   journalList.innerHTML = entries.length
     ? entries
         .map((entry) => `<li><span class="journal-title${entry.done ? ' done' : ''}">${escapeHtml(entry.title)}</span><br>${escapeHtml(entry.text)}</li>`)
@@ -2792,6 +2811,16 @@ window.amazingAdventure = {
     LANE_VOUCH_REWARD,
     LANE_VOUCH_FLAG
   },
+  // Round 186: the favour wording itself, exposed so a browser check can compare
+  // the panel against the module rather than a copy.
+  perks: {
+    PERK_ORDER,
+    PERKS,
+    perkItems,
+    perkName,
+    owedPerks,
+    perkChanges
+  },
   // Round 170: the ordering rule itself, so a check can ask the live game why
   // the hint named what it did instead of re-implementing the sort.
   interactOrder: {
@@ -2858,6 +2887,9 @@ window.amazingAdventure = {
   checkMapReadings,
   restOnBench,
   refreshHUD,
+  // The journal toggle itself, so a check opens the panel through the same
+  // handler both keys call rather than by unhiding a node behind the game's back.
+  toggleJournal,
   ambient,
   isDialogueOpen: () => !dialogueEl.hidden,
   resetAmbient,
