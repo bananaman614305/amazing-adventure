@@ -57,6 +57,9 @@ export const REQUIRED_FILES = [
   'src/repair.js',
   'src/workboard.js',
   'src/statechanges.js',
+  // The favours the pack holds and the sentences for granting or spending one,
+  // pure so the panel and the live region cannot drift.
+  'src/perks.js',
   'src/choreannounce.js',
   'src/phaseannounce.js',
   'src/interactannounce.js',
