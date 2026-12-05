@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FACTION_ORDER, itemName, factionName, carriedItems, standingSummary, stateChanges
+  FACTION_ORDER, itemName, factionName, carriedItems, standingSummary, stateChanges, flagChanges
 } from '../src/statechanges.js';
 import { createInitialState } from '../src/state.js';
 
@@ -178,4 +178,69 @@ test('repeated calls are deterministic, fresh and never mutate their inputs', ()
   assert.equal(JSON.stringify(after), afterJson);
   assert.equal(carriedItems(after), 'You carry Coil of Rope, Lantern Oil.');
   assert.equal(standingSummary(after), standingSummary(state([], { keepers: 30 })));
+});
+
+test('each named flag speaks once when it goes false to true', () => {
+  assert.deepEqual(flagChanges({}, { dues_paid: true }), [
+    { kind: 'gain', text: 'Oswin\'s dues are on Wren\'s book now; her ledger opens to you.' }
+  ]);
+  assert.deepEqual(flagChanges({}, { laneEverLit: true }), [
+    { kind: 'gain', text: 'The lane has seen you light it; Oswin will have work for you now.' }
+  ]);
+  assert.deepEqual(flagChanges({}, { seen_terrace: true }), [
+    { kind: 'gain', text: 'Sable\'s map errand is open — you have seen the plaza from the terrace.' }
+  ]);
+});
+
+test('all three flags speak together, in table order, from one diff', () => {
+  const after = { dues_paid: true, laneEverLit: true, seen_terrace: true };
+  assert.deepEqual(flagChanges({}, after), [
+    { kind: 'gain', text: 'Oswin\'s dues are on Wren\'s book now; her ledger opens to you.' },
+    { kind: 'gain', text: 'The lane has seen you light it; Oswin will have work for you now.' },
+    { kind: 'gain', text: 'Sable\'s map errand is open — you have seen the plaza from the terrace.' }
+  ]);
+});
+
+test('a flag that is already true is not a change, and losses are silent', () => {
+  const held = { dues_paid: true, laneEverLit: true, seen_terrace: true };
+  assert.deepEqual(flagChanges(held, held), []);
+  assert.deepEqual(flagChanges({ dues_paid: true }, { dues_paid: false }), []);
+  assert.deepEqual(flagChanges({ laneEverLit: true }, { laneEverLit: false }), []);
+  assert.deepEqual(flagChanges({ dues_paid: false }, { dues_paid: false }), []);
+});
+
+test('only the three named flags speak; other flips are noise, not announcements', () => {
+  assert.deepEqual(flagChanges({}, { brass_key: true, phaseSeen: true }), []);
+  assert.deepEqual(flagChanges({}, { dues_paid: 'yes' }), []);
+  assert.deepEqual(flagChanges({}, { dues_paid: 1 }), []);
+});
+
+test('hostile snapshots yield no changes instead of throwing', () => {
+  const good = { dues_paid: true };
+  for (const bad of [null, undefined, 7, 'flags', [], true, false]) {
+    assert.deepEqual(flagChanges(bad, good), []);
+    assert.deepEqual(flagChanges(good, bad), []);
+  }
+  // A saved or hand-built snapshot can carry a throwing getter; an unreadable
+  // flag is simply unknown on that side, so it cannot crash the diff.
+  const throwing = {};
+  Object.defineProperty(throwing, 'dues_paid', { get() { throw new Error('corrupt save'); } });
+  assert.deepEqual(flagChanges(throwing, good), [
+    { kind: 'gain', text: 'Oswin\'s dues are on Wren\'s book now; her ledger opens to you.' }
+  ]);
+  assert.deepEqual(flagChanges(good, throwing), []);
+  const bothThrowing = {};
+  Object.defineProperty(bothThrowing, 'laneEverLit', { get() { throw new Error('corrupt save'); } });
+  assert.deepEqual(flagChanges(bothThrowing, bothThrowing), []);
+});
+
+test('repeated calls are deterministic and never mutate their inputs', () => {
+  const before = Object.freeze({ dues_paid: false });
+  const after = Object.freeze({ dues_paid: true });
+  const first = flagChanges(before, after);
+  const second = flagChanges(before, after);
+  assert.deepEqual(first, second);
+  assert.notStrictEqual(first, second);
+  assert.equal(JSON.stringify(before), JSON.stringify({ dues_paid: false }));
+  assert.equal(JSON.stringify(after), JSON.stringify({ dues_paid: true }));
 });

@@ -65,7 +65,7 @@ import { WALK_SPEED_EXPORT } from './player.js';
 import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
-import { stateChanges } from './statechanges.js';
+import { stateChanges, flagChanges } from './statechanges.js';
 // The single wording source for the favours the pack holds and what changed when
 // one flips, so the panel and the live region say the same thing.
 import { PERK_ORDER, PERKS, perkItems, perkName, owedPerks, perkChanges } from './perks.js';
@@ -346,6 +346,14 @@ function withAnnouncements(mutate) {
   const coins = coinAnnouncement(before, after);
   if (coins) announce(coins);
   for (const change of stateChanges(before, after)) announce(change.text);
+  // World flags are progression too: a flag that flips true opens content (a
+  // ledger, a night order, a map errand) and must speak at the moment it flips,
+  // in the module's own words. This covers dues_paid, which collectToll sets
+  // inside the dialogue choice that runs under withAnnouncements, with zero
+  // extra call-site code.
+  for (const change of flagChanges(before.flags, after.flags)) {
+    announce(change.text, { urgent: change.kind === 'gain' });
+  }
   // A favour is progression too, so a granted or spent perk is spoken at the
   // moment it flips, in the module's own words.
   for (const change of perkChanges(before, after)) {
@@ -1421,6 +1429,12 @@ function performLaneLighting() {
     cue('pickup');
     announce(result.message);
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
+    // The standing diff speaks the standing change; flagChanges adds what it
+    // leaves out — the world flag that opened Oswin's night work, which
+    // lightLaneLanterns set inside the same call.
+    for (const change of flagChanges(before.flags, snapshotForAnnouncements().flags)) {
+      announce(change.text, { urgent: change.kind === 'gain' });
+    }
     refreshHUD();
     autoSave();
   }
@@ -1599,6 +1613,10 @@ function checkMapReadings() {
 function checkTerraceView() {
   if (seenTerrace(state)) return null;
   if (!onTerrace(player.position.x, player.position.z)) return null;
+  // The flag that records the first view flips inside visitTerrace, and the
+  // flag wording needs a before/after pair, so snapshot the flags here — this
+  // function is the one flip site that does not already snapshot them.
+  const flagsBefore = snapshotForAnnouncements().flags;
   const visited = visitTerrace(state);
   if (visited) {
     const line = 'From up here you can see the whole ring — all four lanterns, the lane, the gate.';
@@ -1606,6 +1624,11 @@ function checkTerraceView() {
     // The toast carries real information and vanishes after three seconds; put
     // the same sentence into the live region so it is not lost.
     announce(line);
+    // The scenic line names what the view shows; flagChanges adds what it
+    // leaves out — the flag that opened Sable's fourth-map errand.
+    for (const change of flagChanges(flagsBefore, snapshotForAnnouncements().flags)) {
+      announce(change.text, { urgent: change.kind === 'gain' });
+    }
     refreshHUD();
     autoSave();
     // Sable's errand and the terrace are made for each other — the chore is to
