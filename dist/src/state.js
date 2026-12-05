@@ -48,7 +48,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Pip wants to hear what the lanterns look like from the north wall at dusk. Stand there when the sky turns.' },
       { id: 'watched', journal: 'You watched the lanterns from the north wall at dusk. Tell Pip.' }
     ],
-    done: 'You told Pip how the lanterns light up the plaza from the wall. Pip has not stopped talking about it.'
+    done: 'You told Pip how the lanterns light up the plaza from the wall. Pip has not stopped talking about it, and hands you her green ribbon — a keepsake of the favour — rather than let you leave without it.'
   },
   ledger: {
     title: 'The Missing Ledger',
@@ -60,7 +60,7 @@ export const QUESTS = {
     ],
     doneBy: {
       name: 'You gave Wren the trader’s name and collected the reward. The lane’s accounts are square with the Watch.',
-      cover: 'You gave Wren the ledger and kept the trader’s name out of it. The lane remembers that.'
+      cover: 'You gave Wren the ledger and kept the trader’s name out of it. The lane remembers that, and Oswin owes you a favour for it.'
     }
   },
   toll: {
@@ -69,11 +69,11 @@ export const QUESTS = {
     steps: [
       { id: 'started', journal: 'Halden says Oswin has not paid the gate toll in weeks. Fetch it, or talk Oswin round.' },
       { id: 'collected', journal: 'You have Oswin’s toll money for the Watch.' },
-      { id: 'waived', journal: 'You talked Halden into waiving the toll. Oswin owes you again.' }
+      { id: 'waived', journal: 'You talked Halden into waiving the toll. Oswin owes you a favour now, and he knows it — call it in at his stall whenever you like.' }
     ],
     doneBy: {
-      collected: 'You paid Oswin’s toll out of your own purse. Halden has the money; Oswin is not grateful.',
-      waived: 'You talked Halden into waiving the toll. Oswin owes you again.'
+      collected: 'You paid Oswin’s toll out of your own purse — five coins gone. Halden has the money, Oswin is not grateful, but the dues are on Wren’s book now, and the toll clerk will not forget who settled them.',
+      waived: 'You talked Halden into waiving the toll. Oswin owes you a favour now, and he knows it — call it in at his stall whenever you like.'
     }
   },
   arrears: {
@@ -396,6 +396,17 @@ export function buyOswinWare(state, itemId) {
 export const KEEPER_PROMISE_REWARD = { coins: 2, factionId: 'keepers', delta: 10 };
 export const TRADER_MARKER_REWARD = { coins: 2, factionId: 'trade', delta: 10 };
 
+/**
+ * Oswin's standing favour. It is a perk rather than an item because the player
+ * never carries a physical token for it: it is the debt Oswin owes for having
+ * his toll waived, or for being covered in Wren's ledger. Until round 185 the
+ * perk was real but unspendable — ambient chatter and the epilogue described a
+ * favour nobody could call in. This reward is what makes those lines true, and
+ * it is deliberately richer than the marker's two coins because the player had
+ * to give something up (standing, or the toll money) to earn it.
+ */
+export const OSWIN_FAVOUR_REWARD = { coins: 3, factionId: 'trade', delta: 10 };
+
 export function redeemKeeperPromise(state) {
   if (!hasItem(state, 'keeper_promise')) return noChange('Mara owes you nothing right now.');
   removeItem(state, 'keeper_promise');
@@ -418,6 +429,26 @@ export function redeemTraderMarker(state) {
     changed: true,
     message: `Oswin honours the marker: +${TRADER_MARKER_REWARD.coins} coins. ${standing.message}`.trim(),
     topic: 'marker_redeemed',
+    opinion: 1
+  };
+}
+
+/**
+ * Calls in the favour Oswin owes: the perk set by waiving his toll or by
+ * covering for him in Wren's ledger. Unlike the marker there is no token to
+ * hand over, so the perk itself is the record — it is cleared here, which is
+ * what makes the reward one-time. A second call is a no-op, not a second
+ * payment, so the favour cannot be farmed even by a hand-edited save.
+ */
+export function redeemOswinFavour(state) {
+  if (!hasPerk(state, 'oswin_favour')) return noChange('Oswin owes you no favour right now.');
+  addPerk(state, 'oswin_favour', false);
+  addCoins(state, OSWIN_FAVOUR_REWARD.coins);
+  const standing = applyStanding(state, { factionId: OSWIN_FAVOUR_REWARD.factionId, delta: OSWIN_FAVOUR_REWARD.delta });
+  return {
+    changed: true,
+    message: `Oswin honours the favour: +${OSWIN_FAVOUR_REWARD.coins} coins. ${standing.message}`.trim(),
+    topic: 'favour_redeemed',
     opinion: 1
   };
 }
