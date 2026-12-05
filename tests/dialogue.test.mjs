@@ -8,8 +8,10 @@ import {
   startCheer, watchLanterns, tellPipAboutLanterns,
   startToll, collectToll, waiveToll, finishToll,
   hasItem, coins, addCoins, startWicks, trimWicks, finishWicks, startTally, walkTally, finishTally,
-  setQuestStep
+  setQuestStep, hasPerk, addPerk, redeemOswinFavour, OSWIN_FAVOUR_REWARD,
+  startNightLight, walkNightLight, finishNightLight, setFlag
 } from '../src/state.js';
+import { reputation } from '../src/factions.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
@@ -539,6 +541,51 @@ test('Oswin offers to honour his marker only while it is held', () => {
   assert.equal(hasItem(state, 'oswin_marker'), false);
   const again = startConversation(state, 'oswin');
   assert.ok(!again.choices.some((c) => /Call in Oswin/.test(c.label)), 'the choice disappears once spent');
+});
+
+test('Oswin offers to honour the standing favour only while it is owed', () => {
+  // Round 185: the toll waiver and the ledger cover both leave Oswin owing a
+  // favour, and the epilogue and ambient chatter describe it as a debt. The
+  // spending action rides beside the marker choice at every node Oswin can be
+  // reached from, so a player holding both is offered both.
+  const state = createInitialState();
+  addPerk(state, 'oswin_favour', true);
+  const beforeCoins = coins(state);
+  const beforeStanding = reputation(state, 'trade');
+  const open = startConversation(state, 'oswin');
+  const callIn = open.choices.find((c) => /Call in Oswin’s favour/.test(c.label));
+  assert.ok(callIn, 'the favour choice appears while the favour is owed: ' + open.choices.map((c) => c.label).join(' | '));
+  assert.ok(callIn.label.includes(`${OSWIN_FAVOUR_REWARD.coins} coins`), 'the label states the coin pay');
+  const result = applyChoice(state, 'oswin', callIn);
+  assert.equal(result.changed, true);
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'the favour is spent');
+  assert.equal(coins(state), beforeCoins + OSWIN_FAVOUR_REWARD.coins, 'it pays the stated coins');
+  assert.equal(reputation(state, 'trade'), beforeStanding + OSWIN_FAVOUR_REWARD.delta, 'it pays the stated standing');
+  const again = startConversation(state, 'oswin');
+  assert.ok(!again.choices.some((c) => /Call in Oswin’s favour/.test(c.label)), 'the choice disappears once spent');
+});
+
+test('the favour choice is offered on the night-order nodes too', () => {
+  // The night order has four gated nodes (lit and dark while started, walked,
+  // done) and the unlock-offer node. The favour must be callable at each one,
+  // exactly where markerChoice is, or a player carrying it into that branch
+  // would have no way to spend it.
+  for (const [label, prepare] of [
+    ['started + lit', (s) => { setFlag(s, 'laneEverLit', true); setFlag(s, 'laneLanternsLit', true); startNightLight(s); }],
+    ['started + dark', (s) => { setFlag(s, 'laneEverLit', true); startNightLight(s); }],
+    ['walked', (s) => { setFlag(s, 'laneEverLit', true); setFlag(s, 'laneLanternsLit', true); startNightLight(s); walkNightLight(s); }],
+    ['done', (s) => { setFlag(s, 'laneEverLit', true); setFlag(s, 'laneLanternsLit', true); startNightLight(s); walkNightLight(s); finishNightLight(s); }],
+    ['unlock offer', (s) => { setFlag(s, 'laneEverLit', true); }]
+  ]) {
+    const state = createInitialState();
+    addPerk(state, 'oswin_favour', true);
+    prepare(state);
+    const open = startConversation(state, 'oswin');
+    assert.ok(
+      open.choices.some((c) => /Call in Oswin’s favour/.test(c.label)),
+      `the favour choice is offered on the ${label} node: ` + open.choices.map((c) => c.label).join(' | ')
+    );
+  }
 });
 
 test('every fourth-map owed list uses the same wording', () => {

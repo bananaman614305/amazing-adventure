@@ -34,17 +34,19 @@ const ROOT = join(HERE, '..');
 
 test('the spine proof still finds no dead ends', () => {
   // The memory fix added real states (memory gates dialogue choices and NPC
-  // tiers), so the cap moves from 200000 to a value that holds ~252k states.
-  const result = findDeadEnds({ maxStates: 400000 });
+  // tiers), and round 185 gives the standing favour its own keyed state (the
+  // perk can be set or spent), so the cap moves from 200000 to a value that
+  // holds ~540k states.
+  const result = findDeadEnds({ maxStates: 1000000 });
   assert.equal(result.truncated, false, 'a capped run proves nothing');
   assert.equal(result.startReachable, true, 'the start state can still reach the ending');
   assert.equal(result.deadEnds.length, 0, `no reachable state should be a dead end; found ${result.deadEnds.length}`);
   // The old explorer found 79380 distinct states. The chore prune must not
   // change the spine graph's size, or the proof is exploring something else.
-  // The memory fix adds states (memory gates dialogue choices), so the pinned
-  // count moves to the post-memory count; this assertion exists to catch any
-  // further silent collapse in the key.
-  assert.equal(result.explored, 275386);
+  // The memory fix and round 185's spendable favour add states, so the pinned
+  // count moves to the measured post-memory count; this assertion exists to
+  // catch any further silent collapse in the key.
+  assert.equal(result.explored, 540554);
 });
 
 test('same-key states must offer the same dialogue choices', () => {
