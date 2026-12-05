@@ -444,6 +444,13 @@ const oswin = {
           label: 'I will owe you one.',
           do: () => ({ ...buyOilWithPromise(state), topic: 'promised_oil', opinion: -1 })
         },
+        // The oil order stays first because it is a transaction already agreed,
+        // but it must not hide a debt Oswin already owes: a player who waived his
+        // toll and then took Mara's quest met him at this node and was offered no
+        // way to call the favour in until the oil was bought. The debts sit after
+        // the oil choices, so the offer order still leads.
+        ...markerChoice(state),
+        ...favourChoice(state),
         { label: 'Never mind.', end: true }
       ]);
     }
