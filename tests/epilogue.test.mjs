@@ -3,7 +3,7 @@
 // different playthroughs do not produce the same text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, QUEST_ORDER, QUESTS } from '../src/state.js';
+import { createInitialState, QUEST_ORDER, QUESTS, hasPerk, addPerk } from '../src/state.js';
 import {
   buildEpilogue, storyComplete, storyProgress, branchLines,
   standingSummary, factionClosers, hasAllOutcomes, sideWorkLines
@@ -83,6 +83,21 @@ test('the opposite branches produce different text', () => {
   const paid = branchLines(finished({ arrears: 'pay' }))[0].text;
   const forgiven = branchLines(finished({ arrears: 'forgive' }))[0].text;
   assert.notEqual(paid, forgiven);
+});
+
+test('the waived-toll line reads on the live favour', () => {
+  // The favour is one-time: spent before the story ends, the ending must not
+  // claim a debt that no longer exists. `finished()` leaves perks empty, so
+  // the default waived line is already the spent form.
+  const spent = branchLines(finished({ toll: 'waived' }))[0].text;
+  assert.match(spent, /paid the favour back grudgingly/);
+  assert.ok(!spent.includes('owes you a favour'), 'the spent ending does not claim a live debt');
+
+  const heldState = finished({ toll: 'waived' });
+  addPerk(heldState, 'oswin_favour', true);
+  assert.equal(hasPerk(heldState, 'oswin_favour'), true);
+  const held = branchLines(heldState)[0].text;
+  assert.match(held, /owes you a favour he will not enjoy repaying/);
 });
 
 test('an unknown outcome is ignored rather than invented', () => {

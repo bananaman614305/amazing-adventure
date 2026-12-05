@@ -7,7 +7,7 @@
 // materially different endings, and the ending never claims something that did
 // not happen.
 
-import { QUEST_ORDER, CHORE_ORDER, QUESTS, questStatus } from './state.js';
+import { QUEST_ORDER, CHORE_ORDER, QUESTS, questStatus, hasPerk } from './state.js';
 import { reputation, tierFor, FACTIONS } from './factions.js';
 
 /** True when every branching quest has a recorded outcome. */
@@ -49,7 +49,17 @@ export function branchLines(state) {
   const lines = [];
   for (const questId of Object.keys(BRANCH_LINES)) {
     const outcome = state.outcomes?.[questId];
-    const text = outcome && BRANCH_LINES[questId]?.[outcome];
+    let text = outcome && BRANCH_LINES[questId]?.[outcome];
+    // The waived toll bought a favour, and the epilogue claims it is still owed
+    // — but the favour is one-time and can be called in before the story ends.
+    // The ending never claims something that did not happen, so once the perk
+    // is gone the line pastes the repayment instead of a debt that no longer
+    // exists.
+    if (questId === 'toll' && outcome === 'waived' && text) {
+      text = hasPerk(state, 'oswin_favour')
+        ? text
+        : 'You talked Halden into waiving the toll. Oswin kept his money and paid the favour back grudgingly.';
+    }
     if (text) lines.push({ questId, outcome, text });
   }
   return lines;

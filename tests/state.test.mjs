@@ -560,3 +560,88 @@ test('the key quest done text names the trader’s marker it grants', () => {
   assert.match(owedText, /trader’s marker/);
   assert.match(owedText, /one favour/);
 });
+
+test('journal: the lanterns done line reads on the live promise, not a stale "in your pack"', () => {
+  // While the Keeper's promise is held the journal keeps the original line.
+  const held = createInitialState();
+  startLanterns(held);
+  buyOilWithCoins(held);
+  deliverOil(held);
+  assert.equal(questStatus(held, 'lanterns'), 'done');
+  assert.equal(hasItem(held, 'keeper_promise'), true);
+  const heldText = journalEntries(held).find((e) => e.id === 'lanterns').text;
+  assert.match(heldText, /her promise is in your pack/);
+  assert.match(heldText, /the Keepers owe you a favour now/);
+
+  // Calling the promise in spends the item but leaves the quest done; the
+  // journal must then say the promise was kept rather than still carried.
+  redeemKeeperPromise(held);
+  assert.equal(hasItem(held, 'keeper_promise'), false);
+  assert.equal(questStatus(held, 'lanterns'), 'done');
+  const spentText = journalEntries(held).find((e) => e.id === 'lanterns').text;
+  assert.match(spentText, /her promise was kept/);
+  assert.match(spentText, /the Keepers’ debt is settled/);
+  assert.ok(!spentText.includes('in your pack'), 'the spent line does not claim a carried promise');
+});
+
+test('journal: the key done line reads on the live marker, not a stale "in your pack"', () => {
+  const held = createInitialState();
+  startKey(held);
+  pickUpKey(held);
+  returnKey(held);
+  assert.equal(hasItem(held, 'oswin_marker'), true);
+  const heldText = journalEntries(held).find((e) => e.id === 'key').text;
+  assert.match(heldText, /the trader’s marker in your pack is good for one favour/);
+
+  redeemTraderMarker(held);
+  assert.equal(hasItem(held, 'oswin_marker'), false);
+  const spentText = journalEntries(held).find((e) => e.id === 'key').text;
+  assert.match(spentText, /the trader’s marker in your pack was good for one favour, and you spent it/);
+  assert.ok(!spentText.includes('is good for one favour'), 'the spent line pastes the marker');
+});
+
+test('journal: the waived-toll done line reads on the live favour', () => {
+  const held = createInitialState();
+  startKey(held); pickUpKey(held); returnKey(held);
+  startToll(held);
+  waiveToll(held, 'warm');
+  finishToll(held);
+  assert.equal(hasPerk(held, 'oswin_favour'), true);
+  const heldText = journalEntries(held).find((e) => e.id === 'toll').text;
+  assert.match(heldText, /Oswin owes you a favour now/);
+
+  redeemOswinFavour(held);
+  assert.equal(hasPerk(held, 'oswin_favour'), false);
+  const spentText = journalEntries(held).find((e) => e.id === 'toll').text;
+  assert.match(spentText, /Oswin owed you a favour for it, and you called it in/);
+  assert.ok(!spentText.includes('owes you a favour'), 'the spent line does not claim a live debt');
+});
+
+test('journal: the covered-ledger done line reads on the live favour', () => {
+  const held = createInitialState();
+  startLedger(held, 'warm');
+  hearLedgerRumour(held);
+  recoverLedger(held);
+  returnLedger(held, 'cover');
+  assert.equal(hasPerk(held, 'oswin_favour'), true);
+  const heldText = journalEntries(held).find((e) => e.id === 'ledger').text;
+  assert.match(heldText, /Oswin owes you a favour for it/);
+
+  redeemOswinFavour(held);
+  assert.equal(hasPerk(held, 'oswin_favour'), false);
+  const spentText = journalEntries(held).find((e) => e.id === 'ledger').text;
+  assert.match(spentText, /the favour it bought you was called in/);
+  assert.ok(!spentText.includes('owes you a favour'), 'the spent line does not claim a live debt');
+});
+
+test('journal: spent-variant conditionals do not touch quests with no consumable grant', () => {
+  // The arrears pay line (round 186) has nothing to spend, so its done text is
+  // the base text either way. Set the state directly: the conditional only
+  // rewrites lanterns/key/toll-waiver/ledger-cover.
+  const state = createInitialState();
+  state.quests.arrears = 'done';
+  state.outcomes.arrears = 'pay';
+  const arrearsText = journalEntries(state).find((e) => e.id === 'arrears').text;
+  assert.ok(QUESTS.arrears.doneBy.pay.includes('files it with the quarter'));
+  assert.equal(arrearsText, QUESTS.arrears.doneBy.pay);
+});
