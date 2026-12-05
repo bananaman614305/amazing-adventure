@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {
   createInitialState, questStatus, setQuestStep, advanceQuest, startLanterns, buyOilWithCoins, buyOilWithPromise, deliverOil, startKey, pickUpKey, returnKey, startCheer, watchLanterns, tellPipAboutLanterns, addCoins, coins, addItem, hasItem, removeItem, inventoryItems, journalEntries, questCounts, remember, memoryFor, serialize, deserialize, createSaveStore, SAVE_KEY, startToll, collectToll, waiveToll, finishToll, startLedger, hearLedgerRumour, recoverLedger, returnLedger, QUEST_ORDER, CHORE_ORDER, QUESTS,
   startWicks, trimWicks, finishWicks, startTally, walkTally, finishTally, getFlag,
-  buyOswinWare, OSWIN_WARES, redeemKeeperPromise, redeemTraderMarker, KEEPER_PROMISE_REWARD, TRADER_MARKER_REWARD
+  buyOswinWare, OSWIN_WARES, redeemKeeperPromise, redeemTraderMarker, redeemOswinFavour, KEEPER_PROMISE_REWARD, TRADER_MARKER_REWARD, OSWIN_FAVOUR_REWARD, hasPerk, addPerk, duesSettleTheBook
 } from '../src/state.js';
 import { reputation } from '../src/factions.js';
 
@@ -376,6 +376,65 @@ test('favours: redeeming without the token is refused', () => {
   const state = createInitialState();
   assert.equal(redeemKeeperPromise(state).changed, false);
   assert.equal(redeemTraderMarker(state).changed, false);
+  assert.equal(redeemOswinFavour(state).changed, false);
+});
+
+// --- Round 185: Oswin's standing favour becomes spendable ------------------
+// The perk set by waiving the toll or by covering in the ledger is now a real,
+// one-time reward: redeemOswinFavour clears the perk, pays its coins and Market
+// standing, and a second call is a no-op.
+
+test('favours: redeeming Oswin’s standing favour pays 3 coins, +10 Market, clears the perk', () => {
+  const state = createInitialState();
+  addPerk(state, 'oswin_favour', true);
+  const beforeCoins = coins(state);
+  const beforeStanding = reputation(state, 'trade');
+  const result = redeemOswinFavour(state);
+  assert.equal(result.changed, true);
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'the perk is spent');
+  assert.equal(coins(state), beforeCoins + OSWIN_FAVOUR_REWARD.coins);
+  assert.equal(reputation(state, 'trade'), beforeStanding + OSWIN_FAVOUR_REWARD.delta);
+  assert.equal(redeemOswinFavour(state).changed, false, 'cannot redeem twice');
+});
+
+test('favours: the standing favour is set by the ledger cover path too', () => {
+  const state = createInitialState();
+  // Walk the ledger to recovered, then cover: cover grants the perk.
+  startLedger(state, 'warm');
+  hearLedgerRumour(state);
+  recoverLedger(state);
+  returnLedger(state, 'cover');
+  assert.equal(hasPerk(state, 'oswin_favour'), true, 'cover grants the perk');
+  const result = redeemOswinFavour(state);
+  assert.equal(result.changed, true);
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'the perk is spent');
+});
+
+test('the toll collected done text names the dues_paid unlock of Wren’s ledger', () => {
+  const state = createInitialState();
+  // startToll needs the key quest done; walk the key first.
+  startKey(state);
+  pickUpKey(state);
+  returnKey(state);
+  startToll(state);
+  const collect = collectToll(state);
+  assert.equal(collect.changed, true, 'collectToll succeeds');
+  assert.equal(getFlag(state, 'dues_paid'), true, 'the dues are on Wren’s book');
+  assert.equal(duesSettleTheBook(state), true, 'the ledger unlock sees the flag');
+  finishToll(state);
+  const text = journalEntries(state).find((e) => e.id === 'toll').text;
+  assert.ok(text.includes('dues are on Wren’s book now'), 'the done text names the dues unlock');
+  assert.ok(text.includes('five coins gone'), 'the done text names the coins paid');
+});
+
+test('the cheer done text names the ribbon it grants', () => {
+  const state = createInitialState();
+  startCheer(state);
+  watchLanterns(state, 'dusk');
+  tellPipAboutLanterns(state);
+  assert.equal(hasItem(state, 'pip_ribbon'), true, 'the ribbon is in the pack');
+  const text = journalEntries(state).find((e) => e.id === 'cheer').text;
+  assert.ok(text.includes('hands you her green ribbon'), 'the done text names the ribbon');
 });
 
 // --- Round 183: the failing lantern done text names the pay ----------------
@@ -433,10 +492,10 @@ test('every quest done text names its reward or is on the audit leave-as-is list
   const entryFor = (id) => ({ id, ...QUESTS[id] });
 
   // Quests on the audit leave-as-is list: nightlight and maps already name
-  // their pay; ledger's name branch says "collected the reward" and its cover
-  // branch pays 0 by design; toll has no coin reward at all; cheer's ribbon is
-  // a narrative keepsake whose beat is in the text.
-  const leaveAsIs = ['nightlight', 'maps', 'ledger', 'toll', 'cheer'];
+  // their pay. Every other quest's closing line must name its reward,
+  // including the favours it grants (round 185 removed ledger/toll/cheer
+  // from the list because their done lines now name them).
+  const leaveAsIs = ['nightlight', 'maps'];
 
   for (const questId of [...QUEST_ORDER, ...CHORE_ORDER]) {
     const quest = entryFor(questId);

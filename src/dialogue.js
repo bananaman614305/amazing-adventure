@@ -54,8 +54,11 @@ import {
   ITEMS,
   redeemKeeperPromise,
   redeemTraderMarker,
+  redeemOswinFavour,
   KEEPER_PROMISE_REWARD,
-  TRADER_MARKER_REWARD
+  TRADER_MARKER_REWARD,
+  OSWIN_FAVOUR_REWARD,
+  hasPerk
 } from './state.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
@@ -212,6 +215,17 @@ const markerChoice = (state) => (hasItem(state, 'oswin_marker') ? [{
   next: () => node('Oswin the Trader', 'Oswin turns the token over in his hand, then sets it aside. “A deal is a deal. Do not ask again — I only give one of these.”')
 }] : []);
 
+// The standing favour is the perk the toll waiver and the ledger cover leave
+// behind. Round 185 gave it a spend action because the journal and the epilogue
+// already described it as a debt: an NPC who says "he owes you a favour" and then
+// has no way to pay it is the same lie the last two rounds were about. It sits
+// beside the marker choice, so a player holding both is offered both.
+const favourChoice = (state) => (hasPerk(state, 'oswin_favour') ? [{
+  label: `Call in Oswin’s favour — ${OSWIN_FAVOUR_REWARD.coins} coins, Market +${OSWIN_FAVOUR_REWARD.delta}`,
+  do: () => redeemOswinFavour(state),
+  next: () => node('Oswin the Trader', 'Oswin winces, but he pays. “There. Now we are square, and I will thank you not to mention it again.”')
+}] : []);
+
 // Oswin's stall has one priced item: a coil of rope. Buying it spends coins and
 // grants a permanent item, with no restock and no dawn reset, so it cannot be
 // farmed into coins or standing. The node is offered wherever the old "What do
@@ -238,7 +252,8 @@ function oswinSellNode(state) {
   return node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.', [
     ...choices,
     ...markerChoice(state),
-        ...debtChoices(state),
+    ...favourChoice(state),
+    ...debtChoices(state),
     end('Leave')
   ]);
 }
@@ -429,6 +444,13 @@ const oswin = {
           label: 'I will owe you one.',
           do: () => ({ ...buyOilWithPromise(state), topic: 'promised_oil', opinion: -1 })
         },
+        // The oil order stays first because it is a transaction already agreed,
+        // but it must not hide a debt Oswin already owes: a player who waived his
+        // toll and then took Mara's quest met him at this node and was offered no
+        // way to call the favour in until the oil was bought. The debts sit after
+        // the oil choices, so the offer order still leads.
+        ...markerChoice(state),
+        ...favourChoice(state),
         { label: 'Never mind.', end: true }
       ]);
     }
@@ -440,6 +462,10 @@ const oswin = {
     if (status === 'oil_bought') {
       return node('Oswin the Trader', 'The oil is yours to carry. You are paying for it one way or another.', [
         ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
+        // A favour earned earlier is still callable here: the carried oil is an
+        // open transaction, but it is not a reason to refuse a debt Oswin owes.
+        ...markerChoice(state),
+        ...favourChoice(state),
         end('Leave')
       ]);
     }
@@ -455,6 +481,7 @@ const oswin = {
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -463,6 +490,7 @@ const oswin = {
       return node('Oswin the Trader', '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”', [
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -471,6 +499,7 @@ const oswin = {
       return node('Oswin the Trader', '“You walked the round and the lane is lit. A deal is a deal.”', [
         nightLightSettleChoice(state),
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -479,6 +508,7 @@ const oswin = {
       return node('Oswin the Trader', `The night trade is good this week. You made it good.${standingGreeting(state, 'oswin')}`, [
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -492,6 +522,7 @@ const oswin = {
         },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -506,6 +537,8 @@ const oswin = {
         [
           ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
           { label: 'What do you sell?', next: () => oswinSellNode(state) },
+          ...markerChoice(state),
+          ...favourChoice(state),
           ...(nightLightUnlocked(state)
             ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
             : []),
@@ -524,6 +557,7 @@ const oswin = {
         { label: 'Ask about Halden.', next: () => node('Oswin the Trader', 'The guard? Lost his gate key again, I hear. Careless man for someone who watches doors.') },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         end('Leave')
       ]
     );
