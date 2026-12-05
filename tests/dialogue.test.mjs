@@ -588,6 +588,26 @@ test('the favour choice is offered on the night-order nodes too', () => {
   }
 });
 
+test('the favour is callable at the oil offer before the lanterns are done', () => {
+  // Round 185 regression. The oil-offer node (lanterns started, oil still owed)
+  // spread neither markerChoice nor favourChoice, so a player who waived the toll
+  // and only then took Mara's quest was offered "Pay 4 coins / I will owe you
+  // one / Never mind" and no way to call in the debt. Nothing gates startLanterns
+  // on the toll, so that order is real play, not a contrived save.
+  const state = createInitialState();
+  addPerk(state, 'oswin_favour', true);
+  assert.equal(startLanterns(state).changed, true);
+  const open = startConversation(state, 'oswin');
+  assert.match(open.text, /oil/i, 'this is the oil-offer node');
+  const callIn = open.choices.find((c) => /Call in Oswin’s favour/.test(c.label));
+  assert.ok(callIn, 'the favour is offered while the oil is still owed: ' + open.choices.map((c) => c.label).join(' | '));
+  assert.equal(applyChoice(state, 'oswin', callIn).changed, true);
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'the oil offer does not block spending the favour');
+  const after = startConversation(state, 'oswin');
+  assert.match(after.text, /oil/i, 'the oil order still stands after the favour is spent');
+  assert.ok(after.choices.some((c) => /I will owe you one/.test(c.label)), 'and the oil choices survive');
+});
+
 test('every fourth-map owed list uses the same wording', () => {
   // Round 181: Sable's reminder and the drawMaps refusal used a bare comma
   // join while the toast, hint and journal used joinList, so the same state
