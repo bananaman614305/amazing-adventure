@@ -959,6 +959,42 @@ export function remember(state, npcId, { topic, opinionDelta = 0 } = {}) {
 
 // --- Views ----------------------------------------------------------------
 
+/**
+ * The done text a journal entry shows, after accounting for rewards that are
+ * spent after the quest is finished. Four quests record a grant in their done
+ * text — the Keeper's promise, the trader's marker, and Oswin's favour (twice)
+ * — but each of those can be called in or collected afterwards, leaving the
+ * quest `done` while the grant is gone. Reporting "in your pack" then would be
+ * the same lie rounds 183-186 removed from the arrears line, so the text reads
+ * on the live state instead: while the item or perk is held the journal keeps
+ * the original sentence, and once it is spent the journal says so in the past
+ * tense rather than claiming a carried thing.
+ */
+function doneText(state, questId, quest, outcome) {
+  const base = (outcome && quest.doneBy?.[outcome]) || quest.done || quest.steps[quest.steps.length - 1].journal;
+  if (questId === 'lanterns') {
+    return hasItem(state, 'keeper_promise')
+      ? base
+      : 'Mara has the oil. The lanterns burn all night without a flicker. Mara presses three coins into your hand, and her promise was kept — you called it in, and the Keepers’ debt is settled.';
+  }
+  if (questId === 'key') {
+    return hasItem(state, 'oswin_marker')
+      ? base
+      : 'Halden has his brass key back, and the north gate stands open. He vouched for you with Oswin — the trader’s marker in your pack was good for one favour, and you spent it.';
+  }
+  if (questId === 'toll' && outcome === 'waived') {
+    return hasPerk(state, 'oswin_favour')
+      ? base
+      : 'You talked Halden into waiving the toll. Oswin owed you a favour for it, and you called it in.';
+  }
+  if (questId === 'ledger' && outcome === 'cover') {
+    return hasPerk(state, 'oswin_favour')
+      ? base
+      : 'You gave Wren the ledger and kept the trader’s name out of it. The lane remembers that, and the favour it bought you was called in.';
+  }
+  return base;
+}
+
 /** The journal view: one entry per started quest, current step text only. */
 export function journalEntries(state) {
   const entries = [];
@@ -971,7 +1007,7 @@ export function journalEntries(state) {
       // Branching quests record which ending was reached; the journal must
       // report that ending, not whichever step happens to be listed last.
       const outcome = state.outcomes?.[questId];
-      text = (outcome && quest.doneBy?.[outcome]) || quest.done || quest.steps[quest.steps.length - 1].journal;
+      text = doneText(state, questId, quest, outcome);
     } else {
       const step = quest.steps.find((s) => s.id === status) || quest.steps[0];
       text = step.journal;
