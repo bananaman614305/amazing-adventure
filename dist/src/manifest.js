@@ -52,6 +52,9 @@ export const REQUIRED_FILES = [
   'src/paper.js',
   'src/idle.js',
   'src/dialogue.js',
+  // Wren's idle small talk as pure data, so her lines key off live world state
+  // and stay testable without a browser; dialogue.js owns when it is offered.
+  'src/wrenidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',
