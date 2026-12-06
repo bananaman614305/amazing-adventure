@@ -1011,6 +1011,15 @@ export function journalEntries(state) {
     } else {
       const step = quest.steps.find((s) => s.id === status) || quest.steps[0];
       text = step.journal;
+      // These two step lines assume something that is true only after the
+      // quest is completed: the toll's owed favour is called in only once
+      // the perk exists, and Mara's mark is only carried until then.
+      if (questId === 'toll' && status === 'waived' && !hasPerk(state, 'oswin_favour')) {
+        text = 'You talked Halden into waiving the toll. Oswin owed you a favour for it, and you called it in.';
+      }
+      if (questId === 'arrears' && status === 'delivered' && !hasItem(state, 'keeper_receipt') && !hasItem(state, 'keeper_note')) {
+        text = 'Mara has settled the arrears. You no longer have her mark — ask her for another.';
+      }
     }
     entries.push({
       id: questId,

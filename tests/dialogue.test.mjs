@@ -9,10 +9,11 @@ import {
   startToll, collectToll, waiveToll, finishToll,
   hasItem, coins, addCoins, startWicks, trimWicks, finishWicks, startTally, walkTally, finishTally,
   setQuestStep, hasPerk, addPerk, redeemOswinFavour, OSWIN_FAVOUR_REWARD,
-  startNightLight, walkNightLight, finishNightLight, setFlag
+  startNightLight, walkNightLight, finishNightLight, setFlag, removeItem
 } from '../src/state.js';
 import { reputation } from '../src/factions.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
+import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
 
@@ -636,4 +637,146 @@ test('every fourth-map owed list uses the same wording', () => {
   // And no bare comma list remains in either sentence.
   assert.ok(!/night, dawn/.test(about.next().text), 'no comma-only list in Sable\'s line');
   assert.ok(!/night, dawn/.test(refusal.message), 'no comma-only list in the refusal');
+});
+
+// --- Pip's idle block (round 189) ----------------------------------------
+//
+// src/pipidle.js is pure and tested on its own, but the wiring that decides
+// *when* its four idle questions are offered lives in dialogue.js. These tests
+// pin that seam: the questions must reach the player on the nodes where Pip has
+// nothing left to push (fresh and done), and must stay out of the two nodes
+// where Pip is mid-errand and should be steering the player forward.
+
+const PIP_IDLE_LABELS = [
+  'Do you still have my ribbon?',
+  'What do you see from the wall?',
+  'What is beyond the gate?',
+  'Does Oswin ever pay you for messages?'
+];
+
+test('Pip\'s fresh node offers the four idle questions alongside the quest hook and Leave', () => {
+  // Before round 189 Pip was the thinnest NPC: a fresh player could start the
+  // dusk errand or ask what Pip does, and nothing else. The idle block now sits
+  // on the same default node, and the original quest-start choice must survive
+  // beside it or the errand would become unreachable.
+  const state = createInitialState();
+  const open = startConversation(state, 'pip');
+  const labels = open.choices.map((c) => c.label);
+
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Pip offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+  assert.ok(labels.includes('What is so special about the lanterns?'),
+    'the quest hook survives the idle block: ' + labels.join(' | '));
+});
+
+test('Pip\'s errand nodes do not offer idle questions while the errand is mid-flight', () => {
+  // Idle chatter on the "go and watch" nodes would bury the one instruction
+  // the player needs to finish the quest, so the block is deliberately absent
+  // from both the started and the watched branch.
+  const started = createInitialState();
+  startCheer(started);
+  const startedLabels = startConversation(started, 'pip').choices.map((c) => c.label);
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(!startedLabels.includes(idle),
+      `started Pip does not offer "${idle}": ` + startedLabels.join(' | '));
+  }
+
+  const watched = createInitialState();
+  startCheer(watched);
+  watchLanterns(watched, 'dusk');
+  const watchedLabels = startConversation(watched, 'pip').choices.map((c) => c.label);
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(!watchedLabels.includes(idle),
+      `watched Pip does not offer "${idle}": ` + watchedLabels.join(' | '));
+  }
+});
+
+test('Pip\'s done node offers the idle questions and opens on the ribbon when it is held', () => {
+  // The done node is where the idle block earns its keep: the errand is over
+  // and Pip has nothing to ask of the player. The opening line must also be
+  // honest about the keepsake -- a ribbon still in the pack is remarked on, one
+  // already given away must not be claimed. The live check is not just the
+  // inventory: Pip's own opinion has to be positive too, and only a real
+  // conversation writes that, so this drives the errand through applyChoice the
+  // way a player would rather than forcing a hand-built state.
+  const state = createInitialState();
+  const fresh = startConversation(state, 'pip');
+  applyChoice(state, 'pip', fresh.choices.find((c) => c.label.includes('special')));
+  watchLanterns(state, 'dusk');
+  const watched = startConversation(state, 'pip');
+  applyChoice(state, 'pip', watched.choices.find((c) => c.label.includes('I did')));
+  assert.equal(hasItem(state, 'pip_ribbon'), true, 'sanity: the errand paid the ribbon');
+
+  const done = startConversation(state, 'pip');
+  const labels = done.choices.map((c) => c.label);
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Pip offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+  assert.match(done.text, /ribbon/i, 'holding the ribbon, Pip remarks on it: ' + done.text);
+
+  // Spend the keepsake and reopen: the same node must stop claiming it.
+  removeItem(state, 'pip_ribbon');
+  const afterSpend = startConversation(state, 'pip');
+  assert.doesNotMatch(afterSpend.text, /ribbon/i,
+    'without the ribbon Pip must not claim it: ' + afterSpend.text);
+});
+
+test('taking Pip\'s ribbon idle choice remembers the topic and answers from the pure module', () => {
+  // applyChoice is the single `remember` site for the whole cast; the idle
+  // wrapper hands it the topic through `do`. This pins that the ribbon choice
+  // writes memory.pip.lastTopic, changes nothing else, and speaks the exact
+  // reply pipIdle() would have produced for the same state -- so the wiring
+  // cannot drift from the pure module it wraps.
+  const state = createInitialState();
+  const open = startConversation(state, 'pip');
+  const ribbon = open.choices.find((c) => c.label === 'Do you still have my ribbon?');
+  assert.ok(ribbon, 'the ribbon question is offered');
+
+  // The pure module's own answer for this exact state, taken by matching topic.
+  const expected = pipIdle(state, () => 0.5).node.choices.find((c) => c.topic === 'ribbon');
+
+  const result = applyChoice(state, 'pip', ribbon);
+  assert.equal(result.changed, false, 'idle small talk changes no quest or item');
+  assert.equal(state.memory.pip.lastTopic, 'ribbon', 'the topic is remembered');
+
+  const reply = ribbon.next();
+  assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
+  assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle\'s ribbon answer');
+});
+
+test('Halden\'s post-waive reply is honest about whether the favour is still owed', () => {
+  // Round 189: the waived-toll reply is the epilogue of the whole faction
+  // dilemma, so it must read the live ledger. Waiving adds the oswin_favour
+  // perk (Oswin still owes you), and walking back to Halden with the favour
+  // unspent tells the truth -- you are "collecting favours". Once it is spent
+  // the same choice must use the past tense. Halden's Watch refusal is gated on
+  // Cold standing, but returning the key lifts the Watch to Warm, so the real
+  // path reaches the waived branch without any hand-forcing.
+  const label = 'Tell Halden the toll is settled.';
+
+  // Favour still held: waiveToll itself grants it, so this is the honest path.
+  const holding = createInitialState();
+  startKey(holding); pickUpKey(holding); returnKey(holding);
+  startToll(holding);
+  waiveToll(holding, 'warm');
+  assert.equal(hasPerk(holding, 'oswin_favour'), true, 'sanity: waiving owes Oswin\'s favour');
+  const heldChoice = startConversation(holding, 'halden').choices.find((c) => c.label === label);
+  assert.ok(heldChoice, 'Halden offers the settled-toll line after the waiver');
+  assert.match(heldChoice.next().text, /collecting favours/,
+    'with the favour unspent Halden says you are collecting favours: ' + heldChoice.next().text);
+
+  // Favour spent: build the same waived state but drop the perk, so the reply
+  // has to fall back to the past tense rather than keep claiming a live debt.
+  const spent = createInitialState();
+  startKey(spent); pickUpKey(spent); returnKey(spent);
+  startToll(spent);
+  setQuestStep(spent, 'toll', 'waived');
+  assert.equal(hasPerk(spent, 'oswin_favour'), false, 'sanity: no favour owed');
+  const spentChoice = startConversation(spent, 'halden').choices.find((c) => c.label === label);
+  assert.ok(spentChoice, 'Halden still offers the settled-toll line with no favour owed');
+  assert.match(spentChoice.next().text, /collected a favour/,
+    'with the favour spent Halden uses the past tense: ' + spentChoice.next().text);
 });

@@ -68,6 +68,7 @@ import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LAN
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { wrenIdle } from './wrenidle.js';
+import { pipIdle } from './pipidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -584,9 +585,10 @@ const pip = {
     }
 
     if (status === 'done') {
-      return node('Pip', mem.opinion > 0 ? 'You still wear my ribbon? Good. It means you keep promises.' : 'The lanterns really do look like that, then. I knew it.', [
+      return node('Pip', mem.opinion > 0 && hasItem(state, 'pip_ribbon') ? 'You still wear my ribbon? Good. It means you keep promises.' : 'The lanterns really do look like that, then. I knew it.', [
         { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
         { label: 'Why not go up and look yourself?', next: () => node('Pip', 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.') },
+        ...idleChoices(pipIdle(state, idleRng(state, 'pip')), 'Pip'),
         end('Leave')
       ]);
     }
@@ -613,6 +615,7 @@ const pip = {
           ])
         },
         { label: 'What do you do around here?', next: () => node('Pip', 'Run messages, mostly. And notice things nobody asks me about.') },
+        ...idleChoices(pipIdle(state, idleRng(state, 'pip')), 'Pip'),
         end('Leave')
       ]
     );
@@ -757,7 +760,9 @@ function tollChoice(state) {
     return {
       label: 'Tell Halden the toll is settled.',
       do: () => ({ ...finishToll(state), topic: 'toll_settled', opinion: 0 }),
-      next: () => node('Halden the Guard', 'Waived and witnessed. You are collecting favours like a trader. Be careful whose.')
+      next: () => node('Halden the Guard', hasPerk(state, 'oswin_favour')
+        ? 'Waived and witnessed. You are collecting favours like a trader. Be careful whose.'
+        : 'Waived and witnessed. You collected a favour like a trader — be careful whose.')
     };
   }
 
@@ -1003,13 +1008,16 @@ const vouchChoice = (state) => (canVouchForYou(state).ok ? [{
 }] : []);
 
 // Deterministic idle variation. `talk()` takes no rng, so the seed is derived
-// from the save (how many times Wren has been spoken to) rather than the clock:
-// two loads of one save show the same line, and each completed idle question
-// moves to the next variant. mulberry32 is inlined because dialogue.js is pure
-// and must not import a rendering module for a helper this small.
-function idleRng(state) {
-  const talks = Number.isFinite(state?.memory?.wren?.talks) ? state.memory.wren.talks : 0;
-  let a = (0x9e3779b9 ^ Math.imul(talks, 2654435761)) >>> 0;
+// from the save (how many times this NPC has been spoken to) rather than the
+// clock: two loads of one save show the same line, and each completed idle
+// question moves to the next variant. mulberry32 is inlined because dialogue.js
+// is pure and must not import a rendering module for a helper this small. The
+// NPC id is part of the seed so Wren's and Pip's idle blocks walk different
+// sequences from the same talk count.
+function idleRng(state, npcId) {
+  const talks = Number.isFinite(state?.memory?.[npcId]?.talks) ? state.memory[npcId].talks : 0;
+  const salt = npcId === 'pip' ? 0x85ebca6b : 0x9e3779b9;
+  let a = (salt ^ Math.imul(talks, 2654435761)) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
@@ -1019,18 +1027,19 @@ function idleRng(state) {
   };
 }
 
-// Wren's idle block (wrenidle.js) as dialogue choices. Each choice records its
-// memory topic through the ordinary `do` path, so `applyChoice` stays the single
-// `remember` site; the reply is a terminal node, like every other one-line
-// answer, so the dialogue walk cannot loop.
-function idleChoices(idle) {
+// An NPC's idle block (wrenidle.js, pipidle.js) as dialogue choices. Each choice
+// records its memory topic through the ordinary `do` path, so `applyChoice`
+// stays the single `remember` site; the reply is a terminal node, like every
+// other one-line answer, so the dialogue walk cannot loop. The speaker is passed
+// in rather than hardcoded now that two NPCs share the wrapper.
+function idleChoices(idle, speaker) {
   return idle.node.choices.map((entry) => ({
     label: entry.label,
     // A full result shape: applyChoice replaces the result with whatever `do`
     // returns, so the topic and the no-op outcome travel together and a caller
     // never has to read through an undefined message.
     do: () => ({ changed: false, message: '', topic: entry.topic }),
-    next: () => node('Wren the Toll Clerk', entry.reply)
+    next: () => node(speaker, entry.reply)
   }));
 }
 
@@ -1188,12 +1197,12 @@ const wren = {
     // the full idle block instead (the survey's thinnest NPC), keeping vouch and
     // Leave. Her opening now reads live state and her last remembered topic, so
     // repeat visits are not the same line every time.
-    const idle = wrenIdle(state, idleRng(state));
+    const idle = wrenIdle(state, idleRng(state, 'wren'));
     return node(
       'Wren the Toll Clerk',
       idle.node.text,
       [
-        ...idleChoices(idle),
+        ...idleChoices(idle, 'Wren the Toll Clerk'),
         ...vouchChoice(state),
         end('Leave')
       ]

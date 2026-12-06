@@ -39,6 +39,11 @@ test('the spine proof still finds no dead ends', () => {
   // holds ~540k states.
   const result = findDeadEnds({ maxStates: 1000000 });
   assert.equal(result.truncated, false, 'a capped run proves nothing');
+  // The cap is 1000000 and the graph is well under it; a silent approach
+  // means growth would first turn into a much slower run rather than a
+  // failure, so require deliberate headroom of at least 100000 states.
+  assert.ok(1000000 - result.explored >= 100000,
+    `the cap has less than 100000 headroom (explored ${result.explored})`);
   assert.equal(result.startReachable, true, 'the start state can still reach the ending');
   assert.equal(result.deadEnds.length, 0, `no reachable state should be a dead end; found ${result.deadEnds.length}`);
   // The old explorer found 79380 distinct states. The chore prune must not

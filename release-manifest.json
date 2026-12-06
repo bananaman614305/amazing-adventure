@@ -42,6 +42,7 @@
     "src/idle.js",
     "src/dialogue.js",
     "src/wrenidle.js",
+    "src/pipidle.js",
     "src/state.js",
     "src/refusal.js",
     "src/repair.js",

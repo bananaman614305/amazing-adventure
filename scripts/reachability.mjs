@@ -195,6 +195,15 @@ function actionsFrom(state) {
     ['collectToll', (t) => S.collectToll(t)],
     ['waiveToll', (t) => S.waiveToll(t, tierFor(reputation(t, 'watch')).id)],
     ['finishToll', (t) => S.finishToll(t)],
+    // Oswin's rope is the only pure coin sink in the game. It is offered inside a
+    // nested stall node, so it never appears among an opening node's choices and
+    // the dialogue enumeration above cannot see it. Leaving it out made the proof
+    // optimistic exactly where it should be pessimistic: without the sink the
+    // explorer can always reach the toll's five coins, so a real player who spends
+    // on rope (three of the starting six) and is then short of the toll would look
+    // impossible. Rope itself is read by no rule, but the coins are keyed, so a
+    // rope-holding state gets its own stateKey.
+    ['buyOswinWare:rope', (t) => S.buyOswinWare(t, 'rope')],
     ['startLedger', (t) => S.startLedger(t, tierFor(reputation(t, 'trade')).id)],
     ['hearRumour', (t) => S.hearLedgerRumour(t)],
     ['recoverLedger', (t) => S.recoverLedger(t)],

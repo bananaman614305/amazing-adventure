@@ -634,6 +634,35 @@ test('journal: the covered-ledger done line reads on the live favour', () => {
   assert.ok(!spentText.includes('owes you a favour'), 'the spent line does not claim a live debt');
 });
 
+test('journal: the waived-toll step reads past tense when the favour has not been called in', () => {
+  // A save with toll='waived' but no oswin_favour perk is the window after
+  // the favour was called in at Oswin's stall but before the player reports
+  // the toll settled to Halden, so the step line must not claim it is still
+  // held (a hand-edited save could reach the same shape).
+  const state = createInitialState();
+  state.quests.toll = 'waived';
+  const entry = journalEntries(state).find((e) => e.id === 'toll');
+  assert.match(entry.text, /Oswin owed you a favour for it, and you called it in/);
+  assert.ok(!entry.text.includes('owes you a favour now'));
+});
+
+test('journal: the arrears delivered step says the mark is not carried while it is gone', () => {
+  // A save with arrears='delivered' but no keeper mark in the pack (a dropped
+  // save, a bug, a hand-edited file) must not tell the player to carry a
+  // thing they do not have.
+  const state = createInitialState();
+  state.quests.arrears = 'delivered';
+  const entry = journalEntries(state).find((e) => e.id === 'arrears');
+  assert.match(entry.text, /You no longer have her mark/);
+  assert.ok(!entry.text.includes('Carry her mark back'));
+  // With the mark back in hand (a re-issued save), the carrying line stands.
+  const held = createInitialState();
+  held.quests.arrears = 'delivered';
+  held.inventory.push('keeper_note');
+  const heldEntry = journalEntries(held).find((e) => e.id === 'arrears');
+  assert.match(heldEntry.text, /Carry her mark back north/);
+});
+
 test('journal: spent-variant conditionals do not touch quests with no consumable grant', () => {
   // The arrears pay line (round 186) has nothing to spend, so its done text is
   // the base text either way. Set the state directly: the conditional only
