@@ -127,7 +127,11 @@ function questIsDone(state, questId) {
 function lastIdleTopic(state) {
   if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.wren)) return null;
   const topic = state.memory.wren.lastTopic;
-  return typeof topic === 'string' && topic in RECALL ? topic : null;
+  // `topic in RECALL` would also accept inherited keys ('constructor',
+  // 'toString', '__proto__'), and then RECALL[recalled] would be a function or an
+  // object instead of a line -- a save with a hand-edited lastTopic could hand
+  // the dialogue a non-string. Only an own key is a real remembered topic.
+  return typeof topic === 'string' && Object.hasOwn(RECALL, topic) ? topic : null;
 }
 
 /**

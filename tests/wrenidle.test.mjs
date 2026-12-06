@@ -202,3 +202,18 @@ test('a malformed memory table is ignored, not fatal', () => {
     assert.ok(!/NaN|undefined/.test(wrenIdle(state, rng()).node.text));
   }
 });
+
+test('inherited object keys are not mistaken for remembered topics', () => {
+  // A hand-edited save could name 'constructor' or '__proto__' as lastTopic. An
+  // `in`-style membership check would accept those (they exist on every object)
+  // and hand the dialogue a function or an Object as the opening line, so only an
+  // own key of the recall bank may count.
+  for (const topic of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    const state = fresh();
+    state.memory.wren = { talks: 1, lastTopic: topic, opinion: 0 };
+    const { node } = wrenIdle(state, rng());
+    assert.equal(typeof node.text, 'string', `${topic} must not replace the line`);
+    assert.doesNotMatch(node.text, /native code|\[object Object\]/);
+    assert.equal(node.text, wrenIdle(fresh(), rng()).node.text, `${topic} reads as nothing remembered`);
+  }
+});
