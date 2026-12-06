@@ -1,0 +1,204 @@
+// Wren's idle small-talk block. Pure, so no browser needed: the node is data and
+// every branch is reachable from a plain state object.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { wrenIdle } from '../src/wrenidle.js';
+import { createInitialState } from '../src/state.js';
+
+/**
+ * The same seeded PRNG the rest of the repo uses. Copied rather than imported so
+ * the test pins the exact draw order the module consumes: two fresh generators
+ * with the same seed must give the module the same sequence.
+ */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const rng = () => mulberry32(0x5eed);
+
+/** A normal save with no idle-relevant facts set. */
+const fresh = () => createInitialState();
+
+/** The first choice whose reply mentions the lane, so tests read the flag. */
+const laneChoice = (result) => result.node.choices.find((c) => c.topic === 'lane_lanterns');
+
+test('the node has Wren’s name, real text and a small set of labelled choices', () => {
+  const { node, changed } = wrenIdle(fresh(), rng());
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Wren the Toll Clerk');
+  assert.equal(typeof node.text, 'string');
+  assert.ok(node.text.length > 10);
+  assert.ok(Array.isArray(node.choices) && node.choices.length >= 3 && node.choices.length <= 5);
+  for (const choice of node.choices) {
+    assert.equal(typeof choice.label, 'string');
+    assert.ok(choice.label.length > 0);
+    assert.equal(typeof choice.reply, 'string');
+    assert.ok(choice.reply.length > 0);
+  }
+});
+
+test('every choice carries a memory topic string', () => {
+  const { node } = wrenIdle(fresh(), rng());
+  const topics = new Set();
+  for (const choice of node.choices) {
+    assert.equal(typeof choice.topic, 'string', 'topic is a string');
+    assert.ok(choice.topic.length > 0, 'topic is non-empty');
+    assert.ok(!topics.has(choice.topic), `topic ${choice.topic} is unique`);
+    topics.add(choice.topic);
+  }
+});
+
+test('determinism: two identical runs produce a byte-identical node', () => {
+  const state = fresh();
+  state.inventory.push('keeper_promise');
+  const a = wrenIdle(state, rng());
+  const b = wrenIdle(state, rng());
+  assert.equal(JSON.stringify(a.node), JSON.stringify(b.node));
+  assert.equal(a.changed, b.changed);
+  // A different seed is allowed to choose a different variant, but must still be
+  // stable for its own seed.
+  const c = wrenIdle(state, mulberry32(1));
+  const d = wrenIdle(state, mulberry32(1));
+  assert.equal(JSON.stringify(c.node), JSON.stringify(d.node));
+});
+
+test('the keeper’s promise in the pack is remarked on', () => {
+  const held = fresh();
+  held.inventory.push('keeper_promise');
+  const withPromise = wrenIdle(held, rng()).node.text;
+  const without = wrenIdle(fresh(), rng()).node.text;
+  assert.match(withPromise, /lane|lantern/i, 'the promise makes her remark on the lit lane');
+  assert.notEqual(withPromise, without);
+  // Both seeded variants must mention the held promise, not just the first.
+  for (const seed of [0, 1, 2, 3]) {
+    assert.match(wrenIdle(held, mulberry32(seed)).node.text, /lane|lantern/i);
+  }
+});
+
+test('Oswin’s debt in perks asks whether he has settled', () => {
+  const owed = fresh();
+  owed.perks.oswin_debt = true;
+  const asked = wrenIdle(owed, rng()).node.text;
+  const plain = wrenIdle(fresh(), rng()).node.text;
+  assert.match(asked, /settled|ledger|Oswin/i);
+  assert.notEqual(asked, plain);
+  // The promise outranks the debt when both are true: the pack is what she sees.
+  owed.inventory.push('keeper_promise');
+  assert.match(wrenIdle(owed, rng()).node.text, /lane|lantern/i);
+});
+
+test('the lane-lanterns answer reads laneEverLit', () => {
+  const dark = fresh();
+  const lit = fresh();
+  lit.flags.laneEverLit = true;
+
+  const darkReply = laneChoice(wrenIdle(dark, rng())).reply;
+  const litReply = laneChoice(wrenIdle(lit, rng())).reply;
+  assert.notEqual(darkReply, litReply, 'the answer changes with the flag');
+  assert.match(litReply, /accounted for|walked the round/i);
+  assert.match(darkReply, /dark|until someone/i);
+});
+
+test('totality: hostile and null inputs never throw and never emit NaN', () => {
+  const hostile = [
+    undefined,
+    null,
+    0,
+    42,
+    'state',
+    [],
+    [1, 2, 3],
+    {},
+    { quests: 'garbage' },
+    { quests: null, perks: null, flags: null, inventory: null },
+    { quests: [], perks: [], flags: [], inventory: 'not-an-array' },
+    { inventory: [null, 7, 'keeper_promise'], perks: { oswin_debt: 'yes' } },
+    { flags: { laneEverLit: 1 }, inventory: ['keeper_promise'] }
+  ];
+  for (const state of hostile) {
+    assert.doesNotThrow(() => wrenIdle(state, rng()));
+    const { node } = wrenIdle(state, rng());
+    assert.equal(node.speaker, 'Wren the Toll Clerk');
+    assert.equal(typeof node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.text), `text is clean: ${node.text}`);
+    for (const choice of node.choices) {
+      assert.equal(typeof choice.label, 'string');
+      assert.equal(typeof choice.topic, 'string');
+      assert.equal(typeof choice.reply, 'string');
+      assert.ok(!/NaN|undefined/.test(choice.reply), `reply is clean: ${choice.reply}`);
+    }
+  }
+  // A non-object state is not an exchange, so nothing should be remembered.
+  assert.equal(wrenIdle(null, rng()).changed, false);
+  assert.equal(wrenIdle(undefined, rng()).changed, false);
+});
+
+test('totality: a null or broken rng yields a deterministic default line', () => {
+  const state = fresh();
+  state.inventory.push('keeper_promise');
+  for (const badRng of [null, undefined, 0, 'rng', () => NaN, () => Infinity, () => { throw new Error('boom'); }]) {
+    const a = wrenIdle(state, badRng);
+    const b = wrenIdle(state, badRng);
+    assert.equal(JSON.stringify(a.node), JSON.stringify(b.node), 'broken rng is deterministic');
+    assert.equal(a.changed, true, 'a usable state is still an exchange');
+    assert.ok(!/NaN/.test(a.node.text));
+  }
+  // All the broken generators collapse to the same first-variant line.
+  const first = wrenIdle(state, null).node.text;
+  assert.equal(wrenIdle(state, () => NaN).node.text, first);
+  assert.equal(wrenIdle(state, () => { throw new Error('boom'); }).node.text, first);
+});
+
+test('a malformed quest table does not break the ledger branch', () => {
+  // A corrupt save can carry anything under quests; the module must treat an
+  // unrecognised table as "not done" rather than throw or leak a bad value.
+  for (const quests of [null, 'done', [], { ledger: 'garbage' }, { ledger: 'done' }]) {
+    const state = fresh();
+    state.quests = quests;
+    assert.doesNotThrow(() => wrenIdle(state, rng()));
+    assert.equal(typeof wrenIdle(state, rng()).node.text, 'string');
+  }
+});
+
+test('she remembers the idle topic you asked about last', () => {
+  // The survey's core gap: Wren read no remembered field. A save whose memory
+  // names the topic must change what she opens with, so the recall is observable.
+  const state = fresh();
+  state.memory.wren = { talks: 1, lastTopic: 'gate_toll', opinion: 0 };
+  const recalled = wrenIdle(state, rng()).node.text;
+  const plain = wrenIdle(fresh(), rng()).node.text;
+  assert.notEqual(recalled, plain, 'the recall changes the opening');
+  assert.match(recalled, /toll pays for|gate, still/i);
+  // The choices are still offered, so the player can ask again or ask something new.
+  assert.ok(wrenIdle(state, rng()).node.choices.length >= 3);
+});
+
+test('the recall is suppressed when the live opening is already that topic', () => {
+  // keeper_promise makes her open on the lane lanterns; a remembered lane_topic
+  // must not then repeat it, or she would say the same thing twice in one breath.
+  const state = fresh();
+  state.inventory.push('keeper_promise');
+  state.memory.wren = { talks: 1, lastTopic: 'lane_lanterns', opinion: 0 };
+  const text = wrenIdle(state, rng()).node.text;
+  assert.doesNotMatch(text, /You asked me about the lane lanterns/,
+    'the live line stands in for the recall');
+  assert.match(text, /lane|lantern/i);
+});
+
+test('a malformed memory table is ignored, not fatal', () => {
+  for (const memory of [null, 'x', [], { wren: 'x' }, { wren: { lastTopic: 42 } }, { wren: { lastTopic: 'nonsense' } }]) {
+    const state = fresh();
+    state.memory = memory;
+    assert.doesNotThrow(() => wrenIdle(state, rng()));
+    assert.equal(typeof wrenIdle(state, rng()).node.text, 'string');
+    assert.ok(!/NaN|undefined/.test(wrenIdle(state, rng()).node.text));
+  }
+});

@@ -41,6 +41,7 @@
     "src/paper.js",
     "src/idle.js",
     "src/dialogue.js",
+    "src/wrenidle.js",
     "src/state.js",
     "src/refusal.js",
     "src/repair.js",

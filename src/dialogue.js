@@ -67,6 +67,7 @@ import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
+import { wrenIdle } from './wrenidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -1001,6 +1002,38 @@ const vouchChoice = (state) => (canVouchForYou(state).ok ? [{
   next: () => wrenAfterVouch(state)
 }] : []);
 
+// Deterministic idle variation. `talk()` takes no rng, so the seed is derived
+// from the save (how many times Wren has been spoken to) rather than the clock:
+// two loads of one save show the same line, and each completed idle question
+// moves to the next variant. mulberry32 is inlined because dialogue.js is pure
+// and must not import a rendering module for a helper this small.
+function idleRng(state) {
+  const talks = Number.isFinite(state?.memory?.wren?.talks) ? state.memory.wren.talks : 0;
+  let a = (0x9e3779b9 ^ Math.imul(talks, 2654435761)) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Wren's idle block (wrenidle.js) as dialogue choices. Each choice records its
+// memory topic through the ordinary `do` path, so `applyChoice` stays the single
+// `remember` site; the reply is a terminal node, like every other one-line
+// answer, so the dialogue walk cannot loop.
+function idleChoices(idle) {
+  return idle.node.choices.map((entry) => ({
+    label: entry.label,
+    // A full result shape: applyChoice replaces the result with whatever `do`
+    // returns, so the topic and the no-op outcome travel together and a caller
+    // never has to read through an undefined message.
+    do: () => ({ changed: false, message: '', topic: entry.topic }),
+    next: () => node('Wren the Toll Clerk', entry.reply)
+  }));
+}
+
 // Wren keeps the toll ledger in the market lane. She is the faction gate: her
 // quest is refused below Warm Market standing, which makes the reputation built
 // in the plaza the thing that opens the lane's story.
@@ -1021,6 +1054,10 @@ const wren = {
           `Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”${greeting}`,
           [
             { label: 'What would earn that trust?', next: () => node('Wren the Toll Clerk', 'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.') },
+            // The refusal used to be one dead-end question. A second, substantive
+            // reply gives a new player something to go on: what the gate is for,
+            // which is the lane's whole reason to exist and the thing her book funds.
+            { label: 'What does the Market trust rest on?', next: () => node('Wren the Toll Clerk', 'Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is just a book that has not been cheated yet.”') },
             ...vouchChoice(state),
             end('Leave')
           ]
@@ -1147,13 +1184,16 @@ const wren = {
       );
     }
 
+    // The tail of Wren's talk used to be one idle question and Leave. Give her
+    // the full idle block instead (the survey's thinnest NPC), keeping vouch and
+    // Leave. Her opening now reads live state and her last remembered topic, so
+    // repeat visits are not the same line every time.
+    const idle = wrenIdle(state, idleRng(state));
     return node(
       'Wren the Toll Clerk',
-      status === 'done'
-        ? 'Wren’s ledger is open at a fresh page, and she is writing in it. “Busy. The lane pays its toll now, one way or another.”'
-        : '“Mind the ledger.”',
+      idle.node.text,
       [
-        { label: 'How are the accounts?', next: () => node('Wren the Toll Clerk', '“Balanced. Do not tell anyone, they might expect it more often.”') },
+        ...idleChoices(idle),
         ...vouchChoice(state),
         end('Leave')
       ]

@@ -40,7 +40,7 @@ The choices inside the node record a memory topic, so Part C can feed
 `remember`. The module owns *what* the idle lines are; it never calls
 `remember` itself (that is `applyChoice`'s single site, dialogue.js:1175).
 
-## Part B — `src/wrenscripts.js`: Wren's ambient script bank
+## Part B — `src/wrenscripts.js`: Wren's ambient script bank (DECIDED: DROP)
 
 Wren appears in zero ambient PAIRS. To let her join the plaza script bank we
 give her a topic the others can talk about with her: the toll book. New pure
@@ -52,6 +52,14 @@ module with one export:
   can be tested without importing the Three-free but quest-coupled ambient
   module. Deterministic — no rng.
 
+**Decision (recorded after reachability was computed):** Part B is dropped.
+Wren is the lane's only NPC: her nearest neighbour is 16–21 m away in every
+phase, far beyond `AMBIENT_RANGE` (4.5), so no pair can ever be near her without
+moving her across the north wall — which would break the faction-gate
+reachability (she is only reachable once the gate is open). The bank had no
+legitimate home, and shipping an unused module is exactly the dead content the
+NPC survey flagged. Part A and Part C still stand.
+
 ## Part C — wiring in `dialogue.js`, `ambient.js`, `main.js`
 
 - `dialogue.js`: the fallback idle node at the end of Wren's `talk` gains the
@@ -59,12 +67,12 @@ module with one export:
   and the `!unlocked` refusal gains one substantive reply ("What does the
   Market trust rest on?") so the dead end opens. The standing greeting and the
   faction-tier suffix are unchanged.
-- `ambient.js`: add Wren to PAIRS as `['wren', 'mara']` and `['oswin',
-  'wren']` (the two NPCs her quests already cross), and merge `wrenScripts()`
-  into SCRIPTS. The lane_lit/lane_dark and toll_* scripts already key off
-  state she owns, so her presence needs no new `scriptKeyFor` branch.
-- `main.js`: no change unless Part C needs a call site for the new idle node —
-  it does not; the idle node is offered by the existing fallback.
+- `ambient.js` and `main.js`: no change. The Wren ambient pairs from the
+  design above were dropped for the same reachability reason as Part B.
+- `dialogue.js` additionally learns that Wren must read a remembered field:
+  the idle tail opens on the recall of the last idle topic the player asked
+  about (the survey's "nothing in her dialogue reads a memory field" gap),
+  through the same `applyChoice`/`remember` path as the rest of the cast.
 
 ## Round-183 audit honesty
 
@@ -75,13 +83,13 @@ the epilogue.
 
 ## Checks
 
-- Unit: `node --test tests/wrenidle.test.mjs tests/wrenscripts.test.mjs` plus
-  the full fast suite. Cover: totality on hostile state, determinism (two
-  identical runs → byte-identical node), the live-state text keys
-  (keeper_promise / oswin_debt / laneEverLit), and the memory topic recorded
-  by each choice.
-- Focused browser `test:round188`: overhear a wren-mara exchange, trigger the
-  idle node from Wren's talk, confirm the refusal reply opens. Screenshot by
-  byte size, poll both announce regions.
+- Unit: `node --test tests/wrenidle.test.mjs` plus the full fast suite. Cover:
+  totality on hostile state, determinism (two identical runs → byte-identical
+  node), the live-state text keys (keeper_promise / oswin_debt / laneEverLit),
+  the memory topic recorded by each choice, and the memory recall of the last
+  idle topic.
+- Focused browser `test:round188`: trigger Wren's idle tail, take an idle
+  question, confirm the next visit opens on the recall; confirm the refusal
+  reply opens. Screenshot by byte size.
 - Full unit suite once, plus the trusted-release browser and mobile checks at
   the committed head.
