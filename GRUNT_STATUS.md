@@ -1,16 +1,22 @@
 ## Current task
 
-Rounds 186–187 are **published**: PR #74 (`grunt/round186-grants-named`, head `4013c2d`), base `grunt/round185-favour-named`. The trusted release `prepare` came back `blocked / release_not_advanced` (the same host gate rounds 180/182/184/185 hit) despite a clean tree and the base branch an ancestor of HEAD, so the PR-only fallback published it. All three host verifications were green at `4013c2d`: tests `1cfca19f` · browser `cddce3d4` · mobile `5cfd7a6f`, each completed exit 0 unchanged.
+**Round 189 (Pip's idle block, honesty fixes, reachability rope sink) is written and the fast unit suites pass, but it is not finished or released.** The focused suites — state, dialogue, pipidle, wrenidle and manifest — are green at 127 tests.
 
-**Round 188 (deepen Wren, the thinnest NPC) is complete and verified on `grunt/round188-wren-named`.** Final scope (smaller than the design — see the decision below): Part A `src/wrenidle.js` (pure idle small talk, keys opening off live state and the last remembered idle topic) + `tests/wrenidle.test.mjs` (12 tests); Part C wiring in `src/dialogue.js` (idle block as the fallback node's choices before vouch/Leave; one substantive reply on the `!unlocked` refusal; idle choice records its topic through `applyChoice`/`remember`). Fast suites 2530/2530, the three slow files pass individually (playthrough 14, reachability 9, preview 10 once dist is rebuilt), focused browser `test:round188` 6/6, screenshot saved (byte size only, no visual inspection claimed), no page errors. Full unit suite hangs only because playthrough/reachability/preview are slow; run them separately.
+The round adds a Pip idle block in a new pure module `src/pipidle.js` with `tests/pipidle.test.mjs`, and makes the dialogue idle path generic for both Wren and Pip, salting `idleRng` per NPC so the two walk different variant sequences. It also carries honesty fixes so journal text and Halden/Pip lines stop claiming a perk or item the player has already spent. It taught the reachability explorer about Oswin's rope purchase (the only coin sink), so the dead-end proof is pessimistic where it should be.
+
+One uncommitted change remains: `scripts/reachability.mjs` now drains its BFS queue with a read cursor instead of `Array.prototype.shift`, which is O(n) rather than O(n²) while preserving the exact exploration order.
+
+**Blocking item:** the post-rope `explored` count has not been re-measured, so `tests/reachability.test.mjs` still pins the old `540554` and will fail until the number is re-pinned. `node scripts/build-preview.mjs` has also not been run this round, and round 189 is not released.
 
 ## Next steps
 
-1. **Commit sources** on `grunt/round188-wren-named` (git status has: src/wrenidle.js, tests/wrenidle.test.mjs, scripts/test-round188.mjs, package.json, src/manifest.js, src/dialogue.js, release-manifest.json, round188-design.md, GRUNT_STATUS.md). Then `node scripts/build-preview.mjs` and commit `dist/` (the preview test requires a clean tree to rebuild).
-2. **Review myself** the way round 187 did: read the actual diffs, confirm totality/determinism/single-remember, then queue host verifications (`grunt-release verify release tests/browser/mobile`) on the committed head and prepare the release (or use the PR-only fallback if `prepare` blocks).
-3. **Fold the dead-content survey verdict into round 189 scoping** (verdict: not worth a cleanup round — one unreachable dialogue branch, one unreachable default, two unused helpers, two unused locals; the real risk is the truncated reachability spine proof, a test gap).
+1. Re-measure the spine proof and re-pin the `explored` count in `tests/reachability.test.mjs`, then run `tests/reachability.test.mjs` and `tests/playthrough.test.mjs` individually.
+2. Run `npm run test:round189` once and confirm 6/6, keeping the saved screenshot.
+3. Commit the cursor change plus the re-pinned test, rebuild `dist/` and commit it, then release round 189 through `grunt-release` and record the verification ids.
 
 ## Decisions this round
 
-- **Part B dropped (unreachable ambient pair).** Wren is the lane's only NPC; her nearest neighbour is 16–21 m away in every phase, far beyond `AMBIENT_RANGE` (4.5). Any pair near her would mean moving her across the north wall, which breaks the faction-gate reachability (she is only reachable once the gate opens). Shipping `src/wrenscripts.js` with no home is exactly the dead content the survey flags, so it and its test were deleted and removed from `src/manifest.js`; `round188-design.md` records the decision.
-- **Memory read added to `src/wrenidle.js`.** The survey's core Wren gap ("nothing in her dialogue reads a memory field") is closed by having the idle opening fall back to the recall of the last idle topic the player asked about (`memory.wren.lastTopic`), suppressed when the live opening is already that topic. This is the memory read `memoryFor(state,'wren')` now actually uses.
+- **Idle path made generic.** Wren's round-188 helper is shared with Pip and salted per NPC, so each keeps its own seeded variant sequence from the same talk count.
+- **Honesty before lore.** Where live state could contradict a line (spent favour, missing arrears mark, ribbon no longer held), the text now matches the state rather than the other way round.
+- **Rope treated as a sink in the proof.** `buyOswinWare` is the only coin sink, so ignoring it made the dead-end proof optimistic; enumerating it is the pessimistic, correct choice.
+- **Queue drained by cursor.** Replacing `shift` with a read cursor keeps exploration order byte-identical while removing the quadratic cost on a ~540k-state graph.
