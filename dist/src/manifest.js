@@ -55,6 +55,8 @@ export const REQUIRED_FILES = [
   // Wren's idle small talk as pure data, so her lines key off live world state
   // and stay testable without a browser; dialogue.js owns when it is offered.
   'src/wrenidle.js',
+  // Pip's idle small talk, mirroring the Wren block (round 189).
+  'src/pipidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',
