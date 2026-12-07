@@ -219,6 +219,24 @@ test('Pip remembers the idle topic you asked about last', () => {
   assert.equal(pipIdle(fresh(), rng()).node.choices.length, 4);
 });
 
+test('a returning player gets a "back again" greeting, and a recall still outranks it', () => {
+  // Talking to Pip writes memory.pip.talks, so a met player is a live fact even
+  // when no item or finished quest is. Without this, the recall was the only
+  // thing that could differ on a return visit, and a plain repeat visit said the
+  // exact first-meeting line again.
+  const met = fresh();
+  met.memory.pip = { talks: 2, lastTopic: null, opinion: 0 };
+  const back = pipIdle(met, rng()).node.text;
+  assert.notEqual(back, pipIdle(fresh(), rng()).node.text,
+    'a met player does not get the first-meeting line');
+  assert.match(back, /back again|You again|come back/i);
+
+  // The greeting is a default, not a live opening: a remembered topic still wins.
+  const recall = fresh();
+  recall.memory.pip = { talks: 2, lastTopic: 'trader', opinion: 0 };
+  assert.match(pipIdle(recall, rng()).node.text, /You asked whether Oswin pays me/);
+});
+
 test('the recall is suppressed when the live opening is already that topic', () => {
   // A held ribbon makes Pip open on the ribbon; a remembered ribbon topic must not
   // then repeat it, or Pip would say the same thing twice in one breath.
@@ -324,11 +342,15 @@ test('a malformed memory table is ignored, not fatal', () => {
     assert.ok(!/NaN|undefined|null/.test(pipIdle(state, rng()).node.text));
   }
   // A memory with an unrecognised topic reads exactly as nothing remembered.
+  // The baseline keeps `talks: 1` because the number of visits is itself a live
+  // fact ("back again"), separate from the topic; only the topic must be inert.
   const nonsense = fresh();
   nonsense.memory.pip = { talks: 1, lastTopic: 'nonsense', opinion: 0 };
+  const backAgain = fresh();
+  backAgain.memory.pip = { talks: 1, lastTopic: null, opinion: 0 };
   assert.equal(
     pipIdle(nonsense, rng()).node.text,
-    pipIdle(fresh(), rng()).node.text
+    pipIdle(backAgain, rng()).node.text
   );
 });
 
@@ -337,7 +359,11 @@ test('inherited object keys are not mistaken for remembered topics', () => {
   // `in`-style membership check would accept those (they exist on every object)
   // and hand the dialogue a function or an Object as the opening line, so only an
   // own key of the recall bank may count.
-  const plain = pipIdle(fresh(), mulberry32(0x5eed)).node.text;
+  // The baseline is a state with the same visit count so the only difference
+  // under test is the (bogus) topic, not the "back again" greeting.
+  const baseline = fresh();
+  baseline.memory.pip = { talks: 1, lastTopic: null, opinion: 0 };
+  const plain = pipIdle(baseline, mulberry32(0x5eed)).node.text;
   for (const topic of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
     const state = fresh();
     state.memory.pip = { talks: 1, lastTopic: topic, opinion: 0 };

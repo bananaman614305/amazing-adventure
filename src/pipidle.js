@@ -77,6 +77,17 @@ const DEFAULT_LINES = [
   'I notice things. Nobody asks me about them, so I have got very good at noticing quietly.'
 ];
 
+// A player Pip has already met gets a different generic line, the way a child
+// greets someone they know. This keeps the fresh-conversation greeting from
+// being repeated word for word on every return visit, and it gives the recall
+// below something to outrank when no live fact does. It is a default, not a
+// live opening: it sets no `liveTopic`, so a remembered subject still wins.
+const BACK_LINES = [
+  'Back again! You never come when there is anything to see.',
+  'You again. Good. I have been collecting things to tell you and nobody else would listen.',
+  'I knew you would come back. People always come back to the lanterns, and I am usually standing here when they do.'
+];
+
 // What Pip says when you come back to the one idle question you asked last. This
 // is the memory read the survey found missing. The recall is keyed off
 // `memory.pip.lastTopic`, which applyChoice writes when an idle choice is taken,
@@ -133,6 +144,13 @@ function holdsPerk(state, perkId) {
 /** Whether a flag is truthy, without trusting the flags’ shape. */
 function flagOn(state, flag) {
   return isObject(state) && isObject(state.flags) && Boolean(state.flags[flag]);
+}
+
+/** Whether the player has talked to Pip before, treating a bad memory as no. */
+function hasTalked(state) {
+  if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.pip)) return false;
+  const talks = state.memory.pip.talks;
+  return Number.isFinite(talks) && talks > 0;
 }
 
 /** Whether a quest is done, treating any malformed table as not-done. */
@@ -242,6 +260,12 @@ export function pipIdle(state, rng) {
   } else if (questIsDone(state, 'key')) {
     opening = pick(GATE_LINES, rng);
     liveTopic = 'gate';
+  } else if (hasTalked(state)) {
+    // Talking to Pip writes `memory.pip.talks`, so this is precisely "a player
+    // Pip has met before". It comes last among live facts because the ribbon and
+    // the two finished quests are things Pip would notice before merely
+    // recognising a face.
+    opening = pick(BACK_LINES, rng);
   } else {
     opening = pick(DEFAULT_LINES, rng);
   }

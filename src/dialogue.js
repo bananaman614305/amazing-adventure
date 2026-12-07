@@ -585,10 +585,15 @@ const pip = {
     }
 
     if (status === 'done') {
-      return node('Pip', mem.opinion > 0 && hasItem(state, 'pip_ribbon') ? 'You still wear my ribbon? Good. It means you keep promises.' : 'The lanterns really do look like that, then. I knew it.', [
+      // The errand is over, so the opening is Pip's idle text: it reads the
+      // keepsake honestly and falls back to the last remembered topic. Round
+      // 189's browser check found this node still speaking a fixed line, which
+      // meant the recall never appeared even though pipIdle produced it.
+      const idle = pipIdle(state, idleRng(state, 'pip'));
+      return node('Pip', idle.node.text, [
         { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
         { label: 'Why not go up and look yourself?', next: () => node('Pip', 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.') },
-        ...idleChoices(pipIdle(state, idleRng(state, 'pip')), 'Pip'),
+        ...idleChoices(idle, 'Pip'),
         end('Leave')
       ]);
     }
@@ -600,11 +605,14 @@ const pip = {
       ]);
     }
 
+    // The opening is pipIdle's: a live fact if there is one (ribbon, a finished
+// errand), else a remembered topic, else Pip's greeting. The idle block owns
+// all three, so the node uses its text rather than a second copy that could
+// drift; the standing greeting is still appended here because it reflects the
+// faction, which the pure module deliberately does not know about.
     return node(
       'Pip',
-      mem.talks > 0
-        ? `Back again! You never come when there is anything to see.${standingGreeting(state, 'pip')}`
-        : `Have you seen the lanterns at dusk? That is the whole reason to live here.${standingGreeting(state, 'pip')}`,
+      `${pipIdle(state, idleRng(state, 'pip')).node.text}${standingGreeting(state, 'pip')}`,
       [
         {
           label: 'What is so special about the lanterns?',
