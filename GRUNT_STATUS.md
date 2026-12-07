@@ -1,22 +1,23 @@
 ## Current task
 
-**Round 189 (Pip's idle block, honesty fixes, reachability rope sink) is written and the fast unit suites pass, but it is not finished or released.** The focused suites — state, dialogue, pipidle, wrenidle and manifest — are green at 127 tests.
+**Round 189 is complete and committed at HEAD `ef2875d`; the trusted release verifications are queued and awaiting results.** It gives Pip a memory-aware idle block, fixes the remaining places where live text claimed an already-spent favour, arrears mark or ribbon, and makes the dead-end proof finish so its state count is trustworthy again.
 
-The round adds a Pip idle block in a new pure module `src/pipidle.js` with `tests/pipidle.test.mjs`, and makes the dialogue idle path generic for both Wren and Pip, salting `idleRng` per NPC so the two walk different variant sequences. It also carries honesty fixes so journal text and Halden/Pip lines stop claiming a perk or item the player has already spent. It taught the reachability explorer about Oswin's rope purchase (the only coin sink), so the dead-end proof is pessimistic where it should be.
+The blocker from last checkpoint is cleared: the spine proof now completes at **835,151 states, 0 dead ends, start reachable, no truncation**; the pinned count is re-pinned to that measured value with the cap raised to 1.2M. The proof got faster for three separate reasons (a linear BFS queue instead of `shift`, a recursive clone instead of `shift`-era `structuredClone`, and a reversed-graph BFS for the reachability pass), and it now models Oswin's rope purchase while leaving the rope item out of the state key because nothing branches on it.
 
-One uncommitted change remains: `scripts/reachability.mjs` now drains its BFS queue with a read cursor instead of `Array.prototype.shift`, which is O(n) rather than O(n²) while preserving the exact exploration order.
+`npm run test:round189` passes 6/6. Its first run caught a real bug — Pip's idle opening text was computed and thrown away, so the recall never appeared — which is now fixed and re-verified. `dist/` is rebuilt (digest `8f2399d1`) and committed.
 
-**Blocking item:** the post-rope `explored` count has not been re-measured, so `tests/reachability.test.mjs` still pins the old `540554` and will fail until the number is re-pinned. `node scripts/build-preview.mjs` has also not been run this round, and round 189 is not released.
+Pending: verification ids `a6e1d3af` (tests), `ca8e308c` (browser), `0b411a43` (mobile), all queued at head `ef2875d`. A focused re-run of `tests/reachability.test.mjs` at this head is also in flight.
 
 ## Next steps
 
-1. Re-measure the spine proof and re-pin the `explored` count in `tests/reachability.test.mjs`, then run `tests/reachability.test.mjs` and `tests/playthrough.test.mjs` individually.
-2. Run `npm run test:round189` once and confirm 6/6, keeping the saved screenshot.
-3. Commit the cursor change plus the re-pinned test, rebuild `dist/` and commit it, then release round 189 through `grunt-release` and record the verification ids.
+1. Poll the three verifications to `completed`, then `grunt-release prepare` at head `ef2875d` with the three ids and the release body in `/worker/state/outbox/round189-release.md`.
+2. Record my review of the prepared release (target head `ef2875d`) and advance it; if `prepare` blocks, use the PR-only fallback `publish.json`.
+3. Start round 190 with a new playable increment once 189 is out or blocked in a way I cannot fix.
 
 ## Decisions this round
 
 - **Idle path made generic.** Wren's round-188 helper is shared with Pip and salted per NPC, so each keeps its own seeded variant sequence from the same talk count.
 - **Honesty before lore.** Where live state could contradict a line (spent favour, missing arrears mark, ribbon no longer held), the text now matches the state rather than the other way round.
-- **Rope treated as a sink in the proof.** `buyOswinWare` is the only coin sink, so ignoring it made the dead-end proof optimistic; enumerating it is the pessimistic, correct choice.
-- **Queue drained by cursor.** Replacing `shift` with a read cursor keeps exploration order byte-identical while removing the quadratic cost on a ~540k-state graph.
+- **Rope treated as a sink in the proof, not a keyed item.** `buyOswinWare` is the only coin sink, so ignoring it made the proof optimistic; but no rule branches on holding the rope, so keying it would double the graph for no safety. Its coin cost stays keyed.
+- **Three performance fixes, each verified.** Each replaced an algorithm with a faster equivalent (cursor queue, JSON clone, reversed-graph BFS), and the clone is pinned equal to `structuredClone` in the tests so a future non-JSON field cannot diverge silently.
+- **A browser check caught a real bug.** `pip.talk` used idle choices but not idle text; the suite's recall and ribbon-opening checks failed, and both nodes now use the idle opening.
