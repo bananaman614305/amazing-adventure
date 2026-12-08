@@ -141,64 +141,82 @@ try {
       && !/Walk up to one of the people/i.test(closedLine.text),
     { ...closedLine, orderProbe: closed });
 
-  // --- 4. E with nothing in reach answers, in the DOM and the live region --
+  // --- 4. E with nothing in reach names the nearest person ------------------
+  // The "nothing close enough" branch (no name) only triggers when EVERY npc is
+  // inside talk range, which cannot happen with six NPCs spread across the map.
+  // The reachable behaviour is the other branch: the missed-use answer names
+  // the NEAREST out-of-range npc. This spot is alone (nearest is Pip at ~10m)
+  // and Pip is NOT first in the npc array, so the answer proves the
+  // nearest-selection rather than array order.
   const missed = await page.evaluate(async () => {
     const a = window.amazingAdventure;
-    const { useMissed } = await import('./src/objective.js');
     const s = JSON.parse(JSON.stringify(a.getState()));
     s.quests = {};
     a.setState(s);
-    // Alone in the lane between gate and lane lanterns, away from every NPC.
-    a.player.placeAt(10, -15, Math.PI, 0);
+    // South lawn, well clear of every routine spot and every interactable.
+    a.player.placeAt(0, -15, Math.PI, 0);
     await new Promise((r) => setTimeout(r, 250));
-    const before = document.querySelectorAll('#toast-stack .toast').length;
-    const seen = (document.getElementById('hint')?.hidden) === true;
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
-    await new Promise((r) => setTimeout(r, 450));
+    const hintHidden = document.getElementById('hint')?.hidden;
+    // Read the live npc list so the expectation is the live nearest, not a copy.
+    const nearest = a.npcs
+      .map((n) => ({ name: n.name, d: Math.hypot(n.group.position.x - 0, n.group.position.z + 15) }))
+      .sort((a2, b) => a2.d - b.d)[0];
+    return { hintHidden, nearestName: nearest.name, nearestD: +nearest.d.toFixed(2) };
+  });
+  await page.keyboard.press('e');
+  await sleep(900);
+  const missedOut = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { useMissed } = window.__r190.objective;
+    // Recompute the nearest from the live npcs for the expected sentence.
+    const nearest = a.npcs
+      .map((n) => ({ name: n.name, d: Math.hypot(n.group.position.x - 0, n.group.position.z + 15) }))
+      .sort((a2, b) => a2.d - b.d)[0];
+    const expected = useMissed({ nearbyName: nearest.name });
     const toasts = [...document.querySelectorAll('#toast-stack .toast')].map((t) => t.textContent);
-    // The live region appends to what the onboarding once said, so the sentence
-    // has to appear inside the recent text, not necessarily at its end.
     return {
-      seen, before, toasts,
-      live: a.srLiveText(),
-      alert: a.srAlertText(),
-      expected: useMissed(),
-      liveHas: a.srLiveText().includes(useMissed()),
-      alertHas: a.srAlertText().includes(useMissed())
+      toasts,
+      expected,
+      namedNearest: toasts.some((t) => t === expected),
+      liveHas: a.srLiveText().includes(expected),
+      alertHas: a.srAlertText().includes(expected)
     };
   });
-  check('E with nothing in reach says so instead of doing nothing',
-    missed.seen === true
-      && missed.toasts.some((t) => t === missed.expected)
-      && (missed.liveHas || missed.alertHas),
-    missed);
+  check('E with nothing in reach names the nearest person instead of doing nothing',
+    missed.hintHidden === true
+      && missedOut.namedNearest
+      && (missedOut.liveHas || missedOut.alertHas),
+    { ...missed, ...missedOut });
 
   // --- 5. E out of talking range names the person -------------------------
   const far = await page.evaluate(async () => {
     const a = window.amazingAdventure;
-    const { useMissed } = await import('./src/objective.js');
     const mara = a.npcs.find((n) => n.id === 'mara');
     // Four metres south of Mara: seen, named by the compass, out of talk range.
     a.player.placeAt(mara.group.position.x, mara.group.position.z + 4, Math.PI, 0);
     await new Promise((r) => setTimeout(r, 300));
-    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
-    await new Promise((r) => setTimeout(r, 450));
+    return { maraName: mara.name };
+  });
+  await page.keyboard.press('e');
+  await sleep(900);
+  const farOut = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { useMissed } = window.__r190.objective;
+    const maraName = a.npcs.find((n) => n.id === 'mara').name;
+    const expected = useMissed({ nearbyName: maraName });
     const toasts = [...document.querySelectorAll('#toast-stack .toast')].map((t) => t.textContent);
-    const expected = useMissed({ nearbyName: mara.name });
     return {
       toasts,
-      live: a.srLiveText(),
-      alert: a.srAlertText(),
-      maraName: mara.name,
       expected,
+      namedMara: toasts.some((t) => t === expected),
       liveHas: a.srLiveText().includes(expected),
       alertHas: a.srAlertText().includes(expected)
     };
   });
   check('E out of range names the nearest person and says to walk closer',
-    far.toasts.some((t) => t === far.expected)
-      && (far.liveHas || far.alertHas),
-    far);
+    farOut.namedMara
+      && (farOut.liveHas || farOut.alertHas),
+    { ...far, ...farOut });
 
   // --- 6. the pure module stays total in the page -------------------------
   const total = await page.evaluate(() => {
