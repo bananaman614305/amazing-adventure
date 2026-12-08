@@ -148,25 +148,29 @@ try {
     const s = JSON.parse(JSON.stringify(a.getState()));
     s.quests = {};
     a.setState(s);
-    // Stand at the fountain's south edge, away from every NPC.
-    a.player.placeAt(0, 6.5, Math.PI, 0);
+    // Alone in the lane between gate and lane lanterns, away from every NPC.
+    a.player.placeAt(10, -15, Math.PI, 0);
     await new Promise((r) => setTimeout(r, 250));
     const before = document.querySelectorAll('#toast-stack .toast').length;
     const seen = (document.getElementById('hint')?.hidden) === true;
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
     await new Promise((r) => setTimeout(r, 450));
     const toasts = [...document.querySelectorAll('#toast-stack .toast')].map((t) => t.textContent);
+    // The live region appends to what the onboarding once said, so the sentence
+    // has to appear inside the recent text, not necessarily at its end.
     return {
       seen, before, toasts,
       live: a.srLiveText(),
       alert: a.srAlertText(),
-      expected: useMissed()
+      expected: useMissed(),
+      liveHas: a.srLiveText().includes(useMissed()),
+      alertHas: a.srAlertText().includes(useMissed())
     };
   });
   check('E with nothing in reach says so instead of doing nothing',
     missed.seen === true
       && missed.toasts.some((t) => t === missed.expected)
-      && (missed.live === missed.expected || missed.alert === missed.expected),
+      && (missed.liveHas || missed.alertHas),
     missed);
 
   // --- 5. E out of talking range names the person -------------------------
@@ -180,17 +184,20 @@ try {
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
     await new Promise((r) => setTimeout(r, 450));
     const toasts = [...document.querySelectorAll('#toast-stack .toast')].map((t) => t.textContent);
+    const expected = useMissed({ nearbyName: mara.name });
     return {
       toasts,
       live: a.srLiveText(),
       alert: a.srAlertText(),
       maraName: mara.name,
-      expected: useMissed({ nearbyName: mara.name })
+      expected,
+      liveHas: a.srLiveText().includes(expected),
+      alertHas: a.srAlertText().includes(expected)
     };
   });
   check('E out of range names the nearest person and says to walk closer',
     far.toasts.some((t) => t === far.expected)
-      && (far.live === far.expected || far.alert === far.expected),
+      && (far.liveHas || far.alertHas),
     far);
 
   // --- 6. the pure module stays total in the page -------------------------
