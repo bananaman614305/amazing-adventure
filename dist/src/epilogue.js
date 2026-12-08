@@ -1,5 +1,5 @@
-// The ending. Seven quests currently just... stop. A player who finishes everything
-// gets silence, which makes the whole thing feel unfinished rather than complete.
+// The ending. This module composes the epilogue from what the player actually did,
+// so that finishing the story does not end in silence but in a deliberate close.
 //
 // The epilogue is deliberately composed from what the player actually did, using
 // the same `outcomes` record the journal uses, plus their standing. There is no
