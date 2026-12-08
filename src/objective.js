@@ -14,11 +14,10 @@
 // no Three.js and no clock reads.
 
 import { QUEST_ORDER, CHORE_ORDER } from './state.js';
-
-/** How to name the interaction control on the device in hand. */
-function useAction(device) {
-  return device === 'touch' ? 'tap Use' : 'press E';
-}
+// The device rule has one owner. Re-imported rather than re-written so the
+// tracker and the use-key answer say "tap Use" on exactly the same devices the
+// keyboard hint says E on.
+import { useAction } from './controlwording.js';
 
 /**
  * The next concrete move for every active quest step, keyed by the step id the
@@ -61,7 +60,7 @@ export const STEP_OBJECTIVES = {
   },
   wicks: {
     started: 'Walk the plaza’s wick round at dusk and trim every lantern.',
-    trimmed: 'Tell Mara, north side of the fountain, that the round is done.'
+    trimmed: 'Tell Mara by the fountain that the round is done.'
   },
   tally: {
     started: 'Step out through the north gate and back so the watch has a tally.',
@@ -76,9 +75,34 @@ export const STEP_OBJECTIVES = {
 /** Every quest id the guidance understands, in spine-then-chores order. */
 const ALL_IDS = [...QUEST_ORDER, ...CHORE_ORDER];
 
-/** An own-property check, so 'constructor' and friends never count as steps. */
+/**
+ * A property read that cannot be sprung by a throwing getter or a revoked
+ * proxy. The header's totality promise is about every argument shape, and an
+ * object with a getter that throws is a shape a caller can hand in; the live
+ * save never contains one, but the promise has to be true rather than nearly
+ * true.
+ */
+function read(source, key) {
+  if (!source || (typeof source !== 'object' && typeof source !== 'function')) return undefined;
+  try {
+    return source[key];
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/**
+ * An own-property check, so 'constructor' and friends never count as steps and
+ * a status inherited from a prototype is not a status this save recorded.
+ * hasOwnProperty itself can throw on a revoked proxy, which is why this is
+ * guarded too.
+ */
 function own(map, key) {
-  return Boolean(map) && Object.prototype.hasOwnProperty.call(map, key);
+  try {
+    return Boolean(map) && Object.prototype.hasOwnProperty.call(map, key);
+  } catch (e) {
+    return false;
+  }
 }
 
 /**
@@ -90,18 +114,22 @@ export function stepObjective(state, questId) {
   const id = typeof questId === 'string' ? questId : '';
   if (!own(STEP_OBJECTIVES, id)) return '';
   const goals = STEP_OBJECTIVES[id];
-  const quests = state && typeof state === 'object' ? state.quests : null;
+  const quests = read(state, 'quests');
   if (!quests || typeof quests !== 'object') return '';
-  const status = quests[id];
+  // Own-property only: a status the save inherited from a prototype is not a
+  // step the game recorded, so it earns no sentence.
+  if (!own(quests, id)) return '';
+  const status = read(quests, id);
   if (typeof status !== 'string' || !own(goals, status)) return '';
   return goals[status];
 }
 
 /** Reads a quest status without letting a hostile save break the HUD render. */
 function statusOf(state, id) {
-  const quests = state && typeof state === 'object' ? state.quests : null;
+  const quests = read(state, 'quests');
   if (!quests || typeof quests !== 'object') return '';
-  const status = quests[id];
+  if (!own(quests, id)) return '';
+  const status = read(quests, id);
   return typeof status === 'string' ? status : '';
 }
 
@@ -129,7 +157,7 @@ export function objectiveLine(state, options = {}) {
   // hand this function either. Reading through a guard keeps the totality
   // promise true for every argument shape, not just the ones a careful caller
   // sends.
-  const device = options && typeof options === 'object' ? options.device : undefined;
+  const device = read(options, 'device');
   if (spineClosed(state) && !anyActive(state)) {
     return `Every errand in the plaza is closed. Walk where you like, or ${useAction(device)} on anyone who catches your eye.`;
   }
@@ -144,8 +172,9 @@ export function objectiveLine(state, options = {}) {
  */
 export function useMissed(options = {}) {
   const source = options && typeof options === 'object' ? options : {};
-  const action = useAction(source.device);
-  const name = typeof source.nearbyName === 'string' ? source.nearbyName.trim() : '';
+  const action = useAction(read(source, 'device'));
+  const raw = read(source, 'nearbyName');
+  const name = typeof raw === 'string' ? raw.trim() : '';
   if (name) return `Too far from ${name}. Walk closer, then ${action}.`;
   return `Nothing close enough to use. Walk up to someone or something, then ${action}.`;
 }

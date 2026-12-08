@@ -49,7 +49,8 @@ test('a known active quest gives the exact summary line', () => {
   startLanterns(state);
   assert.equal(
     journalAnnouncement(state),
-    'Journal. 1 active quest, 0 completed. The Failing Lantern: Mara says the north lantern is failing. Oswin sells the only oil in the plaza.'
+    'Journal. 1 active quest, 0 completed. The Failing Lantern: Mara says the north lantern is failing. Oswin sells the only oil in the plaza. ' +
+    'Next: Ask Oswin at the market stall for the only oil in the plaza.'
   );
 });
 
@@ -104,7 +105,8 @@ test('the journal summary matches the real journal views for a mixed state', () 
   assert.equal(
     journalAnnouncement(state),
     'Journal. 1 active quest, 1 completed. The Failing Lantern: done. ' +
-    'Halden’s Missing Key: Halden dropped the brass gate key near the crates south-east of the fountain.'
+    'Halden’s Missing Key: Halden dropped the brass gate key near the crates south-east of the fountain. ' +
+    'Next: Look for the brass key in the grass by the crates south-east of the fountain.'
   );
 });
 
@@ -139,7 +141,8 @@ test('the same journal without favours is byte-identical to before', () => {
   startLanterns(state);
   assert.equal(
     journalAnnouncement(state),
-    'Journal. 1 active quest, 0 completed. The Failing Lantern: Mara says the north lantern is failing. Oswin sells the only oil in the plaza.'
+    'Journal. 1 active quest, 0 completed. The Failing Lantern: Mara says the north lantern is failing. Oswin sells the only oil in the plaza. ' +
+    'Next: Ask Oswin at the market stall for the only oil in the plaza.'
   );
   assert.equal(journalAnnouncement(state).includes('Favours'), false);
 });
@@ -320,4 +323,33 @@ test('no announcement ever leaks NaN, undefined or null', () => {
       assert.ok(!output.includes(forbidden), `${forbidden} found in ${JSON.stringify(output)}`);
     }
   }
+});
+
+test('the spoken journal carries each open step\'s next move, never a done quest\'s', () => {
+  // The panel prints the objective under every open entry and none under a
+  // finished one; the spoken journal must agree line for line.
+  const state = createInitialState();
+  state.quests.lanterns = 'oil_bought';
+  state.quests.key = 'done';
+  const text = journalAnnouncement(state);
+  assert.ok(text.includes('The Failing Lantern:'), 'the open quest is read');
+  assert.ok(text.includes('Next: Take the oil to Mara by the fountain.'),
+    `open step objective is spoken: ${text}`);
+  assert.equal(text.includes('Halden’s Missing Key: done. Next:'), false,
+    'a done quest carries no next move');
+  // One "Next:" per open entry, never one per done entry.
+  assert.equal((text.match(/Next:/g) || []).length, 1, text);
+});
+
+test('a step whose objective is unknown leaves the journal readable', () => {
+  // A hand-edited save can hold a status the OBJECTIVES table does not know.
+  // stepObjective is total and returns '', so the journal still reads the prose
+  // rather than dropping the whole entry or inventing an instruction.
+  const state = createInitialState();
+  startLanterns(state);
+  state.quests.lanterns = 'halfway-ish';
+  assert.doesNotThrow(() => journalAnnouncement(state));
+  const text = journalAnnouncement(state);
+  assert.ok(text.includes('The Failing Lantern:'), text);
+  assert.equal(text.includes('Next:'), false, text);
 });

@@ -16,6 +16,7 @@ import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
 import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
+import { TERRACE } from '../src/terrain.js';
 
 const npcIds = Object.keys(DIALOGUE);
 
@@ -266,6 +267,44 @@ test('Sable offers terrace reactions once the terrace is seen, even with a quest
   const reply = typeof reaction.next === 'function' ? reaction.next() : reaction.next;
   assert.match(reply.text, /north one/);
   assert.ok(reply.text.length > reaction.label.length, 'the reply is the full line, not the button');
+});
+
+test('Sable sends the player to the real ramp, not the wall', () => {
+  // Round 191: three of Sable's lines used to say the terrace ramp was "on the
+  // west end". terrain.js puts it at x ∈ [-1.9, 1.9] (centred) and z ∈
+  // [-13.2, -8.6] (the plaza end of the terrace wall), so a blind player
+  // following the old sentence would walk into a solid wall. The geometry is
+  // the authority here: assert it first, then hold Sable's words to it.
+  const ramp = TERRACE.ramp;
+  const centred = Math.abs(ramp.minX + ramp.maxX) < 1e-9;
+  const atPlaza = ramp.maxZ > TERRACE.maxZ;
+  assert.ok(centred, `the ramp is centred in x: ${JSON.stringify(ramp)}`);
+  assert.ok(atPlaza, `the ramp is at the plaza (south) end: ${JSON.stringify(TERRACE)}`);
+
+  const lines = [];
+
+  // Branch 1: a quest under way, terrace not yet seen.
+  const busy = createInitialState();
+  startLanterns(busy);
+  const how = startConversation(busy, 'sable').choices.find((c) => /how do i get up/i.test(c.label));
+  assert.ok(how, 'Sable answers how to reach the terrace');
+  lines.push(how.next().text);
+
+  // Branches 2 and 3: the "why four maps" thread, seen and unseen terrace.
+  for (const state of [createInitialState(), (() => { const s = createInitialState(); visitTerrace(s); return s; })()]) {
+    const why = startConversation(state, 'sable').choices.find((c) => /why four maps/i.test(c.label));
+    assert.ok(why, 'Sable explains the four maps');
+    const where = why.next().choices.find((c) => /see all of it at once/i.test(c.label));
+    assert.ok(where, 'the four-maps thread offers the viewpoint');
+    lines.push(where.next().text);
+  }
+
+  assert.equal(lines.length, 3, 'all three terrace-direction lines were collected');
+  for (const line of lines) {
+    assert.doesNotMatch(line, /west end|east end/i, line);
+    assert.match(line, /middle of the terrace wall/i, line);
+    assert.match(line, /plaza side/i, line);
+  }
 });
 
 test('Sable offers the fourth map only after the terrace is reached', () => {

@@ -29,9 +29,14 @@ test('every quest step in the game has exactly one objective sentence', () => {
     }
   }
   // And nothing extra: a step table for a quest that does not exist is dead
-  // wording that no test of the game would ever reach.
+  // wording that no test of the game would ever reach, and a stray step key
+  // under a real quest is a sentence the game can never show.
   for (const id of Object.keys(STEP_OBJECTIVES)) {
     assert.ok(ALL_IDS.includes(id), `${id} is a real quest id`);
+    const realSteps = new Set(QUESTS[id].steps.map((step) => step.id));
+    for (const stepId of Object.keys(STEP_OBJECTIVES[id])) {
+      assert.ok(realSteps.has(stepId), `${id}.${stepId} is a real step`);
+    }
   }
 });
 
@@ -162,6 +167,53 @@ test('useMissed is total on null, junk options and junk names', () => {
     assert.equal(typeof out, 'string');
     assert.ok(!/NaN|undefined|null|\[object Object\]/.test(out), `clean: ${out}`);
   }
+});
+
+test('totality holds against throwing getters and revoked proxies', () => {
+  // The header promises totality for every argument shape, and an object with a
+  // getter that throws is a shape. The live save is sanitised on load, but the
+  // promise is about the function, not about the caller's care.
+  const getterState = {};
+  Object.defineProperty(getterState, 'quests', { get() { throw new Error('boom'); } });
+  const getterOptions = {};
+  Object.defineProperty(getterOptions, 'device', { get() { throw new Error('boom'); } });
+  const getterName = {};
+  Object.defineProperty(getterName, 'nearbyName', { get() { throw new Error('boom'); } });
+  const getterQuests = { quests: {} };
+  Object.defineProperty(getterQuests.quests, 'lanterns', { get() { throw new Error('boom'); } });
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  const cases = [
+    () => objectiveLine(getterState),
+    () => stepObjective(getterState, 'lanterns'),
+    () => stepObjective(getterQuests, 'lanterns'),
+    () => objectiveLine({}, getterOptions),
+    () => useMissed(getterOptions),
+    () => useMissed(getterName),
+    () => objectiveLine(revoked.proxy),
+    () => stepObjective(revoked.proxy, 'lanterns'),
+    () => useMissed(revoked.proxy)
+  ];
+  for (const call of cases) {
+    let out;
+    assert.doesNotThrow(() => { out = call(); }, call.toString());
+    assert.equal(typeof out, 'string');
+    assert.ok(!/NaN|undefined|null|\[object Object\]/.test(out), `clean: ${out}`);
+  }
+});
+
+test('inherited quest statuses are not recorded statuses', () => {
+  // A status on the prototype is not a step the save wrote down. Reading it
+  // would let a junk save look finished (or in progress) with none of the
+  // game's own records behind it, so own-property reads only.
+  const inherited = { lanterns: 'started', key: 'started' };
+  const closedByPrototype = { quests: Object.create(inherited) };
+  assert.equal(stepObjective(closedByPrototype, 'lanterns'), '');
+  assert.match(objectiveLine(closedByPrototype), /Walk up to one of the people/);
+
+  const doneByPrototype = { quests: Object.create(Object.fromEntries(QUEST_ORDER.map((id) => [id, 'done']))) };
+  // Every spine quest "done" on the prototype is not a closed spine.
+  assert.match(objectiveLine(doneByPrototype), /Walk up to one of the people/);
 });
 
 test('determinism: the same inputs give byte-identical sentences', () => {
