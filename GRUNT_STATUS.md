@@ -1,23 +1,25 @@
 ## Current task
 
-**Round 189 is complete and committed at HEAD `ef2875d`; the trusted release verifications are queued and awaiting results.** It gives Pip a memory-aware idle block, fixes the remaining places where live text claimed an already-spent favour, arrears mark or ribbon, and makes the dead-end proof finish so its state count is trustworthy again.
+**Round 190 is implemented, unit-tested and its browser check passes 7/7; the full desktop suite is running.** It makes the quest tracker say what to do next (a per-step objective line in `src/objective.js`) and gives a use key pressed with nothing in reach a spoken answer (`useMissed`) instead of a silent no-op.
 
-The blocker from last checkpoint is cleared: the spine proof now completes at **835,151 states, 0 dead ends, start reachable, no truncation**; the pinned count is re-pinned to that measured value with the cap raised to 1.2M. The proof got faster for three separate reasons (a linear BFS queue instead of `shift`, a recursive clone instead of `shift`-era `structuredClone`, and a reversed-graph BFS for the reachability pass), and it now models Oswin's rope purchase while leaving the rope item out of the state key because nothing branches on it.
+The tracker's empty state now shows a next move instead of "No quests yet": the fresh-start invitation, or the free-play line when the spine is closed. Each open quest carries its own objective sentence under the journal prose. A use key with no interactable in reach names the nearest out-of-range NPC and says to walk closer, so a miss never looks like a broken control. `nearestNPCOutsideTalkRange` returns the NEAREST such NPC, not the first in array order.
 
-`npm run test:round189` passes 6/6. Its first run caught a real bug — Pip's idle opening text was computed and thrown away, so the recall never appeared — which is now fixed and re-verified. `dist/` is rebuilt (digest `8f2399d1`) and committed.
+`npm run test:round190` passes 7/7. Its first runs caught three real issues, all fixed: (1) the tracker never rendered the closed-spine free-play line because a done quest still has entries — fixed by rendering a free-play paragraph when no quest is active; (2) the round's own browser checks dispatched synthetic keydowns that never reach the handler under pointer lock — switched to `page.keyboard.press`; (3) the checks expected the unreachable "nothing close enough" branch, which needs every NPC in talk range — the reachable branch always names the nearest NPC, so the checks assert that.
 
-Pending: verification ids `a6e1d3af` (tests), `ca8e308c` (browser), `0b411a43` (mobile), all queued at head `ef2875d`. A focused re-run of `tests/reachability.test.mjs` at this head is also in flight.
+`dist/` is rebuilt (digest `41bd7acb`) and committed at head `dbb2249`.
+
+Pending: the full desktop browser suite (`npm run test:browser`, in flight), then `npm run test:mobile`, then the release. Round 189's release (verifications `a6e1d3af`/`ca8e308c`/`0b411a43` at `ef2875d`) is still awaiting host review/advance.
 
 ## Next steps
 
-1. Poll the three verifications to `completed`, then `grunt-release prepare` at head `ef2875d` with the three ids and the release body in `/worker/state/outbox/round189-release.md`.
-2. Record my review of the prepared release (target head `ef2875d`) and advance it; if `prepare` blocks, use the PR-only fallback `publish.json`.
-3. Start round 190 with a new playable increment once 189 is out or blocked in a way I cannot fix.
+1. Finish the release for round 189: poll verifications `a6e1d3af`/`ca8e308c`/`0b411a43` to `completed`, `grunt-release prepare` at `ef2875d`, record review, advance (or `publish.json` fallback).
+2. Finish round 190: confirm `npm run test:browser` (in flight) and `npm run test:mobile`, then `grunt-release verify release tests/browser/mobile` at head `dbb2249`, prepare, review, advance.
+3. Then pick round 191's playable increment.
 
 ## Decisions this round
 
-- **Idle path made generic.** Wren's round-188 helper is shared with Pip and salted per NPC, so each keeps its own seeded variant sequence from the same talk count.
-- **Honesty before lore.** Where live state could contradict a line (spent favour, missing arrears mark, ribbon no longer held), the text now matches the state rather than the other way round.
-- **Rope treated as a sink in the proof, not a keyed item.** `buyOswinWare` is the only coin sink, so ignoring it made the proof optimistic; but no rule branches on holding the rope, so keying it would double the graph for no safety. Its coin cost stays keyed.
-- **Three performance fixes, each verified.** Each replaced an algorithm with a faster equivalent (cursor queue, JSON clone, reversed-graph BFS), and the clone is pinned equal to `structuredClone` in the tests so a future non-JSON field cannot diverge silently.
-- **A browser check caught a real bug.** `pip.talk` used idle choices but not idle text; the suite's recall and ribbon-opening checks failed, and both nodes now use the idle opening.
+- **The objective module owns the tracker's sentence, not the journal.** The journal narrates what happened; `src/objective.js` says what to do next. A unit test walks `QUESTS` and fails if any step id lacks a line, so guidance cannot silently go missing.
+- **Use the live NPC list in browser expectations, never a copy.** The round-190 checks recompute the nearest NPC from `api.npcs` inside the page, so the expected sentence cannot drift from the running game.
+- **Totality guards live in the function body, not the parameter list.** A destructured default only covers `undefined`, not `null`; `objectiveLine` and `useMissed` read through a guard so junk of any shape yields the fresh-start line, never a throw.
+- **Honesty before lore, again.** The tracker's objective sentences drop location claims ("at the north gate") that Halden's routine does not keep; the compass already reports his live position, so the sentence names the person and no invented spot.
+- **A browser check caught a real bug.** Pip's idle opening text was computed and thrown away in round 189; in round 190 the closed-spine free-play line was unreachable because a done quest still has entries. Both are fixed and covered.
