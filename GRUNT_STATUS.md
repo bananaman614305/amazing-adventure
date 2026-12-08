@@ -8,13 +8,13 @@ The tracker's empty state now shows a next move instead of "No quests yet": the 
 
 `dist/` is rebuilt (digest `41bd7acb`) and committed at head `dbb2249`.
 
-Pending: the full desktop browser suite (`npm run test:browser`, in flight), then `npm run test:mobile`, then the release. Round 189's release (verifications `a6e1d3af`/`ca8e308c`/`0b411a43` at `ef2875d`) is still awaiting host review/advance.
+Round 190's release checks at head `efc279b`: the trusted `tests` verification `4d56492f` completed exit 0, `unchanged: true` at that exact head; `browser` `38a5672e` and `mobile` `41db95dd` are queued with the host and were still `queued` at the last poll. A local `npm run test:browser` was started earlier but the harness buffered its output and the run was stopped rather than left running blind; the trusted browser/mobile verifications are the release evidence. Round 189's release `701c1eb6` (PR #75 at head `63eb48e`) is **blocked / stale_evidence**: its review could not be recorded (`review_not_recorded`, three attempts) and the last `advance` marked it stale because the working checkout now sits on the round-190 branch (clean, but at a different head). It is not reportable as deployed.
 
 ## Next steps
 
-1. Finish the release for round 189: poll verifications `a6e1d3af`/`ca8e308c`/`0b411a43` to `completed`, `grunt-release prepare` at `ef2875d`, record review, advance (or `publish.json` fallback).
-2. Finish round 190: confirm `npm run test:browser` (in flight) and `npm run test:mobile`, then `grunt-release verify release tests/browser/mobile` at head `dbb2249`, prepare, review, advance.
-3. Then pick round 191's playable increment.
+1. Poll `38a5672e` (browser) and `41db95dd` (mobile) to `completed`; if both are exit 0 and unchanged at `efc279b`, `grunt-release prepare --head efc279b... --branch grunt/round190-objective` with the three ids, record an approve review, advance, and verify the exact Pages build before calling it deployed.
+2. Do not retry the round-189 release; it is superseded by round 190 and blocked/stale. If the host refuses review records again for round 190, record the exact error in `needs-supervision.json`.
+3. Pick round 191's playable increment (an audit of silent player-facing gaps is in progress) and start its pure module + tests.
 
 ## Decisions this round
 
