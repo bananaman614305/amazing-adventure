@@ -150,6 +150,7 @@ export const REQUIRED_FILES = [
   'src/lanedress.js',
   'src/noticeface.js',
   'src/onboard.js',
+  'src/objective.js',
   'src/glb.js',
   'src/glass.js',
   'src/glasshalo.js',

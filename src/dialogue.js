@@ -605,11 +605,11 @@ const pip = {
       ]);
     }
 
-    // The opening is pipIdle's: a live fact if there is one (ribbon, a finished
-// errand), else a remembered topic, else Pip's greeting. The idle block owns
-// all three, so the node uses its text rather than a second copy that could
-// drift; the standing greeting is still appended here because it reflects the
-// faction, which the pure module deliberately does not know about.
+      // The opening is pipIdle's: a live fact if there is one (ribbon, a finished
+      // errand), else a remembered topic, else Pip's greeting. The idle block owns
+      // all three, so the node uses its text rather than a second copy that could
+      // drift; the standing greeting is still appended here because it reflects the
+      // faction, which the pure module deliberately does not know about.
     return node(
       'Pip',
       `${pipIdle(state, idleRng(state, 'pip')).node.text}${standingGreeting(state, 'pip')}`,

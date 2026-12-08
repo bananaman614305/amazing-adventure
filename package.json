@@ -23,7 +23,8 @@
     "test:round186": "node scripts/test-round186.mjs",
     "test:round187": "node scripts/test-round187.mjs",
     "test:round188": "node scripts/test-round188.mjs",
-    "test:round189": "node scripts/test-round189.mjs"
+    "test:round189": "node scripts/test-round189.mjs",
+    "test:round190": "node scripts/test-round190.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^23.11.1"

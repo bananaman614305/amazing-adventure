@@ -211,8 +211,9 @@ function actionsFrom(state) {
     // optimistic exactly where it should be pessimistic: without the sink the
     // explorer can always reach the toll's five coins, so a real player who spends
     // on rope (three of the starting six) and is then short of the toll would look
-    // impossible. Rope itself is read by no rule, but the coins are keyed, so a
-    // rope-holding state gets its own stateKey.
+    // impossible. Rope itself is deliberately left out of the stateKey: no rule
+    // branches on holding it (only a buy-line label and a no-op rebuy read it),
+    // while the coin cost stays keyed through the coin bucket.
     ['buyOswinWare:rope', (t) => S.buyOswinWare(t, 'rope')],
     ['startLedger', (t) => S.startLedger(t, tierFor(reputation(t, 'trade')).id)],
     ['hearRumour', (t) => S.hearLedgerRumour(t)],

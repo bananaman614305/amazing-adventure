@@ -102,6 +102,10 @@ import {
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
 import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
+// The sentence that says what to do next: the tracker's fallback line and the
+// answer to a use key pressed with nothing in reach. Pure, so the live DOM and
+// the spoken live region always read the same words.
+import { stepObjective, objectiveLine, useMissed } from './objective.js';
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
 import { buildManifest } from './manifest.js';
 
@@ -894,16 +898,35 @@ function refreshHUD() {
 
   const entries = appendMapsProgress(journalEntries(state), state);
   const counts = questCounts(state);
+  const device = touchState.active || touchEnabled() ? 'touch' : 'keyboard';
   if (entries.length === 0) {
-    questList.innerHTML = '<p class="empty">No quests yet. Talk to the people in the plaza.</p>';
+    // The tracker used to say "No quests yet", which told the player what is NOT
+    // happening and nothing about what to do. The objective module always has a
+    // sentence: the invitation when no quest is open, or a claim that nothing is
+    // owed once the spine is closed.
+    questList.innerHTML = `<p class="empty">${escapeHtml(objectiveLine(state, { device }))}</p>`;
     tracker.hidden = !started;
   } else {
+    const activeIds = entries.filter((entry) => !entry.done).map((entry) => entry.id);
     questList.innerHTML = entries
-      .map((entry) => `<div class="quest${entry.done ? ' done' : ''}">
+      .map((entry) => {
+        // Each open quest carries the next move under its own prose, so several
+        // threads can be open at once and every one of them still says what to do.
+        // The id comes from the journal entry, so a malformed save cannot make us
+        // name a step that does not exist.
+        const objective = entry.done ? '' : stepObjective(state, entry.id);
+        return `<div class="quest${entry.done ? ' done' : ''}">
         <div class="title">${entry.done ? '✓ ' : '· '}${escapeHtml(entry.title)}</div>
         <div class="text">${escapeHtml(entry.text)}</div>
-      </div>`)
+        ${objective ? `<div class="objective">${escapeHtml(objective)}</div>` : ''}
+      </div>`;
+      })
       .join('');
+    // Nothing open at all: say so in the words of the objective module rather than
+    // leaving a list of finished work with no answer to "what now?".
+    if (activeIds.length === 0) {
+      questList.innerHTML += `<p class="objective">${escapeHtml(objectiveLine(state, { device }))}</p>`;
+    }
     tracker.hidden = !started;
   }
   questList.dataset.active = String(counts.active);
@@ -1543,6 +1566,28 @@ function refreshHint() {
 }
 
 /**
+ * The NPC closest to the player who is not already in talking range, or null
+ * when every NPC is within reach. The missed-use sentence points at someone the
+ * player can actually walk to, and the closest one is the shortest walk, which
+ * is what makes "Walk closer" actionable rather than a wild-goose chase.
+ */
+function nearestNPCOutsideTalkRange() {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const npc of npcs) {
+    const distance = Math.hypot(
+      npc.group.position.x - player.position.x,
+      npc.group.position.z - player.position.z
+    );
+    if (distance >= TALK_RANGE && distance < nearestDistance) {
+      nearest = npc;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
+
+/**
  * World pickups follow quest state. This runs every frame rather than from
  * refreshHint, because refreshHint returns early while a dialogue is open — and
  * a dialogue is exactly what reveals the ledger.
@@ -2002,10 +2047,17 @@ dialogueClose.addEventListener('click', (event) => {
 
 touchInteract.addEventListener('click', (event) => {
   event.preventDefault();
-  if (!nearestInteractable) return;
-  nearestInteractable.run();
-  refreshHint();
-  refreshTouchInteract();
+  if (nearestInteractable) {
+    nearestInteractable.run();
+    refreshHint();
+    refreshTouchInteract();
+  } else {
+    // The touch counterpart of the keyboard branch: tap Use with nothing in
+    // reach answers instead of doing nothing.
+    const nearby = nearestNPCOutsideTalkRange();
+    toastAndSpeak(useMissed({ nearbyName: nearby?.name, device: 'touch' }), useMissed({ nearbyName: nearby?.name, device: 'touch' }));
+    refreshTouchInteract();
+  }
 });
 
 // The phone equivalents of C, L and G. Without these the accessibility work of
@@ -2158,6 +2210,11 @@ document.addEventListener('keydown', (event) => {
       nearestInteractable.run();
       refreshHint();
       event.preventDefault();
+    } else {
+      // A use key with nothing in reach was a silent no-op. Say what to do next:
+      // walk closer to the person the compass names, or walk up to anyone.
+      const nearby = nearestNPCOutsideTalkRange();
+      toastAndSpeak(useMissed({ nearbyName: nearby?.name, device: 'keyboard' }), useMissed({ nearbyName: nearby?.name, device: 'keyboard' }));
     }
     return;
   }
@@ -2965,11 +3022,18 @@ window.amazingAdventure = {
     enter: beginTouchMode,
     pause: showTouchPause,
     interact: () => {
-      if (!nearestInteractable) return false;
-      nearestInteractable.run();
-      refreshHint();
+      if (nearestInteractable) {
+        nearestInteractable.run();
+        refreshHint();
+        refreshTouchInteract();
+        return true;
+      }
+      // Programmatic interact with nothing in reach speaks the same sentence a
+      // tap would have, so a screen-reader user hears the answer either way.
+      const nearby = nearestNPCOutsideTalkRange();
+      toastAndSpeak(useMissed({ nearbyName: nearby?.name, device: 'touch' }), useMissed({ nearbyName: nearby?.name, device: 'touch' }));
       refreshTouchInteract();
-      return true;
+      return false;
     },
     get interactLabel() { return touchInteract.hidden ? null : touchInteract.textContent; },
     /** Recomputes what the thumb button offers right now.

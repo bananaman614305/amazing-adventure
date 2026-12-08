@@ -92,8 +92,8 @@ P for adaptive resolution and Esc to pause. At a bench, E rests until the next
 hour. Set `PORT` to use a different port. The server binds loopback only.
 
 No install or build step is needed to play; Three.js is pinned in the import map
-and loads from a CDN. The test suites need `npm install` for `puppeteer-core`
-(dev-only) and use the host Chrome via `CHROME_PATH`.
+and served from the vendored copy in `vendor/`. The test suites need `npm install`
+for `puppeteer-core` (dev-only) and use the host Chrome via `CHROME_PATH`.
 
 ```
 npm test          # pure logic tests (no browser)
