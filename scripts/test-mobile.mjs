@@ -616,10 +616,12 @@ async function playSession(browser, server, profile) {
   // Starting by tapping the overlay background (not the button) must also work.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForBoot(page);
-  const overlayRect = await page.evaluate(() => {
-    const card = document.querySelector('#overlay .card').getBoundingClientRect();
-    return { x: card.x + card.width / 2, y: card.y - 30 };
-  });
+  // Aim at the overlay's own background, not 30px above the card: on a short
+  // landscape phone or a small SE the card sits within ~24px of the top, so a
+  // point above it is off-screen (elementFromPoint returns null) and the tap
+  // reaches nothing. The left edge, mid-height, is overlay background on every
+  // viewport the suite covers.
+  const overlayRect = await page.evaluate(() => ({ x: 8, y: window.innerHeight / 2 }));
   await tap(overlayRect.x, overlayRect.y);
   await wait(700);
   const overlayStart = await page.evaluate(() => ({
