@@ -91,7 +91,7 @@ import {
 import { canVouchForYou, vouchReached, wrenVouchesForYou, LANE_VOUCH_REWARD, LANE_VOUCH_FLAG } from './lanevouch.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
-import { helpForMode } from './helptext.js';
+import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
@@ -406,6 +406,7 @@ const dialogueName = $('dialogue-name');
 const dialogueRole = $('dialogue-role');
 const dialogueLine = $('dialogue-line');
 const dialogueChoices = $('dialogue-choices');
+const dialogueFoot = $('dialogue-foot');
 const dialogueClose = $('dialogue-close');
 const touchRoot = $('touch');
 const stickZone = $('stick-zone');
@@ -1167,6 +1168,36 @@ function renderNode() {
     dialogueChoices.appendChild(button);
   });
   highlightChoice();
+  renderDialogueFoot(choices.length);
+}
+
+/**
+ * The dialogue panel's key footnote, from the pure module so it names the
+ * digits this node really has. It used to be a static "1–5 pick" in index.html
+ * while the handler takes Digit[1-9] and a full-purse node offers six options,
+ * so a live key went unadvertised. On touch it is empty: the choices are
+ * tapped and #dialogue-close is the way out, which the sheet CSS already
+ * assumes by hiding the footnote on a coarse pointer.
+ */
+function renderDialogueFoot(choiceCount) {
+  if (!dialogueFoot) return;
+  // The device, not "touch mode is currently entered": a phone player who has
+  // entered touch mode and then opened a conversation still has no keyboard,
+  // while a desktop test that force-toggles touch mode off has one. Reading the
+  // capability also keeps a stale `touchState.active` from hiding the keyboard
+  // footnote on the next desktop dialogue.
+  const device = touchEnabled() ? 'touch' : 'keyboard';
+  const line = dialogueKeyLine({ device, choiceCount });
+  // Clear before the early return. Leaving the previous node's keyboard words
+  // in a hidden element is invisible, but they stay in the accessibility tree
+  // of anything that ignores `display: none`, and the next test or screen
+  // reader would read a footnote that does not belong to the open node.
+  dialogueFoot.textContent = '';
+  dialogueFoot.hidden = line === '';
+  if (!line) return;
+  // The keys are separated by a middot in the module; spaced the same way the
+  // old static footnote was, so it reads as one short row of instructions.
+  dialogueFoot.innerHTML = escapeHtml(line).replace(/ · /g, ' &nbsp;·&nbsp; ');
 }
 
 /** Marks the keyboard-selected choice and scrolls it into view. */
@@ -1376,7 +1407,7 @@ function interactables() {
     list.push({
       kind: 'bench',
       distance: benchDistance,
-      label: 'rest until the next hour',
+      label: restLabel(clockSeconds),
       run: () => restOnBench()
     });
   }
@@ -2997,6 +3028,17 @@ window.amazingAdventure = {
   renderAmbient,
   advanceAmbient,
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
+  // The dialogue footnote as rendered, so a browser check can hold the visible
+  // keys to the module's answer and to the node's real choice count.
+  dialogueFoot: () => {
+    try {
+      return {
+        hidden: dialogueFoot?.hidden ?? true,
+        text: dialogueFoot?.textContent?.trim() ?? '',
+        choices: activeNode?.choices?.length ?? 0
+      };
+    } catch { return { hidden: true, text: '', choices: 0 }; }
+  },
   choose: (index) => choose(index),
   KEY_SPOT,
   // The wick round's hotspot, so a check can stand at it and ask the game
