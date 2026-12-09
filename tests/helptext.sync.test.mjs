@@ -104,5 +104,13 @@ test('the overlay and README carry the same bench and Esc wording as the module'
   assert.equal(/next hour/.test(readme), false, 'README keeps the corrected bench wording');
   const release = readFileSync(join(ROOT, 'RELEASE.md'), 'utf8');
   assert.equal(/next hour/.test(release), false, 'RELEASE.md keeps the corrected bench wording');
-  assert.equal(/Esc pause/.test(release), false, 'RELEASE.md no longer says Esc is the pause key');
+  // Strip Markdown emphasis before matching: RELEASE.md bolds its key names
+  // (`**Esc** pause`), which a plain `/Esc pause/` regex cannot see through --
+  // so the old check passed while the file still told players Esc was the pause
+  // key. Removing `*` and backticks makes the phrase match however it is styled.
+  const plainRelease = release.replace(/[*`]/g, '');
+  assert.equal(/Esc pause/.test(plainRelease), false,
+    'RELEASE.md no longer says Esc is the pause key (bold/backtick markers removed first)');
+  assert.match(plainRelease, /Esc closes a conversation/,
+    'RELEASE.md gives the real Esc meaning, the same one the overlay carries');
 });
