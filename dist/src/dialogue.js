@@ -917,7 +917,7 @@ const sable = {
           ...reactionChoices,
           ...mapChoices,
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
-          { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp on the west end, past Mara’s house. Steep, but the view is worth the climb.') },
+          { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
           end('Leave')
         ]
@@ -938,7 +938,7 @@ const sable = {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
             next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
-              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp on its west end and you will see all four lanterns together when they light.') },
+              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.') },
               { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
             ])
           },
@@ -959,7 +959,7 @@ const sable = {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),
           next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
-            { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp on its west end and you will see all four lanterns together when they light.') },
+            { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.') },
             { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
           ])
         },

@@ -108,7 +108,7 @@ export const QUESTS = {
     title: 'The Wick Round', giver: 'mara',
     steps: [
       { id: 'started', journal: 'Mara asked you to walk the plaza’s wick round at dusk, checking every lantern the oil quest saved.' },
-      { id: 'trimmed', journal: 'You trimmed the plaza lanterns at dusk. Mara is by the fountain, north side.' }
+      { id: 'trimmed', journal: 'You trimmed the plaza lanterns at dusk. Mara is by the fountain.' }
     ],
     done: 'You walked the plaza’s wick round at dusk. The lanterns burn steady, and Mara knows it. Two coins for the round, and the Keepers’ thanks besides.'
   },

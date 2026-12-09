@@ -151,6 +151,7 @@ export const REQUIRED_FILES = [
   'src/noticeface.js',
   'src/onboard.js',
   'src/objective.js',
+  'src/controlwording.js',
   'src/glb.js',
   'src/glass.js',
   'src/glasshalo.js',

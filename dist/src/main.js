@@ -92,7 +92,7 @@ import { canVouchForYou, vouchReached, wrenVouchesForYou, LANE_VOUCH_REWARD, LAN
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode } from './helptext.js';
-import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
+import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
 import {
@@ -106,6 +106,7 @@ import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadin
 // answer to a use key pressed with nothing in reach. Pure, so the live DOM and
 // the spoken live region always read the same words.
 import { stepObjective, objectiveLine, useMissed } from './objective.js';
+import { interactionHint, travelStartLine } from './controlwording.js';
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
 import { buildManifest } from './manifest.js';
 
@@ -172,8 +173,11 @@ function startGuidedTravel(query) {
   }
   guided = { target: match, path, index: 1, grid };
   const length = pathLength(path);
-  // Spoken distances are phrases, never numerals -- these are read aloud.
-  announce(sentenceCase(`${match.label} is ${distancePhrase(length)}. Walking there now; press G or any movement key to stop.`), { urgent: true });
+  // Spoken distances are phrases, never numerals -- these are read aloud. The
+  // stop instruction comes from the device: a phone stops by tapping Take me
+  // again, not by pressing a G key it does not have.
+  const device = touchState.active || touchEnabled() ? 'touch' : 'keyboard';
+  announce(travelStartLine({ label: match.label, distance: length, device }), { urgent: true });
   return { target: match, path, length };
 }
 
@@ -1443,6 +1447,10 @@ function performLaneLighting() {
   const before = snapshotForAnnouncements();
   const result = lightLaneLanterns(state, phase);
   toast(result.message);
+  // Speak every outcome, not just the paid one: a refused round (wrong hour, or
+  // already done) used to be a toast alone, which a screen-reader player never
+  // hears, so the control looked broken rather than early.
+  announce(result.message);
   if (result.changed) {
     // lightLaneLanterns() also walks Oswin's night order, because lighting the
     // lane is the round: a dawn reset or a refused attempt cannot finish it.
@@ -1450,7 +1458,6 @@ function performLaneLighting() {
     // syncPhase's dusk announcement on top of the lighting message.
     applyPhase(environment, phase, laneLanternsShouldGlow(state, phase));
     cue('pickup');
-    announce(result.message);
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
     // The standing diff speaks the standing change; flagChanges adds what it
     // leaves out — the world flag that opened Oswin's night work, which
@@ -1475,6 +1482,8 @@ function performWicksTrim() {
   const before = snapshotForAnnouncements();
   const result = trimWicks(state, phase);
   toast(result.message);
+  // The refusal speaks as well; see the lamp round above.
+  announce(result.message);
   if (result.changed) {
     // The act's only world-visible payoff: the four plaza lamps burn brighter for
     // the rest of the night. This is the same repaint path a phase change uses,
@@ -1482,7 +1491,6 @@ function performWicksTrim() {
     // for dusk to tick over.
     if (environment.setPlazaGlow) environment.setPlazaGlow(state, phase);
     cue('pickup');
-    announce(result.message);
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
     refreshHUD();
     autoSave();
@@ -1553,9 +1561,22 @@ function refreshHint() {
   const list = interactables();
   nearestInteractable = list[0] || null;
   announceInteractable(nearestInteractable);
-  if (nearestInteractable) {
-    hint.innerHTML = `<b>E</b> — ${escapeHtml(nearestInteractable.label)}`;
+  // The device decides whether a hint strip exists at all. On touch the thumb
+  // button IS the control, and it already says Talk / Pick up / Light; a strip
+  // above it drawing a bold E names a key the phone does not have. touch mode
+  // hid the strip once at entry and this function put it back on the next
+  // frame, which is exactly the bug this now cannot reintroduce.
+  const device = touchState.active || touchEnabled() ? 'touch' : 'keyboard';
+  const prompt = nearestInteractable
+    ? interactionHint({ device, label: nearestInteractable.label })
+    : null;
+  if (prompt) {
+    hint.innerHTML = `<b>${escapeHtml(prompt.key)}</b> — ${escapeHtml(prompt.label)}`;
     hint.hidden = !player.enabled;
+  } else {
+    hint.hidden = true;
+  }
+  if (nearestInteractable) {
     crosshair.classList.toggle('active', nearestInteractable.kind === 'npc');
   } else {
     hint.hidden = true;
