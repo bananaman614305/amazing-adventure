@@ -246,8 +246,8 @@
     ".git/"
   ],
   "controls": {
-    "desktop": "W A S D walk · mouse look · Shift run · E talk / interact · J journal · C describe · L nearby · G guided travel · M mute · P adaptive resolution · Esc pause · at a bench, E rests until the next hour",
-    "touch": "Left thumb to walk · Drag the right side to look · Tap Talk, Journal or Pause at the bottom right · Where am I, Nearby and Take me sit alongside them"
+    "desktop": "W A S D walk · mouse look · Shift run · E talk / interact · J journal · C describe · L nearby · G guided travel · M mute · P adaptive resolution · Esc closes a conversation · at a bench, E rests to the start of the next phase",
+    "touch": "Left thumb to walk · Drag the right side to look · The button at the bottom right names the action: Talk, Pick up, Rest · Journal and Pause sit under it · Where am I, Nearby and Take me below them · ♪ at the top right mutes sound"
   },
   "notes": [
     "Static files only. Serve the repository root over HTTP; ES modules need a directory index.",

@@ -72,7 +72,7 @@ server.mjs README.md CREDITS.md RELEASE.md GRUNT_STATUS.md
 
 **Desktop** — WASD to walk, mouse to look (click to capture the pointer), Shift
 to run, **E** to talk/interact, **J** journal, **Esc** pause, **P** toggle
-adaptive resolution. Rest at the bench with **E** to skip to the next hour.
+adaptive resolution. Rest at the bench with **E** to skip to the start of the next phase.
 
 **Phone / tablet** — the touch layer appears automatically on a coarse pointer
 with touch points; it is forced off on a desktop with a mouse.
