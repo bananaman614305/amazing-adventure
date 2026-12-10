@@ -90,6 +90,13 @@ export async function launchBrowser() {
     executablePath: process.env.CHROME_PATH || '/opt/google/chrome/chrome',
     headless: true,
     userDataDir,
+    // Chrome's default CDP protocol timeout (180s) is shorter than one stalled
+    // SwiftShader frame on a loaded host; `waitForBoot` already chunks its own
+    // waits for that reason, but a check's `page.evaluate` is not chunked, and a
+    // dead renderer then aborts the whole run at an arbitrary check. A longer
+    // protocol deadline lets the renderer come back and the check fail on its
+    // own merits instead of taking the suite down with it.
+    protocolTimeout: 600000,
     args: [
       '--no-sandbox',
       '--disable-dev-shm-usage',

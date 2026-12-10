@@ -17,16 +17,26 @@ const checks = createChecks();
  * see the real behaviour.
  */
 async function capture(page, name) {
-  const restore = await page.evaluate(() => {
-    const api = window.amazingAdventure;
-    const wasAdaptive = api ? api.resolution.adaptive : false;
-    if (api) api.resolution.setAdaptive(false);
-    return wasAdaptive;
-  });
-  await new Promise((r) => setTimeout(r, 350));
-  await page.screenshot({ path: resolve(outDir, name) });
-  if (restore) {
-    await page.evaluate(() => window.amazingAdventure.resolution.setAdaptive(true));
+  // A screenshot is evidence, not a check. On this software-rendered host a
+  // single huge frame can stall CDP long enough for the capture to time out,
+  // and letting that abort the suite discards every PASS line after it — the
+  // release browser check failed exactly this way with 462/463 checks green.
+  // So a failed capture prints a warning and the run carries on; the checks
+  // themselves still fail honestly if the page is genuinely broken.
+  try {
+    const restore = await page.evaluate(() => {
+      const api = window.amazingAdventure;
+      const wasAdaptive = api ? api.resolution.adaptive : false;
+      if (api) api.resolution.setAdaptive(false);
+      return wasAdaptive;
+    });
+    await new Promise((r) => setTimeout(r, 350));
+    await page.screenshot({ path: resolve(outDir, name), timeout: 120000 });
+    if (restore) {
+      await page.evaluate(() => window.amazingAdventure.resolution.setAdaptive(true));
+    }
+  } catch (error) {
+    console.log(`WARN screenshot ${name} skipped: ${String(error.message || error).split('\n')[0]}`);
   }
 }
 
@@ -1195,9 +1205,15 @@ try {
     refusedAgain.visible && /nothing for you/i.test(refusedAgain.line) && offeredWork.ok &&
     jobLabels.some((l) => /Sweep|Carry|Drill/.test(l)), JSON.stringify(jobLabels.slice(0, 3)));
 
+  // Every job states a price and a reward. A time job's price names the phase
+  // the rest actually lands in (round 193 replaced "the rest of the hour",
+  // which could be seven in-world hours wrong); a coin job names its coins.
+  // "the rest of this time" is the module's no-clock fallback, so this also
+  // proves the refusal path hands the work menu a real clock.
   checks.check('every job states its price and its reward',
-    jobLabels.filter((l) => /Sweep|Carry|Drill/.test(l)).every((l) => /coins|hour/.test(l) && /\+\d+/.test(l)) &&
-    !jobLabels.some((l) => /1 coins/.test(l)), JSON.stringify(jobLabels.slice(0, 3)));
+    jobLabels.filter((l) => /Sweep|Carry|Drill/.test(l))
+      .every((l) => /costs \d+ coins|rest until (dawn|day|dusk|night)/.test(l) && /\+\d+/.test(l)) &&
+    !jobLabels.some((l) => /1 coins|rest of this time/.test(l)), JSON.stringify(jobLabels.slice(0, 3)));
 
   // Capture the repair UI itself, in daylight, while it is on screen: this is
   // the evidence for the feature, not a dark frame after the dialogue closed.

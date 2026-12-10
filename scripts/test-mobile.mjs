@@ -723,7 +723,10 @@ async function playSession(browser, server, profile) {
     evidenceState.overlayHidden === true && evidenceState.touchVisible === true,
     JSON.stringify(evidenceState));
   const slug = profile.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
-  await page.screenshot({ path: resolve(outDir, `mobile-${slug}.png`) });
+  // Same hazard as the desktop suite: a stalled software frame must not abort
+  // the profile's checks. The evidence frame is already asserted above.
+  await page.screenshot({ path: resolve(outDir, `mobile-${slug}.png`), timeout: 120000 })
+    .catch((error) => console.log(`WARN screenshot mobile-${slug} skipped: ${String(error.message || error).split('\n')[0]}`));
 
   // Close the profile's page before the next one starts. Each page holds its own
   // WebGL context, shadow depth target and ambient map, and four of those alive

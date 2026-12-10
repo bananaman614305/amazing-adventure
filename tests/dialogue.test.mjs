@@ -825,3 +825,26 @@ test('Halden\'s post-waive reply is honest about whether the favour is still owe
   assert.match(spentChoice.next().text, /collected a favour/,
     'with the favour spent Halden uses the past tense: ' + spentChoice.next().text);
 });
+
+test('the refusal path hands its work menu the real clock', () => {
+  // Round 193 follow-up: the work board names the phase a time job's rest
+  // lands in, but the refusal path built its menu with no clock at all, so a
+  // refused player's jobs said "the rest of this time" while the board named
+  // the phase. Same jobs everywhere means the same price.
+  const state = createInitialState();
+  state.reputation.trade = -40; // cold: Oswin refuses, and the lanterns quest is not started
+  const refused = startConversation(state, 'oswin', { clock: 100 });
+  assert.ok(refused, 'a cold player is refused');
+  const askWhy = refused.choices.find((c) => c.label === 'What would change your mind?');
+  assert.ok(askWhy, 'the refusal offers the work way back');
+  const menu = askWhy.next();
+  const showWork = menu.choices.find((c) => c.label === 'Show me the work.');
+  assert.ok(showWork, 'the way back offers the work');
+  const jobs = showWork.next();
+  const labels = jobs.choices.map((c) => c.label);
+  assert.ok(labels.some((l) => /Sweep the fountain steps/.test(l)), 'the sweep job is offered');
+  assert.ok(labels.some((l) => /rest until night/.test(l)),
+    'a time job names the phase the rest lands in: ' + JSON.stringify(labels));
+  assert.ok(!labels.some((l) => /rest of this time/.test(l)),
+    'no clock-less fallback leaks into the offered jobs: ' + JSON.stringify(labels));
+});
