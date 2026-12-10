@@ -576,6 +576,9 @@ test('Oswin offers to honour his marker only while it is held', () => {
   const open = startConversation(state, 'oswin');
   const callIn = open.choices.find((c) => /Call in Oswin/.test(c.label));
   assert.ok(callIn, 'the call-in choice appears while the token is held: ' + open.choices.map((c) => c.label).join(' | '));
+  // The label must name the faction exactly once: "The Market +10", never the
+  // doubled "Market The Market +10" a hard-coded prefix would produce.
+  assert.equal(callIn.label, 'Call in Oswin’s marker — 2 coins, The Market +10');
   const result = applyChoice(state, 'oswin', callIn);
   assert.equal(result.changed, true);
   assert.equal(hasItem(state, 'oswin_marker'), false);
@@ -596,6 +599,9 @@ test('Oswin offers to honour the standing favour only while it is owed', () => {
   const callIn = open.choices.find((c) => /Call in Oswin’s favour/.test(c.label));
   assert.ok(callIn, 'the favour choice appears while the favour is owed: ' + open.choices.map((c) => c.label).join(' | '));
   assert.ok(callIn.label.includes(`${OSWIN_FAVOUR_REWARD.coins} coins`), 'the label states the coin pay');
+  // Same single-name rule as the marker: exactly "The Market +10", never the
+  // doubled "Market The Market +10".
+  assert.equal(callIn.label, 'Call in Oswin’s favour — 3 coins, The Market +10');
   const result = applyChoice(state, 'oswin', callIn);
   assert.equal(result.changed, true);
   assert.equal(hasPerk(state, 'oswin_favour'), false, 'the favour is spent');

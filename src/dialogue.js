@@ -217,7 +217,7 @@ const debtChoices = (state, via = 'oswin') => (state.perks.oswin_debt ? [settleD
 // in the label is the applied gain at the player's current Market standing, so a
 // capped player is promised the number redeemTraderMarker will actually add.
 const markerChoice = (state) => (hasItem(state, 'oswin_marker') ? [{
-  label: `Call in Oswin’s marker — ${TRADER_MARKER_REWARD.coins} coins, Market ${standingLabel([{ factionId: TRADER_MARKER_REWARD.factionId, delta: TRADER_MARKER_REWARD.delta }], { trade: FACTIONS.trade.name }, state).label}`,
+  label: `Call in Oswin’s marker — ${TRADER_MARKER_REWARD.coins} coins, ${standingLabel([{ factionId: TRADER_MARKER_REWARD.factionId, delta: TRADER_MARKER_REWARD.delta }], { trade: FACTIONS.trade.name }, state).label}`,
   do: () => redeemTraderMarker(state),
   next: () => node('Oswin the Trader', 'Oswin turns the token over in his hand, then sets it aside. “A deal is a deal. Do not ask again — I only give one of these.”')
 }] : []);
@@ -230,7 +230,7 @@ const markerChoice = (state) => (hasItem(state, 'oswin_marker') ? [{
 // is the applied gain at the player's current standing, for the same reason as
 // the marker's label.
 const favourChoice = (state) => (hasPerk(state, 'oswin_favour') ? [{
-  label: `Call in Oswin’s favour — ${OSWIN_FAVOUR_REWARD.coins} coins, Market ${standingLabel([{ factionId: OSWIN_FAVOUR_REWARD.factionId, delta: OSWIN_FAVOUR_REWARD.delta }], { trade: FACTIONS.trade.name }, state).label}`,
+  label: `Call in Oswin’s favour — ${OSWIN_FAVOUR_REWARD.coins} coins, ${standingLabel([{ factionId: OSWIN_FAVOUR_REWARD.factionId, delta: OSWIN_FAVOUR_REWARD.delta }], { trade: FACTIONS.trade.name }, state).label}`,
   do: () => redeemOswinFavour(state),
   next: () => node('Oswin the Trader', 'Oswin winces, but he pays. “There. Now we are square, and I will thank you not to mention it again.”')
 }] : []);

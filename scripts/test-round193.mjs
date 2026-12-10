@@ -253,6 +253,22 @@ try {
   check('the bench line names the phase the rest lands in, not "the next hour"',
     bench.matches === true && !/hour/.test(bench.benchLabel || ''), bench);
 
+  // The marker/favour labels must name the faction exactly once: "The Market
+  // +10", never the doubled "Market The Market +10" a hard-coded prefix would
+  // produce. Open Oswin's node with a marker held and read the real label.
+  const oswin = await page.evaluate(async () => {
+    const dialogue = await import('./src/dialogue.js');
+    const { createInitialState, addItem } = await import('./src/state.js');
+    const state = createInitialState();
+    addItem(state, 'oswin_marker');
+    const open = dialogue.startConversation(state, 'oswin');
+    const marker = open.choices.find((c) => /Call in Oswin/.test(c.label));
+    return { label: marker ? marker.label : null };
+  });
+  check('the marker label names the faction once: "The Market +10", not "Market The Market"',
+    oswin.label === 'Call in Oswin’s marker — 2 coins, The Market +10' && !/Market The Market/.test(oswin.label || ''),
+    oswin);
+
   check('no page errors during the round-193 checks', pageErrors.length === 0, pageErrors.slice(0, 5));
 
   await page.close();
