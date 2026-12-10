@@ -986,7 +986,7 @@ function refreshHUD() {
   // overlay so a player who completes the story is actually told they finished it
   // rather than being left in silence.
   const progress = storyProgress(state);
-  const epilogue = buildEpilogue(state);
+  const epilogue = buildEpilogue(state, phaseAt(clockSeconds).id);
   endingSection.hidden = !progress.complete;
   if (progress.complete) {
     endingText.textContent = `All ${progress.total} errands are done. There is nothing left that the plaza needs from you.`;
@@ -1074,7 +1074,7 @@ compassInput.addEventListener('change', () => {
 });
 
 endingOpen.addEventListener('click', () => {
-  const epilogue = buildEpilogue(state);
+  const epilogue = buildEpilogue(state, phaseAt(clockSeconds).id);
   if (epilogue) showEpilogue(epilogue);
 });
 epilogueClose.addEventListener('click', closeEpilogue);
