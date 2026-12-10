@@ -13,12 +13,13 @@
 // the start of the next phase, up to seven in-world hours away.
 //
 // So this module models the arithmetic, not the wording of any one sentence.
-// `appliedGain` is the same clamp `changeReputation` applies (floor, then the
-// 0..100 bounds) and `vouchPreview` is the same floor-and-cap order the lane
-// vouch uses; the callers build their sentences from these numbers, so a
-// sentence cannot promise more than the action will pay. `costLabel` names the
-// phase the clock will land in by calling the same `nextPhaseStart` the bench
-// and the work rest use.
+// `appliedGain` is the same clamp `changeReputation` applies (round, then the
+// 0..100 bounds); the lane vouch's floor-and-cap order lives in lanevouch.js's
+// `vouchGain`, which the vouch label quotes directly so it cannot drift. The
+// callers build their sentences from these numbers, so a sentence cannot
+// promise more than the action will pay. `restCostPhrase` names the phase the
+// clock will land in by calling the same `nextPhaseStart` the bench and the
+// work rest use.
 //
 // Pure by construction: no Three.js, no DOM, no clock reads, no Math.random.
 // Every export is total. Junk numbers, junk state objects and a getter that
