@@ -100,7 +100,7 @@ const node = (speaker, text, choices = []) => ({ speaker, text, choices });
  * names the faction and says what would help, so the Standing panel is
  * discoverable from the refusal itself rather than being a hidden system.
  */
-function refusalNode(state, npcId, name, flavour) {
+function refusalNode(state, npcId, name, flavour, clock = null) {
   const refusal = refusalFor(state, npcId, REFUSAL_RULES);
   if (!refusal) return null;
   return node(name, `${flavour} ${refusalHint(refusal)}`, [
@@ -110,7 +110,11 @@ function refusalNode(state, npcId, name, flavour) {
         ? 'Do something for the people I answer to. Words will not move me, and neither will apologies. There is always work if you are willing to do it.'
         : 'One good turn. Help someone I trust and I will hear about it soon enough. There is work, if you want it.',
         [
-          { label: 'Show me the work.', next: () => workMenu(state, npcId, name, undefined, null) },
+          // The clock goes on into the work menu: the refusal path offers the
+          // same time-cost jobs as the work board, so without it a refused
+          // player's jobs could only say "the rest of this time" while the
+          // board named the phase. Same jobs everywhere means the same price.
+          { label: 'Show me the work.', next: () => workMenu(state, npcId, name, undefined, clock) },
           end('Leave')
         ])
     },
@@ -435,7 +439,8 @@ const oswin = {
 
     // Reputation cuts both ways: a player the Market distrusts cannot shop.
     const refused = refusalNode(state, 'oswin', 'Oswin the Trader',
-      'Oswin looks up, recognises you, and goes back to folding cloth. “I have nothing for you.”');
+      'Oswin looks up, recognises you, and goes back to folding cloth. “I have nothing for you.”',
+      ctx?.clock ?? null);
     if (refused) return refused;
 
     // The oil trade comes first. An open order from Mara is a transaction the
@@ -640,12 +645,13 @@ const pip = {
 const halden = {
   id: 'halden',
   name: 'Halden the Guard',
-  talk(state) {
+  talk(state, ctx) {
     const status = questStatus(state, 'key');
     const mem = memoryFor(state, 'halden');
 
     const refused = refusalNode(state, 'halden', 'Halden the Guard',
-      'Halden plants his spear and does not move aside. “Not you.”');
+      'Halden plants his spear and does not move aside. “Not you.”',
+      ctx?.clock ?? null);
     if (refused) return refused;
 
     if (status === 'found' && hasItem(state, 'brass_key')) {
