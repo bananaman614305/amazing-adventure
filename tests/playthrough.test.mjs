@@ -211,9 +211,10 @@ test('no reachable game state is a dead end, not just the one route I played', (
   // maxStates is a guard against a runaway graph, not the size of the proof: a
   // capped run stops mid-frontier and reports every unvisited branch as a dead
   // end, which looks like a finding and is only a truncation. So the cap is set
-  // above the real graph (~33k states) and the result is checked for truncation
-  // before any of its numbers are believed.
-  const result = findDeadEnds({ maxStates: 400000 });
+  // above the real graph (~540k states since round 185's spendable favour adds
+  // a keyed perk state) and the result is checked for truncation before any of
+  // its numbers are believed.
+  const result = findDeadEnds({ maxStates: 1000000 });
   assert.equal(result.truncated, false, 'the search finished; a capped run is not a proof');
   assert.ok(result.explored > 100, `the search actually covered ground, found ${result.explored}`);
   assert.equal(result.startReachable, true, 'the game is winnable from the start');

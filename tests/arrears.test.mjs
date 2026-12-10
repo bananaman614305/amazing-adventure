@@ -213,3 +213,39 @@ test('an unknown arrears step in a save falls back to none', () => {
   const reloaded = deserialize(raw);
   assert.equal(questStatus(reloaded, 'arrears'), 'none');
 });
+
+// --- Round 183: both done endings name the pay -----------------------------
+// journalEntries renders doneBy[outcome] (state.js:940), so each arrears
+// ending needs its own clause, and each clause must agree with the purse:
+// exactly ARREARS_REWARD coins from finishArrears, on both the paying and the
+// forgiving branch.
+
+test('the paying arrears ending names the pay Wren hands over', () => {
+  const state = afterLedger();
+  const before = coins(state);
+  startArrears(state);
+  deliverArrears(state, 'pay');
+  finishArrears(state);
+  const text = journalEntries(state).find((e) => e.id === 'arrears').text;
+  assert.ok(text.includes('Wren pays you three coins for the errand, and the books still balance.'),
+    'the pay ending names the purse and the settled books');
+  // finishArrears removes the receipt before the line renders, so the mark must
+  // be named as filed, not as carried in the pack.
+  assert.ok(text.includes('Wren reads the mark'), 'the mark is named as Wren files it');
+  assert.equal(text.includes('in your pack'), false, 'the receipt is filed, not carried');
+  assert.equal(coins(state), before + ARREARS_REWARD, 'the text matches the purse exactly');
+  assert.equal(text.includes('forgave'), false, 'the pay ending is not the forgiving text');
+});
+
+test('the forgiving arrears ending names the pay Wren still finds', () => {
+  const state = afterLedger();
+  const before = coins(state);
+  startArrears(state);
+  deliverArrears(state, 'forgive');
+  finishArrears(state);
+  const text = journalEntries(state).find((e) => e.id === 'arrears').text;
+  assert.ok(text.includes('She still finds three coins for you, and will not hear of anything less.'),
+    'the forgiving ending names the purse');
+  assert.equal(coins(state), before + ARREARS_REWARD, 'the text matches the purse exactly');
+  assert.equal(text.includes('arrears in full'), false, 'the forgiving ending is not the paying text');
+});

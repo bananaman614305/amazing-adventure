@@ -2,7 +2,7 @@
 // what is actually true, and is never told something the game does not know.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, QUEST_ORDER, QUESTS } from '../src/state.js';
+import { createInitialState, QUEST_ORDER, QUESTS, addPerk } from '../src/state.js';
 import {
   areaName, areaAnnouncement, interactableAnnouncement, questChanges,
   questTitle, coinAnnouncement, describeState
@@ -157,4 +157,35 @@ test('describing still ends cleanly and never doubles a space with a pack and st
   const text = describeState(state, 'lane', { label: 'read the notice board' });
   assert.equal(text.includes('  '), false, 'no double spaces');
   assert.match(text, /\.$/);
+});
+
+test('describing the state names the favours the journal panel lists', () => {
+  // The describe key and the journal panel both read the favour sentence from
+  // perks.js, so a blind player hears what a sighted player sees.
+  const state = createInitialState();
+  addPerk(state, 'oswin_debt', true);
+  const text = describeState(state, 'plaza', null);
+  assert.ok(text.includes('Favours: Promise to Oswin.'), `missing the favour: ${text}`);
+  assert.equal(text.includes('  '), false, 'no double spaces');
+});
+
+test('a fresh state mentions no favours at all', () => {
+  const text = describeState(createInitialState(), 'plaza', null);
+  assert.equal(text.includes('Favours'), false, 'a state with no favours says nothing about them');
+});
+
+test('the favour sentence is spoken after what you carry', () => {
+  // Order matters for a screen reader: the pack, then the favours, then where
+  // you stand reads as one sensible description rather than fragments.
+  const state = createInitialState();
+  state.inventory = ['rope'];
+  addPerk(state, 'oswin_debt', true);
+  const text = describeState(state, 'plaza', null);
+  const carried = carriedItems(state);
+  assert.ok(carried.length > 0);
+  assert.equal(text.includes('  '), false, 'no double spaces');
+  assert.ok(
+    text.indexOf(carried) < text.indexOf('Favours: Promise to Oswin.'),
+    'the carried sentence comes before the favours'
+  );
 });

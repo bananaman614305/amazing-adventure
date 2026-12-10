@@ -1,0 +1,221 @@
+// Wren the Toll Clerk's idle small talk, kept as pure data.
+//
+// Why this exists: the round-188 NPC survey found Wren the thinnest of the six.
+// Her dialogue is almost entirely quest-gated, she has a single idle question,
+// and nothing she says reads the world back to the player. This module gives her
+// the small-talk block the others already have, in the one place it can be
+// tested without a browser. It knows Wren's lines and nothing else: no Three.js,
+// no DOM, no clock, no Math.random. `dialogue.js` decides when to offer the node,
+// and `applyChoice` remains the only code that writes NPC memory -- this module
+// only labels each choice with the topic that should be remembered.
+//
+// Two decisions are load-bearing.
+//
+// The opening line reads live state first, then a remembered topic. Round 187
+// made the game stop claiming spent rewards were still held, and idle chatter has
+// to obey the same rule: a promise Wren can see in your pack is remarked on, and
+// one already called in is not. The live checks are deliberately narrow --
+// keeper_promise in the pack, oswin_debt in perks, laneEverLit in flags --
+// because those are the facts her job would actually make her notice. The gate
+// lanterns are a choice rather than the opening, since a player can ask about them
+// from any state; its reply is the thing that reads the flag.
+//
+// If no live fact outranks the generic line, and she remembers the idle topic the
+// player asked about last (memory.wren.lastTopic), she opens on that instead.
+// This is the memory read the survey found missing: every other NPC consults a
+// remembered field, and Wren consulted none. The recall is suppressed when the
+// live opening is already about that topic, so she never says the same thing twice
+// in one breath.
+//
+// Everything is total. Dialogue runs on the frame the player clicks, so a
+// hand-edited save with a malformed quest table, a missing perks object or a
+// null state must still produce a node rather than throw and wedge the
+// conversation. Every field is read defensively and every guard falls back to a
+// plain, deterministic line. A null rng is not an error either: it just picks the
+// first variant, so a caller without a seed still gets a stable answer.
+//
+// The node is plain data, not a closure tree. The local `node(...)` helper in
+// dialogue.js is not exported, and embedding per-choice `do`/`next` functions
+// would make two identical runs compare unequal (separately created functions
+// are never `deepEqual`), which is exactly the determinism the tests pin. So the
+// node carries `{ speaker, text, choices }` where each choice is
+// `{ label, topic, reply }`; Part C wraps those into dialogue choices. That keeps
+// this module import-free and safe to import back into dialogue.js when the idle
+// block is wired in, with no import cycle to untangle.
+
+const WREN = 'Wren the Toll Clerk';
+
+// Held promises are visible in the pack, so Wren can see the lane is kept.
+const KEEPER_LINES = [
+  'The lane lanterns are burning steady tonight. I have them in the book beside the tolls — both are promises somebody kept.',
+  'Steady light in the lane again. Mara’s word carries further north than she thinks, and I enter it the same as coin.'
+];
+
+// Oswin’s debt lives in perks, not the pack; Wren hears about it from the lane.
+const DEBT_LINES = [
+  'Your name is still in Oswin’s ledger, not mine. Has he settled with you yet, or is he letting it run?',
+  'I hear Oswin is carrying a promise of yours. He is patient right up until he is not. Settled yet?'
+];
+
+// Her own ledger, once closed, is the one thing she will boast about.
+const LEDGER_LINES = [
+  'The book balances this week. I do not say that often, and I will not say it twice.',
+  'The columns add up, for once. Do not tell the traders — they will think I have gone soft.'
+];
+
+const DEFAULT_LINES = [
+  'Mind the ledger. It is the only thing in this lane that does not lie.',
+  'Toll’s toll. You can argue with it, but the book will not move.',
+  'Another face through the gate. I will need a name for the book.'
+];
+
+// What she says when you come back to the one idle question you asked last. This
+// is the memory read the NPC survey found missing: every other NPC consults a
+// remembered field, and Wren consulted none. The recall is keyed off
+// `memory.wren.lastTopic`, which applyChoice writes when an idle choice is taken,
+// so the topic travels through the same single `remember` site as the rest of the
+// cast's memory. The recall is suppressed when the live opening is already about
+// the same topic, so she never says the accounts are balanced twice in one breath.
+const RECALL = {
+  lane_lanterns: 'You asked me about the lane lanterns. I still count every flame.',
+  gate_toll: 'You asked what the toll pays for. The gate, still — and the light over it.',
+  trader_short: 'You were asking after Oswin. He is short of something, as ever.',
+  accounts: 'You wanted the accounts. They are as tidy as they were when you asked.'
+};
+
+// The gate-lanterns reply is the only line that has to change with a flag, so
+// the two readings live as constants rather than a bank. A lane that has been
+// lit once is a fact the toll clerk keeps; a dark lane is the short book she
+// complains about.
+const LANE_LIT_REPLY = 'Not since you walked the round. I count every flame in the book, and every flame is accounted for.';
+const LANE_DARK_REPLY = 'Every night, until someone walks the round. A dark lane is a short book, and a short book is a trader’s excuse.';
+
+const GATE_REPLY = 'The gate, the oil, the wick round. The toll is how the lane stays lit, and a lit lane is how the gate stays worth having.';
+const TRADER_REPLY = 'Oswin is always short of something. Coins, patience, or the truth about a debt. He pays his toll late and his compliments never.';
+const ACCOUNTS_REPLY = 'Balanced. Do not tell anyone, they might expect it more often.';
+
+/** True for a plain object, rejecting null and arrays (both `typeof object`). */
+function isObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Whether the pack holds an item, without trusting the inventory’s shape. */
+function holdsItem(state, itemId) {
+  return isObject(state) && Array.isArray(state.inventory) && state.inventory.includes(itemId);
+}
+
+/** Whether a perk is set truthy, without trusting the perks’ shape. */
+function holdsPerk(state, perkId) {
+  return isObject(state) && isObject(state.perks) && Boolean(state.perks[perkId]);
+}
+
+/** Whether a flag is truthy, without trusting the flags’ shape. */
+function flagOn(state, flag) {
+  return isObject(state) && isObject(state.flags) && Boolean(state.flags[flag]);
+}
+
+/** Whether a quest is done, treating any malformed table as not-done. */
+function questIsDone(state, questId) {
+  return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+}
+
+/**
+ * The idle topic Wren remembers from last time, or null. Read through guards so a
+ * malformed memory table on a hand-edited save simply reads as "nothing
+ * remembered" rather than throwing inside the frame the player clicked.
+ */
+function lastIdleTopic(state) {
+  if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.wren)) return null;
+  const topic = state.memory.wren.lastTopic;
+  // `topic in RECALL` would also accept inherited keys ('constructor',
+  // 'toString', '__proto__'), and then RECALL[recalled] would be a function or an
+  // object instead of a line -- a save with a hand-edited lastTopic could hand
+  // the dialogue a non-string. Only an own key is a real remembered topic.
+  return typeof topic === 'string' && Object.hasOwn(RECALL, topic) ? topic : null;
+}
+
+/**
+ * A single random draw in [0, 1). A missing or throwing rng yields 0.5, which is
+ * deterministic and never out of range; a non-finite draw does the same. The
+ * module does not own the generator -- the caller seeds it -- so this is the only
+ * place randomness is touched.
+ */
+function roll(rng) {
+  if (typeof rng !== 'function') return 0.5;
+  let value;
+  try {
+    value = rng();
+  } catch {
+    return 0.5;
+  }
+  return Number.isFinite(value) ? value : 0.5;
+}
+
+/** Picks a bank entry from one draw, clamped so a bad rng cannot index out. */
+function pick(bank, rng) {
+  const index = Math.floor(roll(rng) * bank.length);
+  return bank[Math.min(bank.length - 1, Math.max(0, index))];
+}
+
+/** One idle choice: the memory key and Wren's answer, as plain data. */
+function choice(label, topic, reply) {
+  return { label, topic, reply };
+}
+
+/**
+ * Builds Wren's idle node for the current world. Returns `{ node, changed }`:
+ * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
+ * carry a `topic` for `remember`, and `changed` says whether this is a real
+ * exchange (a usable state object) rather than the hostile-input fallback.
+ *
+ * The module never calls `remember`; it only labels what should be remembered.
+ */
+export function wrenIdle(state, rng) {
+  const usable = isObject(state);
+
+  // The live opening is the primary hint of what she notices now. The topic
+  // whose live state produced it, if any, is tracked so the recall line below can
+  // avoid repeating it.
+  let opening;
+  let liveTopic = null;
+  if (!usable) {
+    // A null or non-object state is not an exchange: fall back to one fixed
+    // line, ignore the rng, and report changed: false so nothing is remembered.
+    opening = DEFAULT_LINES[0];
+  } else if (holdsItem(state, 'keeper_promise')) {
+    opening = pick(KEEPER_LINES, rng);
+    liveTopic = 'lane_lanterns';
+  } else if (holdsPerk(state, 'oswin_debt')) {
+    opening = pick(DEBT_LINES, rng);
+    liveTopic = 'trader_short';
+  } else if (questIsDone(state, 'ledger')) {
+    opening = pick(LEDGER_LINES, rng);
+    liveTopic = 'accounts';
+  } else {
+    opening = pick(DEFAULT_LINES, rng);
+  }
+
+  // If she remembers what the player last asked about, and the live opening is
+  // not already about it, open on the recall instead of the generic line. This is
+  // the one place Wren reads a remembered field, closing the survey's gap.
+  const recalled = usable ? lastIdleTopic(state) : null;
+  if (recalled && recalled !== liveTopic) {
+    opening = RECALL[recalled];
+  }
+
+  const laneReply = flagOn(state, 'laneEverLit') ? LANE_LIT_REPLY : LANE_DARK_REPLY;
+
+  return {
+    changed: usable,
+    node: {
+      speaker: WREN,
+      text: opening,
+      choices: [
+        choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
+        choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
+        choice('Is Oswin short again?', 'trader_short', TRADER_REPLY),
+        choice('How are the accounts?', 'accounts', ACCOUNTS_REPLY)
+      ]
+    }
+  };
+}

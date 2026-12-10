@@ -169,3 +169,39 @@ test('a done chore survives a save round trip and counts as a chore, not a spine
   assert.ok(!QUEST_ORDER.includes('wicks'), 'the wick round is a chore, not a spine quest');
   assert.deepEqual(CHORE_ORDER, ['wicks', 'tally', 'maps']);
 });
+
+// --- Round 183: the done text names the pay --------------------------------
+// The done clause "Two coins for the round, and the Keepers' thanks besides."
+// must describe the purse trimWicks already paid: exactly WICKS_REWARD.coins
+// and +WICKS_REWARD.delta Keepers standing, once, with the pay keyed on the
+// wicksPaid flag so no clock trick farms it.
+
+test('the wick round done text names the pay the trim made', () => {
+  const state = afterLanterns();
+  startWicks(state);
+  const before = coins(state);
+  const keepers = reputation(state, 'keepers');
+  trimWicks(state, 'dusk');
+  const paid = trimWicks(state, 'dusk');
+  // The second trim is refused outright: a trimmed plaza is not a second wage.
+  assert.equal(paid.changed, false, 'the trim cannot be taken twice');
+  finishWicks(state);
+  const text = journalEntries(state).find((e) => e.id === 'wicks').text;
+  assert.ok(text.includes('Two coins for the round, and the Keepers’ thanks besides.'),
+    'the done clause names the purse and the faction');
+  assert.equal(coins(state), before + WICKS_REWARD.coins, 'the text matches the purse exactly');
+  assert.equal(reputation(state, 'keepers'), keepers + WICKS_REWARD.delta,
+    'the thanks match the faction delta the trim applied');
+});
+
+test('a trimmed but unfinished round does not yet name the pay', () => {
+  // The pay clause lives in the done text, so the journal must not promise it
+  // before Mara has closed the round: the trim pays the purse, the done text
+  // pays the sentence, and the two are not interchangeable.
+  const state = afterLanterns();
+  startWicks(state);
+  trimWicks(state, 'dusk');
+  const text = journalEntries(state).find((e) => e.id === 'wicks').text;
+  assert.ok(!text.includes('Two coins'), 'the step text stays about the walk');
+  assert.match(text, /trimmed/);
+});

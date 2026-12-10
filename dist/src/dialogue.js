@@ -54,8 +54,11 @@ import {
   ITEMS,
   redeemKeeperPromise,
   redeemTraderMarker,
+  redeemOswinFavour,
   KEEPER_PROMISE_REWARD,
-  TRADER_MARKER_REWARD
+  TRADER_MARKER_REWARD,
+  OSWIN_FAVOUR_REWARD,
+  hasPerk
 } from './state.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
@@ -64,6 +67,8 @@ import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
+import { wrenIdle } from './wrenidle.js';
+import { pipIdle } from './pipidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -173,10 +178,22 @@ const end = (label) => ({ label, end: true });
 
 // Closing out Oswin's ledger is offered anywhere he is owed money, so a player
 // who changes their mind can still make good on the promise.
-const settleDebtChoice = (state) => ({
+// `via` is who is holding the conversation, not who is owed: the same choice is
+// offered at Oswin's stall and (since round 184) at Mara's door, and a refusal
+// spoken in Oswin's voice while standing in front of Mara is the exact kind of
+// mismatch this round exists to remove. Only the refusal line varies; the debt
+// is Oswin's either way.
+const settleDebtChoice = (state, via = 'oswin') => ({
   label: 'Settle the debt — 4 coins.',
   do: () => {
-    if (coins(state) < 4) return { changed: false, message: 'Oswin taps the ledger. “Four coins. I can wait.”' };
+    if (coins(state) < 4) {
+      return {
+        changed: false,
+        message: via === 'mara'
+          ? 'Mara glances at your purse. “Four coins. He can wait a while yet — but not forever.”'
+          : 'Oswin taps the ledger. “Four coins. I can wait.”'
+      };
+    }
     state.flags.coins = coins(state) - 4;
     state.perks.oswin_debt = false;
     return { changed: true, message: 'Debt settled with Oswin.', topic: 'settled' };
@@ -190,7 +207,7 @@ const settleDebtChoice = (state) => ({
  * promise could be buried under an offer the player keeps saying yes to and
  * never become payable again.
  */
-const debtChoices = (state) => (state.perks.oswin_debt ? [settleDebtChoice(state)] : []);
+const debtChoices = (state, via = 'oswin') => (state.perks.oswin_debt ? [settleDebtChoice(state, via)] : []);
 
 // Oswin's marker is a one-time favour he owes. It is offered wherever he is
 // reachable, and spending it consumes the token so it cannot be farmed.
@@ -198,6 +215,17 @@ const markerChoice = (state) => (hasItem(state, 'oswin_marker') ? [{
   label: `Call in Oswin’s marker — ${TRADER_MARKER_REWARD.coins} coins, Market +${TRADER_MARKER_REWARD.delta}`,
   do: () => redeemTraderMarker(state),
   next: () => node('Oswin the Trader', 'Oswin turns the token over in his hand, then sets it aside. “A deal is a deal. Do not ask again — I only give one of these.”')
+}] : []);
+
+// The standing favour is the perk the toll waiver and the ledger cover leave
+// behind. Round 185 gave it a spend action because the journal and the epilogue
+// already described it as a debt: an NPC who says "he owes you a favour" and then
+// has no way to pay it is the same lie the last two rounds were about. It sits
+// beside the marker choice, so a player holding both is offered both.
+const favourChoice = (state) => (hasPerk(state, 'oswin_favour') ? [{
+  label: `Call in Oswin’s favour — ${OSWIN_FAVOUR_REWARD.coins} coins, Market +${OSWIN_FAVOUR_REWARD.delta}`,
+  do: () => redeemOswinFavour(state),
+  next: () => node('Oswin the Trader', 'Oswin winces, but he pays. “There. Now we are square, and I will thank you not to mention it again.”')
 }] : []);
 
 // Oswin's stall has one priced item: a coil of rope. Buying it spends coins and
@@ -226,7 +254,8 @@ function oswinSellNode(state) {
   return node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.', [
     ...choices,
     ...markerChoice(state),
-        ...debtChoices(state),
+    ...favourChoice(state),
+    ...debtChoices(state),
     end('Leave')
   ]);
 }
@@ -309,6 +338,7 @@ const mara = {
           do: () => redeemKeeperPromise(state),
           next: () => node('Mara the Keeper', 'Mara nods once. “A word given is a word kept. Take this, and the plaza remembers.”')
         }] : []),
+        ...debtChoices(state, 'mara'),
         { label: 'Who keeps the lanterns usually?', next: () => node('Mara the Keeper', 'I do. Twenty years of trimming wicks. My hands know the work better than my eyes do.') },
         { label: 'Ask about Oswin.', next: () => node('Mara the Keeper', state.perks.oswin_debt ? 'Oswin tells me you owe him. Settle it when you can — he remembers every debt.' : 'Oswin is honest enough, for a trader. He just never lets a favour go.') }
       ];
@@ -416,6 +446,13 @@ const oswin = {
           label: 'I will owe you one.',
           do: () => ({ ...buyOilWithPromise(state), topic: 'promised_oil', opinion: -1 })
         },
+        // The oil order stays first because it is a transaction already agreed,
+        // but it must not hide a debt Oswin already owes: a player who waived his
+        // toll and then took Mara's quest met him at this node and was offered no
+        // way to call the favour in until the oil was bought. The debts sit after
+        // the oil choices, so the offer order still leads.
+        ...markerChoice(state),
+        ...favourChoice(state),
         { label: 'Never mind.', end: true }
       ]);
     }
@@ -427,6 +464,10 @@ const oswin = {
     if (status === 'oil_bought') {
       return node('Oswin the Trader', 'The oil is yours to carry. You are paying for it one way or another.', [
         ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
+        // A favour earned earlier is still callable here: the carried oil is an
+        // open transaction, but it is not a reason to refuse a debt Oswin owes.
+        ...markerChoice(state),
+        ...favourChoice(state),
         end('Leave')
       ]);
     }
@@ -442,6 +483,7 @@ const oswin = {
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -450,6 +492,7 @@ const oswin = {
       return node('Oswin the Trader', '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”', [
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -458,6 +501,7 @@ const oswin = {
       return node('Oswin the Trader', '“You walked the round and the lane is lit. A deal is a deal.”', [
         nightLightSettleChoice(state),
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -466,6 +510,7 @@ const oswin = {
       return node('Oswin the Trader', `The night trade is good this week. You made it good.${standingGreeting(state, 'oswin')}`, [
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -479,6 +524,7 @@ const oswin = {
         },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         ...debtChoices(state),
         end('Leave')
       ]);
@@ -493,6 +539,8 @@ const oswin = {
         [
           ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
           { label: 'What do you sell?', next: () => oswinSellNode(state) },
+          ...markerChoice(state),
+          ...favourChoice(state),
           ...(nightLightUnlocked(state)
             ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
             : []),
@@ -511,6 +559,7 @@ const oswin = {
         { label: 'Ask about Halden.', next: () => node('Oswin the Trader', 'The guard? Lost his gate key again, I hear. Careless man for someone who watches doors.') },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
+        ...favourChoice(state),
         end('Leave')
       ]
     );
@@ -536,9 +585,15 @@ const pip = {
     }
 
     if (status === 'done') {
-      return node('Pip', mem.opinion > 0 ? 'You still wear my ribbon? Good. It means you keep promises.' : 'The lanterns really do look like that, then. I knew it.', [
+      // The errand is over, so the opening is Pip's idle text: it reads the
+      // keepsake honestly and falls back to the last remembered topic. Round
+      // 189's browser check found this node still speaking a fixed line, which
+      // meant the recall never appeared even though pipIdle produced it.
+      const idle = pipIdle(state, idleRng(state, 'pip'));
+      return node('Pip', idle.node.text, [
         { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
         { label: 'Why not go up and look yourself?', next: () => node('Pip', 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.') },
+        ...idleChoices(idle, 'Pip'),
         end('Leave')
       ]);
     }
@@ -550,11 +605,14 @@ const pip = {
       ]);
     }
 
+      // The opening is pipIdle's: a live fact if there is one (ribbon, a finished
+      // errand), else a remembered topic, else Pip's greeting. The idle block owns
+      // all three, so the node uses its text rather than a second copy that could
+      // drift; the standing greeting is still appended here because it reflects the
+      // faction, which the pure module deliberately does not know about.
     return node(
       'Pip',
-      mem.talks > 0
-        ? `Back again! You never come when there is anything to see.${standingGreeting(state, 'pip')}`
-        : `Have you seen the lanterns at dusk? That is the whole reason to live here.${standingGreeting(state, 'pip')}`,
+      `${pipIdle(state, idleRng(state, 'pip')).node.text}${standingGreeting(state, 'pip')}`,
       [
         {
           label: 'What is so special about the lanterns?',
@@ -565,6 +623,7 @@ const pip = {
           ])
         },
         { label: 'What do you do around here?', next: () => node('Pip', 'Run messages, mostly. And notice things nobody asks me about.') },
+        ...idleChoices(pipIdle(state, idleRng(state, 'pip')), 'Pip'),
         end('Leave')
       ]
     );
@@ -709,7 +768,9 @@ function tollChoice(state) {
     return {
       label: 'Tell Halden the toll is settled.',
       do: () => ({ ...finishToll(state), topic: 'toll_settled', opinion: 0 }),
-      next: () => node('Halden the Guard', 'Waived and witnessed. You are collecting favours like a trader. Be careful whose.')
+      next: () => node('Halden the Guard', hasPerk(state, 'oswin_favour')
+        ? 'Waived and witnessed. You are collecting favours like a trader. Be careful whose.'
+        : 'Waived and witnessed. You collected a favour like a trader — be careful whose.')
     };
   }
 
@@ -856,7 +917,7 @@ const sable = {
           ...reactionChoices,
           ...mapChoices,
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
-          { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp on the west end, past Mara’s house. Steep, but the view is worth the climb.') },
+          { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
           end('Leave')
         ]
@@ -877,7 +938,7 @@ const sable = {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
             next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
-              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp on its west end and you will see all four lanterns together when they light.') },
+              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.') },
               { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
             ])
           },
@@ -898,7 +959,7 @@ const sable = {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),
           next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
-            { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp on its west end and you will see all four lanterns together when they light.') },
+            { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.') },
             { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
           ])
         },
@@ -954,6 +1015,42 @@ const vouchChoice = (state) => (canVouchForYou(state).ok ? [{
   next: () => wrenAfterVouch(state)
 }] : []);
 
+// Deterministic idle variation. `talk()` takes no rng, so the seed is derived
+// from the save (how many times this NPC has been spoken to) rather than the
+// clock: two loads of one save show the same line, and each completed idle
+// question moves to the next variant. mulberry32 is inlined because dialogue.js
+// is pure and must not import a rendering module for a helper this small. The
+// NPC id is part of the seed so Wren's and Pip's idle blocks walk different
+// sequences from the same talk count.
+function idleRng(state, npcId) {
+  const talks = Number.isFinite(state?.memory?.[npcId]?.talks) ? state.memory[npcId].talks : 0;
+  const salt = npcId === 'pip' ? 0x85ebca6b : 0x9e3779b9;
+  let a = (salt ^ Math.imul(talks, 2654435761)) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// An NPC's idle block (wrenidle.js, pipidle.js) as dialogue choices. Each choice
+// records its memory topic through the ordinary `do` path, so `applyChoice`
+// stays the single `remember` site; the reply is a terminal node, like every
+// other one-line answer, so the dialogue walk cannot loop. The speaker is passed
+// in rather than hardcoded now that two NPCs share the wrapper.
+function idleChoices(idle, speaker) {
+  return idle.node.choices.map((entry) => ({
+    label: entry.label,
+    // A full result shape: applyChoice replaces the result with whatever `do`
+    // returns, so the topic and the no-op outcome travel together and a caller
+    // never has to read through an undefined message.
+    do: () => ({ changed: false, message: '', topic: entry.topic }),
+    next: () => node(speaker, entry.reply)
+  }));
+}
+
 // Wren keeps the toll ledger in the market lane. She is the faction gate: her
 // quest is refused below Warm Market standing, which makes the reputation built
 // in the plaza the thing that opens the lane's story.
@@ -974,6 +1071,10 @@ const wren = {
           `Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”${greeting}`,
           [
             { label: 'What would earn that trust?', next: () => node('Wren the Toll Clerk', 'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.') },
+            // The refusal used to be one dead-end question. A second, substantive
+            // reply gives a new player something to go on: what the gate is for,
+            // which is the lane's whole reason to exist and the thing her book funds.
+            { label: 'What does the Market trust rest on?', next: () => node('Wren the Toll Clerk', 'Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is just a book that has not been cheated yet.”') },
             ...vouchChoice(state),
             end('Leave')
           ]
@@ -1022,7 +1123,11 @@ const wren = {
       return node(
         'Wren the Toll Clerk',
         '“Behind the barrels by the far wall. Go and look, and do not touch anything else.”',
-        [ ...vouchChoice(state), end('Leave') ]
+        [
+          { label: 'Where was it again?', next: () => node('Wren the Toll Clerk', 'Wren sighs and points. “Barrels. Far wall. Do not make me say it twice.”') },
+          ...vouchChoice(state),
+          end('Leave')
+        ]
       );
     }
 
@@ -1096,13 +1201,16 @@ const wren = {
       );
     }
 
+    // The tail of Wren's talk used to be one idle question and Leave. Give her
+    // the full idle block instead (the survey's thinnest NPC), keeping vouch and
+    // Leave. Her opening now reads live state and her last remembered topic, so
+    // repeat visits are not the same line every time.
+    const idle = wrenIdle(state, idleRng(state, 'wren'));
     return node(
       'Wren the Toll Clerk',
-      status === 'done'
-        ? 'Wren’s ledger is open at a fresh page, and she is writing in it. “Busy. The lane pays its toll now, one way or another.”'
-        : '“Mind the ledger.”',
+      idle.node.text,
       [
-        { label: 'How are the accounts?', next: () => node('Wren the Toll Clerk', '“Balanced. Do not tell anyone, they might expect it more often.”') },
+        ...idleChoices(idle, 'Wren the Toll Clerk'),
         ...vouchChoice(state),
         end('Leave')
       ]

@@ -13,6 +13,8 @@
 import { AREAS, areaAt } from './areas.js';
 import { questStatus } from './state.js';
 import { carriedItems, standingSummary } from './statechanges.js';
+// The same favour sentence the journal panel shows, so the two cannot disagree.
+import { owedPerks } from './perks.js';
 
 /** The spoken name of an area, or a neutral phrase for being outside them. */
 export function areaName(areaId) {
@@ -102,6 +104,11 @@ export function describeState(state, areaId, interactable) {
   // empty pack does not read as "You carry ." or leave a double space.
   const carried = carriedItems(state);
   if (carried) parts.push(carried);
+  // Favours come from the same module as the journal's, so the describe key and
+  // the panel cannot drift apart. An empty string is dropped rather than pushed,
+  // so a state with no favours leaves no double space.
+  const favours = owedPerks(state);
+  if (favours) parts.push(favours);
   parts.push(standingSummary(state));
   return parts.join(' ');
 }

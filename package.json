@@ -15,7 +15,17 @@
     "test:round179": "node scripts/test-round179.mjs",
     "test:round180": "node scripts/test-round180.mjs",
     "release:manifest": "node scripts/write-manifest.mjs",
-    "test:round181": "node scripts/test-round181.mjs"
+    "test:round181": "node scripts/test-round181.mjs",
+    "test:round182": "node scripts/test-round182.mjs",
+    "test:round183": "node scripts/test-round183.mjs",
+    "test:round184": "node scripts/test-round184.mjs",
+    "test:round185": "node scripts/test-round185.mjs",
+    "test:round186": "node scripts/test-round186.mjs",
+    "test:round187": "node scripts/test-round187.mjs",
+    "test:round188": "node scripts/test-round188.mjs",
+    "test:round189": "node scripts/test-round189.mjs",
+    "test:round190": "node scripts/test-round190.mjs",
+    "test:round191": "node scripts/test-round191.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^23.11.1"
