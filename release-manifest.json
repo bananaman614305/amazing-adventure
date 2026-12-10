@@ -48,6 +48,7 @@
     "src/repair.js",
     "src/workboard.js",
     "src/choicelabel.js",
+    "src/endingtime.js",
     "src/statechanges.js",
     "src/perks.js",
     "src/choreannounce.js",

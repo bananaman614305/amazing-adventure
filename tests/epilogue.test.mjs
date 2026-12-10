@@ -246,3 +246,36 @@ test('a fully recorded ending is not flagged as incomplete', () => {
   assert.equal(epilogue.branchesUnrecorded, false);
   assert.equal(epilogue.branches.length, 3);
 });
+
+test('the ending tells the time it is actually read at', () => {
+  // The ending used to say "the lanterns are lit" at noon and offer the walk
+  // out "while the light is still good" at midnight. Both claims are now
+  // composed from the live phase, and the default (no phase) leans cautious.
+  const day = buildEpilogue(finished(), 'day');
+  assert.equal(/lanterns are lit/.test(day.opening), false, 'a day finish has no lit lanterns');
+  assert.match(day.opening, /lanterns are out until dusk/);
+  assert.match(day.closing, /while the light is still good/);
+
+  const night = buildEpilogue(finished(), 'night');
+  assert.match(night.opening, /The lanterns are lit/);
+  assert.equal(/still good/.test(night.closing), false, 'a night finish has no good light left');
+  assert.match(night.closing, /under the lanterns/);
+
+  const dusk = buildEpilogue(finished(), 'dusk');
+  assert.match(dusk.opening, /The lanterns are lit/, 'dusk lights the lanterns');
+  assert.match(dusk.closing, /while the light is still good/, 'dusk still has light');
+
+  // With no phase, the ending is a valid string and the quest count still leads.
+  const bare = buildEpilogue(finished());
+  assert.match(bare.opening, /^Seven errands,/);
+  assert.ok(bare.opening.length > 40 && bare.closing.length > 40);
+});
+
+test('the ending accepts a phase object and a clock reading as well as an id', () => {
+  const fromId = buildEpilogue(finished(), 'night');
+  const fromObject = buildEpilogue(finished(), { id: 'night', label: 'Night' });
+  const fromClock = buildEpilogue(finished(), 150);
+  assert.equal(fromId.opening, fromObject.opening);
+  assert.equal(fromId.opening, fromClock.opening);
+  assert.equal(fromId.closing, fromClock.closing);
+});

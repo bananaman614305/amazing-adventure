@@ -64,6 +64,7 @@ export const REQUIRED_FILES = [
   // The sentences priced-choice actions quote, derived from the same clamps the
   // actions apply so a label can never promise what the action cannot pay.
   'src/choicelabel.js',
+  'src/endingtime.js',
   'src/statechanges.js',
   // The favours the pack holds and the sentences for granting or spending one,
   // pure so the panel and the live region cannot drift.

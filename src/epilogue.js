@@ -9,6 +9,7 @@
 
 import { QUEST_ORDER, CHORE_ORDER, QUESTS, questStatus, hasPerk } from './state.js';
 import { reputation, tierFor, FACTIONS } from './factions.js';
+import { lanternClause, exitLightClause } from './endingtime.js';
 
 /** True when every branching quest has a recorded outcome. */
 export function hasAllOutcomes(state) {
@@ -143,15 +144,20 @@ export function factionClosers(state) {
 /**
  * The full epilogue. Returns null until the story is actually complete, so the
  * game cannot show an ending to someone who has not finished it.
+ *
+ * `phase` is the current phase id (or a phase object, or a clock reading). Both
+ * time claims in the ending are composed from it rather than written in, so a
+ * finish at noon does not read about lanterns that are unlit and a finish at
+ * midnight does not offer to walk out "while the light is still good".
  */
-export function buildEpilogue(state) {
+export function buildEpilogue(state, phase = null) {
   if (!storyComplete(state)) return null;
   const branches = branchLines(state);
   const standing = standingSummary(state);
   const closers = factionClosers(state);
   return {
     title: 'The plaza at closing',
-    opening: 'Seven errands, and none of them were only errands. The lanterns are lit, the gate is open, and the lane’s books are as straight as they have been in a month.',
+    opening: `Seven errands, and none of them were only errands. ${lanternClause(phase)}, the gate is open, and the lane’s books are as straight as they have been in a month.`,
     branches,
     // A save finished before branches were recorded (or a hand-edited one) has no
     // outcomes. Saying nothing about what the player chose would be a quiet lie,
@@ -160,6 +166,6 @@ export function buildEpilogue(state) {
     sidework: sideWorkLines(state),
     closers,
     standing,
-    closing: 'The plaza does not need you any more. It is a strange thing to be given. You could stay, and the market would keep, and someone would find you a crate to sit on. Or you could walk out through the north gate while the light is still good.'
+    closing: `The plaza does not need you any more. It is a strange thing to be given. You could stay, and the market would keep, and someone would find you a crate to sit on. Or you could walk out through the north gate ${exitLightClause(phase)}.`
   };
 }
