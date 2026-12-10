@@ -64,7 +64,8 @@ import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
 import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
-import { canVouchForYou, wrenVouchesForYou, vouchReached, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
+import { canVouchForYou, wrenVouchesForYou, vouchReached, vouchGain, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
+import { standingLabel } from './choicelabel.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { wrenIdle } from './wrenidle.js';
@@ -109,7 +110,7 @@ function refusalNode(state, npcId, name, flavour) {
         ? 'Do something for the people I answer to. Words will not move me, and neither will apologies. There is always work if you are willing to do it.'
         : 'One good turn. Help someone I trust and I will hear about it soon enough. There is work, if you want it.',
         [
-          { label: 'Show me the work.', next: () => workMenu(state, npcId, name) },
+          { label: 'Show me the work.', next: () => workMenu(state, npcId, name, undefined, null) },
           end('Leave')
         ])
     },
@@ -123,13 +124,15 @@ function refusalNode(state, npcId, name, flavour) {
  * one place. Each job also nudges a rival faction down, which is what keeps the
  * choice of who to work for meaningful.
  */
-export function workMenu(state, npcId, name, intro = '“Work is work. Pick something.”') {
+export function workMenu(state, npcId, name, intro = '“Work is work. Pick something.”', clock = null) {
   // The board and the NPCs read the same slips, so a job's price and pay can
   // never drift between the two. The board posts in reading order; an NPC
-  // offers whatever JOBS contains, which is the same set today.
+  // offers whatever JOBS contains, which is the same set today. The clock is
+  // threaded through so a time job names the phase the rest really lands in;
+  // without one the cost sentence makes no duration claim at all.
   const slips = npcId === null
-    ? workBoard(state)
-    : Object.values(JOBS).map((job) => workSlip(job, state)).filter(Boolean);
+    ? workBoard(state, clock)
+    : Object.values(JOBS).map((job) => workSlip(job, state, clock)).filter(Boolean);
   const choices = slips.map((slip) => {
     const job = JOBS[slip.id];
     return {
@@ -139,11 +142,11 @@ export function workMenu(state, npcId, name, intro = '“Work is work. Pick some
       do: () => (slip.available ? doJob(state, slip.id) : { changed: false, message: slip.reason }),
       next: () => (slip.available
         ? node(name, jobDoneLine(job, state), [
-            { label: 'Anything else?', next: () => workMenu(state, npcId, name) },
+            { label: 'Anything else?', next: () => workMenu(state, npcId, name, undefined, clock) },
             end('That is enough for now')
           ])
         : node(name, slip.reason, [
-            { label: 'Something else?', next: () => workMenu(state, npcId, name) },
+            { label: 'Something else?', next: () => workMenu(state, npcId, name, undefined, clock) },
             end('Leave')
           ]))
     };
@@ -210,9 +213,11 @@ const settleDebtChoice = (state, via = 'oswin') => ({
 const debtChoices = (state, via = 'oswin') => (state.perks.oswin_debt ? [settleDebtChoice(state, via)] : []);
 
 // Oswin's marker is a one-time favour he owes. It is offered wherever he is
-// reachable, and spending it consumes the token so it cannot be farmed.
+// reachable, and spending it consumes the token so it cannot be farmed. The gain
+// in the label is the applied gain at the player's current Market standing, so a
+// capped player is promised the number redeemTraderMarker will actually add.
 const markerChoice = (state) => (hasItem(state, 'oswin_marker') ? [{
-  label: `Call in Oswin’s marker — ${TRADER_MARKER_REWARD.coins} coins, Market +${TRADER_MARKER_REWARD.delta}`,
+  label: `Call in Oswin’s marker — ${TRADER_MARKER_REWARD.coins} coins, ${standingLabel([{ factionId: TRADER_MARKER_REWARD.factionId, delta: TRADER_MARKER_REWARD.delta }], { trade: FACTIONS.trade.name }, state).label}`,
   do: () => redeemTraderMarker(state),
   next: () => node('Oswin the Trader', 'Oswin turns the token over in his hand, then sets it aside. “A deal is a deal. Do not ask again — I only give one of these.”')
 }] : []);
@@ -221,9 +226,11 @@ const markerChoice = (state) => (hasItem(state, 'oswin_marker') ? [{
 // behind. Round 185 gave it a spend action because the journal and the epilogue
 // already described it as a debt: an NPC who says "he owes you a favour" and then
 // has no way to pay it is the same lie the last two rounds were about. It sits
-// beside the marker choice, so a player holding both is offered both.
+// beside the marker choice, so a player holding both is offered both. The gain
+// is the applied gain at the player's current standing, for the same reason as
+// the marker's label.
 const favourChoice = (state) => (hasPerk(state, 'oswin_favour') ? [{
-  label: `Call in Oswin’s favour — ${OSWIN_FAVOUR_REWARD.coins} coins, Market +${OSWIN_FAVOUR_REWARD.delta}`,
+  label: `Call in Oswin’s favour — ${OSWIN_FAVOUR_REWARD.coins} coins, ${standingLabel([{ factionId: OSWIN_FAVOUR_REWARD.factionId, delta: OSWIN_FAVOUR_REWARD.delta }], { trade: FACTIONS.trade.name }, state).label}`,
   do: () => redeemOswinFavour(state),
   next: () => node('Oswin the Trader', 'Oswin winces, but he pays. “There. Now we are square, and I will thank you not to mention it again.”')
 }] : []);
@@ -1008,9 +1015,16 @@ function wrenAfterVouch(state) {
 // token you cannot spend where you earned it is a dead item, and the player who
 // most needs the word (below Warm standing) is exactly the one she is refusing.
 // canVouchForYou is the rule, so the option vanishes at the cap, after the vouch
-// and when the cord is gone, instead of sitting there to be refused.
+// and when the cord is gone, instead of sitting there to be refused. The label
+// quotes the action's own preview (vouchGain), not the flat reward: at Market 98
+// the old "+5, at least 25" promised five and wrenVouchesForYou would apply two.
+const vouchLabel = (state) => {
+  const preview = vouchGain(state);
+  if (!preview || !Number.isFinite(preview.gain)) return '';
+  return `Hand Wren the lane favour — she speaks for you (Market +${preview.gain}, at least ${LANE_VOUCH_WARM_FLOOR})`;
+};
 const vouchChoice = (state) => (canVouchForYou(state).ok ? [{
-  label: `Hand Wren the lane favour — she speaks for you (Market +${LANE_VOUCH_REWARD.delta}, at least ${LANE_VOUCH_WARM_FLOOR})`,
+  label: vouchLabel(state),
   do: () => wrenVouchesForYou(state),
   next: () => wrenAfterVouch(state)
 }] : []);
@@ -1137,11 +1151,21 @@ const wren = {
         'You set the toll ledger on the stall. Wren opens it and finds the page she has been looking for. “Now. Whose name do I write?”',
         [
           {
-            label: `Name the trader honestly. (Watch +20, Market -10, ${LEDGER_REWARD} coins)`,
+            // returnLedger applies the Watch delta first, then the Market rival
+            // delta; each side is clamped independently, so the label quotes the
+            // applied gains, not the typed ones -- "Watch +20, Market -10" can
+            // pay +2 and -5 at the same time.
+            label: `Name the trader honestly. (${standingLabel([
+              { factionId: 'watch', delta: 20 },
+              { factionId: 'trade', delta: -10 }
+            ], { watch: FACTIONS.watch.name, trade: FACTIONS.trade.name }, state).label}, ${LEDGER_REWARD} coins)`,
             do: () => returnLedger(state, 'name')
           },
           {
-            label: 'Cover for the trader. (Market +20, Watch -10)',
+            label: `Cover for the trader. (${standingLabel([
+              { factionId: 'trade', delta: 20 },
+              { factionId: 'watch', delta: -10 }
+            ], { watch: FACTIONS.watch.name, trade: FACTIONS.trade.name }, state).label})`,
             do: () => returnLedger(state, 'cover')
           },
           ...vouchChoice(state),
@@ -1242,14 +1266,14 @@ export function applyChoice(state, npcId, choice) {
 export const JOB_BOARD_SPEAKER = {
   id: 'job_board',
   name: 'The Work Board',
-  talk(state) {
-    return workMenu(state, null, 'The Work Board', WORK_BOARD_INTRO);
+  talk(state, ctx = {}) {
+    return workMenu(state, null, 'The Work Board', WORK_BOARD_INTRO, ctx.clock ?? null);
   }
 };
 
 /** Starts talking to an NPC and returns the opening node, or null. */
-export function startConversation(state, npcId) {
+export function startConversation(state, npcId, ctx = {}) {
   const npc = DIALOGUE[npcId];
   if (!npc) return null;
-  return npc.talk(state, {});
+  return npc.talk(state, ctx);
 }
