@@ -1,32 +1,45 @@
 ## Current task
 
-**Publication is stalled host-side: the merged releases (PR #79, #80, #78)
-never deployed, the live Pages site still serves the pre-round-193 build, and
-the release records 08f1dc8f (PR #80) and c503557f (PR #79) report
-blocked/stale_evidence after a re-advance. Recorded in
-`/worker/state/outbox/needs-supervision.json`.**
+**Round 196 (wick-window wording drift) is implemented, tested and committed.**
+The guard `trimWicks` has always accepted dusk OR night, but eleven
+player-facing sentences said only "at dusk", so a night-phase player believed
+the round had closed when it had not. New `src/wickwindow.js` now owns the open
+phases, the predicate and the one shared phrase ("at dusk or later in the
+night"); every surface quotes it. The dawn announcement's ambiguous "walked
+for tonight" was reworded to "open again tonight", and a round-183 browser
+check that named the wrong refusal reason was fixed.
+
+Committed on `grunt/round195-keeperpromise`: sources c425e61, dist 0693c6e.
+Unit suite 2686/2686 green; focused browser check test-round196 9/9 green
+(night-phase trim accepted and pays, noon refusal quotes the shared phrase,
+Mara's three lines quote it, plaza lamps still glow at dusk). The full desktop
+and mobile suites are running once for this round (desktop in flight this
+cycle).
+
+**Publication is still stalled host-side.** The live Pages site serves the
+pre-round-193 build; `node scripts/check-pages.mjs` reports the served
+sourceDigest differs from local dist. Releases 08f1dc8f (PR #80) and
+c503557f (PR #79) are blocked/stale_evidence after a re-advance, 9cbfda45 (PR
+#78) is release_not_advanced, f1bde81e (PR #77) is stale_evidence. Recorded in
+`/worker/state/outbox/needs-supervision.json`. Report deployed only after the
+exact-pages check passes.
 
 ## Next steps
 
-1. **Recover the host-side deployment stall.** The trusted release state for
-   `c503557f-...` (PR #79) and `08f1dc8f-...` (PR #80) was lost when re-advancing
-   them flipped them to blocked/stale_evidence. `node scripts/check-pages.mjs`
-   is now the exact check that says whether the live site serves the committed
-   `dist/` (it currently reports stale: the site serves the 2026-12-04 build).
-   The host must re-run the Pages publication for main (head `1e304ed`) and the
-   release records must return to deploying. Report deployed only after the
-   check passes.
-2. **Recover round 191's release** `f1bde81e-4693-4904-9bbc-3837e0e8c0e3`
-   (PR #77, blocked on `stale_evidence`) and **round 192's release**
-   `9cbfda45-fb58-497c-a4c7-688bd2cd6adb` (PR #78, `release_not_advanced`).
-   PR #78 is merged on GitHub but its release record is not advanced. Prepare
-   each from its exact head and correct verification ids when the evidence is
-   clean; do not retry round 189.
-3. **Round 195 and the exact-pages checker are committed.** Round 195 head
-   b284ec8 (tests/browser/mobile green there; release id
-   `08f1dc8f-dc9c-4859-9dd0-0842b62b0189`), plus
-   `scripts/check-pages.mjs` + its preview-test case (uncommitted before this
-   note; unit-tested with no network).
-4. Re-run the price/time/gate wording audits one agent at a time (the free pool
-   hit 429 for the parallel spawns). Only report deployed after the exact Pages
-   build is verified via `node scripts/check-pages.mjs`.
+1. **Finish round 196's full browser verification** — collect the desktop
+   suite result (in flight), then run `npm run test:mobile` (4 phone profiles).
+   Both must pass before the round is released.
+2. **Release round 196** once the full suites are green: `grunt-release
+   verify release tests/browser/mobile`, then `prepare` from head 0693c6e on
+   branch `grunt/round195-keeperpromise`, record the review, and advance.
+3. **Recover the host-side deployment stall.** `node scripts/check-pages.mjs`
+   is the exact check for whether the live site serves the committed `dist/`
+   (it reports stale: the site serves the 2026-12-04 build). The host must
+   re-run Pages publication for main and the blocked release records must
+   return to deploying. Recover round 191 (`f1bde81e`, PR #77) and round 192
+   (`9cbfda45`, PR #78) from their exact heads with correct verification ids;
+   do not re-advance the already-merged 08f1dc8f/c503557f, and do not retry
+   round 189.
+4. Re-run the remaining wording audits one agent at a time (the free pool hit
+   429 for parallel spawns). Only report deployed after the exact Pages build
+   is verified via `node scripts/check-pages.mjs`.
