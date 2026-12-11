@@ -343,9 +343,15 @@ const mara = {
 
     if (status === 'done') {
       const wicks = questStatus(state, 'wicks');
+      // Mara's promise pays a Keepers gain, and Keepers standing is easy to be
+      // near the ceiling when the promise is called in: delivering the oil alone
+      // is +20, the arrears round +10, the wick round and the map sheets +4 each.
+      // The label was the last one still quoting the nominal delta, so at Keepers
+      // 96 it promised "+10" and paid "+4". It now quotes the applied gain from
+      // `standingLabel`, exactly like Oswin's marker and favour two nodes above.
       const choices = [
         ...(hasItem(state, 'keeper_promise') ? [{
-          label: `Call in Mara’s word — ${KEEPER_PROMISE_REWARD.coins} coins, Keepers +${KEEPER_PROMISE_REWARD.delta}`,
+          label: `Call in Mara’s word — ${KEEPER_PROMISE_REWARD.coins} coins, ${standingLabel([{ factionId: KEEPER_PROMISE_REWARD.factionId, delta: KEEPER_PROMISE_REWARD.delta }], { keepers: FACTIONS.keepers.name }, state).label}`,
           do: () => redeemKeeperPromise(state),
           next: () => node('Mara the Keeper', 'Mara nods once. “A word given is a word kept. Take this, and the plaza remembers.”')
         }] : []),

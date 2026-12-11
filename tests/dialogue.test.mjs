@@ -567,6 +567,64 @@ test('Mara offers to honour her word only while the promise is held', () => {
   assert.ok(!again.choices.some((c) => /Call in Mara/.test(c.label)), 'the choice disappears once spent');
 });
 
+test('Mara quotes her promise at the player’s current Keepers standing, not the nominal delta', () => {
+  // Round 195. The call-in label was the last priced choice still quoting the
+  // reward table's raw delta, so at Keepers 96 it read "Keepers +10" while
+  // redeemKeeperPromise applied the clamped +4. The label now goes through
+  // standingLabel like Oswin's marker and favour, so the sentence and the
+  // action cannot disagree at the ceiling.
+  const state = createInitialState();
+  startLanterns(state);
+  buyOilWithPromise(state);
+  deliverOil(state);
+  assert.equal(hasItem(state, 'keeper_promise'), true);
+  const before = reputation(state, 'keepers');
+  const open = startConversation(state, 'mara');
+  const callIn = open.choices.find((c) => /Call in Mara/.test(c.label));
+  assert.ok(callIn, 'the call-in choice appears while the token is held');
+  // The label names the faction once and states the coin pay as the sibling
+  // redemptions do: "… — 2 coins, The Keepers +N".
+  assert.match(callIn.label, /^Call in Mara’s word — 2 coins, The Keepers \+\d+$/, callIn.label);
+  const quoted = Number(callIn.label.match(/The Keepers \+(\d+)$/)[1]);
+  const result = applyChoice(state, 'mara', callIn);
+  assert.equal(result.changed, true);
+  const applied = reputation(state, 'keepers') - before;
+  assert.equal(quoted, applied, 'the number in the label is the number the action pays');
+});
+
+test('Mara’s promise quotes the clamped gain at the Keepers ceiling', () => {
+  // The exact defect the round exists for: at Keepers 96 the reward asks for
+  // +10 but the ceiling allows +4. The label must read +4, the action must pay
+  // +4, and the phase must land at exactly 100.
+  const state = createInitialState();
+  startLanterns(state);
+  buyOilWithPromise(state);
+  deliverOil(state);
+  state.reputation.keepers = 96;
+  const open = startConversation(state, 'mara');
+  const callIn = open.choices.find((c) => /Call in Mara/.test(c.label));
+  assert.ok(callIn, 'the call-in choice is offered at Keepers 96');
+  assert.equal(callIn.label, 'Call in Mara’s word — 2 coins, The Keepers +4',
+    'the label quotes the applied gain, not the nominal +10');
+  const result = applyChoice(state, 'mara', callIn);
+  assert.equal(result.changed, true);
+  assert.equal(reputation(state, 'keepers'), 100);
+  assert.match(callIn.next().text, /word kept/);
+  // And at the ceiling itself the promise is worth no standing, so the label
+  // must say so rather than promising a gain the action cannot make.
+  const capped = createInitialState();
+  startLanterns(capped);
+  buyOilWithPromise(capped);
+  deliverOil(capped);
+  capped.reputation.keepers = 100;
+  const cappedOpen = startConversation(capped, 'mara');
+  const cappedChoice = cappedOpen.choices.find((c) => /Call in Mara/.test(c.label));
+  assert.equal(cappedChoice.label, 'Call in Mara’s word — 2 coins, The Keepers 0',
+    'at the ceiling the promise pays no standing and the label says 0, not +10');
+  applyChoice(capped, 'mara', cappedChoice);
+  assert.equal(reputation(capped, 'keepers'), 100, 'the score does not move past the ceiling');
+});
+
 test('Oswin offers to honour his marker only while it is held', () => {
   const state = createInitialState();
   startKey(state);
