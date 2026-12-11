@@ -36,9 +36,9 @@ body: `/worker/state/outbox/round193-release.md`; review:
    `9cbfda45-fb58-497c-a4c7-688bd2cd6adb` (PR #78, `pull_request`,
    `release_not_advanced`). Prepare each from its exact head and correct
    verification ids when the evidence is clean; do not retry round 189.
-3. **Round 195 is committed on `grunt/round195-keeperpromise2`** (mirror,
-   head f6bedc5 + dist rebuild 1831127): unit tests pin the clamped label,
-   `scripts/test-round195.mjs` 5/5, dist rebuilt. Queue its three verifications
-   (tests/browser/mobile) at that exact head and prepare the release once
-   the 193+194 release lands.
+3. **Round 195 is committed on `grunt/round195-keeperpromise`** (head b284ec8,
+   tests/browser/mobile verifications green at that head; release id
+   `08f1dc8f-dc9c-4859-9dd0-0842b62b0189`, PR #80, mergeCommit
+   1e304ed15868c3d6b0067ad99432a7dfc2d9803f). Unit tests pin the clamped label,
+   `scripts/test-round195.mjs` 5/5, dist rebuilt.
 4. Do not report 190/191/192 deployed until the exact Pages build is verified.
