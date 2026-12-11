@@ -23,14 +23,14 @@ test('dawnAnnouncement names both resets when both happened', () => {
   assert.equal(
     dawnAnnouncement(true, true),
     'Dawn. The lane lanterns have burned out and want lighting again tonight. ' +
-      'The plaza lanterns are out; the wick round is walked for tonight.'
+      'The plaza lanterns are out; the wick round is open again tonight.'
   );
 });
 
 test('dawnAnnouncement reports the wick reset when only that happened', () => {
   assert.equal(
     dawnAnnouncement(false, true),
-    'Dawn. The plaza lanterns are out; the wick round is walked for tonight.'
+    'Dawn. The plaza lanterns are out; the wick round is open again tonight.'
   );
 });
 
@@ -56,12 +56,12 @@ test('phaseAnnouncement returns the dawn sentence for the dawn phase', () => {
   );
   assert.equal(
     phaseAnnouncement('dawn', { dawnReset: false, wicksReset: true }),
-    'Dawn. The plaza lanterns are out; the wick round is walked for tonight.'
+    'Dawn. The plaza lanterns are out; the wick round is open again tonight.'
   );
   assert.equal(
     phaseAnnouncement('dawn', { dawnReset: true, wicksReset: true }),
     'Dawn. The lane lanterns have burned out and want lighting again tonight. ' +
-      'The plaza lanterns are out; the wick round is walked for tonight.'
+      'The plaza lanterns are out; the wick round is open again tonight.'
   );
 });
 

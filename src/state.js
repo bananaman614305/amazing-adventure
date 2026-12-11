@@ -3,6 +3,10 @@
 // unit-tested in Node (`npm test`) without a browser.
 
 import { createInitialReputation, changeReputation, clampReputation as clampReputationSafe, FACTIONS } from './factions.js';
+// The wick round's time window has one owner (round 196). trimWicks accepts
+// dusk OR night, so every sentence here quotes the module's phrase rather than
+// repeating "at dusk" and quietly telling a night-phase player the round is shut.
+import { WICK_WINDOW_PHRASE, wickWindowOpen, wickWindowSentence } from './wickwindow.js';
 
 export const ITEMS = {
   lantern_oil: { name: 'Lantern Oil', description: 'A flask of oil, still warm from the market stall.' },
@@ -107,10 +111,10 @@ export const QUESTS = {
   wicks: {
     title: 'The Wick Round', giver: 'mara',
     steps: [
-      { id: 'started', journal: 'Mara asked you to walk the plaza’s wick round at dusk, checking every lantern the oil quest saved.' },
-      { id: 'trimmed', journal: 'You trimmed the plaza lanterns at dusk. Mara is by the fountain.' }
+      { id: 'started', journal: `Mara asked you to walk the plaza’s wick round ${WICK_WINDOW_PHRASE}, checking every lantern the oil quest saved.` },
+      { id: 'trimmed', journal: `You trimmed the plaza lanterns ${WICK_WINDOW_PHRASE}. Mara is by the fountain.` }
     ],
-    done: 'You walked the plaza’s wick round at dusk. The lanterns burn steady, and Mara knows it. Two coins for the round, and the Keepers’ thanks besides.'
+    done: `You walked the plaza’s wick round ${WICK_WINDOW_PHRASE}. The lanterns burn steady, and Mara knows it. Two coins for the round, and the Keepers’ thanks besides.`
   },
   tally: {
     title: 'The Gate Tally', giver: 'halden',
@@ -189,7 +193,7 @@ export function wicksUnlocked(state) {
   return isQuestDone(state, 'lanterns');
 }
 
-/** Takes Mara's wick round: the promise to trim the plaza lanterns at dusk. */
+/** Takes Mara's wick round: the promise to trim the plaza lanterns in the lit window. */
 export function startWicks(state) {
   if (questStatus(state, 'wicks') !== 'none') return noChange('Mara has already given you the wick round.');
   if (!wicksUnlocked(state)) return noChange('Mara shakes her head. "Get the north lantern burning first. Then we will talk about the rest."');
@@ -197,10 +201,10 @@ export function startWicks(state) {
   return { changed: true, message: 'Quest started: The Wick Round', topic: 'wicks_started' };
 }
 
-/** The act: trimming the plaza lanterns at dusk. Advances the promised chore. */
+/** The act: trimming the plaza lanterns once the lanterns are lit. Advances the promised chore. */
 export function trimWicks(state, phase) {
   if (questStatus(state, 'wicks') !== 'started') return noChange('You are not carrying the wick round.');
-  if (phase !== 'dusk' && phase !== 'night') return noChange('The wick round is walked at dusk, when the lanterns are lit.');
+  if (!wickWindowOpen(phase)) return noChange(wickWindowSentence());
   if (getFlag(state, 'wicksTrimmed')) return noChange('The plaza lanterns are already trimmed tonight.');
   setFlag(state, 'wicksTrimmed', true);
   const paid = !getFlag(state, 'wicksPaid');
