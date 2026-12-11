@@ -10,6 +10,7 @@
 import { QUEST_ORDER, CHORE_ORDER, QUESTS, questStatus, hasPerk } from './state.js';
 import { reputation, tierFor, FACTIONS } from './factions.js';
 import { lanternClause, exitLightClause } from './endingtime.js';
+import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 
 /** True when every branching quest has a recorded outcome. */
 export function hasAllOutcomes(state) {
@@ -74,7 +75,7 @@ export function branchLines(state) {
  * A chore that was never taken, or is half-finished, gets no line at all.
  */
 const SIDE_WORK_LINES = {
-  wicks: 'You walked Mara’s wick round at dusk, and the plaza lanterns have burned steadier for it.',
+  wicks: `You walked Mara’s wick round ${WICK_WINDOW_PHRASE}, and the plaza lanterns have burned steadier for it.`,
   tally: 'You gave Halden his gate count, and the open gate has a tally behind it now.',
   maps: 'You brought Sable the fourth map: the plaza at dawn, at day, at dusk and at night, seen through your own eyes from the terrace.'
 };
