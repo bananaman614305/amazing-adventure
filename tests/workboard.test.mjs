@@ -31,13 +31,24 @@ test('workBoard returns slips in order with the required fields', () => {
   }
 });
 
-test('workCostLabel matches the documented cost sentences', () => {
-  assert.equal(workCostLabel(JOBS.sweep), 'costs the rest of the hour');
-  assert.equal(workCostLabel(JOBS.carry), 'costs 2 coins');
-  assert.equal(workCostLabel(JOBS.drill), 'costs 1 coin and the rest of the hour');
+test('workCostLabel names the phase a time cost really spends', () => {
+  // A rest jumps the clock to the next phase start (main.js restOnBench), so
+  // with a clock the sentence names where it lands; "the rest of the hour" was
+  // up to seven in-world hours wrong.
+  assert.equal(workCostLabel(JOBS.sweep, 0), 'costs the rest until dusk');
+  assert.equal(workCostLabel(JOBS.carry, 0), 'costs 2 coins');
+  assert.equal(workCostLabel(JOBS.drill, 0), 'costs 1 coin and the rest until dusk');
+  assert.equal(workCostLabel(JOBS.sweep, 80), 'costs the rest until night'); // dusk jumps to night start 105
+  // Without a clock it makes no duration claim at all rather than guessing.
+  assert.equal(workCostLabel(JOBS.sweep), 'costs the rest of this time');
+});
+
+test('workCostLabel is total on junk unlike the old export', () => {
   for (const v of [null, undefined, 5, 'x', {}, { cost: null }, { cost: {} }]) {
+    assert.equal(workCostLabel(v, 0), 'costs nothing but time');
     assert.equal(workCostLabel(v), 'costs nothing but time');
   }
+  assert.equal(workCostLabel(JOBS.sweep, 'x'), 'costs the rest of this time');
 });
 
 test('workFaction returns the FACTIONS entry or null', () => {
@@ -49,13 +60,30 @@ test('workFaction returns the FACTIONS entry or null', () => {
   }
 });
 
-test('labels at neutral standing with 30 coins', () => {
+test('labels at neutral standing with 30 coins and a clock', () => {
   const state = createInitialState();
   state.flags.coins = 30;
-  const slips = workBoard(state);
-  assert.equal(slips[0].label, 'Sweep the fountain steps (costs the rest of the hour) — The Keepers +8');
+  const slips = workBoard(state, 0);
+  assert.equal(slips[0].label, 'Sweep the fountain steps (costs the rest until dusk) — The Keepers +8');
   assert.equal(slips[1].label, 'Carry crates for the stallholders (costs 2 coins) — The Market +8');
-  assert.equal(slips[2].label, 'Drill with the gate watch (costs 1 coin and the rest of the hour) — The Watch +8');
+  assert.equal(slips[2].label, 'Drill with the gate watch (costs 1 coin and the rest until dusk) — The Watch +8');
+});
+
+test('a slip at the ceiling promises the applied gain, not the full pay', () => {
+  // The defect this round exists for: payFor still says 8, but
+  // changeReputation can only add 1 at 99, so the slip must say +1.
+  const state = createInitialState();
+  state.flags.coins = 30;
+  changeReputation(state, 'keepers', 99);
+  const sweep = workBoard(state)[0];
+  assert.equal(sweep.available, true);
+  assert.equal(sweep.pay, 1);
+  assert.ok(sweep.label.endsWith('— The Keepers +1'), sweep.label);
+
+  // A real work() call at that score must apply exactly what the slip said.
+  const before = state.reputation.keepers;
+  changeReputation(state, 'keepers', sweep.pay);
+  assert.equal(state.reputation.keepers - before, sweep.pay);
 });
 
 test('availability follows canWork', () => {

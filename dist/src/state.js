@@ -30,7 +30,7 @@ export const QUESTS = {
       { id: 'oil_bought', journal: 'You have lantern oil. Mara is waiting by the fountain.' },
       { id: 'delivered', journal: 'Mara has the oil. The lanterns will burn through the night.' }
     ],
-    done: 'Mara has the oil. The lanterns burn all night without a flicker.'
+    done: 'Mara has the oil. The lanterns burn all night without a flicker. Mara presses three coins into your hand, and her promise is in your pack — the Keepers owe you a favour now.'
   },
   key: {
     title: 'Halden’s Missing Key',
@@ -39,7 +39,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Halden dropped the brass gate key near the crates south-east of the fountain.' },
       { id: 'found', journal: 'You found the brass key in the grass by the crates. Halden is at his post.' }
     ],
-    done: 'Halden has his brass key back, and the north gate stands open.'
+    done: 'Halden has his brass key back, and the north gate stands open. He vouched for you with Oswin — the trader’s marker in your pack is good for one favour.'
   },
   cheer: {
     title: 'Pip’s Small Favour',
@@ -48,7 +48,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Pip wants to hear what the lanterns look like from the north wall at dusk. Stand there when the sky turns.' },
       { id: 'watched', journal: 'You watched the lanterns from the north wall at dusk. Tell Pip.' }
     ],
-    done: 'You told Pip how the lanterns light up the plaza from the wall. Pip has not stopped talking about it.'
+    done: 'You told Pip how the lanterns light up the plaza from the wall. Pip has not stopped talking about it, and hands you her green ribbon — a keepsake of the favour — rather than let you leave without it.'
   },
   ledger: {
     title: 'The Missing Ledger',
@@ -60,7 +60,7 @@ export const QUESTS = {
     ],
     doneBy: {
       name: 'You gave Wren the trader’s name and collected the reward. The lane’s accounts are square with the Watch.',
-      cover: 'You gave Wren the ledger and kept the trader’s name out of it. The lane remembers that.'
+      cover: 'You gave Wren the ledger and kept the trader’s name out of it. The lane remembers that, and Oswin owes you a favour for it.'
     }
   },
   toll: {
@@ -69,11 +69,11 @@ export const QUESTS = {
     steps: [
       { id: 'started', journal: 'Halden says Oswin has not paid the gate toll in weeks. Fetch it, or talk Oswin round.' },
       { id: 'collected', journal: 'You have Oswin’s toll money for the Watch.' },
-      { id: 'waived', journal: 'You talked Halden into waiving the toll. Oswin owes you again.' }
+      { id: 'waived', journal: 'You talked Halden into waiving the toll. Oswin owes you a favour now, and he knows it — call it in at his stall whenever you like.' }
     ],
     doneBy: {
-      collected: 'You paid Oswin’s toll out of your own purse. Halden has the money; Oswin is not grateful.',
-      waived: 'You talked Halden into waiving the toll. Oswin owes you again.'
+      collected: 'You paid Oswin’s toll out of your own purse — five coins gone. Halden has the money, Oswin is not grateful, but the dues are on Wren’s book now, and the toll clerk will not forget who settled them.',
+      waived: 'You talked Halden into waiving the toll. Oswin owes you a favour now, and he knows it — call it in at his stall whenever you like.'
     }
   },
   arrears: {
@@ -84,8 +84,11 @@ export const QUESTS = {
       { id: 'delivered', journal: 'Mara has settled the arrears. Carry her mark back north to Wren in the market lane.' }
     ],
     doneBy: {
-      pay: 'Mara took the lane’s arrears in full and signed for them. Wren’s books balance for the first time in a month.',
-      forgive: 'Mara forgave the arrears instead of taking them. Wren has her note, and the Watch will have questions about the shortfall.'
+      // The paying ending names Mara's mark as filed, not carried: finishArrears
+      // removes the receipt before journalEntries renders this line, so the only
+      // honest wording is what Wren does with the mark while it is in her hands.
+      pay: 'Mara took the lane’s arrears in full and signed for them. Wren reads the mark, signs it off and files it with the quarter’s papers. Wren’s books balance for the first time in a month. Wren pays you three coins for the errand, and the books still balance.',
+      forgive: 'Mara forgave the arrears instead of taking them. Wren has her note, and the Watch will have questions about the shortfall. She still finds three coins for you, and will not hear of anything less.'
     }
   },
   nightlight: {
@@ -105,9 +108,9 @@ export const QUESTS = {
     title: 'The Wick Round', giver: 'mara',
     steps: [
       { id: 'started', journal: 'Mara asked you to walk the plaza’s wick round at dusk, checking every lantern the oil quest saved.' },
-      { id: 'trimmed', journal: 'You trimmed the plaza lanterns at dusk. Mara is by the fountain, north side.' }
+      { id: 'trimmed', journal: 'You trimmed the plaza lanterns at dusk. Mara is by the fountain.' }
     ],
-    done: 'You walked the plaza’s wick round at dusk. The lanterns burn steady, and Mara knows it.'
+    done: 'You walked the plaza’s wick round at dusk. The lanterns burn steady, and Mara knows it. Two coins for the round, and the Keepers’ thanks besides.'
   },
   tally: {
     title: 'The Gate Tally', giver: 'halden',
@@ -115,7 +118,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Halden wants a walked gate tally for the open gate. Step out into the market lane and back so the watch has a count.' },
       { id: 'walked', journal: 'You walked out through the north gate and back. Halden is at his post by the gate.' }
     ],
-    done: 'You walked Halden’s gate tally. The open gate has a count, and the watch stands easier.'
+    done: 'You walked Halden’s gate tally. The open gate has a count, and the watch stands easier. Halden counts two coins into your hand and does not grumble about it.'
   },
   maps: {
     title: 'The Fourth Map', giver: 'sable',
@@ -123,7 +126,7 @@ export const QUESTS = {
       { id: 'started', journal: 'Sable draws the plaza four times, once for each changing light. Watch it from the north terrace at dawn, day, dusk and night, then come back down.' },
       { id: 'drawn', journal: 'You watched the plaza through all four readings. Sable’s table is in the plaza, by the map she keeps redrawing.' }
     ],
-    done: 'You watched the plaza through all four readings and brought them back to Sable. The fourth map is drawn from your eyes.'
+    done: 'You watched the plaza through all four readings and brought them back to Sable. The fourth map is drawn from your eyes. Two coins and the Keepers’ thanks is not a lot of money, but it is a promise kept.'
   }
 };
 
@@ -396,6 +399,17 @@ export function buyOswinWare(state, itemId) {
 export const KEEPER_PROMISE_REWARD = { coins: 2, factionId: 'keepers', delta: 10 };
 export const TRADER_MARKER_REWARD = { coins: 2, factionId: 'trade', delta: 10 };
 
+/**
+ * Oswin's standing favour. It is a perk rather than an item because the player
+ * never carries a physical token for it: it is the debt Oswin owes for having
+ * his toll waived, or for being covered in Wren's ledger. Until round 185 the
+ * perk was real but unspendable — ambient chatter and the epilogue described a
+ * favour nobody could call in. This reward is what makes those lines true, and
+ * it is deliberately richer than the marker's two coins because the player had
+ * to give something up (standing, or the toll money) to earn it.
+ */
+export const OSWIN_FAVOUR_REWARD = { coins: 3, factionId: 'trade', delta: 10 };
+
 export function redeemKeeperPromise(state) {
   if (!hasItem(state, 'keeper_promise')) return noChange('Mara owes you nothing right now.');
   removeItem(state, 'keeper_promise');
@@ -418,6 +432,26 @@ export function redeemTraderMarker(state) {
     changed: true,
     message: `Oswin honours the marker: +${TRADER_MARKER_REWARD.coins} coins. ${standing.message}`.trim(),
     topic: 'marker_redeemed',
+    opinion: 1
+  };
+}
+
+/**
+ * Calls in the favour Oswin owes: the perk set by waiving his toll or by
+ * covering for him in Wren's ledger. Unlike the marker there is no token to
+ * hand over, so the perk itself is the record — it is cleared here, which is
+ * what makes the reward one-time. A second call is a no-op, not a second
+ * payment, so the favour cannot be farmed even by a hand-edited save.
+ */
+export function redeemOswinFavour(state) {
+  if (!hasPerk(state, 'oswin_favour')) return noChange('Oswin owes you no favour right now.');
+  addPerk(state, 'oswin_favour', false);
+  addCoins(state, OSWIN_FAVOUR_REWARD.coins);
+  const standing = applyStanding(state, { factionId: OSWIN_FAVOUR_REWARD.factionId, delta: OSWIN_FAVOUR_REWARD.delta });
+  return {
+    changed: true,
+    message: `Oswin honours the favour: +${OSWIN_FAVOUR_REWARD.coins} coins. ${standing.message}`.trim(),
+    topic: 'favour_redeemed',
     opinion: 1
   };
 }
@@ -925,6 +959,42 @@ export function remember(state, npcId, { topic, opinionDelta = 0 } = {}) {
 
 // --- Views ----------------------------------------------------------------
 
+/**
+ * The done text a journal entry shows, after accounting for rewards that are
+ * spent after the quest is finished. Four quests record a grant in their done
+ * text — the Keeper's promise, the trader's marker, and Oswin's favour (twice)
+ * — but each of those can be called in or collected afterwards, leaving the
+ * quest `done` while the grant is gone. Reporting "in your pack" then would be
+ * the same lie rounds 183-186 removed from the arrears line, so the text reads
+ * on the live state instead: while the item or perk is held the journal keeps
+ * the original sentence, and once it is spent the journal says so in the past
+ * tense rather than claiming a carried thing.
+ */
+function doneText(state, questId, quest, outcome) {
+  const base = (outcome && quest.doneBy?.[outcome]) || quest.done || quest.steps[quest.steps.length - 1].journal;
+  if (questId === 'lanterns') {
+    return hasItem(state, 'keeper_promise')
+      ? base
+      : 'Mara has the oil. The lanterns burn all night without a flicker. Mara presses three coins into your hand, and her promise was kept — you called it in, and the Keepers’ debt is settled.';
+  }
+  if (questId === 'key') {
+    return hasItem(state, 'oswin_marker')
+      ? base
+      : 'Halden has his brass key back, and the north gate stands open. He vouched for you with Oswin — the trader’s marker in your pack was good for one favour, and you spent it.';
+  }
+  if (questId === 'toll' && outcome === 'waived') {
+    return hasPerk(state, 'oswin_favour')
+      ? base
+      : 'You talked Halden into waiving the toll. Oswin owed you a favour for it, and you called it in.';
+  }
+  if (questId === 'ledger' && outcome === 'cover') {
+    return hasPerk(state, 'oswin_favour')
+      ? base
+      : 'You gave Wren the ledger and kept the trader’s name out of it. The lane remembers that, and the favour it bought you was called in.';
+  }
+  return base;
+}
+
 /** The journal view: one entry per started quest, current step text only. */
 export function journalEntries(state) {
   const entries = [];
@@ -937,10 +1007,19 @@ export function journalEntries(state) {
       // Branching quests record which ending was reached; the journal must
       // report that ending, not whichever step happens to be listed last.
       const outcome = state.outcomes?.[questId];
-      text = (outcome && quest.doneBy?.[outcome]) || quest.done || quest.steps[quest.steps.length - 1].journal;
+      text = doneText(state, questId, quest, outcome);
     } else {
       const step = quest.steps.find((s) => s.id === status) || quest.steps[0];
       text = step.journal;
+      // These two step lines assume something that is true only after the
+      // quest is completed: the toll's owed favour is called in only once
+      // the perk exists, and Mara's mark is only carried until then.
+      if (questId === 'toll' && status === 'waived' && !hasPerk(state, 'oswin_favour')) {
+        text = 'You talked Halden into waiving the toll. Oswin owed you a favour for it, and you called it in.';
+      }
+      if (questId === 'arrears' && status === 'delivered' && !hasItem(state, 'keeper_receipt') && !hasItem(state, 'keeper_note')) {
+        text = 'Mara has settled the arrears. You no longer have her mark — ask her for another.';
+      }
     }
     entries.push({
       id: questId,

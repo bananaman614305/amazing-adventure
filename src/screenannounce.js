@@ -19,6 +19,10 @@
 
 import { journalEntries, questCounts } from './state.js';
 import { appendMapsProgress } from './mapjournal.js';
+import { stepObjective } from './objective.js';
+// The written journal now names the favours the player holds, so the spoken one
+// must name them with the same sentence.
+import { owedPerks } from './perks.js';
 
 /** Spoken when there is no journal to read at all. */
 const JOURNAL_EMPTY = 'Journal. No quests yet. Talk to the people in the plaza.';
@@ -98,11 +102,27 @@ export function journalAnnouncement(state) {
       const title = line(read(entry, 'title'));
       const text = line(read(entry, 'text'));
       if (!title || !text) return JOURNAL_UNREADABLE;
-      lines.push(read(entry, 'done') ? `${title}: done.` : `${title}: ${text}`);
+      if (read(entry, 'done')) {
+        lines.push(`${title}: done.`);
+        continue;
+      }
+      // The panel now prints each open quest's next move under its prose, so the
+      // spoken journal must say the same thing. Without this a screen-reader
+      // player hears what happened but never what to do about it, and the two
+      // views of one journal disagree. The id comes from the entry, and
+      // stepObjective is total, so an unreadable step is silent, not a throw.
+      const objective = stepObjective(state, read(entry, 'id'));
+      lines.push(objective ? `${title}: ${text} Next: ${objective}` : `${title}: ${text}`);
     }
     if (lines.length === 0) return JOURNAL_UNREADABLE;
+    // The panel lists favours under their own heading below the quest entries, so
+    // the spoken summary appends the same sentence after the entries. `owedPerks`
+    // is total: a malformed perk table returns '' rather than throwing, which is
+    // why this is not allowed to turn the whole journal unreadable.
+    const favours = owedPerks(state);
     const active = counts.active === 1 ? '1 active quest' : `${counts.active} active quests`;
-    return `Journal. ${active}, ${counts.done} completed. ${lines.join(' ')}`;
+    const summary = `Journal. ${active}, ${counts.done} completed. ${lines.join(' ')}`;
+    return typeof favours === 'string' && favours.length > 0 ? `${summary} ${favours}` : summary;
   } catch (e) {
     return JOURNAL_UNREADABLE;
   }

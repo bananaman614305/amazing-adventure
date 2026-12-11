@@ -50,8 +50,9 @@ desktop.
 
 Desktop controls: W A S D walk, mouse look, Shift run, E talk / interact,
 J journal, C describe, L nearby, G guided travel (press again to stop),
-M mute, P adaptive resolution, Esc pause; at a bench, E rests until the next
-hour. These are the same strings the game renders on its start screen; the
+M mute, P adaptive resolution; Esc closes a conversation (outside one it
+releases the mouse to pause); at a bench, E rests to the start of the next
+phase. These are the same strings the game renders on its start screen; the
 single source is `src/helptext.js`.
 
 ### A quest that crosses the gate
@@ -92,8 +93,8 @@ P for adaptive resolution and Esc to pause. At a bench, E rests until the next
 hour. Set `PORT` to use a different port. The server binds loopback only.
 
 No install or build step is needed to play; Three.js is pinned in the import map
-and loads from a CDN. The test suites need `npm install` for `puppeteer-core`
-(dev-only) and use the host Chrome via `CHROME_PATH`.
+and served from the vendored copy in `vendor/`. The test suites need `npm install`
+for `puppeteer-core` (dev-only) and use the host Chrome via `CHROME_PATH`.
 
 ```
 npm test          # pure logic tests (no browser)

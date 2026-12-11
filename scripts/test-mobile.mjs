@@ -58,6 +58,28 @@ async function playSession(browser, server, profile) {
     sideOverflow: document.documentElement.scrollWidth - window.innerWidth
   }));
 
+  // The start screen must teach the controls the device in the hand actually
+  // has. This is checked at boot, before #play hides the overlay: the touch
+  // paragraph's "on" rule once sat above an unconditional "off" rule of equal
+  // specificity, so on every phone the start screen showed NEITHER paragraph
+  // -- the test suite never read the overlay, so nothing caught it.
+  const overlayHelp = await page.evaluate(() => {
+    const desktop = document.getElementById('overlay-controls-desktop');
+    const touch = document.getElementById('overlay-controls-touch');
+    return {
+      desktopShown: getComputedStyle(desktop).display !== 'none',
+      touchShown: getComputedStyle(touch).display !== 'none',
+      touchText: (touch.textContent || '').replace(/\s+/g, ' ').trim(),
+      overlayVisible: !document.getElementById('overlay').hidden
+    };
+  });
+  checks.check(`${profile.name}: the start screen shows the touch controls, not the keyboard ones`,
+    overlayHelp.overlayVisible && overlayHelp.touchShown && !overlayHelp.desktopShown,
+    JSON.stringify(overlayHelp));
+  checks.check(`${profile.name}: the touch controls start screen names the thumb actions`,
+    /Left thumb/.test(overlayHelp.touchText) && /names the action/i.test(overlayHelp.touchText),
+    JSON.stringify({ text: overlayHelp.touchText.slice(0, 160) }));
+
   await page.click('#play');
   await wait(900);
 
@@ -394,6 +416,7 @@ async function playSession(browser, server, profile) {
     minHeight: Math.min(...[...document.querySelectorAll('#dialogue-choices .choice')]
       .map((el) => el.getBoundingClientRect().height)),
     footHidden: getComputedStyle(document.querySelector('#dialogue .foot')).display === 'none'
+      && document.querySelector('#dialogue .foot').hidden === true
   }));
   checks.check(`${profile.name}: tapping Talk opens Mara's dialogue`,
     dialogueOpen.open && /Mara/.test(dialogueOpen.name) && dialogueOpen.choices >= 2,
@@ -593,10 +616,12 @@ async function playSession(browser, server, profile) {
   // Starting by tapping the overlay background (not the button) must also work.
   await page.reload({ waitUntil: 'domcontentloaded' });
   await waitForBoot(page);
-  const overlayRect = await page.evaluate(() => {
-    const card = document.querySelector('#overlay .card').getBoundingClientRect();
-    return { x: card.x + card.width / 2, y: card.y - 30 };
-  });
+  // Aim at the overlay's own background, not 30px above the card: on a short
+  // landscape phone or a small SE the card sits within ~24px of the top, so a
+  // point above it is off-screen (elementFromPoint returns null) and the tap
+  // reaches nothing. The left edge, mid-height, is overlay background on every
+  // viewport the suite covers.
+  const overlayRect = await page.evaluate(() => ({ x: 8, y: window.innerHeight / 2 }));
   await tap(overlayRect.x, overlayRect.y);
   await wait(700);
   const overlayStart = await page.evaluate(() => ({
@@ -698,7 +723,10 @@ async function playSession(browser, server, profile) {
     evidenceState.overlayHidden === true && evidenceState.touchVisible === true,
     JSON.stringify(evidenceState));
   const slug = profile.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase();
-  await page.screenshot({ path: resolve(outDir, `mobile-${slug}.png`) });
+  // Same hazard as the desktop suite: a stalled software frame must not abort
+  // the profile's checks. The evidence frame is already asserted above.
+  await page.screenshot({ path: resolve(outDir, `mobile-${slug}.png`), timeout: 120000 })
+    .catch((error) => console.log(`WARN screenshot mobile-${slug} skipped: ${String(error.message || error).split('\n')[0]}`));
 
   // Close the profile's page before the next one starts. Each page holds its own
   // WebGL context, shadow depth target and ambient map, and four of those alive

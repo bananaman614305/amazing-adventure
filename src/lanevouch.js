@@ -176,8 +176,11 @@ export function vouchReached(state) {
  * What the vouch would pay from here, or undefined when the score cannot be
  * read: { current, gain }. The gain is the flat reward or whatever it takes to
  * reach the Warm floor, whichever is larger, never past the reputation ceiling.
+ * Exported because the vouch's label must quote this exact number: choicelabel
+ * only re-derives it if the two ever disagree, so the sentence is written from
+ * the action's own preview, not from a copy of its arithmetic.
  */
-function vouchGain(state) {
+export function vouchGain(state) {
   const current = scoreOf(state, LANE_VOUCH_REWARD.factionId);
   if (current === undefined) return undefined;
   const raised = current + LANE_VOUCH_REWARD.delta;

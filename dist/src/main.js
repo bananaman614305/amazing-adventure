@@ -65,7 +65,10 @@ import { WALK_SPEED_EXPORT } from './player.js';
 import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
-import { stateChanges } from './statechanges.js';
+import { stateChanges, flagChanges } from './statechanges.js';
+// The single wording source for the favours the pack holds and what changed when
+// one flips, so the panel and the live region say the same thing.
+import { PERK_ORDER, PERKS, perkItems, perkName, owedPerks, perkChanges } from './perks.js';
 import { choreAnnouncement } from './choreannounce.js';
 import { phaseAnnouncement } from './phaseannounce.js';
 import { gateAnnouncement, noticeAnnouncement, restAnnouncement } from './interactannounce.js';
@@ -88,8 +91,8 @@ import {
 import { canVouchForYou, vouchReached, wrenVouchesForYou, LANE_VOUCH_REWARD, LANE_VOUCH_FLAG } from './lanevouch.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
-import { helpForMode } from './helptext.js';
-import { nearbyTargets, routeHint, describeTarget, compassBearing, distancePhrase, sentenceCase } from './compass.js';
+import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
+import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
 import {
@@ -99,6 +102,11 @@ import {
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
 import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
+// The sentence that says what to do next: the tracker's fallback line and the
+// answer to a use key pressed with nothing in reach. Pure, so the live DOM and
+// the spoken live region always read the same words.
+import { stepObjective, objectiveLine, useMissed } from './objective.js';
+import { interactionHint, travelStartLine } from './controlwording.js';
 import { VERSION, BUILD_NAME, RELEASE_CHANNEL, ENTRY_POINT } from './version.js';
 import { buildManifest } from './manifest.js';
 
@@ -165,8 +173,11 @@ function startGuidedTravel(query) {
   }
   guided = { target: match, path, index: 1, grid };
   const length = pathLength(path);
-  // Spoken distances are phrases, never numerals -- these are read aloud.
-  announce(sentenceCase(`${match.label} is ${distancePhrase(length)}. Walking there now; press G or any movement key to stop.`), { urgent: true });
+  // Spoken distances are phrases, never numerals -- these are read aloud. The
+  // stop instruction comes from the device: a phone stops by tapping Take me
+  // again, not by pressing a G key it does not have.
+  const device = touchState.active || touchEnabled() ? 'touch' : 'keyboard';
+  announce(travelStartLine({ label: match.label, distance: length, device }), { urgent: true });
   return { target: match, path, length };
 }
 
@@ -343,6 +354,19 @@ function withAnnouncements(mutate) {
   const coins = coinAnnouncement(before, after);
   if (coins) announce(coins);
   for (const change of stateChanges(before, after)) announce(change.text);
+  // World flags are progression too: a flag that flips true opens content (a
+  // ledger, a night order, a map errand) and must speak at the moment it flips,
+  // in the module's own words. This covers dues_paid, which collectToll sets
+  // inside the dialogue choice that runs under withAnnouncements, with zero
+  // extra call-site code.
+  for (const change of flagChanges(before.flags, after.flags)) {
+    announce(change.text, { urgent: change.kind === 'gain' });
+  }
+  // A favour is progression too, so a granted or spent perk is spoken at the
+  // moment it flips, in the module's own words.
+  for (const change of perkChanges(before, after)) {
+    announce(change.text, { urgent: change.kind === 'gain' });
+  }
   return result;
 }
 
@@ -354,7 +378,9 @@ function snapshotForAnnouncements() {
     // Arrays and the reputation table are copied the same way: a mutation that
     // replaces or edits them in place must not be visible to `before`.
     inventory: [...(Array.isArray(state.inventory) ? state.inventory : [])],
-    reputation: { ...(state.reputation || {}) }
+    reputation: { ...(state.reputation || {}) },
+    // A favour change must be visible to the diff, so copy the perk table too.
+    perks: { ...(state.perks || {}) }
   };
 }
 const continueButton = $('continue');
@@ -369,6 +395,7 @@ const tracker = $('quest-tracker');
 const questList = $('quest-list');
 const panel = $('panel');
 const inventoryList = $('inventory-list');
+const favoursList = $('favours-list');
 const journalList = $('journal-list');
 const standingList = $('standing-list');
 const overheardEl = $('overheard');
@@ -379,6 +406,7 @@ const dialogueName = $('dialogue-name');
 const dialogueRole = $('dialogue-role');
 const dialogueLine = $('dialogue-line');
 const dialogueChoices = $('dialogue-choices');
+const dialogueFoot = $('dialogue-foot');
 const dialogueClose = $('dialogue-close');
 const touchRoot = $('touch');
 const stickZone = $('stick-zone');
@@ -875,16 +903,35 @@ function refreshHUD() {
 
   const entries = appendMapsProgress(journalEntries(state), state);
   const counts = questCounts(state);
+  const device = touchState.active || touchEnabled() ? 'touch' : 'keyboard';
   if (entries.length === 0) {
-    questList.innerHTML = '<p class="empty">No quests yet. Talk to the people in the plaza.</p>';
+    // The tracker used to say "No quests yet", which told the player what is NOT
+    // happening and nothing about what to do. The objective module always has a
+    // sentence: the invitation when no quest is open, or a claim that nothing is
+    // owed once the spine is closed.
+    questList.innerHTML = `<p class="empty">${escapeHtml(objectiveLine(state, { device }))}</p>`;
     tracker.hidden = !started;
   } else {
+    const activeIds = entries.filter((entry) => !entry.done).map((entry) => entry.id);
     questList.innerHTML = entries
-      .map((entry) => `<div class="quest${entry.done ? ' done' : ''}">
+      .map((entry) => {
+        // Each open quest carries the next move under its own prose, so several
+        // threads can be open at once and every one of them still says what to do.
+        // The id comes from the journal entry, so a malformed save cannot make us
+        // name a step that does not exist.
+        const objective = entry.done ? '' : stepObjective(state, entry.id);
+        return `<div class="quest${entry.done ? ' done' : ''}">
         <div class="title">${entry.done ? '✓ ' : '· '}${escapeHtml(entry.title)}</div>
         <div class="text">${escapeHtml(entry.text)}</div>
-      </div>`)
+        ${objective ? `<div class="objective">${escapeHtml(objective)}</div>` : ''}
+      </div>`;
+      })
       .join('');
+    // Nothing open at all: say so in the words of the objective module rather than
+    // leaving a list of finished work with no answer to "what now?".
+    if (activeIds.length === 0) {
+      questList.innerHTML += `<p class="objective">${escapeHtml(objectiveLine(state, { device }))}</p>`;
+    }
     tracker.hidden = !started;
   }
   questList.dataset.active = String(counts.active);
@@ -895,6 +942,14 @@ function refreshHUD() {
         .map((item) => `<li><span class="item-name">${escapeHtml(item.name)}</span><br>${escapeHtml(item.description)}</li>`)
         .join('')
     : '<li class="muted">Nothing yet.</li>';
+  const favours = perkItems(state);
+  favoursList.innerHTML = favours.length
+    ? favours
+        .map((item) => `<li><span class="item-name">${escapeHtml(item.name)}</span><br>${escapeHtml(item.description)}</li>`)
+        .join('')
+    : '<li class="muted">None yet.</li>';
+  // A browser check can read the count without parsing the prose above.
+  favoursList.dataset.count = String(favours.length);
   journalList.innerHTML = entries.length
     ? entries
         .map((entry) => `<li><span class="journal-title${entry.done ? ' done' : ''}">${escapeHtml(entry.title)}</span><br>${escapeHtml(entry.text)}</li>`)
@@ -931,7 +986,7 @@ function refreshHUD() {
   // overlay so a player who completes the story is actually told they finished it
   // rather than being left in silence.
   const progress = storyProgress(state);
-  const epilogue = buildEpilogue(state);
+  const epilogue = buildEpilogue(state, phaseAt(clockSeconds).id);
   endingSection.hidden = !progress.complete;
   if (progress.complete) {
     endingText.textContent = `All ${progress.total} errands are done. There is nothing left that the plaza needs from you.`;
@@ -1019,7 +1074,7 @@ compassInput.addEventListener('change', () => {
 });
 
 endingOpen.addEventListener('click', () => {
-  const epilogue = buildEpilogue(state);
+  const epilogue = buildEpilogue(state, phaseAt(clockSeconds).id);
   if (epilogue) showEpilogue(epilogue);
 });
 epilogueClose.addEventListener('click', closeEpilogue);
@@ -1041,7 +1096,7 @@ function openDialogue(npc) {
   activeNPC = npc;
   // The work board is a notice, not a person: it reuses the dialogue UI but has
   // no memory, so it provides its own opening node.
-  activeNode = npc.talk ? npc.talk(state) : startConversation(state, npc.id);
+  activeNode = npc.talk ? npc.talk(state, { clock: clockSeconds }) : startConversation(state, npc.id, { clock: clockSeconds });
   if (!activeNode) return;
   dialogueEl.hidden = false;
   touchRoot.classList.add('dialogue-open');
@@ -1113,6 +1168,36 @@ function renderNode() {
     dialogueChoices.appendChild(button);
   });
   highlightChoice();
+  renderDialogueFoot(choices.length);
+}
+
+/**
+ * The dialogue panel's key footnote, from the pure module so it names the
+ * digits this node really has. It used to be a static "1–5 pick" in index.html
+ * while the handler takes Digit[1-9] and a full-purse node offers six options,
+ * so a live key went unadvertised. On touch it is empty: the choices are
+ * tapped and #dialogue-close is the way out, which the sheet CSS already
+ * assumes by hiding the footnote on a coarse pointer.
+ */
+function renderDialogueFoot(choiceCount) {
+  if (!dialogueFoot) return;
+  // The device, not "touch mode is currently entered": a phone player who has
+  // entered touch mode and then opened a conversation still has no keyboard,
+  // while a desktop test that force-toggles touch mode off has one. Reading the
+  // capability also keeps a stale `touchState.active` from hiding the keyboard
+  // footnote on the next desktop dialogue.
+  const device = touchEnabled() ? 'touch' : 'keyboard';
+  const line = dialogueKeyLine({ device, choiceCount });
+  // Clear before the early return. Leaving the previous node's keyboard words
+  // in a hidden element is invisible, but they stay in the accessibility tree
+  // of anything that ignores `display: none`, and the next test or screen
+  // reader would read a footnote that does not belong to the open node.
+  dialogueFoot.textContent = '';
+  dialogueFoot.hidden = line === '';
+  if (!line) return;
+  // The keys are separated by a middot in the module; spaced the same way the
+  // old static footnote was, so it reads as one short row of instructions.
+  dialogueFoot.innerHTML = escapeHtml(line).replace(/ · /g, ' &nbsp;·&nbsp; ');
 }
 
 /** Marks the keyboard-selected choice and scrolls it into view. */
@@ -1322,7 +1407,7 @@ function interactables() {
     list.push({
       kind: 'bench',
       distance: benchDistance,
-      label: 'rest until the next hour',
+      label: restLabel(clockSeconds),
       run: () => restOnBench()
     });
   }
@@ -1393,6 +1478,10 @@ function performLaneLighting() {
   const before = snapshotForAnnouncements();
   const result = lightLaneLanterns(state, phase);
   toast(result.message);
+  // Speak every outcome, not just the paid one: a refused round (wrong hour, or
+  // already done) used to be a toast alone, which a screen-reader player never
+  // hears, so the control looked broken rather than early.
+  announce(result.message);
   if (result.changed) {
     // lightLaneLanterns() also walks Oswin's night order, because lighting the
     // lane is the round: a dawn reset or a refused attempt cannot finish it.
@@ -1400,8 +1489,13 @@ function performLaneLighting() {
     // syncPhase's dusk announcement on top of the lighting message.
     applyPhase(environment, phase, laneLanternsShouldGlow(state, phase));
     cue('pickup');
-    announce(result.message);
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
+    // The standing diff speaks the standing change; flagChanges adds what it
+    // leaves out — the world flag that opened Oswin's night work, which
+    // lightLaneLanterns set inside the same call.
+    for (const change of flagChanges(before.flags, snapshotForAnnouncements().flags)) {
+      announce(change.text, { urgent: change.kind === 'gain' });
+    }
     refreshHUD();
     autoSave();
   }
@@ -1419,6 +1513,8 @@ function performWicksTrim() {
   const before = snapshotForAnnouncements();
   const result = trimWicks(state, phase);
   toast(result.message);
+  // The refusal speaks as well; see the lamp round above.
+  announce(result.message);
   if (result.changed) {
     // The act's only world-visible payoff: the four plaza lamps burn brighter for
     // the rest of the night. This is the same repaint path a phase change uses,
@@ -1426,7 +1522,6 @@ function performWicksTrim() {
     // for dusk to tick over.
     if (environment.setPlazaGlow) environment.setPlazaGlow(state, phase);
     cue('pickup');
-    announce(result.message);
     announce(choreAnnouncement(before.reputation, snapshotForAnnouncements().reputation));
     refreshHUD();
     autoSave();
@@ -1497,9 +1592,22 @@ function refreshHint() {
   const list = interactables();
   nearestInteractable = list[0] || null;
   announceInteractable(nearestInteractable);
-  if (nearestInteractable) {
-    hint.innerHTML = `<b>E</b> — ${escapeHtml(nearestInteractable.label)}`;
+  // The device decides whether a hint strip exists at all. On touch the thumb
+  // button IS the control, and it already says Talk / Pick up / Light; a strip
+  // above it drawing a bold E names a key the phone does not have. touch mode
+  // hid the strip once at entry and this function put it back on the next
+  // frame, which is exactly the bug this now cannot reintroduce.
+  const device = touchState.active || touchEnabled() ? 'touch' : 'keyboard';
+  const prompt = nearestInteractable
+    ? interactionHint({ device, label: nearestInteractable.label })
+    : null;
+  if (prompt) {
+    hint.innerHTML = `<b>${escapeHtml(prompt.key)}</b> — ${escapeHtml(prompt.label)}`;
     hint.hidden = !player.enabled;
+  } else {
+    hint.hidden = true;
+  }
+  if (nearestInteractable) {
     crosshair.classList.toggle('active', nearestInteractable.kind === 'npc');
   } else {
     hint.hidden = true;
@@ -1507,6 +1615,28 @@ function refreshHint() {
   }
 
   syncPickups();
+}
+
+/**
+ * The NPC closest to the player who is not already in talking range, or null
+ * when every NPC is within reach. The missed-use sentence points at someone the
+ * player can actually walk to, and the closest one is the shortest walk, which
+ * is what makes "Walk closer" actionable rather than a wild-goose chase.
+ */
+function nearestNPCOutsideTalkRange() {
+  let nearest = null;
+  let nearestDistance = Infinity;
+  for (const npc of npcs) {
+    const distance = Math.hypot(
+      npc.group.position.x - player.position.x,
+      npc.group.position.z - player.position.z
+    );
+    if (distance >= TALK_RANGE && distance < nearestDistance) {
+      nearest = npc;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
 }
 
 /**
@@ -1580,6 +1710,10 @@ function checkMapReadings() {
 function checkTerraceView() {
   if (seenTerrace(state)) return null;
   if (!onTerrace(player.position.x, player.position.z)) return null;
+  // The flag that records the first view flips inside visitTerrace, and the
+  // flag wording needs a before/after pair, so snapshot the flags here — this
+  // function is the one flip site that does not already snapshot them.
+  const flagsBefore = snapshotForAnnouncements().flags;
   const visited = visitTerrace(state);
   if (visited) {
     const line = 'From up here you can see the whole ring — all four lanterns, the lane, the gate.';
@@ -1587,6 +1721,11 @@ function checkTerraceView() {
     // The toast carries real information and vanishes after three seconds; put
     // the same sentence into the live region so it is not lost.
     announce(line);
+    // The scenic line names what the view shows; flagChanges adds what it
+    // leaves out — the flag that opened Sable's fourth-map errand.
+    for (const change of flagChanges(flagsBefore, snapshotForAnnouncements().flags)) {
+      announce(change.text, { urgent: change.kind === 'gain' });
+    }
     refreshHUD();
     autoSave();
     // Sable's errand and the terrace are made for each other — the chore is to
@@ -1960,10 +2099,17 @@ dialogueClose.addEventListener('click', (event) => {
 
 touchInteract.addEventListener('click', (event) => {
   event.preventDefault();
-  if (!nearestInteractable) return;
-  nearestInteractable.run();
-  refreshHint();
-  refreshTouchInteract();
+  if (nearestInteractable) {
+    nearestInteractable.run();
+    refreshHint();
+    refreshTouchInteract();
+  } else {
+    // The touch counterpart of the keyboard branch: tap Use with nothing in
+    // reach answers instead of doing nothing.
+    const nearby = nearestNPCOutsideTalkRange();
+    toastAndSpeak(useMissed({ nearbyName: nearby?.name, device: 'touch' }), useMissed({ nearbyName: nearby?.name, device: 'touch' }));
+    refreshTouchInteract();
+  }
 });
 
 // The phone equivalents of C, L and G. Without these the accessibility work of
@@ -2116,6 +2262,11 @@ document.addEventListener('keydown', (event) => {
       nearestInteractable.run();
       refreshHint();
       event.preventDefault();
+    } else {
+      // A use key with nothing in reach was a silent no-op. Say what to do next:
+      // walk closer to the person the compass names, or walk up to anyone.
+      const nearby = nearestNPCOutsideTalkRange();
+      toastAndSpeak(useMissed({ nearbyName: nearby?.name, device: 'keyboard' }), useMissed({ nearbyName: nearby?.name, device: 'keyboard' }));
     }
     return;
   }
@@ -2792,6 +2943,16 @@ window.amazingAdventure = {
     LANE_VOUCH_REWARD,
     LANE_VOUCH_FLAG
   },
+  // Round 186: the favour wording itself, exposed so a browser check can compare
+  // the panel against the module rather than a copy.
+  perks: {
+    PERK_ORDER,
+    PERKS,
+    perkItems,
+    perkName,
+    owedPerks,
+    perkChanges
+  },
   // Round 170: the ordering rule itself, so a check can ask the live game why
   // the hint named what it did instead of re-implementing the sort.
   interactOrder: {
@@ -2858,12 +3019,26 @@ window.amazingAdventure = {
   checkMapReadings,
   restOnBench,
   refreshHUD,
+  // The journal toggle itself, so a check opens the panel through the same
+  // handler both keys call rather than by unhiding a node behind the game's back.
+  toggleJournal,
   ambient,
   isDialogueOpen: () => !dialogueEl.hidden,
   resetAmbient,
   renderAmbient,
   advanceAmbient,
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
+  // The dialogue footnote as rendered, so a browser check can hold the visible
+  // keys to the module's answer and to the node's real choice count.
+  dialogueFoot: () => {
+    try {
+      return {
+        hidden: dialogueFoot?.hidden ?? true,
+        text: dialogueFoot?.textContent?.trim() ?? '',
+        choices: activeNode?.choices?.length ?? 0
+      };
+    } catch { return { hidden: true, text: '', choices: 0 }; }
+  },
   choose: (index) => choose(index),
   KEY_SPOT,
   // The wick round's hotspot, so a check can stand at it and ask the game
@@ -2910,11 +3085,18 @@ window.amazingAdventure = {
     enter: beginTouchMode,
     pause: showTouchPause,
     interact: () => {
-      if (!nearestInteractable) return false;
-      nearestInteractable.run();
-      refreshHint();
+      if (nearestInteractable) {
+        nearestInteractable.run();
+        refreshHint();
+        refreshTouchInteract();
+        return true;
+      }
+      // Programmatic interact with nothing in reach speaks the same sentence a
+      // tap would have, so a screen-reader user hears the answer either way.
+      const nearby = nearestNPCOutsideTalkRange();
+      toastAndSpeak(useMissed({ nearbyName: nearby?.name, device: 'touch' }), useMissed({ nearbyName: nearby?.name, device: 'touch' }));
       refreshTouchInteract();
-      return true;
+      return false;
     },
     get interactLabel() { return touchInteract.hidden ? null : touchInteract.textContent; },
     /** Recomputes what the thumb button offers right now.

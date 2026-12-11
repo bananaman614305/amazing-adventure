@@ -105,3 +105,35 @@ test('the tally hotspot reads as lane state, not a plaza chore', () => {
   assert.equal(areaAt(0, 0), 'plaza', 'the plaza is its own area, so the tally walk is a real move');
   assert.notEqual(areaAt(0, 0), areaAt(10, -22), 'walking out is a move between two areas');
 });
+
+// --- Round 183: the done text names the pay --------------------------------
+// finishTally is what pays (the walk pays nothing), so the done clause "Halden
+// counts two coins into your hand and does not grumble about it." must agree
+// with TALLY_REWARD: exactly TALLY_REWARD coins and +TALLY_REWARD.delta Watch
+// standing.
+
+test('the gate tally done text names the pay Halden hands over', () => {
+  const state = afterGate();
+  startTally(state);
+  walkTally(state);
+  const before = coins(state);
+  const watch = reputation(state, 'watch');
+  finishTally(state);
+  const text = journalEntries(state).find((e) => e.id === 'tally').text;
+  assert.ok(text.includes('Halden counts two coins into your hand and does not grumble about it.'),
+    'the done clause names the purse');
+  assert.equal(coins(state), before + TALLY_REWARD.coins, 'the text matches the purse exactly');
+  assert.equal(reputation(state, 'watch'), watch + TALLY_REWARD.delta,
+    'the grumbling matches the Watch delta finishTally applied');
+});
+
+test('the walked tally does not yet name the pay', () => {
+  // The clause lives in the done text; the walk's own journal line is about the
+  // count, so a half-finished tally must not read as already paid.
+  const state = afterGate();
+  startTally(state);
+  walkTally(state);
+  const text = journalEntries(state).find((e) => e.id === 'tally').text;
+  assert.ok(!text.includes('two coins'), 'the step text stays about the walk');
+  assert.match(text, /north gate and back/);
+});

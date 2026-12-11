@@ -52,11 +52,23 @@ export const REQUIRED_FILES = [
   'src/paper.js',
   'src/idle.js',
   'src/dialogue.js',
+  // Wren's idle small talk as pure data, so her lines key off live world state
+  // and stay testable without a browser; dialogue.js owns when it is offered.
+  'src/wrenidle.js',
+  // Pip's idle small talk, mirroring the Wren block (round 189).
+  'src/pipidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',
   'src/workboard.js',
+  // The sentences priced-choice actions quote, derived from the same clamps the
+  // actions apply so a label can never promise what the action cannot pay.
+  'src/choicelabel.js',
+  'src/endingtime.js',
   'src/statechanges.js',
+  // The favours the pack holds and the sentences for granting or spending one,
+  // pure so the panel and the live region cannot drift.
+  'src/perks.js',
   'src/choreannounce.js',
   'src/phaseannounce.js',
   'src/interactannounce.js',
@@ -142,6 +154,8 @@ export const REQUIRED_FILES = [
   'src/lanedress.js',
   'src/noticeface.js',
   'src/onboard.js',
+  'src/objective.js',
+  'src/controlwording.js',
   'src/glb.js',
   'src/glass.js',
   'src/glasshalo.js',

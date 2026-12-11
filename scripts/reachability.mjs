@@ -116,7 +116,17 @@ export function stateKey(state) {
   // state, and collapsing it was how the explorer used to lose whole branches.
   const chores = S.CHORE_ORDER.map((q) => state.quests?.[q] ?? 'none').join(',');
   const perks = Object.keys(state.perks).filter((k) => state.perks[k]).sort().join(',');
-  const inv = [...state.inventory].sort().join(',');
+  // The rope is left out of the key for the same reason the terrace hint flag
+  // is. `hasItem(state, 'rope')` is read in exactly one place — the stall's menu,
+  // to label the buy line "already yours" and to make a rebuy a no-op — so no
+  // rule branches on it, and no ending becomes reachable or unreachable because
+  // of it. Keying it would double every state that can afford the rope and take
+  // the spine graph from ~540k states to over a million, which is proof cost
+  // with no proof value. What the purchase *does* change is the coin balance,
+  // and coins are keyed (bucketed below), so the walk still sees the only
+  // consequence that matters: a player who spent on rope is short of the toll.
+  const UNKEYED_ITEMS = ['rope'];
+  const inv = [...state.inventory].filter((id) => !UNKEYED_ITEMS.includes(id)).sort().join(',');
   const rep = ['keepers', 'trade', 'watch'].map((f) => reputation(state, f)).join(',');
   // `memory` goes in next to reputation because the two are read together: the
   // tier that gates a dialogue option is faction standing plus personal opinion.
@@ -195,6 +205,16 @@ function actionsFrom(state) {
     ['collectToll', (t) => S.collectToll(t)],
     ['waiveToll', (t) => S.waiveToll(t, tierFor(reputation(t, 'watch')).id)],
     ['finishToll', (t) => S.finishToll(t)],
+    // Oswin's rope is the only pure coin sink in the game. It is offered inside a
+    // nested stall node, so it never appears among an opening node's choices and
+    // the dialogue enumeration above cannot see it. Leaving it out made the proof
+    // optimistic exactly where it should be pessimistic: without the sink the
+    // explorer can always reach the toll's five coins, so a real player who spends
+    // on rope (three of the starting six) and is then short of the toll would look
+    // impossible. Rope itself is deliberately left out of the stateKey: no rule
+    // branches on holding it (only a buy-line label and a no-op rebuy read it),
+    // while the coin cost stays keyed through the coin bucket.
+    ['buyOswinWare:rope', (t) => S.buyOswinWare(t, 'rope')],
     ['startLedger', (t) => S.startLedger(t, tierFor(reputation(t, 'trade')).id)],
     ['hearRumour', (t) => S.hearLedgerRumour(t)],
     ['recoverLedger', (t) => S.recoverLedger(t)],
@@ -221,9 +241,29 @@ function actionsFrom(state) {
   return actions;
 }
 
-/** A deep copy, so exploring one branch cannot mutate another. */
-function clone(state) {
-  return structuredClone(state);
+/**
+ * A deep copy, so exploring one branch cannot mutate another.
+ *
+ * This is a plain recursive copy rather than `structuredClone`. A CPU profile of
+ * a capped walk put `structuredClone` at 70% of the whole run, mostly in its
+ * transferable/type-dispatch path, and a state here is only JSON-shaped data:
+ * plain objects, arrays of strings and numbers, never a Map, Date or class
+ * instance. Copying that shape directly is ~6x faster and leaves the walk's
+ * results identical; `tests/reachability.test.mjs` pins the equivalence against
+ * `structuredClone` so a future non-JSON field cannot silently diverge.
+ */
+export function clone(value) {
+  if (Array.isArray(value)) {
+    const out = new Array(value.length);
+    for (let i = 0; i < value.length; i += 1) out[i] = clone(value[i]);
+    return out;
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value)) out[key] = clone(value[key]);
+    return out;
+  }
+  return value;
 }
 
 /**
@@ -240,11 +280,19 @@ function explore({ start, keyOf, actionsFor, maxStates, log, ignoreChoreChanges 
   const startKey = keyOf(start);
   const seen = new Map([[startKey, start]]);
   const edges = new Map(); // key -> Set of next keys
+  // A read cursor over the queue, not `Array.prototype.shift`. `shift` re-indexes
+  // every remaining element, so draining a half-million-state frontier costs
+  // O(n^2) copies; on this CPU-only host that turned a ~5 minute proof into one
+  // that could not finish inside a single cycle. The cursor makes the walk O(n)
+  // and leaves the exploration order (and therefore every measured count)
+  // exactly as it was, because it is the same FIFO order shift produced.
   const queue = [start];
+  let head = 0;
   let expanded = 0;
 
-  while (queue.length && expanded < maxStates) {
-    const state = queue.shift();
+  while (head < queue.length && expanded < maxStates) {
+    const state = queue[head];
+    head += 1;
     const fromKey = keyOf(state);
     expanded += 1;
     const next = new Set();
@@ -286,25 +334,45 @@ function explore({ start, keyOf, actionsFor, maxStates, log, ignoreChoreChanges 
   // them as unwinnable for no better reason than that we gave up. Saying so is
   // the difference between "no dead ends exist" and "I looked at part of the
   // graph", so the caller is told rather than handed a number to trust.
-  const truncated = queue.length > 0;
-  if (truncated) log(`truncated: true (${queue.length} states still queued)`);
+  const truncated = head < queue.length;
+  if (truncated) log(`truncated: true (${queue.length - head} states still queued)`);
   return { startKey, seen, edges, truncated };
 }
 
 /**
  * Reverse-reachability from a set of winning keys: a state is winnable if it is
- * winning or can step to a winnable state. Iterates to a fixed point.
+ * winning or can step to a winnable state.
+ *
+ * This is a multi-source BFS over the reversed edge set, not repeated full scans
+ * of `edges`. The old fixed-point loop was correct but rescanned every edge once
+ * per "layer" of distance from an ending, and a real spine has paths thousands of
+ * transitions long: on the ~540k-state graph that turned a proof which should
+ * take a minute into one that never finished. The reversed graph is built once
+ * and each state is visited once, so the cost is linear in the edges. The
+ * winnable *set* is identical either way — "can reach a winning state" is a
+ * reachability query, and BFS answers it exactly.
  */
 function reverseReachable(edges, winning) {
+  const parents = new Map(); // target key -> Set of source keys
+  for (const [fromKey, targets] of edges) {
+    for (const target of targets) {
+      let into = parents.get(target);
+      if (!into) { into = new Set(); parents.set(target, into); }
+      into.add(fromKey);
+    }
+  }
   const winnable = new Set(winning);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [fromKey, targets] of edges) {
-      if (winnable.has(fromKey)) continue;
-      for (const target of targets) {
-        if (winnable.has(target)) { winnable.add(fromKey); changed = true; break; }
-      }
+  const queue = [...winning];
+  let head = 0;
+  while (head < queue.length) {
+    const key = queue[head];
+    head += 1;
+    const into = parents.get(key);
+    if (!into) continue;
+    for (const parent of into) {
+      if (winnable.has(parent)) continue;
+      winnable.add(parent);
+      queue.push(parent);
     }
   }
   return winnable;
@@ -314,7 +382,7 @@ function reverseReachable(edges, winning) {
  * Explore from the initial state. Returns every reachable dead end found: states
  * that are not complete and from which no sequence of actions reaches completion.
  */
-export function findDeadEnds({ maxStates = 300000, log = () => {} } = {}) {
+export function findDeadEnds({ maxStates = 1200000, log = () => {} } = {}) {
   const start = S.createInitialState();
   const { startKey, seen, edges, truncated } = explore({
     start,

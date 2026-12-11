@@ -2,7 +2,8 @@
 // that the old explorer could not have seen, so these tests run the real proofs
 // (not mocks) and hold them to the properties that would have caught it.
 //
-// The spine proof takes ~35 s, so it runs once here in full. The chore walk is
+// The spine proof takes a few minutes on this host, so it runs once here in
+// full and the suite is expected to be run on its own. The chore walk is
 // seeded from a real playthrough and is much smaller. The last test is a unit
 // test of the proof machinery itself: a walk with the closing action removed
 // must report a dead end, or the proof would not have failed in Round 177.
@@ -12,11 +13,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { createInitialState, CHORE_ORDER } from '../src/state.js';
-import { startConversation } from '../src/dialogue.js';
+import { createInitialState, CHORE_ORDER, coins } from '../src/state.js';
+import { startConversation, applyChoice } from '../src/dialogue.js';
 import { storyComplete } from '../src/epilogue.js';
 import {
-  findDeadEnds, findChoreDeadEnds, stateKey, isComplete
+  findDeadEnds, findChoreDeadEnds, stateKey, isComplete, clone
 } from '../scripts/reachability.mjs';
 import { startMaps, recordMapReading, finishMaps, MAP_PHASES } from '../src/fourthmap.js';
 
@@ -34,17 +35,42 @@ const ROOT = join(HERE, '..');
 
 test('the spine proof still finds no dead ends', () => {
   // The memory fix added real states (memory gates dialogue choices and NPC
-  // tiers), so the cap moves from 200000 to a value that holds ~252k states.
-  const result = findDeadEnds({ maxStates: 400000 });
+  // tiers), round 185 gives the standing favour its own keyed state (the perk
+  // can be set or spent), and round 189's rope purchase adds the coin paths a
+  // player takes when they spend at the stall. The graph is now ~835k states,
+  // so the cap sits at 1.2M with deliberate headroom.
+  const result = findDeadEnds({ maxStates: 1200000 });
   assert.equal(result.truncated, false, 'a capped run proves nothing');
+  // A silent approach to the cap would first turn into a much slower run
+  // rather than a failure, so require deliberate headroom of at least 100000
+  // states above the measured graph.
+  assert.ok(1200000 - result.explored >= 100000,
+    `the cap has less than 100000 headroom (explored ${result.explored})`);
   assert.equal(result.startReachable, true, 'the start state can still reach the ending');
   assert.equal(result.deadEnds.length, 0, `no reachable state should be a dead end; found ${result.deadEnds.length}`);
   // The old explorer found 79380 distinct states. The chore prune must not
   // change the spine graph's size, or the proof is exploring something else.
-  // The memory fix adds states (memory gates dialogue choices), so the pinned
-  // count moves to the post-memory count; this assertion exists to catch any
-  // further silent collapse in the key.
-  assert.equal(result.explored, 275386);
+  // Each later round that adds a real keyed distinction moves this pin: the
+  // memory fix, round 185's spendable favour, and round 189's rope coin sink
+  // (which adds balance paths through the stall). This assertion exists to
+  // catch a silent collapse in the key, so it is re-pinned only with a measured
+  // run, never adjusted to make the suite green.
+  assert.equal(result.explored, 835151);
+});
+
+test('the rope is not keyed, because no rule branches on holding it', () => {
+  // The rope is the one item left out of the key (see reachability.mjs): the
+  // stall's menu reads it only to label a buy line and refuse a rebuy, and no
+  // quest, faction or ending changes with it. Keying it would double every
+  // state that can afford it. This pins the exclusion and proves the coin
+  // consequence is still keyed, since that is the part that can trap a player.
+  const a = createInitialState();
+  const b = structuredClone(a);
+  b.inventory = ['rope'];
+  assert.equal(stateKey(a), stateKey(b), 'the rope must not split the key');
+  const c = structuredClone(b);
+  c.flags.coins = coins(b) - 3;
+  assert.notEqual(stateKey(b), stateKey(c), 'the coins the rope costs must stay in the key');
 });
 
 test('same-key states must offer the same dialogue choices', () => {
@@ -124,6 +150,37 @@ test('chore-only quests never count as story completion', () => {
   // spine, not the chores.
   state.quests.wicks = 'started';
   assert.equal(isComplete(state), false);
+});
+
+test('the fast clone is equivalent to structuredClone on every state shape', () => {
+  // `clone` replaced `structuredClone` because a profile put the latter at 70%
+  // of the walk. That is only safe while every state is JSON-shaped, so this
+  // pins the equivalence on the initial state, on a state after a real
+  // transition, and on a state carrying every nested field the game writes
+  // (memory entries, outcomes, ambient counts). A future field the recursive
+  // copy cannot handle (a Map, Date, or class instance) fails here.
+  const shapes = [];
+  const base = createInitialState();
+  shapes.push(base);
+  const played = structuredClone(base);
+  startConversation(played, 'mara');
+  applyChoice(played, 'mara', startConversation(played, 'mara').choices[0]);
+  shapes.push(played);
+  const rich = structuredClone(base);
+  rich.memory = { pip: { talks: 3, lastTopic: 'ribbon', opinion: -2 } };
+  rich.outcomes = { toll: 'waived' };
+  rich.ambient = { 'wick-lane': 2 };
+  rich.inventory = ['rope', 'brass_key'];
+  rich.flags.mapsPaid = true;
+  shapes.push(rich);
+  for (const shape of shapes) {
+    assert.deepEqual(clone(shape), structuredClone(shape));
+    // A copy must not alias the original's nested objects, or exploring one
+    // branch would mutate another and the walk would prove nothing.
+    const copied = clone(shape);
+    assert.notEqual(copied.quests, shape.quests);
+    assert.notEqual(copied.flags, shape.flags);
+  }
 });
 
 test('every started chore can still be finished', () => {

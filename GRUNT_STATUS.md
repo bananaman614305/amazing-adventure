@@ -1,17 +1,35 @@
 ## Current task
 
-Round 181 (**One wording for every fourth-map owed list**) is implemented, tested and committed at `e436b1a` on `grunt/round181-shared-wording`, on top of the deployed round 180.
-
-- **The drift.** Sable's spoken reminder (`src/dialogue.js`) and the `drawMaps` refusal (`src/fourthmap.js`) built their owed list with a bare `join(', ')`, while the terrace hint, the recording toast and the journal all go through `joinList` — so one sentence said "day, dusk, night and dawn" and the other "day, dusk, night, dawn". Both call sites now use `joinList`, so every owed-list surface in the game is worded identically, and each carries a comment saying why the shared helper exists.
-- **The proof that catches it.** A new unit test in `tests/dialogue.test.mjs` drives a partly-recorded errand and asserts that Sable's reminder, the journal line and the `drawMaps` refusal all contain the same joined string and none contains the comma-only form. Stash-checked against the old sources: it fails 2 dialogue + 1 fourthmap assertions, so it is a real regression test, not a restatement.
-- **No behaviour change beyond wording.** Same flags, same rewards, same reachability key (`mapHintShown` still excluded); the pinned 275,386-state proof is untouched.
-
-New `scripts/test-round181.mjs` (`npm run test:round181`): **8/8**. Takes the errand through Sable's own menu in the shipped page, records night then day through the real frame loop, then reads Sable's reminder, the journal line and an in-page `drawMaps` refusal back: all three say "the dusk and dawn readings", none says "dusk, dawn". The script now asserts the owed list itself before the wording, so a change in which readings record fails at the right check.
-
-Checks: round-181 browser **8/8**; full unit suite **2503 pass, 0 fail** (dist unchanged by this round and already current — the preview test passes); desktop + mobile suites come from the trusted release verification.
+**Rounds 193 + 194 are verified and going out as one release from this
+branch's committed head.** Round 193 gives every priced choice one arithmetic
+owner (`src/choicelabel.js`, `lanevouch.vouchGain`) so a label can only quote
+the gain the action really applies, and its follow-up threads the real clock
+through the refusal path and makes the browser harness survive a stalled
+SwiftShader screenshot. Round 194 moves the epilogue's two time claims into
+`src/endingtime.js` and passes the real phase at both build sites, so a day
+finish no longer says the lanterns are lit. Evidence: unit suite green,
+desktop browser suite 463/463, mobile suite 192/192, `scripts/test-round194.mjs`
+7/7, round-193 check 10/10, all in a real headless Chrome. Trusted
+verifications at the current head: tests `1abf1c60`, browser `5aad2a9a`, mobile
+`4b07a86f` (the ids in `/worker/state/outbox/round193-verifications.txt`).
+Release body: `/worker/state/outbox/round193-release.md`; review:
+`/worker/state/outbox/round193-194-review.md`.
 
 ## Next steps
 
-1. Release round 181 at head `e436b1a`: queue `grunt-release verify release tests|browser|mobile` on a frozen, clean tree, poll each id to `completed` with exitCode 0 and `unchanged: true`, then `prepare --head e436b1a --branch grunt/round181-shared-wording`, self-review and `advance` (one stage per call) until deployed, checking the exact Pages build.
-2. Next round candidate: while the release runs, draft (outbox only, no repo edits) the design for a fourth-map end-to-end browser check that takes the errand from accepted to paid across a reload, so the reward path — the one part of the errand no browser suite covers yet — is proven in the shipped page.
-3. Then: give the journal a "map finished" line that reports the reward once, closing the last surface that describes the errand without mentioning what it paid.
+1. **Prepare, review and advance the 193+194 release** from the exact head this
+   status commit creates, using `round193-release.md` and the three ids above;
+   record the approve verdict in `round193-194-review.md`, then advance and
+   poll `grunt-release status ID` until the host finishes PR + merge + Pages.
+   Report deployed only after the exact Pages build is verified.
+2. **Poll round-192's release** `9cbfda45-fb58-497c-a4c7-688bd2cd6adb` (PR #78,
+   still `pull_request`) and **round-191's verifications**
+   `c6e30379`/`e49f8e10`/`d7b6f2f4`; prepare round 191 from
+   `round191-release.md` at its own head when all three are clean.
+3. **Round 195 (next playable increment, authored in the mirror clone so this
+   checkout stays at the verified head until the release is prepared):** pick
+   the strongest dead-end or dishonest-text gap the game still has, give its
+   arithmetic or wording a pure owner plus unit tests, wire it, add a focused
+   browser check, rebuild dist, and release as its own round.
+4. Do not retry round 189 (superseded). Do not report 190/191/192 deployed
+   until the exact Pages build is verified.

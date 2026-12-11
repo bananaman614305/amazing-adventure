@@ -3,7 +3,7 @@
 // different playthroughs do not produce the same text.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, QUEST_ORDER, QUESTS } from '../src/state.js';
+import { createInitialState, QUEST_ORDER, QUESTS, hasPerk, addPerk } from '../src/state.js';
 import {
   buildEpilogue, storyComplete, storyProgress, branchLines,
   standingSummary, factionClosers, hasAllOutcomes, sideWorkLines
@@ -83,6 +83,21 @@ test('the opposite branches produce different text', () => {
   const paid = branchLines(finished({ arrears: 'pay' }))[0].text;
   const forgiven = branchLines(finished({ arrears: 'forgive' }))[0].text;
   assert.notEqual(paid, forgiven);
+});
+
+test('the waived-toll line reads on the live favour', () => {
+  // The favour is one-time: spent before the story ends, the ending must not
+  // claim a debt that no longer exists. `finished()` leaves perks empty, so
+  // the default waived line is already the spent form.
+  const spent = branchLines(finished({ toll: 'waived' }))[0].text;
+  assert.match(spent, /paid the favour back grudgingly/);
+  assert.ok(!spent.includes('owes you a favour'), 'the spent ending does not claim a live debt');
+
+  const heldState = finished({ toll: 'waived' });
+  addPerk(heldState, 'oswin_favour', true);
+  assert.equal(hasPerk(heldState, 'oswin_favour'), true);
+  const held = branchLines(heldState)[0].text;
+  assert.match(held, /owes you a favour he will not enjoy repaying/);
 });
 
 test('an unknown outcome is ignored rather than invented', () => {
@@ -230,4 +245,37 @@ test('a fully recorded ending is not flagged as incomplete', () => {
   const epilogue = buildEpilogue(state);
   assert.equal(epilogue.branchesUnrecorded, false);
   assert.equal(epilogue.branches.length, 3);
+});
+
+test('the ending tells the time it is actually read at', () => {
+  // The ending used to say "the lanterns are lit" at noon and offer the walk
+  // out "while the light is still good" at midnight. Both claims are now
+  // composed from the live phase, and the default (no phase) leans cautious.
+  const day = buildEpilogue(finished(), 'day');
+  assert.equal(/lanterns are lit/.test(day.opening), false, 'a day finish has no lit lanterns');
+  assert.match(day.opening, /lanterns are out until dusk/);
+  assert.match(day.closing, /while the light is still good/);
+
+  const night = buildEpilogue(finished(), 'night');
+  assert.match(night.opening, /The lanterns are lit/);
+  assert.equal(/still good/.test(night.closing), false, 'a night finish has no good light left');
+  assert.match(night.closing, /under the lanterns/);
+
+  const dusk = buildEpilogue(finished(), 'dusk');
+  assert.match(dusk.opening, /The lanterns are lit/, 'dusk lights the lanterns');
+  assert.match(dusk.closing, /while the light is still good/, 'dusk still has light');
+
+  // With no phase, the ending is a valid string and the quest count still leads.
+  const bare = buildEpilogue(finished());
+  assert.match(bare.opening, /^Seven errands,/);
+  assert.ok(bare.opening.length > 40 && bare.closing.length > 40);
+});
+
+test('the ending accepts a phase object and a clock reading as well as an id', () => {
+  const fromId = buildEpilogue(finished(), 'night');
+  const fromObject = buildEpilogue(finished(), { id: 'night', label: 'Night' });
+  const fromClock = buildEpilogue(finished(), 150);
+  assert.equal(fromId.opening, fromObject.opening);
+  assert.equal(fromId.opening, fromClock.opening);
+  assert.equal(fromId.closing, fromClock.closing);
 });

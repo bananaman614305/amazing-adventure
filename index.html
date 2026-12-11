@@ -122,6 +122,14 @@
     #quest-tracker .quest.done .title { color: #8fd49a; }
     #quest-tracker .quest .text { color: #c7d4e4; }
     #quest-tracker .empty { color: #8698ae; font-style: italic; }
+    /* The next-move sentence: one line under the active quest, set apart from
+       the journal prose because it is an instruction, not a record. */
+    #quest-tracker .objective {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      color: #ffe2a3;
+    }
 
     #overheard {
       position: fixed;
@@ -420,8 +428,11 @@
       color: #b8c6d8;
     }
 
-    /* Dialogues become a full-width sheet on a phone so choices are thumb-sized. */
-    @media (max-width: 760px), (pointer: coarse) {
+    /* Dialogues become a full-width sheet on a phone so choices are thumb-sized.
+       This asks about the pointer, not the window: a narrow desktop window is
+       still a keyboard, and a phone in landscape is wider than 760px. Width was
+       the old test, and it got both of those backwards. */
+    @media (pointer: coarse) {
       /* The base rule centres with translateX(-50%); switching to left/right
          edges without clearing that transform pushed the whole panel off the
          left of the screen, where the thumb stick then swallowed the taps. */
@@ -448,10 +459,15 @@
       #panel { left: 8px; right: 8px; top: 8px; max-height: 76vh; overflow-y: auto; z-index: 50; }
       #quest-tracker { max-width: 58vw; font-size: 0.75rem; }
       #overheard { font-size: 0.8125rem; }
-      .touch-only { display: initial; }
     }
+    /* `display: none` first, then the coarse-pointer rule turns it back on.
+       Both rules used to be in this order for .desktop-only, but .touch-only's
+       "on" rule sat inside the media block above and the unconditional "none"
+       below it outranked it at equal specificity -- so a phone showed neither
+       controls paragraph on the start screen. */
     .touch-only { display: none; }
-    @media (max-width: 760px), (pointer: coarse) { .desktop-only { display: none; } }
+    @media (pointer: coarse) { .touch-only { display: initial; } }
+    @media (pointer: coarse) { .desktop-only { display: none; } }
     @media (hover: hover) and (pointer: fine) { .touch-only { display: none !important; } }
 
     /* On a short screen the button cluster and the dialogue fight for the
@@ -621,6 +637,8 @@
   <div id="panel" hidden>
     <h3 id="inventory-title">Inventory</h3>
     <ul id="inventory-list" aria-labelledby="inventory-title"></ul>
+    <h3 id="favours-title">Favours</h3>
+    <ul id="favours-list" aria-labelledby="favours-title"></ul>
     <h3 id="journal-panel-title">Journal</h3>
     <ul id="journal-list" aria-labelledby="journal-panel-title"></ul>
     <h3 id="standing-title">Standing</h3>
@@ -713,7 +731,7 @@
     <div class="role" id="dialogue-role"></div>
     <div class="line" id="dialogue-line"></div>
     <div class="choices" id="dialogue-choices"></div>
-    <div class="foot">W / S select &nbsp;·&nbsp; E or Enter confirm &nbsp;·&nbsp; 1–5 pick &nbsp;·&nbsp; Esc close</div>
+    <div class="foot" id="dialogue-foot" hidden></div>
   </div>
 
   <div id="overlay">
@@ -723,13 +741,15 @@
       <p class="controls desktop-only" id="overlay-controls-desktop">
         W A S D walk &nbsp;·&nbsp; mouse look &nbsp;·&nbsp; Shift run<br>
         E talk / interact &nbsp;·&nbsp; J journal &nbsp;·&nbsp; C describe &nbsp;·&nbsp; L nearby<br>
-        G guided travel (press again to stop) &nbsp;·&nbsp; M mute &nbsp;·&nbsp; P adaptive resolution &nbsp;·&nbsp; Esc pause<br>
-        At a bench, E rests until the next hour
+        G guided travel (press again to stop) &nbsp;·&nbsp; M mute &nbsp;·&nbsp; P adaptive resolution<br>
+        Esc closes a conversation &nbsp;·&nbsp; outside one it releases the mouse to pause<br>
+        At a bench, E rests to the start of the next phase
       </p>
       <p class="controls touch-only" id="overlay-controls-touch">
         Left thumb to walk<br>
         Drag the right side to look<br>
-        Tap Talk, Journal or Pause at the bottom right &nbsp;·&nbsp; Where am I, Nearby and Take me sit alongside them
+        The button at the bottom right names the action: Talk, Pick up, Rest<br>
+        Journal and Pause sit under it &nbsp;·&nbsp; Where am I, Nearby and Take me below them &nbsp;·&nbsp; ♪ at the top right mutes sound
       </p>
       <div class="buttons">
         <button type="button" id="play">Play</button>

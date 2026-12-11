@@ -8,11 +8,15 @@ import {
   startCheer, watchLanterns, tellPipAboutLanterns,
   startToll, collectToll, waiveToll, finishToll,
   hasItem, coins, addCoins, startWicks, trimWicks, finishWicks, startTally, walkTally, finishTally,
-  setQuestStep
+  setQuestStep, hasPerk, addPerk, redeemOswinFavour, OSWIN_FAVOUR_REWARD,
+  startNightLight, walkNightLight, finishNightLight, setFlag, removeItem
 } from '../src/state.js';
+import { reputation } from '../src/factions.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
+import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
+import { TERRACE } from '../src/terrain.js';
 
 const npcIds = Object.keys(DIALOGUE);
 
@@ -119,6 +123,71 @@ test('paying upfront leaves no debt for Mara to mention', () => {
   assert.match(oswinTalk.next().text, /never lets a favour go/);
 });
 
+test('Mara offers to settle Oswin\'s debt at her door once the lanterns are saved', () => {
+  // Round 184: Mara's done node used to tell an indebted player to settle up
+  // and then give them no way to do it, because the settle choice only existed
+  // on Oswin's own nodes. The same helper is now spread in here.
+  const state = createInitialState();
+  setQuestStep(state, 'lanterns', 'done');
+  state.perks.oswin_debt = true;
+  assert.equal(coins(state), 6);
+
+  const open = startConversation(state, 'mara');
+  const labels = open.choices.map((c) => c.label);
+  assert.ok(labels.includes('Settle the debt — 4 coins.'),
+    'Mara offers the settlement: ' + labels.join(' | '));
+
+  const settle = open.choices.find((c) => c.label === 'Settle the debt — 4 coins.');
+  const result = applyChoice(state, 'mara', settle);
+  assert.equal(result.changed, true);
+  assert.equal(state.perks.oswin_debt, false);
+  assert.equal(coins(state), 2, '6 starting coins minus the 4-coin debt');
+
+  // The choice disappears once the debt is gone.
+  const after = startConversation(state, 'mara');
+  assert.ok(!after.choices.some((c) => c.label === 'Settle the debt — 4 coins.'),
+    'no settlement offered once paid: ' + after.choices.map((c) => c.label).join(' | '));
+
+  // A light purse still sees the offer, but applying it refuses and keeps the debt.
+  const broke = createInitialState();
+  setQuestStep(broke, 'lanterns', 'done');
+  broke.perks.oswin_debt = true;
+  addCoins(broke, -4);
+  assert.equal(coins(broke), 2);
+  const lightOpen = startConversation(broke, 'mara');
+  const lightSettle = lightOpen.choices.find((c) => c.label === 'Settle the debt — 4 coins.');
+  assert.ok(lightSettle, 'the offer is still shown when coins are short');
+  const refused = applyChoice(broke, 'mara', lightSettle);
+  assert.equal(refused.changed, false);
+  // The refusal is spoken by the person in front of you: at Mara's door it is
+  // her line, not Oswin's, or the game would answer a Keeper in a trader's voice.
+  assert.ok(/^Mara .*Four coins/.test(refused.message), 'Mara speaks the refusal at her own door');
+  assert.ok(!/Oswin taps the ledger/.test(refused.message), 'Oswin does not speak through Mara');
+  assert.equal(broke.perks.oswin_debt, true, 'the debt survives a refusal');
+  assert.equal(coins(broke), 2);
+});
+
+test('Wren repeats the barrel hint while the ledger is booked', () => {
+  // Round 184: the booked node used to offer only the vouch and Leave, so a
+  // player who had heard the hint could not re-hear it — a dialogue dead end.
+  const state = createInitialState();
+  setQuestStep(state, 'ledger', 'booked');
+
+  const open = startConversation(state, 'wren');
+  const labels = open.choices.map((c) => c.label);
+  assert.ok(labels.includes('Where was it again?'),
+    'Wren repeats the hint: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the booked node still offers Leave: ' + labels.join(' | '));
+
+  const ask = open.choices.find((c) => c.label === 'Where was it again?');
+  const reply = ask.next();
+  assert.match(reply.text, /barrel/i, 'the reply names the barrels');
+
+  const result = applyChoice(state, 'wren', ask);
+  assert.equal(result.changed, false, 're-hearing the hint changes nothing');
+  assert.equal(questStatus(state, 'ledger'), 'booked', 'the quest stays booked');
+});
+
 test('Halden gives the key quest and accepts the key back', () => {
   const state = createInitialState();
   const open = startConversation(state, 'halden');
@@ -198,6 +267,44 @@ test('Sable offers terrace reactions once the terrace is seen, even with a quest
   const reply = typeof reaction.next === 'function' ? reaction.next() : reaction.next;
   assert.match(reply.text, /north one/);
   assert.ok(reply.text.length > reaction.label.length, 'the reply is the full line, not the button');
+});
+
+test('Sable sends the player to the real ramp, not the wall', () => {
+  // Round 191: three of Sable's lines used to say the terrace ramp was "on the
+  // west end". terrain.js puts it at x ∈ [-1.9, 1.9] (centred) and z ∈
+  // [-13.2, -8.6] (the plaza end of the terrace wall), so a blind player
+  // following the old sentence would walk into a solid wall. The geometry is
+  // the authority here: assert it first, then hold Sable's words to it.
+  const ramp = TERRACE.ramp;
+  const centred = Math.abs(ramp.minX + ramp.maxX) < 1e-9;
+  const atPlaza = ramp.maxZ > TERRACE.maxZ;
+  assert.ok(centred, `the ramp is centred in x: ${JSON.stringify(ramp)}`);
+  assert.ok(atPlaza, `the ramp is at the plaza (south) end: ${JSON.stringify(TERRACE)}`);
+
+  const lines = [];
+
+  // Branch 1: a quest under way, terrace not yet seen.
+  const busy = createInitialState();
+  startLanterns(busy);
+  const how = startConversation(busy, 'sable').choices.find((c) => /how do i get up/i.test(c.label));
+  assert.ok(how, 'Sable answers how to reach the terrace');
+  lines.push(how.next().text);
+
+  // Branches 2 and 3: the "why four maps" thread, seen and unseen terrace.
+  for (const state of [createInitialState(), (() => { const s = createInitialState(); visitTerrace(s); return s; })()]) {
+    const why = startConversation(state, 'sable').choices.find((c) => /why four maps/i.test(c.label));
+    assert.ok(why, 'Sable explains the four maps');
+    const where = why.next().choices.find((c) => /see all of it at once/i.test(c.label));
+    assert.ok(where, 'the four-maps thread offers the viewpoint');
+    lines.push(where.next().text);
+  }
+
+  assert.equal(lines.length, 3, 'all three terrace-direction lines were collected');
+  for (const line of lines) {
+    assert.doesNotMatch(line, /west end|east end/i, line);
+    assert.match(line, /middle of the terrace wall/i, line);
+    assert.match(line, /plaza side/i, line);
+  }
 });
 
 test('Sable offers the fourth map only after the terrace is reached', () => {
@@ -469,11 +576,82 @@ test('Oswin offers to honour his marker only while it is held', () => {
   const open = startConversation(state, 'oswin');
   const callIn = open.choices.find((c) => /Call in Oswin/.test(c.label));
   assert.ok(callIn, 'the call-in choice appears while the token is held: ' + open.choices.map((c) => c.label).join(' | '));
+  // The label must name the faction exactly once: "The Market +10", never the
+  // doubled "Market The Market +10" a hard-coded prefix would produce.
+  assert.equal(callIn.label, 'Call in Oswin’s marker — 2 coins, The Market +10');
   const result = applyChoice(state, 'oswin', callIn);
   assert.equal(result.changed, true);
   assert.equal(hasItem(state, 'oswin_marker'), false);
   const again = startConversation(state, 'oswin');
   assert.ok(!again.choices.some((c) => /Call in Oswin/.test(c.label)), 'the choice disappears once spent');
+});
+
+test('Oswin offers to honour the standing favour only while it is owed', () => {
+  // Round 185: the toll waiver and the ledger cover both leave Oswin owing a
+  // favour, and the epilogue and ambient chatter describe it as a debt. The
+  // spending action rides beside the marker choice at every node Oswin can be
+  // reached from, so a player holding both is offered both.
+  const state = createInitialState();
+  addPerk(state, 'oswin_favour', true);
+  const beforeCoins = coins(state);
+  const beforeStanding = reputation(state, 'trade');
+  const open = startConversation(state, 'oswin');
+  const callIn = open.choices.find((c) => /Call in Oswin’s favour/.test(c.label));
+  assert.ok(callIn, 'the favour choice appears while the favour is owed: ' + open.choices.map((c) => c.label).join(' | '));
+  assert.ok(callIn.label.includes(`${OSWIN_FAVOUR_REWARD.coins} coins`), 'the label states the coin pay');
+  // Same single-name rule as the marker: exactly "The Market +10", never the
+  // doubled "Market The Market +10".
+  assert.equal(callIn.label, 'Call in Oswin’s favour — 3 coins, The Market +10');
+  const result = applyChoice(state, 'oswin', callIn);
+  assert.equal(result.changed, true);
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'the favour is spent');
+  assert.equal(coins(state), beforeCoins + OSWIN_FAVOUR_REWARD.coins, 'it pays the stated coins');
+  assert.equal(reputation(state, 'trade'), beforeStanding + OSWIN_FAVOUR_REWARD.delta, 'it pays the stated standing');
+  const again = startConversation(state, 'oswin');
+  assert.ok(!again.choices.some((c) => /Call in Oswin’s favour/.test(c.label)), 'the choice disappears once spent');
+});
+
+test('the favour choice is offered on the night-order nodes too', () => {
+  // The night order has four gated nodes (lit and dark while started, walked,
+  // done) and the unlock-offer node. The favour must be callable at each one,
+  // exactly where markerChoice is, or a player carrying it into that branch
+  // would have no way to spend it.
+  for (const [label, prepare] of [
+    ['started + lit', (s) => { setFlag(s, 'laneEverLit', true); setFlag(s, 'laneLanternsLit', true); startNightLight(s); }],
+    ['started + dark', (s) => { setFlag(s, 'laneEverLit', true); startNightLight(s); }],
+    ['walked', (s) => { setFlag(s, 'laneEverLit', true); setFlag(s, 'laneLanternsLit', true); startNightLight(s); walkNightLight(s); }],
+    ['done', (s) => { setFlag(s, 'laneEverLit', true); setFlag(s, 'laneLanternsLit', true); startNightLight(s); walkNightLight(s); finishNightLight(s); }],
+    ['unlock offer', (s) => { setFlag(s, 'laneEverLit', true); }]
+  ]) {
+    const state = createInitialState();
+    addPerk(state, 'oswin_favour', true);
+    prepare(state);
+    const open = startConversation(state, 'oswin');
+    assert.ok(
+      open.choices.some((c) => /Call in Oswin’s favour/.test(c.label)),
+      `the favour choice is offered on the ${label} node: ` + open.choices.map((c) => c.label).join(' | ')
+    );
+  }
+});
+
+test('the favour is callable at the oil offer before the lanterns are done', () => {
+  // Round 185 regression. The oil-offer node (lanterns started, oil still owed)
+  // spread neither markerChoice nor favourChoice, so a player who waived the toll
+  // and only then took Mara's quest was offered "Pay 4 coins / I will owe you
+  // one / Never mind" and no way to call in the debt. Nothing gates startLanterns
+  // on the toll, so that order is real play, not a contrived save.
+  const state = createInitialState();
+  addPerk(state, 'oswin_favour', true);
+  assert.equal(startLanterns(state).changed, true);
+  const open = startConversation(state, 'oswin');
+  assert.match(open.text, /oil/i, 'this is the oil-offer node');
+  const callIn = open.choices.find((c) => /Call in Oswin’s favour/.test(c.label));
+  assert.ok(callIn, 'the favour is offered while the oil is still owed: ' + open.choices.map((c) => c.label).join(' | '));
+  assert.equal(applyChoice(state, 'oswin', callIn).changed, true);
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'the oil offer does not block spending the favour');
+  const after = startConversation(state, 'oswin');
+  assert.match(after.text, /oil/i, 'the oil order still stands after the favour is spent');
+  assert.ok(after.choices.some((c) => /I will owe you one/.test(c.label)), 'and the oil choices survive');
 });
 
 test('every fourth-map owed list uses the same wording', () => {
@@ -504,4 +682,169 @@ test('every fourth-map owed list uses the same wording', () => {
   // And no bare comma list remains in either sentence.
   assert.ok(!/night, dawn/.test(about.next().text), 'no comma-only list in Sable\'s line');
   assert.ok(!/night, dawn/.test(refusal.message), 'no comma-only list in the refusal');
+});
+
+// --- Pip's idle block (round 189) ----------------------------------------
+//
+// src/pipidle.js is pure and tested on its own, but the wiring that decides
+// *when* its four idle questions are offered lives in dialogue.js. These tests
+// pin that seam: the questions must reach the player on the nodes where Pip has
+// nothing left to push (fresh and done), and must stay out of the two nodes
+// where Pip is mid-errand and should be steering the player forward.
+
+const PIP_IDLE_LABELS = [
+  'Do you still have my ribbon?',
+  'What do you see from the wall?',
+  'What is beyond the gate?',
+  'Does Oswin ever pay you for messages?'
+];
+
+test('Pip\'s fresh node offers the four idle questions alongside the quest hook and Leave', () => {
+  // Before round 189 Pip was the thinnest NPC: a fresh player could start the
+  // dusk errand or ask what Pip does, and nothing else. The idle block now sits
+  // on the same default node, and the original quest-start choice must survive
+  // beside it or the errand would become unreachable.
+  const state = createInitialState();
+  const open = startConversation(state, 'pip');
+  const labels = open.choices.map((c) => c.label);
+
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Pip offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+  assert.ok(labels.includes('What is so special about the lanterns?'),
+    'the quest hook survives the idle block: ' + labels.join(' | '));
+});
+
+test('Pip\'s errand nodes do not offer idle questions while the errand is mid-flight', () => {
+  // Idle chatter on the "go and watch" nodes would bury the one instruction
+  // the player needs to finish the quest, so the block is deliberately absent
+  // from both the started and the watched branch.
+  const started = createInitialState();
+  startCheer(started);
+  const startedLabels = startConversation(started, 'pip').choices.map((c) => c.label);
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(!startedLabels.includes(idle),
+      `started Pip does not offer "${idle}": ` + startedLabels.join(' | '));
+  }
+
+  const watched = createInitialState();
+  startCheer(watched);
+  watchLanterns(watched, 'dusk');
+  const watchedLabels = startConversation(watched, 'pip').choices.map((c) => c.label);
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(!watchedLabels.includes(idle),
+      `watched Pip does not offer "${idle}": ` + watchedLabels.join(' | '));
+  }
+});
+
+test('Pip\'s done node offers the idle questions and opens on the ribbon when it is held', () => {
+  // The done node is where the idle block earns its keep: the errand is over
+  // and Pip has nothing to ask of the player. The opening line must also be
+  // honest about the keepsake -- a ribbon still in the pack is remarked on, one
+  // already given away must not be claimed. The live check is not just the
+  // inventory: Pip's own opinion has to be positive too, and only a real
+  // conversation writes that, so this drives the errand through applyChoice the
+  // way a player would rather than forcing a hand-built state.
+  const state = createInitialState();
+  const fresh = startConversation(state, 'pip');
+  applyChoice(state, 'pip', fresh.choices.find((c) => c.label.includes('special')));
+  watchLanterns(state, 'dusk');
+  const watched = startConversation(state, 'pip');
+  applyChoice(state, 'pip', watched.choices.find((c) => c.label.includes('I did')));
+  assert.equal(hasItem(state, 'pip_ribbon'), true, 'sanity: the errand paid the ribbon');
+
+  const done = startConversation(state, 'pip');
+  const labels = done.choices.map((c) => c.label);
+  for (const idle of PIP_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Pip offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+  assert.match(done.text, /ribbon/i, 'holding the ribbon, Pip remarks on it: ' + done.text);
+
+  // Spend the keepsake and reopen: the same node must stop claiming it.
+  removeItem(state, 'pip_ribbon');
+  const afterSpend = startConversation(state, 'pip');
+  assert.doesNotMatch(afterSpend.text, /ribbon/i,
+    'without the ribbon Pip must not claim it: ' + afterSpend.text);
+});
+
+test('taking Pip\'s ribbon idle choice remembers the topic and answers from the pure module', () => {
+  // applyChoice is the single `remember` site for the whole cast; the idle
+  // wrapper hands it the topic through `do`. This pins that the ribbon choice
+  // writes memory.pip.lastTopic, changes nothing else, and speaks the exact
+  // reply pipIdle() would have produced for the same state -- so the wiring
+  // cannot drift from the pure module it wraps.
+  const state = createInitialState();
+  const open = startConversation(state, 'pip');
+  const ribbon = open.choices.find((c) => c.label === 'Do you still have my ribbon?');
+  assert.ok(ribbon, 'the ribbon question is offered');
+
+  // The pure module's own answer for this exact state, taken by matching topic.
+  const expected = pipIdle(state, () => 0.5).node.choices.find((c) => c.topic === 'ribbon');
+
+  const result = applyChoice(state, 'pip', ribbon);
+  assert.equal(result.changed, false, 'idle small talk changes no quest or item');
+  assert.equal(state.memory.pip.lastTopic, 'ribbon', 'the topic is remembered');
+
+  const reply = ribbon.next();
+  assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
+  assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle\'s ribbon answer');
+});
+
+test('Halden\'s post-waive reply is honest about whether the favour is still owed', () => {
+  // Round 189: the waived-toll reply is the epilogue of the whole faction
+  // dilemma, so it must read the live ledger. Waiving adds the oswin_favour
+  // perk (Oswin still owes you), and walking back to Halden with the favour
+  // unspent tells the truth -- you are "collecting favours". Once it is spent
+  // the same choice must use the past tense. Halden's Watch refusal is gated on
+  // Cold standing, but returning the key lifts the Watch to Warm, so the real
+  // path reaches the waived branch without any hand-forcing.
+  const label = 'Tell Halden the toll is settled.';
+
+  // Favour still held: waiveToll itself grants it, so this is the honest path.
+  const holding = createInitialState();
+  startKey(holding); pickUpKey(holding); returnKey(holding);
+  startToll(holding);
+  waiveToll(holding, 'warm');
+  assert.equal(hasPerk(holding, 'oswin_favour'), true, 'sanity: waiving owes Oswin\'s favour');
+  const heldChoice = startConversation(holding, 'halden').choices.find((c) => c.label === label);
+  assert.ok(heldChoice, 'Halden offers the settled-toll line after the waiver');
+  assert.match(heldChoice.next().text, /collecting favours/,
+    'with the favour unspent Halden says you are collecting favours: ' + heldChoice.next().text);
+
+  // Favour spent: build the same waived state but drop the perk, so the reply
+  // has to fall back to the past tense rather than keep claiming a live debt.
+  const spent = createInitialState();
+  startKey(spent); pickUpKey(spent); returnKey(spent);
+  startToll(spent);
+  setQuestStep(spent, 'toll', 'waived');
+  assert.equal(hasPerk(spent, 'oswin_favour'), false, 'sanity: no favour owed');
+  const spentChoice = startConversation(spent, 'halden').choices.find((c) => c.label === label);
+  assert.ok(spentChoice, 'Halden still offers the settled-toll line with no favour owed');
+  assert.match(spentChoice.next().text, /collected a favour/,
+    'with the favour spent Halden uses the past tense: ' + spentChoice.next().text);
+});
+
+test('the refusal path hands its work menu the real clock', () => {
+  // Round 193 follow-up: the work board names the phase a time job's rest
+  // lands in, but the refusal path built its menu with no clock at all, so a
+  // refused player's jobs said "the rest of this time" while the board named
+  // the phase. Same jobs everywhere means the same price.
+  const state = createInitialState();
+  state.reputation.trade = -40; // cold: Oswin refuses, and the lanterns quest is not started
+  const refused = startConversation(state, 'oswin', { clock: 100 });
+  assert.ok(refused, 'a cold player is refused');
+  const askWhy = refused.choices.find((c) => c.label === 'What would change your mind?');
+  assert.ok(askWhy, 'the refusal offers the work way back');
+  const menu = askWhy.next();
+  const showWork = menu.choices.find((c) => c.label === 'Show me the work.');
+  assert.ok(showWork, 'the way back offers the work');
+  const jobs = showWork.next();
+  const labels = jobs.choices.map((c) => c.label);
+  assert.ok(labels.some((l) => /Sweep the fountain steps/.test(l)), 'the sweep job is offered');
+  assert.ok(labels.some((l) => /rest until night/.test(l)),
+    'a time job names the phase the rest lands in: ' + JSON.stringify(labels));
+  assert.ok(!labels.some((l) => /rest of this time/.test(l)),
+    'no clock-less fallback leaks into the offered jobs: ' + JSON.stringify(labels));
 });
