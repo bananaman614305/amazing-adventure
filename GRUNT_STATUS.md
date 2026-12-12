@@ -9,11 +9,11 @@ remembered topic other than 'gate' → generic guard line); four choices
 (The gate / The tally / The toll / The walls) whose replies read live quest
 rows. Wired into `src/dialogue.js` (import, 'halden' salt in idleRng,
 idleChoices spread into Halden's default branch); registered in
-`src/manifest.js`, release-manifest.json regenerated. **26 unit tests pass
-standalone; full suite 2716/2717** (the one failure was the preview-match
-test on stale dist, now rebuilt and committed e6e051a). Sources committed
-d327434, dist committed e6e051a. Focused browser check test-round200.mjs
-and a confirming unit-suite run are in flight at turn end.
+`src/manifest.js`, release-manifest.json regenerated. **Unit suite 2717/2717
+green** (first run 2716/2717 was the preview-match test on stale dist; dist
+rebuilt e6e051a, confirming run 2717/2717). Sources committed d327434, dist
+e6e051a, test-round200 selector fixes 4b45f07. Focused browser check
+re-running at turn end (fixed DOM-scrape selectors to getDialogue/getState).
 
 ## Next steps
 
