@@ -925,9 +925,15 @@ export function startCheer(state) {
   return { changed: true, message: 'Quest started: Pip’s Small Favour' };
 }
 
-/** Called by the world when the player is on the north wall during dusk. */
+/** Called by the world when the player is on the north wall at dusk — or at
+ * night, so a late visitor is told the truth instead of meeting silence. */
 export function watchLanterns(state, phase) {
   if (questStatus(state, 'cheer') !== 'started') return noChange('Pip is not waiting on this.');
+  // The window stays dusk-only on purpose: the favour is watching the lanterns
+  // light up, and they light once, at dusk. But the refusal must not lie about
+  // the world — at night the lanterns ARE lit, so the old catch-all told a
+  // night visitor the opposite of the scene in front of them.
+  if (phase === 'night') return noChange('The lanterns are lit already. Pip wanted the moment they light up, and that was at dusk.');
   if (phase !== 'dusk') return noChange('The lanterns are not lit yet. Pip said dusk.');
   setQuestStep(state, 'cheer', 'watched');
   return { changed: true, message: 'You watched the lanterns light up from the wall.' };
