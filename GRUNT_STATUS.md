@@ -16,11 +16,13 @@ through `DIALOGUE.wren.talk` for both states, with the probed save restored.
 Desktop suite **463/463 green**; mobile suite **192/192 green** (second
 attempt — the first crashed ~30 min in on a TargetClosedError touch event, a
 browser/client instability, not a check failure). Unit suite 2687/2687.
-Release verification queued at head 4b2101c: tests 20257ead,
-browser 6512414d, mobile aeba333f. (First attempt at head 925ccfe was
-invalidated by the uncommitted GRUNT_STATUS.md edit — the release verifier
-requires an exactly-clean tree — so it failed inputs_changed; re-verified at
-the checkpoint commit.)
+Release verification at head 0d484d9: tests ab76b67b, browser 3edec6fb,
+mobile b95730b5 — all completed exitCode 0 unchanged. Release
+d2c46782 **awaiting_review → ready → pull_request (PR #81)**, self-review
+approve recorded. (Two earlier prepare attempts failed inputs_changed because
+the GRUNT_STATUS.md edit was uncommitted at prepare time — the release
+verifier requires an exactly-clean tree; always commit the checkpoint file
+before prepare.)
 
 **Round 197 is released to PR #81** (release 11a3a738, phase pull_request,
 host-owned merge). **Publication is still stalled host-side.** The live Pages
