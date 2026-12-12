@@ -12,8 +12,11 @@ idleChoices spread into Halden's default branch); registered in
 `src/manifest.js`, release-manifest.json regenerated. **Unit suite 2717/2717
 green** (first run 2716/2717 was the preview-match test on stale dist; dist
 rebuilt e6e051a, confirming run 2717/2717). Sources committed d327434, dist
-e6e051a, test-round200 selector fixes 4b45f07. Focused browser check
-re-running at turn end (fixed DOM-scrape selectors to getDialogue/getState).
+e6e051a, test-round200 fixes 4b45f07 + c624e92 + 12340f2. Focused browser
+check passes 9/9 (key pickup was standing 1.6 from KEY_SPOT, outside the
+1.5 KEY_PICKUP_RANGE; now stands at z+0.9 like the main suite). Full desktop
+suite 463/463 green. Mobile suite running; release verify/prepare next once
+it passes.
 
 ## Next steps
 
