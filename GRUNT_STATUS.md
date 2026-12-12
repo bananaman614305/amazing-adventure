@@ -12,7 +12,9 @@ adaptive sampling while frozen. The render call stays unconditional so the
 sheet stays composited over a stable scene, and the world resumes at the same
 clock it paused on.
 
-Committed on `grunt/round195-keeperpromise`: sources 84a6b25, dist c63c924.
+Committed on `grunt/round195-keeperpromise`: sources 84a6b25, dist c63c924;
+then 2309dc0 (notice truthfulness) and 97b8779 (this checkpoint). Head 97b8779;
+dist must be rebuilt (areas.js changed) before release.
 Focused browser check test-round199 **11/11 green**: the module contract on
 the live page, the clock does not move for 2s under a conversation or the
 pause sheet and resumes when they close, frozen frames do not feed the
