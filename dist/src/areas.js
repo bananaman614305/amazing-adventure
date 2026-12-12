@@ -6,6 +6,7 @@
 // Halden's key unlocks the lane and the door is open on every later load.
 
 import { questStatus, getFlag, setFlag, addCoins, applyStanding, walkNightLight } from './state.js';
+import { wickWindowOpen } from './wickwindow.js';
 
 export const PLAZA = { id: 'plaza', name: 'The Plaza', minX: -17, maxX: 17, minZ: -17.5, maxZ: 17 };
 export const LANE = { id: 'lane', name: 'The Market Lane', minX: 6, maxX: 14, minZ: -26, maxZ: -17.5 };
@@ -412,7 +413,9 @@ export function wicksActive(state) {
 export function wicksHint(state, phase) {
   const trimmed = getFlag(state, 'wicksTrimmed');
   if (trimmed) return 'the plaza lanterns';
-  return (phase === 'dusk' || phase === 'night') ? 'trim the plaza lanterns' : 'the plaza lanterns';
+  // The window is the module's to decide, not this function's: the hint must
+  // offer the trim exactly when trimWicks would accept it.
+  return wickWindowOpen(phase) ? 'trim the plaza lanterns' : 'the plaza lanterns';
 }
 
 /**

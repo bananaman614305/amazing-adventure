@@ -66,6 +66,10 @@ import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, vouchGain, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { standingLabel } from './choicelabel.js';
+// The wick round's window phrase has one owner (round 196): the offer, the
+// reminder and the not-yet line all quote it, so none of them can promise a
+// narrower hour than trimWicks enforces.
+import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { wrenIdle } from './wrenidle.js';
@@ -363,13 +367,13 @@ const mara = {
         choices.unshift({
           label: 'Anything else need doing?',
           do: () => startWicks(state),
-          next: () => node('Mara the Keeper', '“The plaza lanterns want trimming at dusk. Walk the wick round, check every flame, and come back to me. Two coins, and the Keepers remember.”')
+          next: () => node('Mara the Keeper', `“The plaza lanterns want trimming ${WICK_WINDOW_PHRASE}. Walk the wick round, check every flame, and come back to me. Two coins, and the Keepers remember.”`)
         });
       }
       if (wicks === 'started') {
         choices.unshift({
           label: 'About the wick round.',
-          next: () => node('Mara the Keeper', 'Trim them at dusk, when the lanterns are lit. Come back when you have checked every one.')
+          next: () => node('Mara the Keeper', `Trim them ${WICK_WINDOW_PHRASE}, when the lanterns are lit. Come back when you have checked every one.`)
         });
       }
       if (wicks === 'trimmed') {
@@ -378,7 +382,7 @@ const mara = {
           do: () => finishWicks(state),
           next: () => node('Mara the Keeper', questStatus(state, 'wicks') === 'done'
             ? '“Good. The square burns steady, and I will not have to check it twice.”'
-            : '“Not yet. Trim the lanterns at dusk first.”')
+            : `“Not yet. Trim the lanterns ${WICK_WINDOW_PHRASE} first.”`)
         });
       }
       choices.push(end('Leave'));

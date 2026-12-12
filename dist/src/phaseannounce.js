@@ -24,7 +24,10 @@ export function duskAnnouncement(laneLanternsShouldGlow) {
 
 /** The two halves of the dawn sentence, kept together so both resets are heard. */
 const LANE_DAWN = 'Dawn. The lane lanterns have burned out and want lighting again tonight.';
-const WICK_DAWN = 'The plaza lanterns are out; the wick round is walked for tonight.';
+// Dawn reopens the round rather than closing it: wicksAtDawn clears the trim
+// flag so tonight's round can be walked again. "Walked for tonight" read as
+// "already done", the opposite of what the reset means, so it now says so.
+const WICK_DAWN = 'The plaza lanterns are out; the wick round is open again tonight.';
 
 /**
  * The dawn sentence, phrased from the two resets the transition applied.

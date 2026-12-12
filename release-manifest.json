@@ -20,6 +20,7 @@
     "src/world.js",
     "src/areas.js",
     "src/lamps.js",
+    "src/wickwindow.js",
     "src/terrain.js",
     "src/terrace.js",
     "src/fourthmap.js",

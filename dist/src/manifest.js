@@ -21,6 +21,10 @@ export const REQUIRED_FILES = [
   // The four plaza lamp posts and what a trimmed wick does to their glow, pure
   // so world.js builds the posts and main.js derives the night from one list.
   'src/lamps.js',
+  // The wick round's time window: the open phases, the predicate and the one
+  // shared phrase the dialogue, journal, objective, terrace and epilogue quote,
+  // so the guard and the prose cannot drift apart again.
+  'src/wickwindow.js',
   'src/terrain.js',
   'src/terrace.js',
   // Sable's four-reading terrace errand: the dawn rule, the per-reading flags
