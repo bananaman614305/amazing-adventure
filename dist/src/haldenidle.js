@@ -1,0 +1,292 @@
+// Halden the Guard's idle small talk, kept as pure data.
+//
+// Why this exists: rounds 188 and 189 gave Wren and Pip the idle small-talk
+// blocks the rest of the cast already had, and the round-200 survey found
+// Halden the one cast member still without one. He is the guard the player
+// talks to most in the early game -- the key, the tally and the toll all run
+// through him -- so his idle node is also the one that would most often lie
+// about the world if it guessed. This module gives him the block in the one
+// place it can be tested without a browser. It knows Halden's lines and
+// nothing else: no Three.js, no DOM, no clock, no Math.random, and no imports.
+// `dialogue.js` decides when to offer the node, and `applyChoice` remains the
+// only code that writes NPC memory -- this module only labels each choice with
+// the topic that should be remembered.
+//
+// Two decisions are load-bearing.
+//
+// The opening line reads live state first, then a remembered topic, in the
+// round-188 order: the key in the player's pack outranks the gate standing
+// open, which outranks anything Halden remembers. Round 187 made the game
+// stop claiming spent rewards were still held, and idle chatter obeys the
+// same rule here: the key is only remarked on when the pack actually holds it
+// and the key quest is still 'found' (or the quest table says nothing at
+// all), so a player who has already handed the key back never hears Halden
+// thank them for a key he no longer has. The pack check is re-derived
+// defensively -- state.inventory first, then state.items and state.pack,
+// with the quest status as the last witness -- rather than importing hasItem,
+// because the module stays import-free so it can be imported back into
+// dialogue.js with no cycle to untangle. The gate reply reads the same live
+// status, so idle chatter never claims the gate is open while the world has
+// it locked. The tally and toll replies read their quest rows the same way:
+// a reply always matches the status the world is actually in, never the
+// status Halden might wish for.
+//
+// The recall line is the one place Halden reads memory
+// (memory.halden.lastTopic), the memory read the round-188 survey found
+// missing elsewhere. Unlike Wren and Pip, whose recalls are hand-written per
+// topic, his is a single template -- "You asked about X the other day." --
+// where X comes from the topic-label map so the four remembered subjects read
+// alike. A remembered 'gate' never triggers it: the gate is the one subject
+// whose live state outranks a memory, so a stale gate memory falls through to
+// the generic line instead of being said twice in one breath.
+//
+// Everything is total. Dialogue runs on the frame the player clicks, so a
+// hand-edited save with a malformed quest table, a missing perks object or a
+// null state must still produce a node rather than throw and wedge the
+// conversation. Every field is read defensively, every read sits behind a
+// try/catch, and every guard falls back to a plain, deterministic line. A
+// null rng is not an error either: it just picks the first variant, so a
+// caller without a seed still gets a stable answer.
+//
+// The node is plain data, not a closure tree. The local `node(...)` helper in
+// dialogue.js is not exported, and embedding per-choice `do`/`next` functions
+// would make two identical runs compare unequal (separately created functions
+// are never `deepEqual`), which is exactly the determinism the tests pin. So
+// the node carries `{ speaker, text, choices }` where each choice is
+// `{ label, topic, reply }`, and dialogue.js wraps those into dialogue
+// choices with its idleChoices helper when the idle block is wired in. Like
+// the round-188 modules, the function returns `{ changed, node }`:
+// `changed` says whether this is a real exchange (a usable state object)
+// rather than the hostile-input fallback, so the caller knows whether the
+// node is worth remembering.
+
+const HALDEN = 'Halden the Guard';
+
+// The key in the pack is the strongest thing Halden could notice: it is his
+// key, and he lost it. The quest must still be 'found' (or the table must say
+// nothing) so a returned key is never thanked for twice.
+const KEY_LINES = [
+  'That is my key in your pack. Found it, did you. Most people walk right past the grass.',
+  'You are carrying my brass key. I lost it on my rounds and you walked the ground. The Watch takes note of that.'
+];
+
+// Once the key is handed back the gate stands open, and Halden will say so to
+// anyone who will stand still long enough. "The Watch remembers" is his idiom.
+const GATE_LINES = [
+  'The gate is open, and it will stay open. The Watch does not forget who made that so.',
+  'Open gate. The Watch collects what it owes, and it owes you one.'
+];
+
+// The generic guard line, for a player Halden has nothing live to remark on.
+const GENERIC_LINES = [
+  'I keep the gate. Most days it keeps itself.',
+  'Do not lean on the gate, do not climb the walls, and we will get along fine.'
+];
+
+// Topic key to the wording Halden uses for the subject. The recall line reads
+// its X from this map so the four remembered subjects read alike, and the
+// choice topics are the same four keys so a remembered topic always matches a
+// choice the player could have picked.
+const TOPIC_LABELS = {
+  gate: 'the gate',
+  tally: 'the tally',
+  toll: 'the toll',
+  walls: 'the walls'
+};
+
+const GATE_OPEN_REPLY = 'Open, and it will stay open. The Watch does not forget.';
+const GATE_LOCKED_REPLY = 'Locked. The key is lost and I will not say where. Find it and the gate opens.';
+
+// The tally answer reads the count quest: none, still walking, or counted.
+const TALLY_NONE_REPLY = 'The gate wants a count. Walk out and back if you are bored.';
+const TALLY_STARTED_REPLY = 'Still counting. Walk it and I will pay.';
+const TALLY_DONE_REPLY = 'Counted. The Watch stands easier.';
+
+// The toll answer reads Oswin's account with the Watch: unpaid, collected, or
+// waived on Halden's own authority.
+const TOLL_NONE_REPLY = 'Oswin has not paid in three weeks. The Watch keeps a count of that, same as any tally.';
+const TOLL_COLLECTED_REPLY = 'Toll collected. Oswin grumbled but paid.';
+const TOLL_WAIVED_REPLY = 'The Watch waived it. Do not tell Oswin that was my idea.';
+
+// The walls answer is the one fixed line: a wall is a wall, whatever the
+// Watch has been doing.
+const WALLS_REPLY = 'Walls keep the weather out. Mostly.';
+
+/** True for a plain object, rejecting null and arrays (both `typeof object`). */
+function isObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Reads a quest status defensively: 'none' | step id | 'done', and 'none' for
+ * anything missing, non-string or unreadable. Every live-fact read in this
+ * module goes through here, so a malformed quest table reads as "no quest"
+ * instead of throwing inside the frame the player clicked.
+ */
+function safeQuestStatus(state, questId) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests[questId];
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no quest at all.
+  }
+  return 'none';
+}
+
+/**
+ * Whether the pack holds Halden's key, re-derived without importing hasItem.
+ * Four witnesses, each read behind its own try/catch: state.inventory first
+ * (the real shape in state.js), then state.items and state.pack for saves
+ * from older or hand-edited builds, and the quest status as the last witness.
+ * The status is the weakest witness -- a save can say 'found' without the item
+ * surviving a hand-edit -- but it is still better than nothing, and the
+ * opening rule below double-checks it.
+ */
+function hasPackKey(state) {
+  try {
+    if (isObject(state) && Array.isArray(state.inventory) && state.inventory.includes('brass_key')) return true;
+  } catch {
+    // A hostile inventory table is just a pack without the key.
+  }
+  try {
+    if (isObject(state) && Array.isArray(state.items) && state.items.includes('brass_key')) return true;
+  } catch {
+    // Same.
+  }
+  try {
+    if (isObject(state) && Array.isArray(state.pack) && state.pack.includes('brass_key')) return true;
+  } catch {
+    // Same.
+  }
+  try {
+    if (safeQuestStatus(state, 'key') === 'found') return true;
+  } catch {
+    // Same.
+  }
+  return false;
+}
+
+/**
+ * The idle topic Halden remembers from last time, or null. Read through guards
+ * so a malformed memory table on a hand-edited save simply reads as "nothing
+ * remembered" rather than throwing inside the frame the player clicked.
+ */
+function lastIdleTopic(state) {
+  try {
+    if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.halden)) return null;
+    const topic = state.memory.halden.lastTopic;
+    // `topic in TOPIC_LABELS` would also accept inherited keys ('constructor',
+    // 'toString', '__proto__'), and then the recall template would read an
+    // undefined X -- a save with a hand-edited lastTopic could hand the
+    // dialogue a non-string. Only an own key is a real remembered topic.
+    return typeof topic === 'string' && Object.hasOwn(TOPIC_LABELS, topic) ? topic : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A single random draw in [0, 1) from the caller's seeded rng. A missing or
+ * throwing rng yields 0, which is deterministic, never out of range, and picks
+ * the first variant -- exactly the fallback a caller without a seed should see.
+ * A non-finite draw does the same. The module does not own the generator -- the
+ * caller seeds it -- so this is the only place randomness is touched.
+ */
+function roll(rng) {
+  if (typeof rng !== 'function') return 0;
+  let value;
+  try {
+    value = rng();
+  } catch {
+    return 0;
+  }
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** Picks a bank entry from one draw, clamped so a bad draw cannot index out. */
+function pick(bank, rng) {
+  const index = Math.floor(roll(rng) * bank.length);
+  return bank[Math.min(bank.length - 1, Math.max(0, index))];
+}
+
+/** One idle choice: the memory key and Halden's answer, as plain data. */
+function choice(label, topic, reply) {
+  return { label, topic, reply };
+}
+
+/** The gate answer, reading whether Halden has his key back. */
+function gateReply(keyState) {
+  return keyState === 'done' ? GATE_OPEN_REPLY : GATE_LOCKED_REPLY;
+}
+
+/** The tally answer, reading how far the count has got. */
+function tallyReply(state) {
+  const status = safeQuestStatus(state, 'tally');
+  if (status === 'started') return TALLY_STARTED_REPLY;
+  if (status === 'walked' || status === 'done') return TALLY_DONE_REPLY;
+  return TALLY_NONE_REPLY;
+}
+
+/** The toll answer, reading Oswin's account with the Watch. */
+function tollReply(state) {
+  const status = safeQuestStatus(state, 'toll');
+  if (status === 'collected') return TOLL_COLLECTED_REPLY;
+  if (status === 'waived') return TOLL_WAIVED_REPLY;
+  return TOLL_NONE_REPLY;
+}
+
+/**
+ * Builds Halden's idle node for the current world. Returns `{ changed, node }`:
+ * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
+ * carry a `topic` for `remember`, and `changed` says whether this is a real
+ * exchange (a usable state object) rather than the hostile-input fallback.
+ *
+ * The module never calls `remember`; it only labels what should be remembered.
+ *
+ * The opening rules are ordered and the first match wins: the key in the pack
+ * (with the key quest 'found' or unknown), then the open gate ('done'), then a
+ * remembered topic other than the gate, then the generic guard line. One rng
+ * draw picks the opening variant, so the draw order the tests pin is fixed.
+ */
+export function haldenIdle(state, rng) {
+  const usable = isObject(state);
+
+  // The live key status is read once and drives both the opening and the gate
+  // reply, so a hand-edited save can never make the two disagree.
+  const keyState = safeQuestStatus(state, 'key');
+
+  let opening;
+  if (!usable) {
+    // A null or non-object state is not an exchange: fall back to one fixed
+    // line, ignore the rng, and report changed: false so nothing is remembered.
+    opening = GENERIC_LINES[0];
+  } else if (hasPackKey(state) && (keyState === 'found' || keyState === 'none')) {
+    // The key in the pack outranks everything: Halden would notice his own
+    // key before he noticed anything else about you.
+    opening = pick(KEY_LINES, rng);
+  } else if (keyState === 'done') {
+    opening = pick(GATE_LINES, rng);
+  } else {
+    const recalled = lastIdleTopic(state);
+    opening =
+      recalled && recalled !== 'gate'
+        ? `You asked about ${TOPIC_LABELS[recalled]} the other day.`
+        : pick(GENERIC_LINES, rng);
+  }
+
+  return {
+    changed: usable,
+    node: {
+      speaker: HALDEN,
+      text: opening,
+      choices: [
+        choice('The gate', 'gate', gateReply(keyState)),
+        choice('The tally', 'tally', tallyReply(state)),
+        choice('The toll', 'toll', tollReply(state)),
+        choice('The walls', 'walls', WALLS_REPLY)
+      ]
+    }
+  };
+}
