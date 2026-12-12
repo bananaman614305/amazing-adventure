@@ -132,6 +132,15 @@ test('the key-found opening is the live fact Halden notices first', () => {
   assert.match(node.text, /key/);
 });
 
+test('a found quest with an empty pack reads as no live key', () => {
+  // A hand-edited save can say 'found' without the key surviving; Halden must
+  // not claim to see a key the player is not carrying.
+  const state = createInitialState();
+  state.quests.key = 'found';
+  const { node } = haldenIdle(state, rng());
+  assert.doesNotMatch(node.text, /key/);
+});
+
 test('both key variants differ', () => {
   const state = createInitialState();
   state.quests.key = 'found';
@@ -241,6 +250,24 @@ test('the toll choice reply reads the toll quest', () => {
   const waived = createInitialState();
   waived.quests.toll = 'waived';
   assert.match(choiceFor(haldenIdle(waived, rng()), 'toll').reply, /waived/i);
+
+  // finishToll collapses the settled status to 'done' but records the branch
+  // in state.outcomes.toll, so a done toll quest must still read settled.
+  const finished = createInitialState();
+  finished.quests.toll = 'done';
+  finished.outcomes = { toll: 'collected' };
+  assert.match(choiceFor(haldenIdle(finished, rng()), 'toll').reply, /collected|paid/i);
+
+  const finishedWaived = createInitialState();
+  finishedWaived.quests.toll = 'done';
+  finishedWaived.outcomes = { toll: 'waived' };
+  assert.match(choiceFor(haldenIdle(finishedWaived, rng()), 'toll').reply, /waived/i);
+
+  // A done toll quest without the recorded outcome is ambiguous; it must not
+  // claim paid or waived either way.
+  const ambiguous = createInitialState();
+  ambiguous.quests.toll = 'done';
+  assert.match(choiceFor(haldenIdle(ambiguous, rng()), 'toll').reply, /not paid|three weeks/i);
 });
 
 test('the walls choice is the one fixed line', () => {
