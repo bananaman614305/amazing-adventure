@@ -97,6 +97,10 @@ export const REQUIRED_FILES = [
   'src/compass.js',
   'src/pathfind.js',
   'src/guidedsteer.js',
+  // The guard for the per-frame world update: a frame a conversation or the
+  // pause sheet owns renders but does not advance the clock, sky, NPCs or
+  // adaptive controllers (round 199).
+  'src/loopfreeze.js',
   'src/factions.js',
   'src/ambient.js',
   'src/daynight.js',
