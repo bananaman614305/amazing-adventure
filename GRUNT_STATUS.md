@@ -43,12 +43,14 @@ exact-pages check passes.
    PR #77) and round 192 (`9cbfda45`, PR #78) from their exact heads with
    correct verification ids; do not re-advance the already-merged
    08f1dc8f/c503557f, and do not retry round 189.
-3. **Decide the areas.js:482 "gate closes at dusk" notice** — the cold-standing
-   flavour line quotes a rule the lane's dusk-lantern logic does not enforce
-   (lanterns burn all night once lit). Truthfulness audit of the other
-   burning/light lines (ambient bunting, pipidle wall replies, dusk
-   phase announcement) is queued; all the others are either literal banners or
-   already flag-guarded.
+3. **Truthfulness: the cold notice no longer claims the dusk rule is enforced** —
+   resolved this round. The gate opens when Halden's key is returned, not at
+   any hour, so the posted line "The gate closes at dusk" stated a rule the
+   world does not apply; it now reads "...dusk — Halden says" and the pencil
+   note ("Ask first.") already framed the rule as negotiable. Committed 2309dc0
+   with the areas test updated. The remaining burning/light lines (ambient
+   bunting, pipidle wall replies, dusk phase announcement) were audited: all
+   are either literal banners or already flag-guarded.
 4. Only report deployed after the exact Pages build is verified via
    `node scripts/check-pages.mjs`. Keep retrying parallel subagents for
    splittable work (the free pool is serving 429s intermittently; capacity,
