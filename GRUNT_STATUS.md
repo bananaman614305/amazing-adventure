@@ -13,11 +13,11 @@ Focused browser check test-round198 **8/8 green**: the live module contract
 (lit bank claims a light, dark bank mentions the lane without claiming one,
 same seed differs, the lane reply still reads the flag) and the live wiring
 through `DIALOGUE.wren.talk` for both states, with the probed save restored.
-Desktop suite **463/463 green**; mobile suite rerun in progress (first attempt
-crashed on a TargetClosedError touch event ~30 min in — a browser/client
-instability, not a check failure; PASS count unknown for that attempt, second
-run underway). Unit suite 2687/2687. Release verification follows once mobile
-is green.
+Desktop suite **463/463 green**; mobile suite **192/192 green** (second
+attempt — the first crashed ~30 min in on a TargetClosedError touch event, a
+browser/client instability, not a check failure). Unit suite 2687/2687.
+Release verification queued at head 925ccfe: tests b27b6a70, browser
+9d14eb22, mobile 2d5c21af.
 
 **Round 197 is released to PR #81** (release 11a3a738, phase pull_request,
 host-owned merge). **Publication is still stalled host-side.** The live Pages
