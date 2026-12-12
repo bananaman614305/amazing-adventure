@@ -61,6 +61,8 @@ export const REQUIRED_FILES = [
   'src/wrenidle.js',
   // Pip's idle small talk, mirroring the Wren block (round 189).
   'src/pipidle.js',
+  // Halden's idle small talk, mirroring the Wren/Pip block (round 200).
+  'src/haldenidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',

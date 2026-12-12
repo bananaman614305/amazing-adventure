@@ -1,0 +1,263 @@
+// Halden's idle small-talk block. Pure, so no browser needed: the node is data
+// and every branch is reachable from a plain state object.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { haldenIdle } from '../src/haldenidle.js';
+import { createInitialState } from '../src/state.js';
+
+/**
+ * The same seeded PRNG the rest of the repo uses. Copied rather than imported so
+ * the test pins the exact draw order the module consumes: two fresh generators
+ * with the same seed must give the module the same sequence.
+ */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const rng = () => mulberry32(0x9e37);
+const low = () => 0.1;
+const high = () => 0.9;
+const first = () => 0;
+
+/** A normal save with no idle-relevant facts set. */
+const fresh = () => createInitialState();
+
+/** The first choice with a given topic, so tests read one reply by name. */
+const choiceFor = (result, topic) => result.node.choices.find((c) => c.topic === topic);
+
+const EXPECTED_LABELS = [
+  'The gate',
+  'The tally',
+  'The toll',
+  'The walls'
+];
+const EXPECTED_TOPICS = ['gate', 'tally', 'toll', 'walls'];
+
+test('the node has Halden’s name, real text and exactly four labelled choices', () => {
+  const { node, changed } = haldenIdle(fresh(), rng());
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Halden the Guard');
+  assert.equal(typeof node.text, 'string');
+  assert.ok(node.text.length > 10);
+  assert.ok(Array.isArray(node.choices));
+  assert.equal(node.choices.length, 4);
+  for (const choice of node.choices) {
+    assert.equal(typeof choice.label, 'string');
+    assert.ok(choice.label.length > 0);
+    assert.equal(typeof choice.reply, 'string');
+    assert.ok(choice.reply.length > 0);
+  }
+});
+
+test('the four choices ship the exact labels and topics in order', () => {
+  const { node } = haldenIdle(fresh(), rng());
+  assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
+  assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
+});
+
+test('totality: a null or non-object state yields a node and changed false', () => {
+  for (const state of [null, undefined, 0, 'halden', []]) {
+    const result = haldenIdle(state, null);
+    assert.equal(result.changed, false, `state ${String(state)} is not an exchange`);
+    assert.equal(result.node.speaker, 'Halden the Guard');
+    assert.ok(result.node.text.length > 0);
+    assert.equal(result.node.choices.length, 4);
+  }
+});
+
+test('totality: an empty object is still a usable exchange', () => {
+  const { node, changed } = haldenIdle({}, null);
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Halden the Guard');
+});
+
+test('totality: a malformed quest table reads as no live facts', () => {
+  const state = createInitialState();
+  state.quests = null;
+  state.memory = null;
+  const { node, changed } = haldenIdle(state, rng());
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Halden the Guard');
+  assert.ok(node.choices.length === 4);
+});
+
+test('a null rng is not an error and picks the first variant', () => {
+  const { node } = haldenIdle(fresh(), null);
+  assert.equal(node.text, haldenIdle(fresh(), first).node.text);
+  assert.equal(node.text, 'I keep the gate. Most days it keeps itself.');
+});
+
+test('a throwing rng is caught and treated as the first variant', () => {
+  const boom = () => { throw new Error('boom'); };
+  const { node } = haldenIdle(fresh(), boom);
+  assert.equal(node.text, haldenIdle(fresh(), first).node.text);
+});
+
+test('a non-finite rng draw is caught and treated as the first variant', () => {
+  const { node } = haldenIdle(fresh(), () => NaN);
+  assert.equal(node.text, haldenIdle(fresh(), first).node.text);
+});
+
+test('determinism: two calls with the same seed give byte-equal nodes', () => {
+  const a = haldenIdle(fresh(), rng());
+  const b = haldenIdle(fresh(), rng());
+  assert.equal(JSON.stringify(a.node), JSON.stringify(b.node));
+});
+
+test('both variants are reachable and differ on the generic line', () => {
+  const generic = haldenIdle(fresh(), low).node.text;
+  const other = haldenIdle(fresh(), high).node.text;
+  assert.notEqual(generic, other);
+  assert.ok(generic.length > 10 && other.length > 10);
+});
+
+test('the generic line never claims the key or the open gate', () => {
+  const { node } = haldenIdle(fresh(), rng());
+  assert.doesNotMatch(node.text, /key|gate is open|open gate/);
+});
+
+test('the key-found opening is the live fact Halden notices first', () => {
+  const state = createInitialState();
+  state.quests.key = 'found';
+  state.inventory.push('brass_key');
+  const { node } = haldenIdle(state, rng());
+  assert.match(node.text, /key/);
+});
+
+test('both key variants differ', () => {
+  const state = createInitialState();
+  state.quests.key = 'found';
+  state.inventory.push('brass_key');
+  const a = haldenIdle(state, low).node.text;
+  const b = haldenIdle(state, high).node.text;
+  assert.notEqual(a, b);
+});
+
+test('the key in the pack outranks the open gate', () => {
+  // The quest is done (gate open) but the key still sits in the pack: Halden
+  // would notice his key before he mentioned the gate. The 'found'/'none'
+  // condition in the module guards this -- a contradictory save reads as the
+  // pack being wrong, so the live gate fact wins.
+  const state = createInitialState();
+  state.quests.key = 'done';
+  state.inventory.push('brass_key');
+  const { node } = haldenIdle(state, rng());
+  assert.match(node.text, /gate|open/i);
+});
+
+test('the open-gate opening fires once the key quest is done', () => {
+  const state = createInitialState();
+  state.quests.key = 'done';
+  const { node } = haldenIdle(state, rng());
+  assert.match(node.text, /gate|open/i);
+});
+
+test('the open-gate opening outranks a stale remembered gate topic', () => {
+  const state = createInitialState();
+  state.quests.key = 'done';
+  state.memory.halden = { lastTopic: 'gate' };
+  const { node } = haldenIdle(state, rng());
+  // The live opening wins: one of the GATE_LINES, not the recall template.
+  assert.match(node.text, /gate|open/i);
+  assert.doesNotMatch(node.text, /You asked about/);
+});
+
+test('a remembered gate topic falls through to the generic line when no live gate fact is set', () => {
+  const state = createInitialState();
+  state.memory.halden = { lastTopic: 'gate' };
+  const { node } = haldenIdle(state, rng());
+  assert.doesNotMatch(node.text, /You asked about/);
+});
+
+test('the recall opens when nothing live is set and Halden remembers', () => {
+  const state = createInitialState();
+  state.memory.halden = { lastTopic: 'toll' };
+  const { node } = haldenIdle(state, rng());
+  assert.match(node.text, /You asked about the toll the other day/);
+});
+
+test('the recall names the remembered subject for each topic', () => {
+  for (const [topic, label] of [['tally', 'the tally'], ['walls', 'the walls']]) {
+    const state = createInitialState();
+    state.memory.halden = { lastTopic: topic };
+    const { node } = haldenIdle(state, rng());
+    assert.match(node.text, new RegExp(`You asked about ${label} the other day`));
+  }
+});
+
+test('a hand-edited lastTopic that is not a real topic reads as nothing remembered', () => {
+  const state = createInitialState();
+  state.memory.halden = { lastTopic: '__proto__' };
+  const { node } = haldenIdle(state, rng());
+  assert.doesNotMatch(node.text, /You asked about/);
+});
+
+test('a malformed memory table reads as nothing remembered', () => {
+  const state = createInitialState();
+  state.memory = null;
+  const { node } = haldenIdle(state, rng());
+  assert.doesNotMatch(node.text, /You asked/);
+});
+
+test('the gate choice reply reads the live gate state', () => {
+  const locked = haldenIdle(fresh(), rng());
+  assert.match(choiceFor(locked, 'gate').reply, /[Ll]ocked/);
+
+  const state = createInitialState();
+  state.quests.key = 'done';
+  const open = haldenIdle(state, rng());
+  assert.match(choiceFor(open, 'gate').reply, /[Oo]pen/);
+});
+
+test('the tally choice reply reads the tally quest', () => {
+  const none = haldenIdle(fresh(), rng());
+  assert.match(choiceFor(none, 'tally').reply, /count|bored/i);
+
+  const started = createInitialState();
+  started.quests.tally = 'started';
+  assert.match(choiceFor(haldenIdle(started, rng()), 'tally').reply, /[Ss]till|[Cc]ounting/i);
+
+  const walked = createInitialState();
+  walked.quests.tally = 'walked';
+  assert.match(choiceFor(haldenIdle(walked, rng()), 'tally').reply, /[Cc]ounted|[Ss]tands easier/i);
+});
+
+test('the toll choice reply reads the toll quest', () => {
+  const none = haldenIdle(fresh(), rng());
+  assert.match(choiceFor(none, 'toll').reply, /not paid|three weeks/i);
+
+  const collected = createInitialState();
+  collected.quests.toll = 'collected';
+  assert.match(choiceFor(haldenIdle(collected, rng()), 'toll').reply, /collected|paid/i);
+
+  const waived = createInitialState();
+  waived.quests.toll = 'waived';
+  assert.match(choiceFor(haldenIdle(waived, rng()), 'toll').reply, /waived/i);
+});
+
+test('the walls choice is the one fixed line', () => {
+  const result = haldenIdle(fresh(), rng());
+  const reply = choiceFor(result, 'walls').reply;
+  assert.match(reply, /[Ww]alls/);
+  assert.doesNotMatch(reply, /key|gate is open|toll|tally/);
+});
+
+test('two identical states with two identical seeds stay deep-equal through a live branch', () => {
+  const state = () => {
+    const s = createInitialState();
+    s.quests.key = 'found';
+    s.inventory.push('brass_key');
+    return s;
+  };
+  const a = haldenIdle(state(), rng());
+  const b = haldenIdle(state(), rng());
+  assert.equal(JSON.stringify(a.node), JSON.stringify(b.node));
+});

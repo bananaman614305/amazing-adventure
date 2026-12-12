@@ -74,6 +74,7 @@ import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { wrenIdle } from './wrenidle.js';
 import { pipIdle } from './pipidle.js';
+import { haldenIdle } from './haldenidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -738,6 +739,9 @@ const halden = {
           ])
         },
         { label: 'Tell me about the plaza.', next: () => node('Halden the Guard', 'Walls are for keeping the weather out. Mostly. The rest they keep out too.') },
+        // The idle small-talk block: the same live-fact-ordered opening the unit
+        // tests pin, with the four topic choices Halden will remember.
+        ...idleChoices(haldenIdle(state, idleRng(state, 'halden')), 'Halden the Guard'),
         end('Leave')
       ]
     );
@@ -1054,7 +1058,9 @@ const vouchChoice = (state) => (canVouchForYou(state).ok ? [{
 // sequences from the same talk count.
 function idleRng(state, npcId) {
   const talks = Number.isFinite(state?.memory?.[npcId]?.talks) ? state.memory[npcId].talks : 0;
-  const salt = npcId === 'pip' ? 0x85ebca6b : 0x9e3779b9;
+  // Halden's salt keeps his idle block walking a different sequence from Wren's
+  // and Pip's, so the same talk count gives the guard his own variant order.
+  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : 0x9e3779b9;
   let a = (salt ^ Math.imul(talks, 2654435761)) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -1065,11 +1071,12 @@ function idleRng(state, npcId) {
   };
 }
 
-// An NPC's idle block (wrenidle.js, pipidle.js) as dialogue choices. Each choice
-// records its memory topic through the ordinary `do` path, so `applyChoice`
-// stays the single `remember` site; the reply is a terminal node, like every
-// other one-line answer, so the dialogue walk cannot loop. The speaker is passed
-// in rather than hardcoded now that two NPCs share the wrapper.
+// An NPC's idle block (wrenidle.js, pipidle.js, haldenidle.js) as dialogue
+// choices. Each choice records its memory topic through the ordinary `do` path,
+// so `applyChoice` stays the single `remember` site; the reply is a terminal
+// node, like every other one-line answer, so the dialogue walk cannot loop. The
+// speaker is passed in rather than hardcoded now that three NPCs share the
+// wrapper.
 function idleChoices(idle, speaker) {
   return idle.node.choices.map((entry) => ({
     label: entry.label,
