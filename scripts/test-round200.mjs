@@ -107,7 +107,7 @@ try {
   await sleep(300);
   await page.evaluate(() => {
     const a = window.amazingAdventure;
-    a.player.placeAt(7.2, 11.0, -Math.PI / 2, 0);
+    a.player.placeAt(7.2, 10.3, -Math.PI / 2, 0);
     return true;
   });
   await sleep(400);
