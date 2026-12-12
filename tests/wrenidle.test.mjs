@@ -73,14 +73,40 @@ test('determinism: two identical runs produce a byte-identical node', () => {
 test('the keeper’s promise in the pack is remarked on', () => {
   const held = fresh();
   held.inventory.push('keeper_promise');
+  // The lit-lane opener is only truthful once the lane errand has set the flag;
+  // without it the promise is real but the lane is dark (see the test below).
+  held.flags.laneEverLit = true;
   const withPromise = wrenIdle(held, rng()).node.text;
   const without = wrenIdle(fresh(), rng()).node.text;
   assert.match(withPromise, /lane|lantern/i, 'the promise makes her remark on the lit lane');
+  assert.match(withPromise, /burning|steady light/i, 'a lit lane is claimed as lit');
   assert.notEqual(withPromise, without);
   // Both seeded variants must mention the held promise, not just the first.
   for (const seed of [0, 1, 2, 3]) {
     assert.match(wrenIdle(held, mulberry32(seed)).node.text, /lane|lantern/i);
   }
+});
+
+test('the promise opening does not claim a lane that was never lit', () => {
+  // keeper_promise is Mara’s plaza word; the lane is lit by a separate errand.
+  // A player holding the promise who never walked that errand must not be told
+  // the lane is burning — round 198’s truthfulness fix.
+  const dark = fresh();
+  dark.inventory.push('keeper_promise');
+  const lit = fresh();
+  lit.inventory.push('keeper_promise');
+  lit.flags.laneEverLit = true;
+  for (const seed of [0, 1, 2, 3]) {
+    const darkText = wrenIdle(dark, mulberry32(seed)).node.text;
+    assert.match(darkText, /lane|lantern/i, 'she still notices the promise');
+    assert.doesNotMatch(darkText, /burning|steady light|lit again/i,
+      `a dark lane is not claimed as lit: ${darkText}`);
+    assert.notEqual(darkText, wrenIdle(lit, mulberry32(seed)).node.text);
+  }
+  // The dark bank is deterministic for its own seed like every other line.
+  assert.equal(
+    JSON.stringify(wrenIdle(dark, rng()).node),
+    JSON.stringify(wrenIdle(dark, rng()).node));
 });
 
 test('Oswin’s debt in perks asks whether he has settled', () => {
