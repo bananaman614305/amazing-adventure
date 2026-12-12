@@ -23,11 +23,11 @@ mkdirSync(pwDir, { recursive: true });
 const check = (name, ok, detail) => lines.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${JSON.stringify(detail)}`);
 
 // Halden's day post is (-9.4, 1.2); stand one stride south of it and face north.
-const WALK_TO_HALDEN = `
+const WALK_TO_HALDEN = () => {
   const a = window.amazingAdventure;
   a.player.placeAt(-9.4, 3.4, Math.PI, 0);
   return true;
-`;
+};
 
 try {
   const pageErrors = [];
@@ -66,11 +66,12 @@ try {
   await sleep(700);
   const d0 = await page.evaluate(() => {
     const a = window.amazingAdventure;
+    const d = a.getDialogue();
     return {
       open: a.isDialogueOpen(),
-      speaker: (document.querySelector('.dialogue-speaker') || {}).textContent || null,
-      text: (document.querySelector('.dialogue-text') || {}).textContent || null,
-      dialogue: a.getDialogue()
+      speaker: d?.speaker ?? null,
+      text: d?.text ?? null,
+      dialogue: d
     };
   });
   check('Halden opens on a fresh game', d0.open === true && /[Hh]alden/.test(d0.speaker || ''), d0);
@@ -114,7 +115,8 @@ try {
   await sleep(700);
   const keyState = await page.evaluate(() => {
     const a = window.amazingAdventure;
-    return { hasKey: a.state.inventory.includes('brass_key'), quest: a.state.quests.key, hint: (document.querySelector('#hint') || {}).textContent || null };
+    const s = a.getState();
+    return { hasKey: s.inventory.includes('brass_key'), quest: s.quests.key, hint: (document.querySelector('#hint') || {}).textContent || null };
   });
   check('the key is picked up from the grass', keyState.hasKey === true && keyState.quest === 'found', keyState);
 
@@ -134,7 +136,7 @@ try {
     const d = a.getDialogue();
     return {
       open: a.isDialogueOpen(),
-      text: (document.querySelector('.dialogue-text') || {}).textContent || null,
+      text: d?.text ?? null,
       dialogue: d
     };
   });
@@ -162,11 +164,15 @@ try {
     return labels.length;
   });
   await sleep(700);
-  const gate = await page.evaluate(() => ({
-    open: window.amazingAdventure.isDialogueOpen(),
-    gateOpen: window.amazingAdventure.isGateOpen ? window.amazingAdventure.isGateOpen() : null,
-    text: (document.querySelector('.dialogue-text') || {}).textContent || null
-  }));
+  const gate = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const d = a.getDialogue();
+    return {
+      open: a.isDialogueOpen(),
+      gateOpen: a.isGateOpen ? a.isGateOpen() : null,
+      text: d?.text ?? null
+    };
+  });
   check('returning the key opens the gate', gate.gateOpen === true, gate);
   await page.keyboard.press('Escape');
   await sleep(300);
@@ -183,7 +189,7 @@ try {
     const d = a.getDialogue();
     return {
       open: a.isDialogueOpen(),
-      text: (document.querySelector('.dialogue-text') || {}).textContent || null,
+      text: d?.text ?? null,
       dialogue: d
     };
   });
