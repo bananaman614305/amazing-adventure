@@ -30,10 +30,11 @@ exact-pages check passes.
 
 ## Next steps
 
-1. **Finish round 199 release.** Mobile suite running (bb3vs1qjw);
-   desktop suite **463/463 PASS**. Verifications queued at head 90d011a:
-   tests `1d8fe4ad`, browser `3e9e78fd`, mobile pending queue. Poll, then
-   `prepare` on `grunt/round195-keeperpromise`, self-review, record, advance.
+1. **Finish round 199 release.** All local suites green: unit 2691/2691,
+   focused 11/11, desktop 463/463, mobile 192/192. Queuing the three
+   verifies at head d9bad0e, then prepare, self-review, record, advance.
+   NO commits between verify and prepare (inputs_changed burned round 199
+   once already).
 2. **Recover the host-side deployment stall.** `node scripts/check-pages.mjs`
    is the exact check (it reports stale: the site serves the 2026-12-04
    build). The host must re-run Pages publication for main and the blocked
