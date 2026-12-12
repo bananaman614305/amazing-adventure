@@ -1650,9 +1650,16 @@ function syncPickups() {
 }
 
 // --- Dusk watch (Pip's quest) --------------------------------------------
+// The favour is dusk-only: the lanterns light once, and that moment is what
+// Pip wants watched. But a night visitor to the wall used to get silence,
+// which reads as "nothing works here". The wall now answers once per night
+// with watchLanterns' truthful refusal (the lanterns are lit; the moment was
+// dusk), then goes quiet again so standing there never spams toasts.
+let nightWallTold = false;
 function checkDuskWatch() {
   const phase = phaseAt(clockSeconds);
-  if (phase.id !== 'dusk') return;
+  if (phase.id !== 'night') nightWallTold = false;
+  if (phase.id !== 'dusk' && phase.id !== 'night') return;
   if (!onTerrace(player.position.x, player.position.z)) return;
   const result = watchLanterns(state, phase.id);
   if (result.changed) {
@@ -1662,6 +1669,13 @@ function checkDuskWatch() {
     announce(result.message);
     refreshHUD();
     autoSave();
+  } else if (phase.id === 'night' && !nightWallTold
+    && questStatus(state, 'cheer') === 'started' && result.message) {
+    // The refusal speaks once, so the player is told why the wall gives
+    // nothing — the same way the lamp and wick rounds speak their refusals.
+    nightWallTold = true;
+    toast(result.message);
+    announce(result.message);
   }
 }
 
