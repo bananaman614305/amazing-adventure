@@ -96,9 +96,9 @@ try {
   await sleep(400);
   await page.keyboard.press('E');
   await sleep(700);
-  // Take the "I will look" choice to start the quest.
+  // Take the "You look like you lost something." choice to start the quest.
   await page.evaluate(() => {
-    const el = [...document.querySelectorAll('.choice, [role="radio"]')].find((e) => /I will look/i.test((e.textContent || '').trim()));
+    const el = [...document.querySelectorAll('.choice, [role="radio"]')].find((e) => /lost something/i.test((e.textContent || '').trim()));
     el?.click();
     return !!el;
   });
@@ -141,9 +141,10 @@ try {
     };
   });
   // With the key quest 'found' and the key in the pack, Halden's found branch
-  // owns the opening ("That is my key. Where — never mind. Hand it here."), and
-  // the idle block must still be in the choices.
-  check('Halden notices the key and still offers idle choices',
+  // owns the opening ("That is my key. Where — never mind. Hand it here."), so
+  // the idle block is not shown here; the opening is the proof the live key
+  // fact was read.
+  check('Halden notices the key in the pack',
     dKey.open === true && dKey.text?.includes('my key'),
     { text: (dKey.text || '').slice(0, 60), choices: dKey.dialogue?.choices });
 
