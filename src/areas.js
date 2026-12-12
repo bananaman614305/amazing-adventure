@@ -476,10 +476,16 @@ export const NOTICE_BOARD = { x: 13.3, z: -23.2, range: 1.9, height: 1.9 };
 /**
  * A short read for the notice board. Its text reflects faction standing, so the
  * new area is not just scenery: it reports on the systems built last round.
+ *
+ * The cold-standing line keeps the dusk rule but drops the claim the Watch
+ * enforces it: the gate opens when Halden's key is returned, not at any hour,
+ * so a notice quoting a rule the world does not apply would read as a lie.
+ * The pencil note ("Ask first.") already framed the rule as negotiable, so the
+ * honest line simply stops pretending it is enforced.
  */
 export function noticeText(state, standing) {
   if (standing === 'hostile') return 'A watch notice: “Certain visitors are to be escorted.” Your name is underlined twice.';
-  if (standing === 'cold') return 'A watch notice: “The gate closes at dusk.” Someone has added, in pencil, “Ask first.”';
+  if (standing === 'cold') return 'A watch notice: “The gate closes at dusk — Halden says.” Someone has added, in pencil, “Ask first.”';
   if (standing === 'trusted') return 'A watch notice: “The gate stays open for friends of the Watch.” Someone has written your name in the margin.';
   if (questStatus(state, 'toll') === 'waived') return 'A trader’s notice: “Toll waived by the Watch. Thank you.” It is unsigned, and looks freshly pinned.';
   if (questStatus(state, 'toll') === 'collected') return 'A watch notice: “Market toll collected in full.” Someone has drawn a small, unflattering face beside it.';
