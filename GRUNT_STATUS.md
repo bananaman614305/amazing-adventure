@@ -12,11 +12,18 @@ idleChoices spread into Halden's default branch); registered in
 `src/manifest.js`, release-manifest.json regenerated. **Unit suite 2717/2717
 green** (first run 2716/2717 was the preview-match test on stale dist; dist
 rebuilt e6e051a, confirming run 2717/2717). Sources committed d327434, dist
-e6e051a, test-round200 fixes 4b45f07 + c624e92 + 12340f2. Focused browser
-check passes 9/9 (key pickup was standing 1.6 from KEY_SPOT, outside the
-1.5 KEY_PICKUP_RANGE; now stands at z+0.9 like the main suite). Full desktop
-suite 463/463 green. Mobile suite running; release verify/prepare next once
-it passes.
+e6e051a, test-round200 fixes 4b45f07 + c624e92 + 12340f2. Self-review of
+round 200 found two real defects and one wiring gap, all fixed: (a) the toll
+idle reply claimed Oswin still unpaid once finishToll collapsed the status to
+'done' -- it now reads state.outcomes.toll (a25ce2f); (b) a hand-edited
+quests.key='found' with an empty pack made Halden claim to see a key -- the
+quest status is no longer a pack witness (a25ce2f); (c) the idle block was
+only on the default branch, so after returning the key (the usual first move)
+Halden never showed idle chat again -- it is now on the done node too, with
+four new dialogue wiring tests (414a442). Dist rebuilt 2d852ac. Unit suite
+2722/2722 green. Focused browser check 9/9 at 2d852ac. Desktop suite
+re-running at this head (dialogue.js changed after the earlier 463/463 run);
+mobile suite after it.
 
 ## Next steps
 
