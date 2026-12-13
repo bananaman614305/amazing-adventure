@@ -22,10 +22,11 @@
 // and the key quest is still 'found' (or the quest table says nothing at
 // all), so a player who has already handed the key back never hears Halden
 // thank them for a key he no longer has. The pack check is re-derived
-// defensively -- state.inventory first, then state.items and state.pack,
-// with the quest status as the last witness -- rather than importing hasItem,
-// because the module stays import-free so it can be imported back into
-// dialogue.js with no cycle to untangle. The gate reply reads the same live
+// defensively -- state.inventory first, then state.items and state.pack --
+// rather than importing hasItem, because the module stays import-free so it
+// can be imported back into dialogue.js with no cycle to untangle. The quest
+// status alone is not enough: 'found' with an empty pack is a hand-edited save,
+// and Halden must not claim to see a key the player is not carrying. The gate reply reads the same live
 // status, so idle chatter never claims the gate is open while the world has
 // it locked. The tally and toll replies read their quest rows the same way:
 // a reply always matches the status the world is actually in, never the
@@ -137,12 +138,15 @@ function safeQuestStatus(state, questId) {
 
 /**
  * Whether the pack holds Halden's key, re-derived without importing hasItem.
- * Four witnesses, each read behind its own try/catch: state.inventory first
+ * Three witnesses, each read behind its own try/catch: state.inventory first
  * (the real shape in state.js), then state.items and state.pack for saves
- * from older or hand-edited builds, and the quest status as the last witness.
- * The status is the weakest witness -- a save can say 'found' without the item
- * surviving a hand-edit -- but it is still better than nothing, and the
- * opening rule below double-checks it.
+ * from older or hand-edited builds.
+ *
+ * The quest status is deliberately *not* a witness. A hand-edited save can say
+ * 'found' with an empty pack, and then Halden would claim to see a key the
+ * player is not carrying -- the exact lie round 187 outlawed. The opening rule
+ * below still refuses the key line once the quest is 'done', so a returned key
+ * that somehow survives in the pack is not thanked for twice.
  */
 function hasPackKey(state) {
   try {
@@ -157,11 +161,6 @@ function hasPackKey(state) {
   }
   try {
     if (isObject(state) && Array.isArray(state.pack) && state.pack.includes('brass_key')) return true;
-  } catch {
-    // Same.
-  }
-  try {
-    if (safeQuestStatus(state, 'key') === 'found') return true;
   } catch {
     // Same.
   }
@@ -234,6 +233,17 @@ function tollReply(state) {
   const status = safeQuestStatus(state, 'toll');
   if (status === 'collected') return TOLL_COLLECTED_REPLY;
   if (status === 'waived') return TOLL_WAIVED_REPLY;
+  // finishToll collapses the settled status to 'done' but records the branch
+  // in state.outcomes.toll first, so a done toll quest still reads settled.
+  try {
+    if (isObject(state) && isObject(state.outcomes) && typeof state.outcomes.toll === 'string') {
+      const outcome = state.outcomes.toll;
+      if (outcome === 'collected') return TOLL_COLLECTED_REPLY;
+      if (outcome === 'waived') return TOLL_WAIVED_REPLY;
+    }
+  } catch {
+    // A malformed outcomes table reads as unpaid.
+  }
   return TOLL_NONE_REPLY;
 }
 
