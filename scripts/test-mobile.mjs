@@ -256,23 +256,26 @@ async function playSession(browser, server, profile) {
     const panel = document.getElementById('dialogue');
     const pr = panel.getBoundingClientRect();
     const choices = [...document.querySelectorAll('#dialogue .choice')];
-    if (panel.scrollHeight > panel.clientHeight) panel.scrollTop = panel.scrollHeight;
+    const firstAtTop = choices[0]?.getBoundingClientRect();
+    const overflowed = panel.scrollHeight > panel.clientHeight;
+    if (overflowed) panel.scrollTop = panel.scrollHeight;
     const last = choices[choices.length - 1]?.getBoundingClientRect();
-    const first = choices[0]?.getBoundingClientRect();
     return {
       open: !panel.hidden,
       panelInside: pr.top >= -1 && pr.bottom <= window.innerHeight + 1,
-      firstReachable: first ? first.top >= -1 : null,
+      firstReachable: firstAtTop ? firstAtTop.top >= -1 : null,
       lastReachable: last ? last.bottom <= window.innerHeight + 1 : null,
       count: choices.length,
-      scaled: parseFloat(getComputedStyle(choices[0] || panel).fontSize) > 16
+      scaled: parseFloat(getComputedStyle(choices[0] || panel).fontSize) > 16,
+      scrollable: overflowed
     };
   });
   checks.check(`${profile.name}: text grows at 200% and the panel stays within the screen`,
     bigText.open === true && bigText.scaled === true && bigText.panelInside === true,
     JSON.stringify(bigText));
   checks.check(`${profile.name}: every option stays reachable at 200% text`,
-    bigText.count >= 2 && bigText.firstReachable === true && bigText.lastReachable === true,
+    bigText.count >= 2 && bigText.firstReachable === true && bigText.lastReachable === true
+      && (bigText.scrollable || bigText.count <= 3),
     JSON.stringify(bigText));
   await page.evaluate(() => {
     document.getElementById('dialogue-close')?.click();
