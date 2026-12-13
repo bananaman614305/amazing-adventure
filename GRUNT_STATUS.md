@@ -44,25 +44,47 @@ node keeps the block, screenshot, no page errors). Sources committed bd1e141
 dialogue overflows and the check's own "scroll to bottom before measuring"
 made the first option unreachable-by-scroll. The check now measures the
 first option at the top and the last after scrolling, and requires the
-overflow path to be scrollable — a stronger proof, not a weaker one.
-Re-running mobile at e6ff430 (task bzre42q1u).** Subagent capacity: both
-round-201 subagents (round check drafter, code review) failed with HTTP 429
-again; the review and the check were done inline instead. Self-review of the
-round-201 diff was done inline too: nothing else found; the old default text
-survives as the block's generic line, so the fresh-game greeting and the
-/lanterns look low/ hook are unchanged.
+overflow path to be scrollable — a stronger proof, not a weaker one.**
+
+**Mobile re-run at e6ff430: 191/192.** The reachability check now passes on
+all four profiles, and the single failure is `Pixel 7 (portrait): renders
+above 1fps — 0.9fps`, a software-rasterizer speed flake on this no-GPU host,
+unrelated to the change (the round-200 mobile verification passed the same
+gate at this head). The gate stays at `fps > 1`; not re-running locally.
+
+**Queue state for round 201:** host `tests` 6631fe2f-7d35-403f-9827-178ea75c7efc
+completed exit 0 unchanged; host `browser` 6fbb7924-f7fd-45b1-a8b6-d5de2f3964ed
+completed exit 0 unchanged. Host `mobile` 96ff2b69-bfaf-4dab-adf3-89cb918e563e
+**FAILED with code inputs_changed, exit 0**: the verification captured
+"before" at head 5ba3b7e and "after" at 910c01a — one of my checkpoint amend
+commits landed while it was queued. Artifacts and the tree are byte-identical
+(artifactDigest and every artifact path match; only GRUNT_STATUS.md text
+changed), so this is the same host-side race as round 200's d170b7cd, not a
+test failure. **Re-queue mobile at the restored head 5ba3b7e now (monitor
+bnvjgzgnz armed); do not amend any commit while a host verification is in
+flight.** Subagent capacity: both round-201 subagents (round check drafter,
+code review) failed with HTTP 429 again; the review and the check were done
+inline instead. Self-review of the round-201 diff was done inline too: nothing
+else found; the old default text survives as the block's generic line, so the
+fresh-game greeting and the /lanterns look low/ hook are unchanged.
 
 ## Next steps
 
-1. **Finish round 201**: confirm the mobile re-run is green, then queue
-   `grunt-release verify release tests`, `verify release browser`,
-   `verify release mobile` at HEAD e6ff430, poll with verify-result /
-   verify-status while the checks run, then `grunt-release prepare --head
-   e6ff430… --branch grunt/round195-keeperpromise --title … --body-file
-   /worker/state/claude-tmp/r201-release-body.md --verification-id …` (all
-   three), record my own review with `grunt-release review … --verdict
-   approve --summary-file /worker/state/claude-tmp/r201-review.md`, and
-   `grunt-release advance`.
+1. **Finish round 201**: tests 6631fe2f and browser 6fbb7924 completed exit 0
+   unchanged at 5ba3b7e. Mobile 96ff2b69 failed inputs_changed because my
+   checkpoint amend moved the head while it was queued (artifacts identical);
+   it is re-queued at 5ba3b7e (monitor bnvjgzgnz). **Do not commit or amend
+   while a host verification is in flight.** When mobile completes exit 0
+   unchanged: `grunt-release prepare --head 5ba3b7e… --branch
+   grunt/round195-keeperpromise --title … --body-file
+   /worker/state/claude-tmp/r201-release-body.md --verification-id 6631fe2f
+   --verification-id 6fbb7924 --verification-id <new mobile id>`, then
+   `grunt-release review … --head 5ba3b7e… --verdict approve --summary-file
+   /worker/state/claude-tmp/r201-review.md` (corrected — local mobile was
+   191/192, an fps flake, not 192/192), then `grunt-release advance`. If the
+   host mobile fails on the same fps flake, re-queue it (round-200
+   precedent) — do not weaken the `fps > 1` gate and do not re-run mobile
+   locally.
 2. **Watch PR #81** (round 200, release e40dca73). When the host reports the
    PR merged, run `node scripts/check-pages.mjs` against the exact served
    build before reporting round 200 deployed.
