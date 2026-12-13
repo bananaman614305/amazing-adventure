@@ -547,7 +547,7 @@ const oswin = {
         ...markerChoice(state),
         ...favourChoice(state),
         ...debtChoices(state),
-        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader'),
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true),
         end('Leave')
       ]);
     }
@@ -580,7 +580,7 @@ const oswin = {
       // the lantern quest is most players' first Oswin errand, and after it is
       // done this branch is the one they keep returning to, so the block would
       // otherwise be offered only to a player who has never helped him.
-      choices.push(...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader'));
+      choices.push(...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true));
       choices.push(end('Leave'));
       return node(
         'Oswin the Trader',
@@ -607,7 +607,7 @@ const oswin = {
         // greeting stays hand-built here, like Halden's and Pip's: the opening
         // of Oswin's talk is pinned behaviour, and the block only needs to be
         // offered, not to own the first word.
-        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader'),
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true),
         end('Leave')
       ]
     );
@@ -1101,21 +1101,26 @@ function idleRng(state, npcId) {
   };
 }
 
-// An NPC's idle block (wrenidle.js, pipidle.js, haldenidle.js) as dialogue
-// choices. Each choice records its memory topic through the ordinary `do` path,
-// so `applyChoice` stays the single `remember` site; the reply is a terminal
-// node, like every other one-line answer, so the dialogue walk cannot loop. The
-// speaker is passed in rather than hardcoded now that three NPCs share the
-// wrapper.
-function idleChoices(idle, speaker) {
-  return idle.node.choices.map((entry) => ({
-    label: entry.label,
-    // A full result shape: applyChoice replaces the result with whatever `do`
-    // returns, so the topic and the no-op outcome travel together and a caller
-    // never has to read through an undefined message.
-    do: () => ({ changed: false, message: '', topic: entry.topic }),
-    next: () => node(speaker, entry.reply)
-  }));
+// An NPC's idle block (wrenidle.js, pipidle.js, haldenidle.js, maraidle.js,
+// oswinidle.js) as dialogue choices. Each choice records its memory topic
+// through the ordinary `do` path, so `applyChoice` stays the single `remember`
+// site; the reply is a terminal node, like every other one-line answer, so the
+// dialogue walk cannot loop. The speaker is passed in rather than hardcoded now
+// that five NPCs share the wrapper. Oswin's block carries a "What do you sell?"
+// topic that would duplicate the standing sell choice on his nodes, so the
+// wrapper drops that one entry when the caller says the sell node is already
+// on the node; every other NPC has no overlap, and the flag defaults to false.
+function idleChoices(idle, speaker, hasSellNode = false) {
+  return idle.node.choices
+    .filter((entry) => !(hasSellNode && entry.topic === 'goods'))
+    .map((entry) => ({
+      label: entry.label,
+      // A full result shape: applyChoice replaces the result with whatever `do`
+      // returns, so the topic and the no-op outcome travel together and a caller
+      // never has to read through an undefined message.
+      do: () => ({ changed: false, message: '', topic: entry.topic }),
+      next: () => node(speaker, entry.reply)
+    }));
 }
 
 // Wren keeps the toll ledger in the market lane. She is the faction gate: her
