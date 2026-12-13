@@ -46,6 +46,7 @@
     "src/pipidle.js",
     "src/haldenidle.js",
     "src/maraidle.js",
+    "src/oswinidle.js",
     "src/state.js",
     "src/refusal.js",
     "src/repair.js",

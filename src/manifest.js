@@ -65,6 +65,8 @@ export const REQUIRED_FILES = [
   'src/haldenidle.js',
   // Mara's idle small talk, the plaza's own keeper (round 201).
   'src/maraidle.js',
+  // Oswin's idle small talk, the trader every errand runs through (round 202).
+  'src/oswinidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',

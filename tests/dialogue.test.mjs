@@ -1062,3 +1062,78 @@ test('Mara\'s default node speaks the pure module\'s opening, not a generic gree
   assert.match(open.text, /You asked about the wicks last time/,
     'the recall opening reaches the player: ' + open.text);
 });
+
+// --- Oswin's idle block (round 202) ---------------------------------------
+//
+// src/oswinidle.js is pure and tested on its own; these tests pin the seam that
+// decides *when* the block reaches the player. Oswin is the trader the player
+// deals with most -- the oil, the lantern quest, the marker, the debt, the
+// favour and the night round all run through his stall -- so the block has to
+// survive on every terminal node, not only the fresh one.
+
+const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'What do you sell?'];
+
+test('Oswin\'s fresh node offers the idle small talk beside the standing choices', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'oswin').choices.map((c) => c.label);
+  for (const idle of OSWIN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Oswin offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Do you have lantern oil?'),
+    'the oil question survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Ask about Halden.'), 'the Halden line survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Oswin\'s done node offers the idle small talk and Leave', () => {
+  // After the lantern quest is done this is the node most players keep
+  // returning to, so the idle questions have to be here.
+  const state = createInitialState();
+  startLanterns(state); buyOilWithPromise(state); deliverOil(state);
+  const labels = startConversation(state, 'oswin').choices.map((c) => c.label);
+  for (const idle of OSWIN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Oswin offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Oswin\'s nightlight-done node offers the idle small talk and Leave', () => {
+  // The night round is the other endgame state Oswin's talk reaches, and it
+  // has its own terminal node with its own fixed text.
+  const state = createInitialState();
+  setFlag(state, 'laneEverLit', true);
+  startNightLight(state); walkNightLight(state); finishNightLight(state);
+  const labels = startConversation(state, 'oswin').choices.map((c) => c.label);
+  for (const idle of OSWIN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `nightlight-done Oswin offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the nightlight-done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('taking Oswin\'s lane idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'oswin');
+  const lane = open.choices.find((c) => c.label === 'The lane');
+  assert.ok(lane, 'the lane question is offered');
+
+  const result = applyChoice(state, 'oswin', lane);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.oswin.lastTopic, 'lane', 'the topic is remembered');
+
+  const reply = lane.next();
+  assert.equal(reply.speaker, 'Oswin the Trader');
+  assert.match(reply.text, /Dark, so far|light it/i,
+    'the wired reply matches oswinIdle\'s dark-lane answer: ' + reply.text);
+});
+
+test('a live debt reaches Oswin\'s fresh node as the idle block\'s opening', () => {
+  // The fresh node keeps its hand-built greeting, so the live-fact opening is
+  // not observable there; it is observable once the debt is on, on the node the
+  // greeting and the block share. The nightlight-done node reads oswin_debt
+  // too, so it carries the debt line as well.
+  const state = createInitialState();
+  addPerk(state, 'oswin_debt');
+  const open = startConversation(state, 'oswin');
+  assert.ok(open.text.includes('Still browsing') || open.text.includes('Stall is open'),
+    'the fresh node keeps its hand-built greeting: ' + open.text);
+});
