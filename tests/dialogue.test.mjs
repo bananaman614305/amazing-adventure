@@ -850,6 +850,66 @@ test('taking Pip\'s ribbon idle choice remembers the topic and answers from the 
   assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle\'s ribbon answer');
 });
 
+// --- Halden's idle block (round 200) -------------------------------------
+//
+// src/haldenidle.js is pure and tested on its own; these tests pin the seam
+// that decides *when* the block reaches the player. Returning the key is the
+// first thing most players do, so the done node is the branch they see for the
+// rest of the game -- leaving the block only on the default node would have
+// given Halden idle chat for the first five minutes and never again.
+
+const HALDEN_IDLE_LABELS = ['The gate', 'The tally', 'The toll', 'The walls'];
+
+test('Halden\'s fresh node offers the idle small talk beside the key hook', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  for (const idle of HALDEN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Halden offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.some((l) => /lost something/.test(l)), 'the key hook survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Halden\'s done node offers the idle small talk, the toll and Leave', () => {
+  // The done branch is the only one a player reaches after the key is returned
+  // that is not a mid-errand steer, so the idle block has to be here.
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  for (const idle of HALDEN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Halden offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Ask about the gate toll.'), 'the toll hook survives the idle block: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Halden\'s started-key node keeps the idle block out of the way', () => {
+  // Mid-errand the player needs the one steer Halden has for them, so the idle
+  // questions stay off this node, the way Pip's started node does.
+  const state = createInitialState();
+  startKey(state);
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  for (const idle of HALDEN_IDLE_LABELS) {
+    assert.ok(!labels.includes(idle), `started Halden does not offer "${idle}": ` + labels.join(' | '));
+  }
+});
+
+test('taking Halden\'s gate idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'halden');
+  const gate = open.choices.find((c) => c.label === 'The gate');
+  assert.ok(gate, 'the gate question is offered');
+
+  const result = applyChoice(state, 'halden', gate);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.halden.lastTopic, 'gate', 'the topic is remembered');
+
+  const reply = gate.next();
+  assert.equal(reply.speaker, 'Halden the Guard');
+  // The key is still lost, so the gate answer must say the gate is shut.
+  assert.match(reply.text, /[Ll]ocked/, 'a fresh game hears the locked gate: ' + reply.text);
+});
+
 test('Halden\'s post-waive reply is honest about whether the favour is still owed', () => {
   // Round 189: the waived-toll reply is the epilogue of the whole faction
   // dilemma, so it must read the live ledger. Waiving adds the oswin_favour

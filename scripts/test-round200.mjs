@@ -199,7 +199,8 @@ try {
   // gate. The browser can't click through to a terminal reply, so the reply is
   // proven by the unit suite; here we only need the block present.
   check('Halden opens with the gate open and offers idle choices',
-    dGate.open === true && dGate.text?.includes('stands open'),
+    dGate.open === true && dGate.text?.includes('stands open')
+      && idleLabels.every((l) => dGate.dialogue?.choices?.some((c) => c.includes(l))),
     { text: (dGate.text || '').slice(0, 60), choices: dGate.dialogue?.choices });
 
   await page.screenshot({ path: resolve(pwDir, 'round200-halden-idle.png') });
