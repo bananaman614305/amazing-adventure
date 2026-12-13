@@ -710,6 +710,11 @@ const halden = {
             : '“Not yet. Walk it first.”')
         });
       }
+      // The idle small-talk block lives here too, not only on the default node:
+      // returning the key is the first thing most players do, and after that
+      // this branch is the only one they ever reach, so leaving the block out
+      // would have given Halden idle chat for the first five minutes only.
+      choices.push(...idleChoices(haldenIdle(state, idleRng(state, 'halden')), 'Halden the Guard'));
       choices.push(end('Leave'));
       // The gate opens the moment the key is returned, so by the time this
       // branch runs it always stands open; the old 'locked proper again' line
