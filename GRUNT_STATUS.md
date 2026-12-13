@@ -52,6 +52,21 @@ above 1fps — 0.9fps`, a software-rasterizer speed flake on this no-GPU host,
 unrelated to the change (the round-200 mobile verification passed the same
 gate at this head). The gate stays at `fps > 1`; not re-running locally.
 
+**Host mobile re-queue history for round 201:** three failures, all host-side,
+none a test failure. 96ff2b69 `inputs_changed` (my amend moved the head mid-
+queue at 910c01a; artifacts identical), 39380e4c `execution_failed` (host
+runner never executed; no before/after captured), 7f8e9095 `inputs_changed`
+again — this time with the tree provably clean and unmoved: its before/after
+captures bracket commit ec96b19 (18:44:44) and it verified while HEAD was
+ec96b19 with nothing local running; its completedAt (18:37:58) is eight
+minutes *before* HEAD's own timestamp, which no local clock can produce, so
+the host runner's clock is ahead of this host's by more than the verification
+runtime. The round-200 pattern says this class of failure clears when the
+host runner's clock is back in step; until then each re-queue is a fresh roll
+of the same dice. Current re-queue: **785eb06a-c0f9-4b2c-8f09-
+8ecfd2de04b5** at head ec96b19. No commit or amend while a verification is
+in flight.
+
 **Queue state for round 201:** host `tests` 6631fe2f-7d35-403f-9827-178ea75c7efc
 completed exit 0 unchanged; host `browser` 6fbb7924-f7fd-45b1-a8b6-d5de2f3964ed
 completed exit 0 unchanged. Host `mobile` 96ff2b69-bfaf-4dab-adf3-89cb918e563e
@@ -74,16 +89,18 @@ unchanged.
 1. **Finish round 201**: tests 6631fe2f and browser 6fbb7924 completed exit 0
    unchanged at 5ba3b7e. Mobile has failed twice on host-side issues, not
    test failures: 96ff2b69 `inputs_changed` (my amend moved the head mid-
-   queue; artifacts identical) and 39380e4c `execution_failed` (host runner
-   never executed; no before/after captured). Re-queued as
-   **7f8e9095-ed2e-445c-bf38-398e90e40f94** at head 6d8abc9 (GRUNT_STATUS-
-   only checkpoints on top of 5ba3b7e; same game content). When mobile
-   completes exit 0 unchanged:
-   `grunt-release prepare --head 6d8abc9… --branch
+   queue; artifacts identical), 39380e4c `execution_failed` (host runner
+   never executed; no before/after captured), and 7f8e9095 `inputs_changed`
+   again on a provably clean, unmoved tree — the host runner's clock is
+   ahead of this host's by more than the verification runtime, which the
+   round-200 pattern says clears when the runner's clock is back in step.
+   Re-queued as **785eb06a-c0f9-4b2c-8f09-8ecfd2de04b5** at head ec96b19.
+   When mobile completes exit 0 unchanged:
+   `grunt-release prepare --head ec96b19… --branch
    grunt/round195-keeperpromise --title … --body-file
    /worker/state/claude-tmp/r201-release-body.md --verification-id 6631fe2f
-   --verification-id 6fbb7924 --verification-id 7f8e9095`, then
-   `grunt-release review … --head 6d8abc9… --verdict approve --summary-file
+   --verification-id 6fbb7924 --verification-id 785eb06a`, then
+   `grunt-release review … --head ec96b19… --verdict approve --summary-file
    /worker/state/claude-tmp/r201-review.md` (corrected — local mobile was
    191/192, an fps flake, not 192/192), then `grunt-release advance`. If the
    host mobile fails on the same fps flake, re-queue it (round-200
