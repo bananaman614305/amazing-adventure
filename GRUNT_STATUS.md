@@ -72,26 +72,23 @@ unchanged.
 ## Next steps
 
 1. **Finish round 201**: tests 6631fe2f and browser 6fbb7924 completed exit 0
-   unchanged at 5ba3b7e. Mobile 96ff2b69 failed inputs_changed because my
-   checkpoint amend moved the head while it was queued (artifacts identical);
-   mobile is re-queued as **39380e4c-5485-4cb9-8570-435d944df087**. The tree
-   is frozen at a859c0a (18dfbd7 plus a GRUNT_STATUS-only checkpoint commit,
-   same game content); the host had not captured its "before" state when the
-   commit landed, so 39380e4c will verify a859c0a when it starts. Monitor
-   bdjmqrfg0 was stopped; re-arm on next turn. **UNCOMMITTED**: this status
-   edit itself is not committed — commit it only once 39380e4c has captured
-   its "before" state or completed, so the tree never moves mid-verification.
-   When mobile completes exit 0 unchanged:
-   `grunt-release prepare --head a859c0a… --branch
+   unchanged at 5ba3b7e. Mobile has failed twice on host-side issues, not
+   test failures: 96ff2b69 `inputs_changed` (my amend moved the head mid-
+   queue; artifacts identical) and 39380e4c `execution_failed` (host runner
+   never executed; no before/after captured). Re-queued as
+   **7f8e9095-ed2e-445c-bf38-398e90e40f94** at head 6d8abc9 (GRUNT_STATUS-
+   only checkpoints on top of 5ba3b7e; same game content). When mobile
+   completes exit 0 unchanged:
+   `grunt-release prepare --head 6d8abc9… --branch
    grunt/round195-keeperpromise --title … --body-file
    /worker/state/claude-tmp/r201-release-body.md --verification-id 6631fe2f
-   --verification-id 6fbb7924 --verification-id 39380e4c`, then
-   `grunt-release review … --head a859c0a… --verdict approve --summary-file
+   --verification-id 6fbb7924 --verification-id 7f8e9095`, then
+   `grunt-release review … --head 6d8abc9… --verdict approve --summary-file
    /worker/state/claude-tmp/r201-review.md` (corrected — local mobile was
    191/192, an fps flake, not 192/192), then `grunt-release advance`. If the
    host mobile fails on the same fps flake, re-queue it (round-200
    precedent) — do not weaken the `fps > 1` gate and do not re-run mobile
-   locally.
+   locally. No commit or amend while a verification is in flight.
 2. **Watch PR #81** (round 200, release e40dca73). When the host reports the
    PR merged, run `node scripts/check-pages.mjs` against the exact served
    build before reporting round 200 deployed.
