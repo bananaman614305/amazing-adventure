@@ -60,23 +60,24 @@ completed exit 0 unchanged. Host `mobile` 96ff2b69-bfaf-4dab-adf3-89cb918e563e
 commits landed while it was queued. Artifacts and the tree are byte-identical
 (artifactDigest and every artifact path match; only GRUNT_STATUS.md text
 changed), so this is the same host-side race as round 200's d170b7cd, not a
-test failure. **Re-queue mobile at the restored head 5ba3b7e now (monitor
-bnvjgzgnz armed); do not amend any commit while a host verification is in
-flight.** Subagent capacity: both round-201 subagents (round check drafter,
-code review) failed with HTTP 429 again; the review and the check were done
-inline instead. Self-review of the round-201 diff was done inline too: nothing
-else found; the old default text survives as the block's generic line, so the
-fresh-game greeting and the /lanterns look low/ hook are unchanged.
+test failure. **Mobile is re-queued at the restored head 5ba3b7e; the monitor
+polls for any `completed` mobile verification and no commit or amend may land
+while one is in flight.** Subagent capacity: both round-201 subagents (round
+check drafter, code review) failed with HTTP 429 again; the review and the
+check were done inline instead. Self-review of the round-201 diff was done
+inline too: nothing else found; the old default text survives as the block's
+generic line, so the fresh-game greeting and the /lanterns look low/ hook are
+unchanged.
 
 ## Next steps
 
 1. **Finish round 201**: tests 6631fe2f and browser 6fbb7924 completed exit 0
    unchanged at 5ba3b7e. Mobile 96ff2b69 failed inputs_changed because my
    checkpoint amend moved the head while it was queued (artifacts identical);
-   it is re-queued at 5ba3b7e (monitor bnvjgzgnz). **Do not commit or amend
-   while a host verification is in flight.** When mobile completes exit 0
-   unchanged: `grunt-release prepare --head 5ba3b7e… --branch
-   grunt/round195-keeperpromise --title … --body-file
+   mobile is re-queued at 5ba3b7e and the monitor waits for any `completed`
+   mobile verification. **No commit or amend while a host verification is in
+   flight.** When mobile completes exit 0 unchanged: `grunt-release prepare
+   --head 5ba3b7e… --branch grunt/round195-keeperpromise --title … --body-file
    /worker/state/claude-tmp/r201-release-body.md --verification-id 6631fe2f
    --verification-id 6fbb7924 --verification-id <new mobile id>`, then
    `grunt-release review … --head 5ba3b7e… --verdict approve --summary-file
