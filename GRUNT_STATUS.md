@@ -18,33 +18,44 @@ host `execution_failed` (queued while my own mobile run was in flight — two
 headless Chromes on one host, no receipt) and was re-queued as 2c9b804d,
 which completed exit 0 unchanged.
 
-**Round 201: Mara's idle small talk — sources and dist committed, one check
-repair in flight.** Mara the Keeper is the NPC most players come back to (the
-wick round, the promise, the arrears all pass through her door) and the last
-cast member whose every line was the current errand. New pure module
-`src/maraidle.js`: an opening that reads live state in order (keeper_promise
-in the pack → settled arrears read from state.outcomes.arrears → lit lanterns
-→ remembered topic no live fact covers → generic/back-again line), plus four
-choices (The lanterns / The arrears / The wicks / The fountain) whose replies
-read the live quest rows. Total: malformed quests/memory/outcomes read as no
-fact, hostile getters and a null/throwing rng fall back to deterministic
-lines, an inherited lastTopic key is not a remembered topic. Wired into
-`src/dialogue.js` on every terminal node: the fresh/default node (which now
-owns its opening text, with standingGreeting appended), the done node, and
-the arrears-delivered node; mid-errand steer nodes (lanterns started, oil in
-hand) keep the block out of the way. Mara gets her own idleRng salt
-(0x1b873593). **Unit suite 2758/2758 green; desktop suite 463/463 with no
-console errors; focused browser check scripts/test-round201.mjs 10/10** (node
-shape on the live page, the block beside the lantern hook, the fountain
-question speaks the pure reply and records lastTopic='fountain', the done
-node keeps the block, screenshot, no page errors). Sources committed bd1e141
-(amended to drop a mistaken trailer), dist rebuilt and committed 9b69d9f.
-**One real defect found by the mobile suite, fixed in scripts/test-mobile.mjs
-(committed e6ff430): at 200% text Mara's fresh node has seven choices, so the
-dialogue overflows and the check's own "scroll to bottom before measuring"
-made the first option unreachable-by-scroll. The check now measures the
-first option at the top and the last after scrolling, and requires the
-overflow path to be scrollable — a stronger proof, not a weaker one.**
+**Round 201: Mara's idle small talk — RELEASED as PR #81.** Mara the Keeper
+is the NPC most players come back to (the wick round, the promise, the
+arrears all pass through her door) and the last cast member whose every line
+was the current errand. New pure module `src/maraidle.js`: an opening that
+reads live state in order (keeper_promise in the pack → settled arrears read
+from state.outcomes.arrears → lit lanterns → remembered topic no live fact
+covers → generic/back-again line), plus four choices (The lanterns / The
+arrears / The wicks / The fountain) whose replies read the live quest rows.
+Total: malformed quests/memory/outcomes read as no fact, hostile getters and
+a null/throwing rng fall back to deterministic lines, an inherited lastTopic
+key is not a remembered topic. Wired into `src/dialogue.js` on every
+terminal node: the fresh/default node (which now owns its opening text, with
+standingGreeting appended), the done node, and the arrears-delivered node;
+mid-errand steer nodes (lanterns started, oil in hand) keep the block out of
+the way. Mara gets her own idleRng salt (0x1b873593). Sources committed
+bd1e141 (amended to drop a mistaken trailer), dist rebuilt and committed
+9b69d9f. **One real defect found by the mobile suite, fixed in
+scripts/test-mobile.mjs (committed e6ff430): at 200% text Mara's fresh node
+has seven choices, so the dialogue overflows and the check's own "scroll to
+bottom before measuring" made the first option unreachable-by-scroll. The
+check now measures the first option at the top and the last after scrolling,
+and requires the overflow path to be scrollable — a stronger proof, not a
+weaker one.** Trusted release 1b961d76-464a-4408-a199-571f56877de9 at head
+5826f7a: unit 2758/2758, focused 10/10, desktop 463/463, mobile 191/192
+(the one local mobile failure is a software-rasterizer fps flake at 0.9fps
+on Pixel 7 portrait; the gate stays at fps > 1). Host mobile verification
+c6936faa passed exit 0 unchanged; the release's own tests/browser/mobile
+verifications (07d81d8d / edfcf578 / 836ac5a3) all passed exit 0 unchanged.
+Reviewed and approved, advanced to pull_request — **PR #81
+(https://github.com/bananaman614305/amazing-adventure/pull/81)**, phase
+pull_request at last check. The host maps one PR per branch, so PR #81
+carries the full round-201 tree (head 5826f7a, a descendant of round 200's
+72681ed); round 200's release e40dca73 points at the same PR number. Mobile
+verification history for this round: 96ff2b69 inputs_changed (my amend
+mid-queue), 39380e4c execution_failed (host runner never ran), 7f8e9095
+inputs_changed on a provably clean tree (host runner clock ahead of this
+host's), 785eb06a inputs_changed on a genuine mid-queue commit (my
+mistake, freeze invariant broken), c6936faa clean pass.
 
 **Mobile re-run at e6ff430: 191/192.** The reachability check now passes on
 all four profiles, and the single failure is `Pixel 7 (portrait): renders
@@ -89,34 +100,23 @@ unchanged.
 
 ## Next steps
 
-1. **Finish round 201**: tests 6631fe2f and browser 6fbb7924 completed exit 0
-   unchanged at 5ba3b7e. Mobile has failed twice on host-side issues, not
-   test failures: 96ff2b69 `inputs_changed` (my amend moved the head mid-
-   queue; artifacts identical), 39380e4c `execution_failed` (host runner
-   never executed; no before/after captured), 7f8e9095 `inputs_changed`
-   again on a provably clean, unmoved tree — the host runner's clock is
-   ahead of this host's by more than the verification runtime, which the
-   round-200 pattern says clears when the runner's clock is back in step —
-   and 785eb06a `inputs_changed` for the genuine reason: a checkpoint
-   commit landed after queueing. Re-queued as
-   **b2b40b3d-0f57-4e1c-9c30-3b76b8912d41** at head 6de6bbd, tree frozen.
-   When mobile completes exit 0 unchanged:
-   `grunt-release prepare --head ec96b19… --branch
-   grunt/round195-keeperpromise --title … --body-file
-   /worker/state/claude-tmp/r201-release-body.md --verification-id 6631fe2f
-   --verification-id 6fbb7924 --verification-id b2b40b3d`, then
-   `grunt-release review … --head 6de6bbd… --verdict approve --summary-file
-   /worker/state/claude-tmp/r201-review.md` (corrected — local mobile was
-   191/192, an fps flake, not 192/192), then `grunt-release advance`. If the
-   host mobile fails on the same fps flake, re-queue it (round-200
-   precedent) — do not weaken the `fps > 1` gate and do not re-run mobile
-   locally. No commit or amend while a verification is in flight.
-2. **Watch PR #81** (round 200, release e40dca73). When the host reports the
-   PR merged, run `node scripts/check-pages.mjs` against the exact served
-   build before reporting round 200 deployed.
-3. **Host-side deployment is still stalled.** gh-pages is at b10bff2a
+1. **Watch PR #81** (round 201, release 1b961d76, head 5826f7a — the PR also
+   carries round 200's work as its ancestor). When the host reports the PR
+   merged, run `node scripts/check-pages.mjs` against the exact served
+   build before reporting round 201 deployed.
+2. **Host-side deployment is still stalled.** gh-pages is at b10bff2a
    (2026-12-04) while remote main is at 1e304ed; no Pages deployments since.
    Recorded in /worker/state/outbox/needs-supervision.json.
-4. **Round 196 recovery is queued on the host side**: rebased tip b547d1b
+3. **Round 196 recovery is queued on the host side**: rebased tip b547d1b
    (byte-identical tree to verified eff5a3d) with verifications 8e0663b3 /
    1c5598f3 / 131e8a74; prepare fresh from b547d1b once those verify.
+4. **Next round candidate: Oswin's idle block.** Oswin the Trader is the
+   only cast member without one: his talk still ends in a fixed
+   "Still browsing?" line and three hand-built choices, and his two standing
+   debts (oswin_debt, oswin_favour) are facts no idle line ever mentions.
+   The wren/pip/halden/mara pattern fits directly: a new src/oswinidle.js
+   (live facts: oswin_debt in perks → oswin_favour → lanterns done → lane
+   lit → remembered topic → generic), four choices (the debt / the favour /
+   the lane / what he sells), wired into the nightlight-done and lanterns-
+   done nodes and the fresh/default node in dialogue.js, unit tests, a
+   focused round-202 check, and the usual release sequence.
