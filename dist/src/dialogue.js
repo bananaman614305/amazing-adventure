@@ -76,6 +76,7 @@ import { wrenIdle } from './wrenidle.js';
 import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
 import { maraIdle } from './maraidle.js';
+import { oswinIdle } from './oswinidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -546,6 +547,7 @@ const oswin = {
         ...markerChoice(state),
         ...favourChoice(state),
         ...debtChoices(state),
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader'),
         end('Leave')
       ]);
     }
@@ -565,21 +567,27 @@ const oswin = {
     }
 
     if (status === 'done') {
+      const choices = [
+        ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
+        { label: 'What do you sell?', next: () => oswinSellNode(state) },
+        ...markerChoice(state),
+        ...favourChoice(state),
+        ...(nightLightUnlocked(state)
+          ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
+          : [])
+      ];
+      // The idle small-talk block lives here too, not only on the default node:
+      // the lantern quest is most players' first Oswin errand, and after it is
+      // done this branch is the one they keep returning to, so the block would
+      // otherwise be offered only to a player who has never helped him.
+      choices.push(...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader'));
+      choices.push(end('Leave'));
       return node(
         'Oswin the Trader',
         state.perks.oswin_debt
           ? 'There you are. My ledger still has your name in it. One favour, whenever I ask.'
           : 'Paid in full. Mara’s lanterns and my purse both thank you.',
-        [
-          ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
-          { label: 'What do you sell?', next: () => oswinSellNode(state) },
-          ...markerChoice(state),
-          ...favourChoice(state),
-          ...(nightLightUnlocked(state)
-            ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
-            : []),
-          end('Leave')
-        ]
+        choices
       );
     }
 
@@ -594,6 +602,12 @@ const oswin = {
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
         ...favourChoice(state),
+        // The idle small-talk block: the same live-fact-ordered opening the unit
+        // tests pin, with the four topic choices Oswin will remember. The
+        // greeting stays hand-built here, like Halden's and Pip's: the opening
+        // of Oswin's talk is pinned behaviour, and the block only needs to be
+        // offered, not to own the first word.
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader'),
         end('Leave')
       ]
     );
@@ -1076,7 +1090,7 @@ function idleRng(state, npcId) {
   const talks = Number.isFinite(state?.memory?.[npcId]?.talks) ? state.memory[npcId].talks : 0;
   // Halden's salt keeps his idle block walking a different sequence from Wren's
   // and Pip's, so the same talk count gives the guard his own variant order.
-  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : npcId === 'mara' ? 0x1b873593 : 0x9e3779b9;
+  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : npcId === 'mara' ? 0x1b873593 : npcId === 'oswin' ? 0x74c14d9b : 0x9e3779b9;
   let a = (salt ^ Math.imul(talks, 2654435761)) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
