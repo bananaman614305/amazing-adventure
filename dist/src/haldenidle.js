@@ -25,12 +25,15 @@
 // defensively -- state.inventory first, then state.items and state.pack --
 // rather than importing hasItem, because the module stays import-free so it
 // can be imported back into dialogue.js with no cycle to untangle. The quest
-// status alone is not enough: 'found' with an empty pack is a hand-edited save,
-// and Halden must not claim to see a key the player is not carrying. The gate reply reads the same live
-// status, so idle chatter never claims the gate is open while the world has
-// it locked. The tally and toll replies read their quest rows the same way:
-// a reply always matches the status the world is actually in, never the
-// status Halden might wish for.
+// status alone is not enough: 'found' with an empty pack is a hand-edited
+// save, and Halden must not claim to see a key the player is not carrying.
+// The gate reply reads the same live status, so idle chatter never claims the
+// gate is open while the world has it locked. The tally and toll replies read
+// their quest rows the same way -- the toll reply also reads the settled
+// branch out of state.outcomes, because finishToll collapses the status to
+// 'done' and a settled account must not be described as unpaid. A reply always
+// matches the status the world is actually in, never the status Halden might
+// wish for.
 //
 // The recall line is the one place Halden reads memory
 // (memory.halden.lastTopic), the memory read the round-188 survey found
