@@ -1083,6 +1083,11 @@ test('Oswin\'s fresh node offers the idle small talk beside the standing choices
     'the oil question survives: ' + labels.join(' | '));
   assert.ok(labels.includes('Ask about Halden.'), 'the Halden line survives: ' + labels.join(' | '));
   assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+  // The standing sell choice and the idle block's "What do you sell?" share a
+  // label, so the wiring offers it once; the goods reply lives behind the
+  // standing choice, which is why the goods recall never fires.
+  assert.equal(labels.filter((l) => l === 'What do you sell?').length, 1,
+    'the sell question appears once, not twice: ' + labels.join(' | '));
 });
 
 test('Oswin\'s done node offers the idle small talk and Leave', () => {

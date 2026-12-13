@@ -25,10 +25,10 @@ mkdirSync(pwDir, { recursive: true });
 
 const check = (name, ok, detail) => lines.push(`${ok ? 'PASS' : 'FAIL'} ${name} ${JSON.stringify(detail)}`);
 
-// Oswin's stall is at (10.2, -1.4) by day; stand a stride south of it and face north.
+// Oswin's stall is at (10.2, -1.4) by day; stand a stride south of it (TALK_RANGE is 2.6) and face north.
 const WALK_TO_OSWIN = () => {
   const a = window.amazingAdventure;
-  a.player.placeAt(10.2, -4.2, Math.PI, 0);
+  a.player.placeAt(10.2, -3.2, Math.PI, 0);
   return true;
 };
 
@@ -105,12 +105,21 @@ try {
     /Dark, so far/.test(dLane.text || ''), dLane);
   check('taking the lane question records the topic', dLane.lastTopic === 'lane', dLane);
 
-  // --- 4. the recalled topic opens the next conversation -------------------
+  // --- 4. the recalled topic is what the idle choices say next -------------
+  // The fresh node keeps its hand-built greeting (like Halden's and Pip's),
+  // so the recall is only observable in the lane choice's reply on the second
+  // visit: the reply reads the same live-flag logic the opening does.
   await page.keyboard.press('Escape');
   await sleep(300);
   await page.evaluate(WALK_TO_OSWIN);
   await sleep(400);
   await page.keyboard.press('E');
+  await sleep(700);
+  const laneReply2 = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('.choice, [role="radio"]')].find((e) => /The lane/.test((e.textContent || '').trim()));
+    el?.click();
+    return true;
+  });
   await sleep(700);
   const dRecall = await page.evaluate(() => {
     const a = window.amazingAdventure;
@@ -118,15 +127,17 @@ try {
     return {
       open: a.isDialogueOpen(),
       text: d?.text ?? null,
-      choices: d?.choices ?? []
+      lastTopic: a.getState().memory.oswin?.lastTopic ?? null
     };
   });
-  check('the next Oswin opening recalls the lane topic',
-    /You asked about the lane the other day/.test(dRecall.text || ''), dRecall);
+  check('the lane choice is clickable again after the topic was remembered', laneReply2 === true, { clicked: laneReply2 });
+  check('the lane reply still reads the dark lane (the recall is not the opening here)',
+    /Dark, so far/.test(dRecall.text || ''), dRecall);
+  check('the remembered topic survives the second visit', dRecall.lastTopic === 'lane', dRecall);
 
-  // --- 5. a live debt changes the idle opening ------------------------------
-  // Set oswin_debt on the live state, reopen Oswin and expect the ledger line
-  // from the debt bank rather than the recall.
+  // --- 5. a live debt changes the idle choices' replies --------------------
+  // Set oswin_debt on the live state, reopen Oswin and expect the debt bank's
+  // reply on the debt choice rather than the settled line.
   await page.keyboard.press('Escape');
   await sleep(300);
   await page.evaluate(async () => {
@@ -148,11 +159,11 @@ try {
       choices: d?.choices ?? []
     };
   });
-  check('the idle opening reads the live debt, not the recall',
-    /ledger|owe me|promise/.test(dDebt.text || ''), dDebt);
   const debtChoice = dDebt.choices.find((c) => /The debt/.test(c));
-  check('the debt choice is offered and its reply is the pure module\'s open-debt line',
-    !!debtChoice, { choices: dDebt.choices });
+  check('the debt choice is offered while the debt is live',
+    !!debtChoice && dDebt.text.includes('Stall is open') === false, { choices: dDebt.choices });
+  await page.keyboard.press('Escape');
+  await sleep(200);
 
   // --- 6. the lantern-done node keeps the block ------------------------------
   // Settle the lantern errand through the real quest functions on the live

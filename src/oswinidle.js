@@ -39,7 +39,11 @@
 // template reads every remembered subject alike -- "You asked about X the
 // other day." -- with X from the topic-label map, and the one subject whose
 // live state outranks a memory (the debt) falls through to its live line
-// instead of being said twice in one breath.
+// instead of being said twice in one breath. The goods subject is the one
+// gap: every Oswin node already carries a standing "What do you sell?"
+// choice, and the wiring drops the idle block's duplicate, so the goods
+// topic is never remembered and its recall line never fires. That is the
+// price of not offering the same question twice on one node.
 //
 // Everything is total. Dialogue runs on the frame the player clicks, so a
 // hand-edited save with a malformed quest table, a missing perks object or a
