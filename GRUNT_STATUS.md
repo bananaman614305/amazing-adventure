@@ -74,13 +74,15 @@ unchanged.
 1. **Finish round 201**: tests 6631fe2f and browser 6fbb7924 completed exit 0
    unchanged at 5ba3b7e. Mobile 96ff2b69 failed inputs_changed because my
    checkpoint amend moved the head while it was queued (artifacts identical);
-   mobile is re-queued at 5ba3b7e and the monitor waits for any `completed`
-   mobile verification. **No commit or amend while a host verification is in
-   flight.** When mobile completes exit 0 unchanged: `grunt-release prepare
-   --head 5ba3b7e… --branch grunt/round195-keeperpromise --title … --body-file
+   mobile is re-queued as **39380e4c-5485-4cb9-8570-435d944df087** at the
+   frozen head 18dfbd7 (same game content as 5ba3b7e); monitor bjlveiz3b
+   waits for it to reach a terminal state. **No commit or amend while a host
+   verification is in flight.** When mobile completes exit 0 unchanged:
+   `grunt-release prepare --head 18dfbd7… --branch
+   grunt/round195-keeperpromise --title … --body-file
    /worker/state/claude-tmp/r201-release-body.md --verification-id 6631fe2f
-   --verification-id 6fbb7924 --verification-id <new mobile id>`, then
-   `grunt-release review … --head 5ba3b7e… --verdict approve --summary-file
+   --verification-id 6fbb7924 --verification-id 39380e4c`, then
+   `grunt-release review … --head 18dfbd7… --verdict approve --summary-file
    /worker/state/claude-tmp/r201-review.md` (corrected — local mobile was
    191/192, an fps flake, not 192/192), then `grunt-release advance`. If the
    host mobile fails on the same fps flake, re-queue it (round-200
