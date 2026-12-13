@@ -966,3 +966,99 @@ test('the refusal path hands its work menu the real clock', () => {
   assert.ok(!labels.some((l) => /rest of this time/.test(l)),
     'no clock-less fallback leaks into the offered jobs: ' + JSON.stringify(labels));
 });
+
+// --- Mara's idle block (round 201) ---------------------------------------
+//
+// src/maraidle.js is pure and tested on its own; these tests pin the seam that
+// decides *when* the block reaches the player. Mara is the NPC most players
+// come back to -- the wick round, the promise and the arrears all pass through
+// her door -- so the block has to survive on every terminal node, not only the
+// fresh one, or she runs out of small talk the moment the lanterns are lit.
+
+const MARA_IDLE_LABELS = ['The lanterns', 'The arrears', 'The wicks', 'The fountain'];
+
+test('Mara\'s fresh node offers the idle small talk beside the lantern hook', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Mara offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('The lanterns look low. What is wrong?'),
+    'the errand hook survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Who are you?'), 'the fixed answer survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Mara\'s done node offers the idle small talk, the wick work and Leave', () => {
+  // After the lanterns are lit this is the node the player sees for the rest of
+  // the game, so the idle questions have to be here.
+  const state = createInitialState();
+  startLanterns(state); buyOilWithPromise(state); deliverOil(state);
+  const labels = startConversation(state, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Mara offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.some((l) => /else need doing/.test(l)),
+    'the wick offer survives the idle block: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Mara\'s arrears-delivered node offers the idle small talk and Leave', () => {
+  // The mark walk back north is a long errand with nothing to say in between;
+  // this node used to be a bare steer plus Leave.
+  const state = createInitialState();
+  setQuestStep(state, 'arrears', 'delivered');
+  state.outcomes.arrears = 'pay';
+  const labels = startConversation(state, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `delivered Mara offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the delivered node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Mara\'s mid-errand steer nodes keep the idle block out of the way', () => {
+  // While the player owes Mara oil or a walk to Oswin, she has one thing to
+  // say; the small talk would bury it.
+  const started = createInitialState();
+  startLanterns(started);
+  const startedLabels = startConversation(started, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(!startedLabels.includes(idle), `started Mara does not offer "${idle}": ` + startedLabels.join(' | '));
+  }
+
+  const carrying = createInitialState();
+  startLanterns(carrying);
+  buyOilWithPromise(carrying);
+  const oilLabels = startConversation(carrying, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(!oilLabels.includes(idle), `oil-carrying Mara does not offer "${idle}": ` + oilLabels.join(' | '));
+  }
+});
+
+test('taking Mara\'s fountain idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'mara');
+  const fountain = open.choices.find((c) => c.label === 'The fountain');
+  assert.ok(fountain, 'the fountain question is offered');
+
+  const result = applyChoice(state, 'mara', fountain);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.mara.lastTopic, 'fountain', 'the topic is remembered');
+
+  const reply = fountain.next();
+  assert.equal(reply.speaker, 'Mara the Keeper');
+  assert.match(reply.text, /fountain was here before the lanterns/,
+    'the wired reply matches maraIdle\'s fixed fountain answer: ' + reply.text);
+});
+
+test('Mara\'s default node speaks the pure module\'s opening, not a generic greeting', () => {
+  // The wiring prepends idle.node.text to the standing greeting, so the live
+  // fact order the pure tests pin survives into the real frame. The done node
+  // is a fixed text (like Halden's), so the opening is observable here, on the
+  // fresh/default branch.
+  const recalled = createInitialState();
+  recalled.memory.mara = { lastTopic: 'wicks' };
+  const open = startConversation(recalled, 'mara');
+  assert.match(open.text, /You asked about the wicks last time/,
+    'the recall opening reaches the player: ' + open.text);
+});

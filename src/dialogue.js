@@ -75,6 +75,7 @@ import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinLis
 import { wrenIdle } from './wrenidle.js';
 import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
+import { maraIdle } from './maraidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -326,6 +327,10 @@ const mara = {
             do: () => reissueArrearsMark(state),
             next: () => node('Mara the Keeper', 'She presses it into your hand and closes her fingers around it. “North. Past the gate.”')
           }] : []),
+          // The idle block lives on every terminal node, not only the done
+          // branch: this node is where a player who has just handed over the
+          // pouch sits while walking a mark back north, and it had no small talk.
+          ...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'),
           end('Leave')
         ]
       );
@@ -386,6 +391,7 @@ const mara = {
             : `“Not yet. Trim the lanterns ${WICK_WINDOW_PHRASE} first.”`)
         });
       }
+      choices.push(...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'));
       choices.push(end('Leave'));
       return node('Mara the Keeper', 'The north lantern burns steady now. You did that.', choices);
     }
@@ -401,11 +407,15 @@ const mara = {
       );
     }
 
+    // The idle block owns the opening on the fresh node the way Pip's does: its
+    // text reads live state and the remembered topic, and the standing greeting
+    // is appended here because factions are not the pure module's business. The
+    // errand hook and the fixed "Who are you?" answer stay above it, and Leave
+    // stays below.
+    const idle = maraIdle(state, idleRng(state, 'mara'));
     return node(
       'Mara the Keeper',
-      mem.talks > 0
-        ? `Back again. The lanterns still need oil, if you are offering.${standingGreeting(state, 'mara')}`
-        : `You came on foot? Nobody walks the north road this late.${standingGreeting(state, 'mara')}`,
+      `${idle.node.text}${standingGreeting(state, 'mara')}`,
       [
         {
           label: 'The lanterns look low. What is wrong?',
@@ -416,6 +426,7 @@ const mara = {
           ])
         },
         { label: 'Who are you?', next: () => node('Mara the Keeper', 'Mara. Keeper of this plaza: the lanterns, the fountain, and the peace between them.') },
+        ...idleChoices(idle, 'Mara the Keeper'),
         end('Leave')
       ]
     );
@@ -1065,7 +1076,7 @@ function idleRng(state, npcId) {
   const talks = Number.isFinite(state?.memory?.[npcId]?.talks) ? state.memory[npcId].talks : 0;
   // Halden's salt keeps his idle block walking a different sequence from Wren's
   // and Pip's, so the same talk count gives the guard his own variant order.
-  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : 0x9e3779b9;
+  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : npcId === 'mara' ? 0x1b873593 : 0x9e3779b9;
   let a = (salt ^ Math.imul(talks, 2654435761)) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
