@@ -63,6 +63,8 @@ export const REQUIRED_FILES = [
   'src/pipidle.js',
   // Halden's idle small talk, mirroring the Wren/Pip block (round 200).
   'src/haldenidle.js',
+  // Mara's idle small talk, the plaza's own keeper (round 201).
+  'src/maraidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',
