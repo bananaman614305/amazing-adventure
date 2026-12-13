@@ -64,8 +64,11 @@ the host runner's clock is ahead of this host's by more than the verification
 runtime. The round-200 pattern says this class of failure clears when the
 host runner's clock is back in step; until then each re-queue is a fresh roll
 of the same dice. Current re-queue: **785eb06a-c0f9-4b2c-8f09-
-8ecfd2de04b5** at head ec96b19. No commit or amend while a verification is
-in flight.
+8ecfd2de04b5** at head ec96b19 — failed `inputs_changed` for the *genuine*
+reason: I committed 6de6bbd (18:46:28) after queueing it, breaking my own
+freeze invariant, and its completedAt (18:59:38) sits after both heads with
+nothing local running. That one is on me. Current re-queue:
+**b2b40b3d-0f57-4e1c-9c30-3b76b8912d41** at head 6de6bbd, tree frozen.
 
 **Queue state for round 201:** host `tests` 6631fe2f-7d35-403f-9827-178ea75c7efc
 completed exit 0 unchanged; host `browser` 6fbb7924-f7fd-45b1-a8b6-d5de2f3964ed
@@ -90,17 +93,19 @@ unchanged.
    unchanged at 5ba3b7e. Mobile has failed twice on host-side issues, not
    test failures: 96ff2b69 `inputs_changed` (my amend moved the head mid-
    queue; artifacts identical), 39380e4c `execution_failed` (host runner
-   never executed; no before/after captured), and 7f8e9095 `inputs_changed`
+   never executed; no before/after captured), 7f8e9095 `inputs_changed`
    again on a provably clean, unmoved tree — the host runner's clock is
    ahead of this host's by more than the verification runtime, which the
-   round-200 pattern says clears when the runner's clock is back in step.
-   Re-queued as **785eb06a-c0f9-4b2c-8f09-8ecfd2de04b5** at head ec96b19.
+   round-200 pattern says clears when the runner's clock is back in step —
+   and 785eb06a `inputs_changed` for the genuine reason: a checkpoint
+   commit landed after queueing. Re-queued as
+   **b2b40b3d-0f57-4e1c-9c30-3b76b8912d41** at head 6de6bbd, tree frozen.
    When mobile completes exit 0 unchanged:
    `grunt-release prepare --head ec96b19… --branch
    grunt/round195-keeperpromise --title … --body-file
    /worker/state/claude-tmp/r201-release-body.md --verification-id 6631fe2f
-   --verification-id 6fbb7924 --verification-id 785eb06a`, then
-   `grunt-release review … --head ec96b19… --verdict approve --summary-file
+   --verification-id 6fbb7924 --verification-id b2b40b3d`, then
+   `grunt-release review … --head 6de6bbd… --verdict approve --summary-file
    /worker/state/claude-tmp/r201-review.md` (corrected — local mobile was
    191/192, an fps flake, not 192/192), then `grunt-release advance`. If the
    host mobile fails on the same fps flake, re-queue it (round-200
