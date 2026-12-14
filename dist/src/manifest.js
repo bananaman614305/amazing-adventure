@@ -67,6 +67,9 @@ export const REQUIRED_FILES = [
   'src/maraidle.js',
   // Oswin's idle small talk, the trader every errand runs through (round 202).
   'src/oswinidle.js',
+  // Sable's idle small talk, the last cast member to get one, and the one whose
+  // four-stage terrace errand makes a guessed line likeliest to lie (round 203).
+  'src/sableidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',

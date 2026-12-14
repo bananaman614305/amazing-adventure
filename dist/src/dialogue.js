@@ -77,6 +77,7 @@ import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
 import { maraIdle } from './maraidle.js';
 import { oswinIdle } from './oswinidle.js';
+import { sableIdle } from './sableidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -973,6 +974,7 @@ const sable = {
         [
           ...reactionChoices,
           ...mapChoices,
+          ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
@@ -991,6 +993,7 @@ const sable = {
         [
           ...reactionChoices,
           ...mapChoices,
+          ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
           {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
@@ -1012,6 +1015,7 @@ const sable = {
         : `Mind the ink. This is the fourth map of this plaza I have drawn, and the only one that is right.${standingGreeting(state, 'sable')}`,
       [
         ...mapChoices,
+        ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
         {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),
@@ -1090,7 +1094,7 @@ function idleRng(state, npcId) {
   const talks = Number.isFinite(state?.memory?.[npcId]?.talks) ? state.memory[npcId].talks : 0;
   // Halden's salt keeps his idle block walking a different sequence from Wren's
   // and Pip's, so the same talk count gives the guard his own variant order.
-  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : npcId === 'mara' ? 0x1b873593 : npcId === 'oswin' ? 0x74c14d9b : 0x9e3779b9;
+  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : npcId === 'mara' ? 0x1b873593 : npcId === 'oswin' ? 0x74c14d9b : npcId === 'sable' ? 0x2545f491 : 0x9e3779b9;
   let a = (salt ^ Math.imul(talks, 2654435761)) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -1102,11 +1106,11 @@ function idleRng(state, npcId) {
 }
 
 // An NPC's idle block (wrenidle.js, pipidle.js, haldenidle.js, maraidle.js,
-// oswinidle.js) as dialogue choices. Each choice records its memory topic
+// oswinidle.js, sableidle.js) as dialogue choices. Each choice records its memory topic
 // through the ordinary `do` path, so `applyChoice` stays the single `remember`
 // site; the reply is a terminal node, like every other one-line answer, so the
 // dialogue walk cannot loop. The speaker is passed in rather than hardcoded now
-// that five NPCs share the wrapper. Oswin's block carries a "What do you sell?"
+// that six NPCs share the wrapper. Oswin's block carries a "What do you sell?"
 // topic that would duplicate the standing sell choice on his nodes, so the
 // wrapper drops that one entry when the caller says the sell node is already
 // on the node; every other NPC has no overlap, and the flag defaults to false.
