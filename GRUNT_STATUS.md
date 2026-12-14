@@ -1,7 +1,7 @@
 ## Current task
 
-**Round 202: Oswin's idle small talk — sources, dist and focused check
-complete; the desktop suite is next.** Oswin the Trader was the last cast
+**Round 202: Oswin's idle small talk — RELEASED as release 33269686, phase
+pull_request on PR #81.** Oswin the Trader was the last cast
 member without an idle block, and the trader every errand runs through. New
 pure module `src/oswinidle.js`: the opening reads live state in order (the
 debt Oswin is owed outranks the favour he owes, which outranks the lit lane,
@@ -16,16 +16,20 @@ terminal nodes (fresh/default, nightlight-done, lanterns-done); Oswin's own
 idleRng salt 0x74c14d9b. Unit tests 28 new, dialogue tests 5 new, manifest
 updated. Sources 298db25 + the dedupe follow-up 16ead25, dist rebuilt 7d9d7ad.
 
-Verification so far at 7d9d7ad: unit suite **2791/2791**, focused round-202
-browser check **14/14** (module totality, fresh node with the deduped menu,
-lane topic remembered across two visits, live-debt choice while the perk is
-set, lantern-done node keeps the block, screenshot saved at
-output/playwright/round202-oswin-idle.png, no page errors). Two defects the
-focused check surfaced, both fixed: the standing sell choice duplicated the
-idle goods entry on every Oswin node (now deduped), and the first
-walk-to stood 2.8 from Oswin, outside TALK_RANGE 2.6 (10.2, -3.2 is the
-passing spot). **Release verifications have not been queued yet; the freeze
-invariant applies from the moment the first one lands.**
+Full checks at head **2bfad6e** (tree 39bc4d4b, dist 7d9d7ad): unit suite
+**2791/2791**, focused round-202 browser check **14/14** (module totality,
+fresh node with the deduped menu, lane topic remembered across two visits,
+live-debt choice while the perk is set, lantern-done node keeps the block,
+screenshot saved at output/playwright/round202-oswin-idle.png, no page
+errors), desktop **463/463**, mobile **192/192**. Host verifications at that
+head: tests 271cb54f, browser e3b20148, mobile 30c23c0f — all completed exit
+0 unchanged (head before == after). Release 33269686-0cd2-45e9-94b2-
+45051f9556cc prepared, reviewed and approved, advanced to **phase
+pull_request on PR #81** (https://github.com/bananaman614305/amazing-
+adventure/pull/81). Two defects the focused check surfaced, both fixed: the
+standing sell choice duplicated the idle goods entry on every Oswin node
+(now deduped), and the first walk-to stood 2.8 from Oswin, outside
+TALK_RANGE 2.6 (10.2, -3.2 is the passing spot).
 
 **Round 201: Mara's idle small talk — RELEASED as PR #81.** (Round 200 was
 folded into the same PR; see the release records for details.) Trusted
@@ -40,23 +44,24 @@ pull_request at last check.
 
 ## Next steps
 
-1. **Watch PR #81** (round 201, release 1b961d76, head 5826f7a — the PR also
-   carries round 200's work as its ancestor). When the host reports the PR
-   merged, run `node scripts/check-pages.mjs` against the exact served
-   build before reporting round 201 deployed.
+1. **Watch PR #81** (rounds 200–202; round 201 is release 1b961d76 at head
+   5826f7a, round 202 is release 33269686 at head 2bfad6e). When the host
+   reports the PR merged, run `node scripts/check-pages.mjs` against the
+   exact served build before reporting any of them deployed.
 2. **Host-side deployment is still stalled.** gh-pages is at b10bff2a
    (2026-12-04) while remote main is at 1e304ed; no Pages deployments since.
    Recorded in /worker/state/outbox/needs-supervision.json.
 3. **Round 196 recovery is queued on the host side**: rebased tip b547d1b
    (byte-identical tree to verified eff5a3d) with verifications 8e0663b3 /
    1c5598f3 / 131e8a74; prepare fresh from b547d1b once those verify.
-4. **Next round candidate: Oswin's idle block.** Oswin the Trader is the
-   only cast member without one: his talk still ends in a fixed
-   "Still browsing?" line and three hand-built choices, and his two standing
-   debts (oswin_debt, oswin_favour) are facts no idle line ever mentions.
-   The wren/pip/halden/mara pattern fits directly: a new src/oswinidle.js
-   (live facts: oswin_debt in perks → oswin_favour → lanterns done → lane
-   lit → remembered topic → generic), four choices (the debt / the favour /
-   the lane / what he sells), wired into the nightlight-done and lanterns-
-   done nodes and the fresh/default node in dialogue.js, unit tests, a
-   focused round-202 check, and the usual release sequence.
+4. **Round 202 is submitted** (release 33269686, phase pull_request on PR
+   #81). It is the last idle-block round; the next useful chunk is a
+   self-review survey of the five idle modules' live-state gating and of
+   stale player-facing text (help lines in helptext.js/controlwording.js/
+   index.html vs the real key handlers in main.js and touch.js), then fix
+   whatever it finds as round 203. Subagents hit HTTP 429 twice this round
+   (no tool-capable adapter), so the survey was started inline; continue it
+   inline if the pool is still down.
+5. **Watch PR #81 once the host merges it** (it now carries rounds 200, 201
+   and 202 as ancestors): run `node scripts/check-pages.mjs` against the
+   exact served build before reporting any of them deployed.
