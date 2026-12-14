@@ -1,46 +1,28 @@
 ## Current task
 
-**Round 202: Oswin's idle small talk — RELEASED as release 33269686, phase
-pull_request on PR #81.** Oswin the Trader was the last cast
-member without an idle block, and the trader every errand runs through. New
-pure module `src/oswinidle.js`: the opening reads live state in order (the
-debt Oswin is owed outranks the favour he owes, which outranks the lit lane,
-which outranks a remembered topic, else the generic trader line); four
-choices (The debt / The favour / The lane / What do you sell?) whose replies
-read the live perks, flags and pack. A standing `What do you sell?` choice
-already lives on every Oswin node, so the wiring drops the idle block's goods
-entry via `idleChoices(..., true)` — the goods topic is never remembered and
-its recall line never fires, the documented price of not offering the
-question twice on one node. Wired into `src/dialogue.js` at all three
-terminal nodes (fresh/default, nightlight-done, lanterns-done); Oswin's own
-idleRng salt 0x74c14d9b. Unit tests 28 new, dialogue tests 5 new, manifest
-updated. Sources 298db25 + the dedupe follow-up 16ead25, dist rebuilt 7d9d7ad.
-
-Full checks at head **2bfad6e** (tree 39bc4d4b, dist 7d9d7ad): unit suite
-**2791/2791**, focused round-202 browser check **14/14** (module totality,
-fresh node with the deduped menu, lane topic remembered across two visits,
-live-debt choice while the perk is set, lantern-done node keeps the block,
-screenshot saved at output/playwright/round202-oswin-idle.png, no page
-errors), desktop **463/463**, mobile **192/192**. Host verifications at that
-head: tests 271cb54f, browser e3b20148, mobile 30c23c0f — all completed exit
-0 unchanged (head before == after). Release 33269686-0cd2-45e9-94b2-
-45051f9556cc prepared, reviewed and approved, advanced to **phase
-pull_request on PR #81** (https://github.com/bananaman614305/amazing-
-adventure/pull/81). Two defects the focused check surfaced, both fixed: the
-standing sell choice duplicated the idle goods entry on every Oswin node
-(now deduped), and the first walk-to stood 2.8 from Oswin, outside
-TALK_RANGE 2.6 (10.2, -3.2 is the passing spot).
-
-**Round 201: Mara's idle small talk — RELEASED as PR #81.** (Round 200 was
-folded into the same PR; see the release records for details.) Trusted
-release 1b961d76-464a-4408-a199-571f56877de9 at head 5826f7a: unit
-2758/2758, focused 10/10, desktop 463/463, mobile 191/192 locally (one
-software-rasterizer fps flake at 0.9fps on Pixel 7 portrait; the gate stays
-at fps > 1) with host mobile c6936faa and the release's own
-07d81d8d / edfcf578 / 836ac5a3 all passed exit 0 unchanged. Reviewed and
-approved, advanced to pull_request — **PR #81
-(https://github.com/bananaman614305/amazing-adventure/pull/81)**, phase
-pull_request at last check.
+**Round 203: Sable's idle small talk — code + tests complete, focused browser
+check 13/13, ready to commit and run the suites.** Sable the Cartographer was
+the last cast member without an idle block, and her fourth-map errand moves
+four times (offered, started, drawn, paid) so a guessed line is likeliest to
+lie. New pure module `src/sableidle.js`: the opening reads live state in
+order (the errand's stage from the quest row, then the terrace visit, then a
+remembered topic other than the errand/terrace, else the generic cartographer
+line); four choices (How stands the fourth map? / Which hour do you draw
+best? / Anyone else draw maps? / What happens to the old maps?) whose
+replies read the quest row, the reading flags and the memory table.
+SHEET_ORDER is pinned against fourthmap.js's MAP_PHASES. The choice menu was
+designed new (deliberately not duplicating Sable's standing choices — the
+round-202 dedupe). Wired into `src/dialogue.js` at all three terminal nodes
+(knowsKey/knowsLanterns, hasSeenTerrace, fallback) via
+`idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer')`;
+Sable's idleRng salt 0x2545f491 is in the salt chain. Manifest updated
+(238 files). Tests: `tests/sableidle.test.mjs` 32/32; four Sable wiring tests
+appended to `tests/dialogue.test.mjs` (61/61; the live-stage test asserts the
+errand *reply* since Sable's node openings are hand-built). Full unit suite:
+2826/2827 — the only fail is the stale `dist/` preview digest (expected until
+rebuild). Focused browser check `scripts/test-round203.mjs`: 13/13 (screenshot
+output/playwright/round203-sable-idle.png, 626142 bytes). Next: commit sources,
+rebuild dist, commit dist, run desktop+mobile suites once, release.
 
 ## Next steps
 
@@ -54,14 +36,11 @@ pull_request at last check.
 3. **Round 196 recovery is queued on the host side**: rebased tip b547d1b
    (byte-identical tree to verified eff5a3d) with verifications 8e0663b3 /
    1c5598f3 / 131e8a74; prepare fresh from b547d1b once those verify.
-4. **Round 202 is submitted** (release 33269686, phase pull_request on PR
-   #81). It is the last idle-block round; the next useful chunk is a
-   self-review survey of the five idle modules' live-state gating and of
-   stale player-facing text (help lines in helptext.js/controlwording.js/
-   index.html vs the real key handlers in main.js and touch.js), then fix
-   whatever it finds as round 203. Subagents hit HTTP 429 twice this round
-   (no tool-capable adapter), so the survey was started inline; continue it
-   inline if the pool is still down.
+4. **Round 203 (Sable's idle small talk)**: sources + tests + focused check
+   done; commit, rebuild dist, desktop/mobile suites, grunt-release
+   verify/prepare/review/advance. The survey of idle modules' live-state
+   gating and of stale player-facing text still to run inline (subagents hit
+   HTTP 429 earlier).
 5. **Watch PR #81 once the host merges it** (it now carries rounds 200, 201
    and 202 as ancestors): run `node scripts/check-pages.mjs` against the
    exact served build before reporting any of them deployed.

@@ -1142,3 +1142,85 @@ test('a live debt reaches Oswin\'s fresh node as the idle block\'s opening', () 
   assert.ok(open.text.includes('Still browsing') || open.text.includes('Stall is open'),
     'the fresh node keeps its hand-built greeting: ' + open.text);
 });
+
+// --- Sable's idle block (round 203) ---------------------------------------
+//
+// src/sableidle.js is pure and tested on its own; these tests pin the seam that
+// decides *when* the block reaches the player: all three terminal Sable nodes
+// (knowsKey/knowsLanterns, hasSeenTerrace, fresh/default) carry the idle
+// questions, and taking one of them remembers the topic.
+
+const SABLE_IDLE_LABELS = [
+  'How stands the fourth map?',
+  'Which hour do you draw best?',
+  'Anyone else draw maps?',
+  'What happens to the old maps?'
+];
+
+test('Sable\'s fresh node offers the idle small talk beside the standing choices', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'sable').choices.map((c) => c.label);
+  for (const idle of SABLE_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Sable offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Why four maps?'), 'the standing Why four maps? survives');
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave');
+  // The idle menu was designed as new ground: only its four labels are checked
+  // against the standing ones — Why four maps? is a standing label by design.
+  const standing = ['Why four maps?', 'How do I get up on the terrace?', 'Show me what you are drawing.', 'What do you know about the people here?'];
+  for (const idle of SABLE_IDLE_LABELS) {
+    assert.ok(!standing.includes(idle), `idle label duplicates a standing choice: ${idle}`);
+  }
+});
+
+test('Sable\'s hasSeenTerrace node offers the idle small talk and Leave', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  const labels = startConversation(state, 'sable').choices.map((c) => c.label);
+  for (const idle of SABLE_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `terrace-seen Sable offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Why four maps?'), 'the standing Why four maps? survives');
+  assert.ok(labels.includes('Leave'), 'the terrace-seen node still offers Leave');
+});
+
+test('taking a Sable idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'sable');
+  const hours = open.choices.find((c) => c.label === 'Which hour do you draw best?');
+  assert.ok(hours, 'the hours question is offered');
+
+  const result = applyChoice(state, 'sable', hours);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.sable.lastTopic, 'hours', 'the topic is remembered');
+
+  const reply = hours.next();
+  assert.equal(reply.speaker, 'Sable the Cartographer');
+  assert.match(reply.text, /Dusk\. Everything goes gold for about a minute/,
+    'the wired reply matches sableIdle\'s hours answer: ' + reply.text);
+});
+
+test('the live errand stage speaks when the errand question is taken', () => {
+  // Sable's node text is hand-built, so the live stage is not observable in
+  // the opening — it is observable once the errand question is asked, the
+  // same limitation the Oswin test documented (the fresh node keeps its
+  // hand-built greeting; the idle block adds choices, not text).
+  const state = createInitialState();
+  visitTerrace(state);
+  startMaps(state);
+  const open = startConversation(state, 'sable');
+  assert.ok(open.text.includes('So you made it up here') || open.text.includes('have been up on the terrace'),
+    'the fresh node keeps its hand-built greeting: ' + open.text);
+  const errand = open.choices.find((c) => c.label === 'How stands the fourth map?');
+  assert.ok(errand, 'the errand question is offered');
+  const reply = errand.next();
+  assert.match(reply.text, /You still owe me the day, dusk, night and dawn readings/,
+    'the live errand stage is the wired reply: ' + reply.text);
+  // And the owed list shrinks as sheets come in: with day in hand the sentence
+  // must say so.
+  recordMapReading(state, 'day', null);
+  const later = startConversation(state, 'sable');
+  const again = later.choices.find((c) => c.label === 'How stands the fourth map?');
+  assert.match(again.next().text, /You still owe me the dusk, night and dawn readings/,
+    'the live stage updates with the sheet in hand: ' + again.next().text);
+});
