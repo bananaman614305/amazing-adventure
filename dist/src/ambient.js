@@ -4,6 +4,12 @@
 // This is deliberately deterministic: the same (state, pair, topic index)
 // always yields the same lines. That keeps it testable without a browser and
 // makes saves reproducible, instead of sprinkling Math.random through the sim.
+//
+// Outcomes are checked before quest progress in scriptKeyFor: the ledger and
+// arrears quests are the game's conscience quests, and a choice the world
+// never mentions reads as unremembered, so the cast speaks of the result
+// (which the exchange's job is to tell the player what their choice MEANS)
+// before the in-progress stages that lead up to it.
 
 import { questStatus } from './state.js';
 
@@ -24,6 +30,31 @@ const PAIRS = [
  * supplied by the caller, so the same script works for any two NPCs.
  */
 const SCRIPTS = {
+  arrears_paid: [
+    ['a', 'The pouch reached Mara. The lane’s books balance at last.'],
+    ['b', 'Every coin of it. Not a copper short, they say.'],
+    ['a', 'Then the shortfall the Watch was asking about is closed.']
+  ],
+  arrears_forgiven: [
+    ['a', 'Mara wrote the debt off. A keeper’s note changed hands, did you hear?'],
+    ['b', 'I heard. The Watch will have their own question about that shortfall.'],
+    ['a', 'Some debts are paid in ink, not coin.']
+  ],
+  ledger_named: [
+    ['a', 'The newcomer named the trader to Wren. The Watch is pleased.'],
+    ['b', 'Pleased, and the Market side is poorer for it.'],
+    ['a', 'Honesty and good standing rarely share a purse.']
+  ],
+  ledger_covered: [
+    ['a', 'The newcomer covered for the trader. Oswin’s favour was earned by it, they say.'],
+    ['b', 'A dear word, that. The Watch’s book is one line thinner for it.'],
+    ['a', 'Some covers cost more than the debt they hide.']
+  ],
+  ledger_recovered: [
+    ['a', 'The ledger was found behind the barrel, then. A name is on a page of it.'],
+    ['b', 'The quarter is being asked about. Somebody will have to answer for it.'],
+    ['a', 'Somebody always does.']
+  ],
   toll_collected: [
     ['a', 'Halden says the toll is paid at last.'],
     ['b', 'Paid by someone. Not by the man who owed it, I hear.'],
@@ -90,6 +121,25 @@ const SCRIPTS = {
 
 /** Picks which script a pair should use, from world state and phase. */
 export function scriptKeyFor(state, phase) {
+  // Outcomes outrank quest progress and the toll ladder: the ledger and
+  // arrears are the conscience quests, and what the cast says about the
+  // player's choice is the exchange's job. Ordering inside them: arrears is
+  // the later quest and its outcome (the lane's debt to Mara) is the
+  // freshest talk, so it sits highest; within ledger, the settled outcome
+  // (named/covered) outranks the in-hand drama (recovered).
+  //
+  // Note: both the toll waiver and covering the ledger grant oswin_favour,
+  // and the ladder below returns oswin_favour before reaching the toll
+  // keys. That is correct for the waiver path, but the covered-ledger lines
+  // must be keyed off state.outcomes.ledger === 'cover' ONLY — never off
+  // the perk — or the waiver walk would be the only way to hear them. With
+  // an outcome set, these checks sit above the toll checks, so after cover
+  // the cast tells the ledger story instead of waiver gossip.
+  if (state.outcomes?.arrears === 'pay') return 'arrears_paid';
+  if (state.outcomes?.arrears === 'forgive') return 'arrears_forgiven';
+  if (state.outcomes?.ledger === 'name') return 'ledger_named';
+  if (state.outcomes?.ledger === 'cover') return 'ledger_covered';
+  if (questStatus(state, 'ledger') === 'recovered') return 'ledger_recovered';
   if (questStatus(state, 'toll') === 'collected') return 'toll_collected';
   if (questStatus(state, 'toll') === 'waived') return 'toll_waived';
   if (questStatus(state, 'toll') === 'done') return 'toll_done';
