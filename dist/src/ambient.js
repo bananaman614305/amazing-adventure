@@ -172,8 +172,10 @@ export function scriptKeyFor(state, phase) {
  * Builds a whole ambient exchange for a pair as a list of
  * { speakerId, speakerName, text } lines. Pure: no timing, no randomness.
  */
-export function buildExchange({ state, phase, a, b, names }) {
-  const key = scriptKeyFor(state, phase);
+export function buildExchange({ state, phase, a, b, names, key: keyOverride }) {
+  // A pair with its own script (the round-206 lane pair) passes its key; the
+  // others fall back to the shared outcome ladder.
+  const key = keyOverride || scriptKeyFor(state, phase);
   const script = SCRIPTS[key] || SCRIPTS.default;
   return script.map(([who, text]) => {
     const speakerId = who === 'a' ? a.id : b.id;
