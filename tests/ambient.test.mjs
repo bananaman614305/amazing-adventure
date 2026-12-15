@@ -8,7 +8,9 @@ import {
 } from '../src/ambient.js';
 import {
   createInitialState, startLanterns, buyOilWithCoins, deliverOil,
-  startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll
+  startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll,
+  startLedger, hearLedgerRumour, recoverLedger, returnLedger,
+  startArrears, deliverArrears
 } from '../src/state.js';
 
 /** A tidy NPC list with controllable positions. */
@@ -164,6 +166,10 @@ test('every script is reachable from some clock phase and state', () => {
   // is returned, so a walk that skips it is not a state the game can reach and
   // would have made this guard pass on impossible states.
   const keyDone = (s) => { startKey(s); pickUpKey(s); returnKey(s); };
+  // The ledger needs a tier that passes ledgerUnlocked — 'warm' is the minimum,
+  // and startArrears refuses until the ledger is returned, so each arrears
+  // walk carries its own ledger walk with it.
+  const ledgerDone = (s, choice) => { startLedger(s, 'warm'); hearLedgerRumour(s); recoverLedger(s); returnLedger(s, choice); };
   const questWalks = [
     (s) => { startLanterns(s); },
     (s) => { startLanterns(s); buyOilWithCoins(s); },
@@ -177,7 +183,12 @@ test('every script is reachable from some clock phase and state', () => {
     (s) => { keyDone(s); startToll(s); waiveToll(s, 'trusted'); },
     (s) => { keyDone(s); startToll(s); waiveToll(s, 'trusted'); finishToll(s); },
     (s) => { s.perks.oswin_debt = true; },
-    (s) => { s.perks.oswin_favour = true; }
+    (s) => { s.perks.oswin_favour = true; },
+    (s) => { ledgerDone(s, 'name'); },
+    (s) => { ledgerDone(s, 'cover'); },
+    (s) => { startLedger(s, 'trusted'); hearLedgerRumour(s); recoverLedger(s); },
+    (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'pay'); },
+    (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'forgive'); }
   ];
   for (const walk of questWalks) {
     const s = createInitialState();
@@ -196,6 +207,24 @@ test('every script is reachable from some clock phase and state', () => {
   const paid = collectToll(collected);
   assert.equal(paid.changed, true, paid.message);
   assert.equal(collected.quests.toll, 'collected');
+
+  // The ledger walks must land the quests too: an unreachable ledger step
+  // would silently make the recovered script impossible to reach.
+  const ledgerRecovered = createInitialState();
+  startLedger(ledgerRecovered, 'warm');
+  hearLedgerRumour(ledgerRecovered);
+  recoverLedger(ledgerRecovered);
+  assert.equal(ledgerRecovered.quests.ledger, 'recovered');
+  const ledgerNamed = createInitialState();
+  ledgerDone(ledgerNamed, 'cover');
+  assert.equal(ledgerNamed.quests.ledger, 'done');
+  assert.equal(ledgerNamed.outcomes.ledger, 'cover');
+  const arrearsPaid = createInitialState();
+  ledgerDone(arrearsPaid, 'name');
+  startArrears(arrearsPaid);
+  deliverArrears(arrearsPaid, 'pay');
+  assert.equal(arrearsPaid.outcomes.arrears, 'pay');
+  assert.ok(arrearsPaid.inventory.includes('keeper_receipt'));
 
   for (const key of Object.keys(SCRIPTS)) {
     assert.ok(reachable.has(key), `script '${key}' is unreachable from any phase or state`);
@@ -269,6 +298,106 @@ test('an unpaid debt is what the plaza whispers about', () => {
   state.perks.oswin_debt = false;
   state.perks.oswin_favour = true;
   assert.equal(scriptKeyFor(state, 'day'), 'oswin_favour');
+});
+
+// The ledger and arrears are the game's conscience quests: whether the player
+// named or covered for the trader, and paid or forgave the lane's debt, is the
+// choice the world has to visibly remember. If the cast gossiped about the
+// toll, a perk or the lane lamps first, that choice would read as unremarked
+// and the exchange — whose job is to tell the player what their choice meant —
+// would fail at exactly the moment it matters. The covered-ledger ending is
+// the sharp case: covering grants oswin_favour, the same perk the toll waiver
+// grants, so keying that gossip off the perk (as the ladder below the outcomes
+// does) would conflate the two endings and leave the covered lines reachable
+// only through the wrong walk. The outcomes therefore sit at the top of the
+// ladder, checked off state.outcomes rather than off any perk.
+test('the ledger and arrears outcomes are the first thing the cast hears about', () => {
+  // Walk a real ledger quest up to the moment the book is in hand, asserting
+  // each step actually changed state: a silently refused step would leave the
+  // state at 'none' and the gossip assertions below would test nothing.
+  const walkToRecovered = (s) => {
+    const started = startLedger(s, 'warm');
+    assert.equal(started.changed, true, started.message);
+    assert.equal(s.quests.ledger, 'started');
+    const heard = hearLedgerRumour(s);
+    assert.equal(heard.changed, true, heard.message);
+    assert.equal(s.quests.ledger, 'booked');
+    const recovered = recoverLedger(s);
+    assert.equal(recovered.changed, true, recovered.message);
+    assert.equal(s.quests.ledger, 'recovered');
+    assert.ok(s.inventory.includes('toll_ledger'), 'the found ledger is in hand before it is returned');
+  };
+
+  // Recovered but not yet returned: the in-hand drama is the talk of the
+  // plaza, even at dusk where an unlit lane would otherwise be the topic.
+  const named = createInitialState();
+  walkToRecovered(named);
+  assert.equal(scriptKeyFor(named, 'day'), 'ledger_recovered');
+  assert.equal(scriptKeyFor(named, 'dusk'), 'ledger_recovered',
+    'the recovered ledger outranks the lane_dark phase line');
+
+  // Naming the trader settles the ledger quest and is what gets talked about.
+  const namedReturn = returnLedger(named, 'name');
+  assert.equal(namedReturn.changed, true, namedReturn.message);
+  assert.equal(named.outcomes.ledger, 'name');
+  assert.equal(named.quests.ledger, 'done');
+  assert.equal(scriptKeyFor(named, 'day'), 'ledger_named');
+
+  // Covering grants oswin_favour — the perk a toll waiver also grants — so
+  // hearing the covered lines here, rather than the generic favour gossip,
+  // proves the outcome, not the shared perk, is what drives the topic.
+  const covered = createInitialState();
+  walkToRecovered(covered);
+  const coverReturn = returnLedger(covered, 'cover');
+  assert.equal(coverReturn.changed, true, coverReturn.message);
+  assert.equal(covered.outcomes.ledger, 'cover');
+  assert.equal(covered.quests.ledger, 'done');
+  assert.equal(covered.perks.oswin_favour, true,
+    'covering grants the favour perk, which alone would yield oswin_favour gossip');
+  assert.equal(scriptKeyFor(covered, 'day'), 'ledger_covered');
+
+  // The arrears are the later conscience choice, so their outcome outranks
+  // even the settled ledger outcome on a continuing named-ledger walk.
+  const arrearsStarted = startArrears(named);
+  assert.equal(arrearsStarted.changed, true, arrearsStarted.message);
+  assert.equal(named.quests.arrears, 'started');
+  assert.ok(named.inventory.includes('arrears_pouch'));
+  const paid = deliverArrears(named, 'pay');
+  assert.equal(paid.changed, true, paid.message);
+  assert.equal(named.outcomes.arrears, 'pay');
+  assert.equal(named.quests.arrears, 'delivered');
+  assert.ok(named.inventory.includes('keeper_receipt'));
+  assert.equal(scriptKeyFor(named, 'day'), 'arrears_paid',
+    'the arrears outcome outranks ledger_named on the same walk');
+
+  // Forgiving walks its own fresh ledger-and-arrears path to the other gossip.
+  const forgiven = createInitialState();
+  walkToRecovered(forgiven);
+  const forgivenLedgerReturn = returnLedger(forgiven, 'name');
+  assert.equal(forgivenLedgerReturn.changed, true, forgivenLedgerReturn.message);
+  assert.equal(forgiven.outcomes.ledger, 'name');
+  assert.equal(forgiven.quests.ledger, 'done');
+  const forgivenArrearsStarted = startArrears(forgiven);
+  assert.equal(forgivenArrearsStarted.changed, true, forgivenArrearsStarted.message);
+  assert.equal(forgiven.quests.arrears, 'started');
+  const forgivenDeliver = deliverArrears(forgiven, 'forgive');
+  assert.equal(forgivenDeliver.changed, true, forgivenDeliver.message);
+  assert.equal(forgiven.outcomes.arrears, 'forgive');
+  assert.equal(forgiven.quests.arrears, 'delivered');
+  assert.ok(forgiven.inventory.includes('keeper_note'));
+  assert.equal(scriptKeyFor(forgiven, 'day'), 'arrears_forgiven');
+
+  // Saves and hand-built states may lack outcomes entirely; the checks at the
+  // top of the ladder must fall through silently rather than throw.
+  const noOutcomes = createInitialState();
+  delete noOutcomes.outcomes;
+  assert.doesNotThrow(() => scriptKeyFor(noOutcomes, 'day'));
+  assert.equal(scriptKeyFor(noOutcomes, 'day'), 'default');
+
+  const emptyOutcomes = createInitialState();
+  emptyOutcomes.outcomes = {};
+  assert.doesNotThrow(() => scriptKeyFor(emptyOutcomes, 'day'));
+  assert.equal(scriptKeyFor(emptyOutcomes, 'day'), 'default');
 });
 
 test('overhearing requires proximity', () => {
