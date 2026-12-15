@@ -17,7 +17,9 @@ digest failed), preview+manifest 21/21 after. Focused check
 `scripts/test-round204.mjs` 14/14, screenshot
 `output/playwright/round204-ledger-gossip.png`. Sources committed at 9b50a73,
 dist rebuilt and committed at 41b8774 (digest 65d00340). Release verifications
-queued at head 41b8774: tests 20483f58, browser 99fa4402, mobile d909550d.
+re-queued at head 8a1cba7 (the checkpoint commit moved HEAD past 41b8774, so
+the earlier ids 20483f58/99fa4402/d909550d are superseded): tests f97807c2,
+browser ba1aa9b3, mobile d4a25c0c. Desktop suite still running.
 Next: poll those ids, then prepare/review/advance the round 204 release.
 
 Two corrections to older notes in this file: PR #81 has merged (remote main is
@@ -29,9 +31,9 @@ when the touch travel button is tapped again (verified against
 
 ## Next steps
 
-1. **Finish the round 204 release**: poll verification ids 20483f58 (tests),
-   99fa4402 (browser), d909550d (mobile) with `grunt-release verify-result`;
-   once all pass at head 41b8774, `grunt-release prepare`, record the review
+1. **Finish the round 204 release**: poll verification ids f97807c2 (tests),
+   ba1aa9b3 (browser), d4a25c0c (mobile) with `grunt-release verify-result`;
+   once all pass at head 8a1cba7, `grunt-release prepare`, record the review
    (approve) with a ≤2000-char summary at the exact head, then `advance`.
 2. **Watch the Pages publication**: the live site still serves the 2026-12-04
    build (digest 91d566c4) against local digest 65d00340 (round 204) /
