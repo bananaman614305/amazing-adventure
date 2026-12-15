@@ -55,6 +55,9 @@ oswin at 19.9–22.6 m, so she is in no pair at all and can never be overheard.
 
 - `src/npcs.js` — NPC_DATA entry (cob).
 - `src/ambient.js` — PAIRS entry + SCRIPTS bank (pure data, same shape).
+  The lane pair carries its own script key (`shift_change`), so
+  `chooseAmbientPair` returns it in `pair.key` and `buildExchange`
+  honours it; the shared outcome ladder remains for the other pairs.
 - `src/cobidle.js` — NEW pure module.
 - `src/dialogue.js` — import `cobIdle`, wire into the wren block when Cob is
   near; maybe also mention Cob in wren's idle (not required — keep scope tight).
