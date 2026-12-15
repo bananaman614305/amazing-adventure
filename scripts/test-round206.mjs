@@ -108,7 +108,7 @@ try {
           });
           return { pick: pick ? { a: pick.a.id, b: pick.b.id, key: pick.key } : null };
         })
-        .catch((e) => ({ error: String(e.message) })))
+        .catch((e) => ({ error: String(e.message) })), selectorPick)
     : { pick: null };
   check('chooseAmbientPair selects the wren/cob shift_change pair at dusk',
     selectResult.pick && selectResult.pick.a === 'wren' && selectResult.pick.b === 'cob' && selectResult.pick.key === 'shift_change',
