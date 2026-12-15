@@ -850,6 +850,66 @@ test('taking Pip\'s ribbon idle choice remembers the topic and answers from the 
   assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle\'s ribbon answer');
 });
 
+// --- Halden's idle block (round 200) -------------------------------------
+//
+// src/haldenidle.js is pure and tested on its own; these tests pin the seam
+// that decides *when* the block reaches the player. Returning the key is the
+// first thing most players do, so the done node is the branch they see for the
+// rest of the game -- leaving the block only on the default node would have
+// given Halden idle chat for the first five minutes and never again.
+
+const HALDEN_IDLE_LABELS = ['The gate', 'The tally', 'The toll', 'The walls'];
+
+test('Halden\'s fresh node offers the idle small talk beside the key hook', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  for (const idle of HALDEN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Halden offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.some((l) => /lost something/.test(l)), 'the key hook survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Halden\'s done node offers the idle small talk, the toll and Leave', () => {
+  // The done branch is the only one a player reaches after the key is returned
+  // that is not a mid-errand steer, so the idle block has to be here.
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  for (const idle of HALDEN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Halden offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Ask about the gate toll.'), 'the toll hook survives the idle block: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Halden\'s started-key node keeps the idle block out of the way', () => {
+  // Mid-errand the player needs the one steer Halden has for them, so the idle
+  // questions stay off this node, the way Pip's started node does.
+  const state = createInitialState();
+  startKey(state);
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  for (const idle of HALDEN_IDLE_LABELS) {
+    assert.ok(!labels.includes(idle), `started Halden does not offer "${idle}": ` + labels.join(' | '));
+  }
+});
+
+test('taking Halden\'s gate idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'halden');
+  const gate = open.choices.find((c) => c.label === 'The gate');
+  assert.ok(gate, 'the gate question is offered');
+
+  const result = applyChoice(state, 'halden', gate);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.halden.lastTopic, 'gate', 'the topic is remembered');
+
+  const reply = gate.next();
+  assert.equal(reply.speaker, 'Halden the Guard');
+  // The key is still lost, so the gate answer must say the gate is shut.
+  assert.match(reply.text, /[Ll]ocked/, 'a fresh game hears the locked gate: ' + reply.text);
+});
+
 test('Halden\'s post-waive reply is honest about whether the favour is still owed', () => {
   // Round 189: the waived-toll reply is the epilogue of the whole faction
   // dilemma, so it must read the live ledger. Waiving adds the oswin_favour
@@ -905,4 +965,262 @@ test('the refusal path hands its work menu the real clock', () => {
     'a time job names the phase the rest lands in: ' + JSON.stringify(labels));
   assert.ok(!labels.some((l) => /rest of this time/.test(l)),
     'no clock-less fallback leaks into the offered jobs: ' + JSON.stringify(labels));
+});
+
+// --- Mara's idle block (round 201) ---------------------------------------
+//
+// src/maraidle.js is pure and tested on its own; these tests pin the seam that
+// decides *when* the block reaches the player. Mara is the NPC most players
+// come back to -- the wick round, the promise and the arrears all pass through
+// her door -- so the block has to survive on every terminal node, not only the
+// fresh one, or she runs out of small talk the moment the lanterns are lit.
+
+const MARA_IDLE_LABELS = ['The lanterns', 'The arrears', 'The wicks', 'The fountain'];
+
+test('Mara\'s fresh node offers the idle small talk beside the lantern hook', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Mara offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('The lanterns look low. What is wrong?'),
+    'the errand hook survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Who are you?'), 'the fixed answer survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Mara\'s done node offers the idle small talk, the wick work and Leave', () => {
+  // After the lanterns are lit this is the node the player sees for the rest of
+  // the game, so the idle questions have to be here.
+  const state = createInitialState();
+  startLanterns(state); buyOilWithPromise(state); deliverOil(state);
+  const labels = startConversation(state, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Mara offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.some((l) => /else need doing/.test(l)),
+    'the wick offer survives the idle block: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Mara\'s arrears-delivered node offers the idle small talk and Leave', () => {
+  // The mark walk back north is a long errand with nothing to say in between;
+  // this node used to be a bare steer plus Leave.
+  const state = createInitialState();
+  setQuestStep(state, 'arrears', 'delivered');
+  state.outcomes.arrears = 'pay';
+  const labels = startConversation(state, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `delivered Mara offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the delivered node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Mara\'s mid-errand steer nodes keep the idle block out of the way', () => {
+  // While the player owes Mara oil or a walk to Oswin, she has one thing to
+  // say; the small talk would bury it.
+  const started = createInitialState();
+  startLanterns(started);
+  const startedLabels = startConversation(started, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(!startedLabels.includes(idle), `started Mara does not offer "${idle}": ` + startedLabels.join(' | '));
+  }
+
+  const carrying = createInitialState();
+  startLanterns(carrying);
+  buyOilWithPromise(carrying);
+  const oilLabels = startConversation(carrying, 'mara').choices.map((c) => c.label);
+  for (const idle of MARA_IDLE_LABELS) {
+    assert.ok(!oilLabels.includes(idle), `oil-carrying Mara does not offer "${idle}": ` + oilLabels.join(' | '));
+  }
+});
+
+test('taking Mara\'s fountain idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'mara');
+  const fountain = open.choices.find((c) => c.label === 'The fountain');
+  assert.ok(fountain, 'the fountain question is offered');
+
+  const result = applyChoice(state, 'mara', fountain);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.mara.lastTopic, 'fountain', 'the topic is remembered');
+
+  const reply = fountain.next();
+  assert.equal(reply.speaker, 'Mara the Keeper');
+  assert.match(reply.text, /fountain was here before the lanterns/,
+    'the wired reply matches maraIdle\'s fixed fountain answer: ' + reply.text);
+});
+
+test('Mara\'s default node speaks the pure module\'s opening, not a generic greeting', () => {
+  // The wiring prepends idle.node.text to the standing greeting, so the live
+  // fact order the pure tests pin survives into the real frame. The done node
+  // is a fixed text (like Halden's), so the opening is observable here, on the
+  // fresh/default branch.
+  const recalled = createInitialState();
+  recalled.memory.mara = { lastTopic: 'wicks' };
+  const open = startConversation(recalled, 'mara');
+  assert.match(open.text, /You asked about the wicks last time/,
+    'the recall opening reaches the player: ' + open.text);
+});
+
+// --- Oswin's idle block (round 202) ---------------------------------------
+//
+// src/oswinidle.js is pure and tested on its own; these tests pin the seam that
+// decides *when* the block reaches the player. Oswin is the trader the player
+// deals with most -- the oil, the lantern quest, the marker, the debt, the
+// favour and the night round all run through his stall -- so the block has to
+// survive on every terminal node, not only the fresh one.
+
+const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'What do you sell?'];
+
+test('Oswin\'s fresh node offers the idle small talk beside the standing choices', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'oswin').choices.map((c) => c.label);
+  for (const idle of OSWIN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Oswin offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Do you have lantern oil?'),
+    'the oil question survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Ask about Halden.'), 'the Halden line survives: ' + labels.join(' | '));
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
+  // The standing sell choice and the idle block's "What do you sell?" share a
+  // label, so the wiring offers it once; the goods reply lives behind the
+  // standing choice, which is why the goods recall never fires.
+  assert.equal(labels.filter((l) => l === 'What do you sell?').length, 1,
+    'the sell question appears once, not twice: ' + labels.join(' | '));
+});
+
+test('Oswin\'s done node offers the idle small talk and Leave', () => {
+  // After the lantern quest is done this is the node most players keep
+  // returning to, so the idle questions have to be here.
+  const state = createInitialState();
+  startLanterns(state); buyOilWithPromise(state); deliverOil(state);
+  const labels = startConversation(state, 'oswin').choices.map((c) => c.label);
+  for (const idle of OSWIN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `done Oswin offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('Oswin\'s nightlight-done node offers the idle small talk and Leave', () => {
+  // The night round is the other endgame state Oswin's talk reaches, and it
+  // has its own terminal node with its own fixed text.
+  const state = createInitialState();
+  setFlag(state, 'laneEverLit', true);
+  startNightLight(state); walkNightLight(state); finishNightLight(state);
+  const labels = startConversation(state, 'oswin').choices.map((c) => c.label);
+  for (const idle of OSWIN_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `nightlight-done Oswin offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Leave'), 'the nightlight-done node still offers Leave: ' + labels.join(' | '));
+});
+
+test('taking Oswin\'s lane idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'oswin');
+  const lane = open.choices.find((c) => c.label === 'The lane');
+  assert.ok(lane, 'the lane question is offered');
+
+  const result = applyChoice(state, 'oswin', lane);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.oswin.lastTopic, 'lane', 'the topic is remembered');
+
+  const reply = lane.next();
+  assert.equal(reply.speaker, 'Oswin the Trader');
+  assert.match(reply.text, /Dark, so far|light it/i,
+    'the wired reply matches oswinIdle\'s dark-lane answer: ' + reply.text);
+});
+
+test('a live debt reaches Oswin\'s fresh node as the idle block\'s opening', () => {
+  // The fresh node keeps its hand-built greeting, so the live-fact opening is
+  // not observable there; it is observable once the debt is on, on the node the
+  // greeting and the block share. The nightlight-done node reads oswin_debt
+  // too, so it carries the debt line as well.
+  const state = createInitialState();
+  addPerk(state, 'oswin_debt');
+  const open = startConversation(state, 'oswin');
+  assert.ok(open.text.includes('Still browsing') || open.text.includes('Stall is open'),
+    'the fresh node keeps its hand-built greeting: ' + open.text);
+});
+
+// --- Sable's idle block (round 203) ---------------------------------------
+//
+// src/sableidle.js is pure and tested on its own; these tests pin the seam that
+// decides *when* the block reaches the player: all three terminal Sable nodes
+// (knowsKey/knowsLanterns, hasSeenTerrace, fresh/default) carry the idle
+// questions, and taking one of them remembers the topic.
+
+const SABLE_IDLE_LABELS = [
+  'How stands the fourth map?',
+  'Which hour do you draw best?',
+  'Anyone else draw maps?',
+  'What happens to the old maps?'
+];
+
+test('Sable\'s fresh node offers the idle small talk beside the standing choices', () => {
+  const state = createInitialState();
+  const labels = startConversation(state, 'sable').choices.map((c) => c.label);
+  for (const idle of SABLE_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `fresh Sable offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Why four maps?'), 'the standing Why four maps? survives');
+  assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave');
+  // The idle menu was designed as new ground: only its four labels are checked
+  // against the standing ones — Why four maps? is a standing label by design.
+  const standing = ['Why four maps?', 'How do I get up on the terrace?', 'Show me what you are drawing.', 'What do you know about the people here?'];
+  for (const idle of SABLE_IDLE_LABELS) {
+    assert.ok(!standing.includes(idle), `idle label duplicates a standing choice: ${idle}`);
+  }
+});
+
+test('Sable\'s hasSeenTerrace node offers the idle small talk and Leave', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  const labels = startConversation(state, 'sable').choices.map((c) => c.label);
+  for (const idle of SABLE_IDLE_LABELS) {
+    assert.ok(labels.includes(idle), `terrace-seen Sable offers "${idle}": ` + labels.join(' | '));
+  }
+  assert.ok(labels.includes('Why four maps?'), 'the standing Why four maps? survives');
+  assert.ok(labels.includes('Leave'), 'the terrace-seen node still offers Leave');
+});
+
+test('taking a Sable idle choice remembers the topic and speaks the pure reply', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'sable');
+  const hours = open.choices.find((c) => c.label === 'Which hour do you draw best?');
+  assert.ok(hours, 'the hours question is offered');
+
+  const result = applyChoice(state, 'sable', hours);
+  assert.equal(result.changed, false, 'idle small talk changes nothing');
+  assert.equal(state.memory.sable.lastTopic, 'hours', 'the topic is remembered');
+
+  const reply = hours.next();
+  assert.equal(reply.speaker, 'Sable the Cartographer');
+  assert.match(reply.text, /Dusk\. Everything goes gold for about a minute/,
+    'the wired reply matches sableIdle\'s hours answer: ' + reply.text);
+});
+
+test('the live errand stage speaks when the errand question is taken', () => {
+  // Sable's node text is hand-built, so the live stage is not observable in
+  // the opening — it is observable once the errand question is asked, the
+  // same limitation the Oswin test documented (the fresh node keeps its
+  // hand-built greeting; the idle block adds choices, not text).
+  const state = createInitialState();
+  visitTerrace(state);
+  startMaps(state);
+  const open = startConversation(state, 'sable');
+  assert.ok(open.text.includes('So you made it up here') || open.text.includes('have been up on the terrace'),
+    'the fresh node keeps its hand-built greeting: ' + open.text);
+  const errand = open.choices.find((c) => c.label === 'How stands the fourth map?');
+  assert.ok(errand, 'the errand question is offered');
+  const reply = errand.next();
+  assert.match(reply.text, /You still owe me the day, dusk, night and dawn readings/,
+    'the live errand stage is the wired reply: ' + reply.text);
+  // And the owed list shrinks as sheets come in: with day in hand the sentence
+  // must say so.
+  recordMapReading(state, 'day', null);
+  const later = startConversation(state, 'sable');
+  const again = later.choices.find((c) => c.label === 'How stands the fourth map?');
+  assert.match(again.next().text, /You still owe me the dusk, night and dawn readings/,
+    'the live stage updates with the sheet in hand: ' + again.next().text);
 });

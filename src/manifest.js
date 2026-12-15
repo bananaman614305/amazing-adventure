@@ -21,6 +21,10 @@ export const REQUIRED_FILES = [
   // The four plaza lamp posts and what a trimmed wick does to their glow, pure
   // so world.js builds the posts and main.js derives the night from one list.
   'src/lamps.js',
+  // The wick round's time window: the open phases, the predicate and the one
+  // shared phrase the dialogue, journal, objective, terrace and epilogue quote,
+  // so the guard and the prose cannot drift apart again.
+  'src/wickwindow.js',
   'src/terrain.js',
   'src/terrace.js',
   // Sable's four-reading terrace errand: the dawn rule, the per-reading flags
@@ -57,6 +61,15 @@ export const REQUIRED_FILES = [
   'src/wrenidle.js',
   // Pip's idle small talk, mirroring the Wren block (round 189).
   'src/pipidle.js',
+  // Halden's idle small talk, mirroring the Wren/Pip block (round 200).
+  'src/haldenidle.js',
+  // Mara's idle small talk, the plaza's own keeper (round 201).
+  'src/maraidle.js',
+  // Oswin's idle small talk, the trader every errand runs through (round 202).
+  'src/oswinidle.js',
+  // Sable's idle small talk, the last cast member to get one, and the one whose
+  // four-stage terrace errand makes a guessed line likeliest to lie (round 203).
+  'src/sableidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',
@@ -93,6 +106,10 @@ export const REQUIRED_FILES = [
   'src/compass.js',
   'src/pathfind.js',
   'src/guidedsteer.js',
+  // The guard for the per-frame world update: a frame a conversation or the
+  // pause sheet owns renders but does not advance the clock, sky, NPCs or
+  // adaptive controllers (round 199).
+  'src/loopfreeze.js',
   'src/factions.js',
   'src/ambient.js',
   'src/daynight.js',

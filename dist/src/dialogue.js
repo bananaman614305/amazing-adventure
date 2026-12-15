@@ -66,10 +66,18 @@ import { JOBS, work } from './repair.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, vouchGain, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { standingLabel } from './choicelabel.js';
+// The wick round's window phrase has one owner (round 196): the offer, the
+// reminder and the not-yet line all quote it, so none of them can promise a
+// narrower hour than trimWicks enforces.
+import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { wrenIdle } from './wrenidle.js';
 import { pipIdle } from './pipidle.js';
+import { haldenIdle } from './haldenidle.js';
+import { maraIdle } from './maraidle.js';
+import { oswinIdle } from './oswinidle.js';
+import { sableIdle } from './sableidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -321,6 +329,10 @@ const mara = {
             do: () => reissueArrearsMark(state),
             next: () => node('Mara the Keeper', 'She presses it into your hand and closes her fingers around it. “North. Past the gate.”')
           }] : []),
+          // The idle block lives on every terminal node, not only the done
+          // branch: this node is where a player who has just handed over the
+          // pouch sits while walking a mark back north, and it had no small talk.
+          ...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'),
           end('Leave')
         ]
       );
@@ -363,13 +375,13 @@ const mara = {
         choices.unshift({
           label: 'Anything else need doing?',
           do: () => startWicks(state),
-          next: () => node('Mara the Keeper', '“The plaza lanterns want trimming at dusk. Walk the wick round, check every flame, and come back to me. Two coins, and the Keepers remember.”')
+          next: () => node('Mara the Keeper', `“The plaza lanterns want trimming ${WICK_WINDOW_PHRASE}. Walk the wick round, check every flame, and come back to me. Two coins, and the Keepers remember.”`)
         });
       }
       if (wicks === 'started') {
         choices.unshift({
           label: 'About the wick round.',
-          next: () => node('Mara the Keeper', 'Trim them at dusk, when the lanterns are lit. Come back when you have checked every one.')
+          next: () => node('Mara the Keeper', `Trim them ${WICK_WINDOW_PHRASE}, when the lanterns are lit. Come back when you have checked every one.`)
         });
       }
       if (wicks === 'trimmed') {
@@ -378,9 +390,10 @@ const mara = {
           do: () => finishWicks(state),
           next: () => node('Mara the Keeper', questStatus(state, 'wicks') === 'done'
             ? '“Good. The square burns steady, and I will not have to check it twice.”'
-            : '“Not yet. Trim the lanterns at dusk first.”')
+            : `“Not yet. Trim the lanterns ${WICK_WINDOW_PHRASE} first.”`)
         });
       }
+      choices.push(...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'));
       choices.push(end('Leave'));
       return node('Mara the Keeper', 'The north lantern burns steady now. You did that.', choices);
     }
@@ -396,11 +409,15 @@ const mara = {
       );
     }
 
+    // The idle block owns the opening on the fresh node the way Pip's does: its
+    // text reads live state and the remembered topic, and the standing greeting
+    // is appended here because factions are not the pure module's business. The
+    // errand hook and the fixed "Who are you?" answer stay above it, and Leave
+    // stays below.
+    const idle = maraIdle(state, idleRng(state, 'mara'));
     return node(
       'Mara the Keeper',
-      mem.talks > 0
-        ? `Back again. The lanterns still need oil, if you are offering.${standingGreeting(state, 'mara')}`
-        : `You came on foot? Nobody walks the north road this late.${standingGreeting(state, 'mara')}`,
+      `${idle.node.text}${standingGreeting(state, 'mara')}`,
       [
         {
           label: 'The lanterns look low. What is wrong?',
@@ -411,6 +428,7 @@ const mara = {
           ])
         },
         { label: 'Who are you?', next: () => node('Mara the Keeper', 'Mara. Keeper of this plaza: the lanterns, the fountain, and the peace between them.') },
+        ...idleChoices(idle, 'Mara the Keeper'),
         end('Leave')
       ]
     );
@@ -530,6 +548,7 @@ const oswin = {
         ...markerChoice(state),
         ...favourChoice(state),
         ...debtChoices(state),
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true),
         end('Leave')
       ]);
     }
@@ -549,21 +568,27 @@ const oswin = {
     }
 
     if (status === 'done') {
+      const choices = [
+        ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
+        { label: 'What do you sell?', next: () => oswinSellNode(state) },
+        ...markerChoice(state),
+        ...favourChoice(state),
+        ...(nightLightUnlocked(state)
+          ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
+          : [])
+      ];
+      // The idle small-talk block lives here too, not only on the default node:
+      // the lantern quest is most players' first Oswin errand, and after it is
+      // done this branch is the one they keep returning to, so the block would
+      // otherwise be offered only to a player who has never helped him.
+      choices.push(...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true));
+      choices.push(end('Leave'));
       return node(
         'Oswin the Trader',
         state.perks.oswin_debt
           ? 'There you are. My ledger still has your name in it. One favour, whenever I ask.'
           : 'Paid in full. Mara’s lanterns and my purse both thank you.',
-        [
-          ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
-          { label: 'What do you sell?', next: () => oswinSellNode(state) },
-          ...markerChoice(state),
-          ...favourChoice(state),
-          ...(nightLightUnlocked(state)
-            ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
-            : []),
-          end('Leave')
-        ]
+        choices
       );
     }
 
@@ -578,6 +603,12 @@ const oswin = {
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
         ...favourChoice(state),
+        // The idle small-talk block: the same live-fact-ordered opening the unit
+        // tests pin, with the four topic choices Oswin will remember. The
+        // greeting stays hand-built here, like Halden's and Pip's: the opening
+        // of Oswin's talk is pinned behaviour, and the block only needs to be
+        // offered, not to own the first word.
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true),
         end('Leave')
       ]
     );
@@ -705,6 +736,11 @@ const halden = {
             : '“Not yet. Walk it first.”')
         });
       }
+      // The idle small-talk block lives here too, not only on the default node:
+      // returning the key is the first thing most players do, and after that
+      // this branch is the only one they ever reach, so leaving the block out
+      // would have given Halden idle chat for the first five minutes only.
+      choices.push(...idleChoices(haldenIdle(state, idleRng(state, 'halden')), 'Halden the Guard'));
       choices.push(end('Leave'));
       // The gate opens the moment the key is returned, so by the time this
       // branch runs it always stands open; the old 'locked proper again' line
@@ -734,6 +770,9 @@ const halden = {
           ])
         },
         { label: 'Tell me about the plaza.', next: () => node('Halden the Guard', 'Walls are for keeping the weather out. Mostly. The rest they keep out too.') },
+        // The idle small-talk block: the same live-fact-ordered opening the unit
+        // tests pin, with the four topic choices Halden will remember.
+        ...idleChoices(haldenIdle(state, idleRng(state, 'halden')), 'Halden the Guard'),
         end('Leave')
       ]
     );
@@ -935,6 +974,7 @@ const sable = {
         [
           ...reactionChoices,
           ...mapChoices,
+          ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
@@ -953,6 +993,7 @@ const sable = {
         [
           ...reactionChoices,
           ...mapChoices,
+          ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
           {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
@@ -974,6 +1015,7 @@ const sable = {
         : `Mind the ink. This is the fourth map of this plaza I have drawn, and the only one that is right.${standingGreeting(state, 'sable')}`,
       [
         ...mapChoices,
+        ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
         {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),
@@ -1050,7 +1092,9 @@ const vouchChoice = (state) => (canVouchForYou(state).ok ? [{
 // sequences from the same talk count.
 function idleRng(state, npcId) {
   const talks = Number.isFinite(state?.memory?.[npcId]?.talks) ? state.memory[npcId].talks : 0;
-  const salt = npcId === 'pip' ? 0x85ebca6b : 0x9e3779b9;
+  // Halden's salt keeps his idle block walking a different sequence from Wren's
+  // and Pip's, so the same talk count gives the guard his own variant order.
+  const salt = npcId === 'pip' ? 0x85ebca6b : npcId === 'halden' ? 0x243f6a88 : npcId === 'mara' ? 0x1b873593 : npcId === 'oswin' ? 0x74c14d9b : npcId === 'sable' ? 0x2545f491 : 0x9e3779b9;
   let a = (salt ^ Math.imul(talks, 2654435761)) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -1061,20 +1105,26 @@ function idleRng(state, npcId) {
   };
 }
 
-// An NPC's idle block (wrenidle.js, pipidle.js) as dialogue choices. Each choice
-// records its memory topic through the ordinary `do` path, so `applyChoice`
-// stays the single `remember` site; the reply is a terminal node, like every
-// other one-line answer, so the dialogue walk cannot loop. The speaker is passed
-// in rather than hardcoded now that two NPCs share the wrapper.
-function idleChoices(idle, speaker) {
-  return idle.node.choices.map((entry) => ({
-    label: entry.label,
-    // A full result shape: applyChoice replaces the result with whatever `do`
-    // returns, so the topic and the no-op outcome travel together and a caller
-    // never has to read through an undefined message.
-    do: () => ({ changed: false, message: '', topic: entry.topic }),
-    next: () => node(speaker, entry.reply)
-  }));
+// An NPC's idle block (wrenidle.js, pipidle.js, haldenidle.js, maraidle.js,
+// oswinidle.js, sableidle.js) as dialogue choices. Each choice records its memory topic
+// through the ordinary `do` path, so `applyChoice` stays the single `remember`
+// site; the reply is a terminal node, like every other one-line answer, so the
+// dialogue walk cannot loop. The speaker is passed in rather than hardcoded now
+// that six NPCs share the wrapper. Oswin's block carries a "What do you sell?"
+// topic that would duplicate the standing sell choice on his nodes, so the
+// wrapper drops that one entry when the caller says the sell node is already
+// on the node; every other NPC has no overlap, and the flag defaults to false.
+function idleChoices(idle, speaker, hasSellNode = false) {
+  return idle.node.choices
+    .filter((entry) => !(hasSellNode && entry.topic === 'goods'))
+    .map((entry) => ({
+      label: entry.label,
+      // A full result shape: applyChoice replaces the result with whatever `do`
+      // returns, so the topic and the no-op outcome travel together and a caller
+      // never has to read through an undefined message.
+      do: () => ({ changed: false, message: '', topic: entry.topic }),
+      next: () => node(speaker, entry.reply)
+    }));
 }
 
 // Wren keeps the toll ledger in the market lane. She is the faction gate: her

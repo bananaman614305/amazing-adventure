@@ -91,7 +91,7 @@ test('the notice board reports faction standing and toll outcomes', () => {
   const state = createInitialState();
   assert.match(noticeText(state, 'neutral'), /Stalls open at dawn/);
   assert.match(noticeText(state, 'hostile'), /escorted/);
-  assert.match(noticeText(state, 'cold'), /gate closes at dusk/);
+  assert.match(noticeText(state, 'cold'), /gate closes at dusk — Halden says/);
   assert.match(noticeText(state, 'trusted'), /friends of the Watch/);
 
   const paid = createInitialState();

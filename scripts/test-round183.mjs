@@ -4,7 +4,7 @@
 // Round 182 proved a quest done survives a save/reload, but the four clauses
 // this round adds are the only pay wording the player sees for the late
 // quests: wicks names its 2 coins and the Keepers' thanks (paid by trimWicks
-// at dusk), tally names its 2 coins (paid by finishTally), arrears pays out
+// at dusk or night), tally names its 2 coins (paid by finishTally), arrears pays out
 // 3 coins on BOTH its branches (pay in full or forgive — both `doneBy` texts
 // name three coins), and lanterns names its 3 coins plus the keeper promise
 // item that enters the pack. The unit suite pins the strings; this script
@@ -16,7 +16,7 @@
 //      182 pattern. The fresh page must read the journal text containing the
 //      clause, name the keeper_promise in the pack, and show the purse at the
 //      post-payment balance.
-//   2. Wicks — Mara's offer through her own dialogue menu, the trim at dusk
+//   2. Wicks — Mara’s offer through her own dialogue menu, the trim at dusk
 //      through `trimWicks` in the page, finishWicks, and the journal text on
 //      the same page.
 //   3. Tally — start, walk and finish through the state module in the page,
@@ -225,7 +225,10 @@ try {
     const { trimWicks } = await import('./src/state.js');
     return trimWicks(a.getState(), 'night');
   });
-  check('trimWicks at night is refused (the round is walked at dusk)',
+  // round 196: the guard accepts night, so the post-trim refusal here is the
+  // already-trimmed flag (state.js:204), not the phase rule the check once
+  // claimed. Renamed so the next reader does not inherit the old reason.
+  check('trimWicks again after the dusk trim is refused (the round is already trimmed tonight)',
     trimmedAtNight.changed === false,
     trimmedAtNight);
   const wicksPaidBefore = await page.evaluate(() => window.amazingAdventure.getState().flags?.wicksPaid === true);

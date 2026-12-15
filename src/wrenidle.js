@@ -20,6 +20,16 @@
 // lanterns are a choice rather than the opening, since a player can ask about them
 // from any state; its reply is the thing that reads the flag.
 //
+// Round 198 split the keeper branch in two for the same truthfulness reason. The
+// promise in the pack proves Mara's plaza word was kept; it does NOT prove the
+// lane was lit, because the lane is lit by a separate errand that sets
+// `laneEverLit`. The round-188 opening said "the lane lanterns are burning
+// steady" to everyone holding the promise, which told a player who had never lit
+// the lane the opposite of the scene. Now the lit bank is used only when
+// `laneEverLit` is set, and a dark-lane player gets a line that mentions the
+// lane without claiming a light that is not there. One rng draw either way, so
+// determinism and the draw order the tests pin are unchanged.
+//
 // If no live fact outranks the generic line, and she remembers the idle topic the
 // player asked about last (memory.wren.lastTopic), she opens on that instead.
 // This is the memory read the survey found missing: every other NPC consults a
@@ -45,10 +55,21 @@
 
 const WREN = 'Wren the Toll Clerk';
 
-// Held promises are visible in the pack, so Wren can see the lane is kept.
-const KEEPER_LINES = [
+// Held promises are visible in the pack, so Wren can see Mara's word is kept —
+// but the promise is from the plaza quest, not the lane errand, so the opener
+// is split by laneEverLit: one bank for a lane she has seen lit, one for a lane
+// still dark. Only the lit bank may claim a burning light.
+const LANE_LIT_KEEPER_LINES = [
   'The lane lanterns are burning steady tonight. I have them in the book beside the tolls — both are promises somebody kept.',
   'Steady light in the lane again. Mara’s word carries further north than she thinks, and I enter it the same as coin.'
+];
+
+// The promise is held but the lane has never been lit: she has entered the
+// promise, not a light. Both lines must avoid burning/steady/lit-again wording,
+// because the scene behind her has none of it.
+const LANE_DARK_KEEPER_LINES = [
+  'Mara’s word is in your pack, and I have entered it beside the tolls. The lane is dark yet — light it, and I will count that too.',
+  'You carry a keeper’s promise. The lane will want lighting before the book is square, but a promise is a promise, and I have written it down.'
 ];
 
 // Oswin’s debt lives in perks, not the pack; Wren hears about it from the lane.
@@ -183,7 +204,10 @@ export function wrenIdle(state, rng) {
     // line, ignore the rng, and report changed: false so nothing is remembered.
     opening = DEFAULT_LINES[0];
   } else if (holdsItem(state, 'keeper_promise')) {
-    opening = pick(KEEPER_LINES, rng);
+    // The promise only proves the plaza word; the lane is lit by its own
+    // errand, so the opener bank follows the laneEverLit flag.
+    const bank = flagOn(state, 'laneEverLit') ? LANE_LIT_KEEPER_LINES : LANE_DARK_KEEPER_LINES;
+    opening = pick(bank, rng);
     liveTopic = 'lane_lanterns';
   } else if (holdsPerk(state, 'oswin_debt')) {
     opening = pick(DEBT_LINES, rng);

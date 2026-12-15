@@ -1,0 +1,328 @@
+// Mara's idle small-talk block. Pure, so no browser needed: the node is data
+// and every branch is reachable from a plain state object.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { maraIdle } from '../src/maraidle.js';
+import { createInitialState } from '../src/state.js';
+
+/**
+ * The same seeded PRNG the rest of the repo uses. Copied rather than imported so
+ * the test pins the exact draw order the module consumes: two fresh generators
+ * with the same seed must give the module the same sequence.
+ */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const rng = () => mulberry32(0x51ed);
+const low = () => 0.1;
+const high = () => 0.9;
+const first = () => 0;
+const middle = () => 0.5;
+
+/** A normal save with no idle-relevant facts set. */
+const fresh = () => createInitialState();
+
+/** The first choice with a given topic, so tests read one reply by name. */
+const choiceFor = (result, topic) => result.node.choices.find((c) => c.topic === topic);
+
+const EXPECTED_LABELS = ['The lanterns', 'The arrears', 'The wicks', 'The fountain'];
+const EXPECTED_TOPICS = ['lanterns', 'arrears', 'wicks', 'fountain'];
+
+test('the node has Mara’s name, real text and exactly four labelled choices', () => {
+  const { node, changed } = maraIdle(fresh(), rng());
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Mara the Keeper');
+  assert.equal(typeof node.text, 'string');
+  assert.ok(node.text.length > 10);
+  assert.ok(Array.isArray(node.choices));
+  assert.equal(node.choices.length, 4);
+  for (const choice of node.choices) {
+    assert.equal(typeof choice.label, 'string');
+    assert.ok(choice.label.length > 0);
+    assert.equal(typeof choice.reply, 'string');
+    assert.ok(choice.reply.length > 0);
+  }
+});
+
+test('the four choices ship the exact labels and topics in order', () => {
+  const { node } = maraIdle(fresh(), rng());
+  assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
+  assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
+});
+
+test('totality: a null or non-object state yields a node and changed false', () => {
+  for (const state of [null, undefined, 0, 'mara', []]) {
+    const result = maraIdle(state, null);
+    assert.equal(result.changed, false, `state ${String(state)} is not an exchange`);
+    assert.equal(result.node.speaker, 'Mara the Keeper');
+    assert.ok(result.node.text.length > 0);
+    assert.equal(result.node.choices.length, 4);
+  }
+});
+
+test('totality: an empty object is still a usable exchange', () => {
+  const { node, changed } = maraIdle({}, null);
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Mara the Keeper');
+});
+
+test('totality: a malformed quest table reads as no live facts', () => {
+  const state = createInitialState();
+  state.quests = null;
+  state.memory = null;
+  state.outcomes = null;
+  const { node, changed } = maraIdle(state, rng());
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Mara the Keeper');
+  assert.equal(node.choices.length, 4);
+  for (const choice of node.choices) assert.equal(typeof choice.reply, 'string');
+});
+
+test('totality: hostile getters never throw out of the module', () => {
+  const hostile = {
+    get quests() { throw new Error('quests'); },
+    get inventory() { throw new Error('inventory'); },
+    get memory() { throw new Error('memory'); },
+    get outcomes() { throw new Error('outcomes'); }
+  };
+  const result = maraIdle(hostile, rng());
+  assert.equal(result.changed, true);
+  assert.equal(result.node.speaker, 'Mara the Keeper');
+  assert.equal(result.node.choices.length, 4);
+});
+
+test('a null rng is not an error and picks the middle variant', () => {
+  const { node } = maraIdle(fresh(), null);
+  assert.equal(node.text, maraIdle(fresh(), middle).node.text);
+  assert.equal(node.text, 'The fountain, the lanterns, and the peace between them. That is the whole of my work.');
+});
+
+test('a throwing rng is caught and treated as the middle variant', () => {
+  const boom = () => { throw new Error('boom'); };
+  const { node } = maraIdle(fresh(), boom);
+  assert.equal(node.text, maraIdle(fresh(), middle).node.text);
+});
+
+test('a non-finite rng draw is caught and treated as the middle variant', () => {
+  const { node } = maraIdle(fresh(), () => NaN);
+  assert.equal(node.text, maraIdle(fresh(), middle).node.text);
+});
+
+test('determinism: two calls with the same seed give byte-equal nodes', () => {
+  const a = maraIdle(fresh(), rng());
+  const b = maraIdle(fresh(), rng());
+  assert.equal(JSON.stringify(a.node), JSON.stringify(b.node));
+});
+
+test('both variants are reachable and differ on the generic line', () => {
+  const generic = maraIdle(fresh(), low).node.text;
+  const other = maraIdle(fresh(), high).node.text;
+  assert.notEqual(generic, other);
+  assert.ok(generic.length > 10 && other.length > 10);
+});
+
+test('the generic line never claims the promise, the arrears or the lit lanterns', () => {
+  const { node } = maraIdle(fresh(), rng());
+  assert.doesNotMatch(node.text, /promise|arrears|burns steady|lit/i);
+});
+
+test('a talked-to player gets the back-again line, not the fresh greeting', () => {
+  const state = createInitialState();
+  state.memory.mara = { talks: 2 };
+  const { node } = maraIdle(state, rng());
+  assert.doesNotMatch(node.text, /came on foot/);
+  assert.match(node.text, /Back again|north road more than most/);
+});
+
+test('the promise in the pack is the live fact Mara notices first', () => {
+  const state = createInitialState();
+  state.inventory.push('keeper_promise');
+  const { node } = maraIdle(state, rng());
+  assert.match(node.text, /promise|word/i);
+});
+
+test('a spent promise is not described as held', () => {
+  // Round 187's rule: a token already called in is gone from the pack and must
+  // not be remarked on as if the player still carried it.
+  const state = createInitialState();
+  state.quests.lanterns = 'done';
+  const { node } = maraIdle(state, rng());
+  assert.doesNotMatch(node.text, /still carry my word|promise in your pack/i);
+});
+
+test('the promise outranks the settled arrears and the lit lanterns', () => {
+  const state = createInitialState();
+  state.quests.lanterns = 'done';
+  state.quests.arrears = 'done';
+  state.outcomes.arrears = 'pay';
+  state.inventory.push('keeper_promise');
+  const { node } = maraIdle(state, rng());
+  assert.match(node.text, /promise|word/i);
+});
+
+test('the paid arrears opening names the balance, never a write-off', () => {
+  const state = createInitialState();
+  state.quests.lanterns = 'done';
+  state.quests.arrears = 'done';
+  state.outcomes.arrears = 'pay';
+  const a = maraIdle(state, low).node.text;
+  const b = maraIdle(state, high).node.text;
+  for (const text of [a, b]) {
+    assert.match(text, /paid|balance|square/i);
+    assert.doesNotMatch(text, /forgiven|wrote .*off/i);
+  }
+});
+
+test('the forgiven arrears opening names the write-off, never a payment', () => {
+  const state = createInitialState();
+  state.quests.lanterns = 'done';
+  state.quests.arrears = 'done';
+  state.outcomes.arrears = 'forgive';
+  for (const text of [maraIdle(state, low).node.text, maraIdle(state, high).node.text]) {
+    assert.match(text, /forgiven|wrote .*off|Forgiven/i);
+    assert.doesNotMatch(text, /paid its arrears|books balance/i);
+  }
+});
+
+test('a settled arrears row with no recorded branch claims neither paid nor forgiven', () => {
+  // finishArrears collapses the quest row to 'done'; only outcomes.arrears
+  // records the branch. A hand-edited or older save without one must not be
+  // described as paid.
+  const state = createInitialState();
+  state.quests.lanterns = 'done';
+  state.quests.arrears = 'done';
+  const { node } = maraIdle(state, rng());
+  assert.doesNotMatch(node.text, /paid its arrears|Forgiven|wrote .* off/i);
+  assert.match(node.text, /settled/i);
+});
+
+test('the lit-lanterns opening fires once the lantern quest is done', () => {
+  const state = createInitialState();
+  state.quests.lanterns = 'done';
+  for (const text of [maraIdle(state, low).node.text, maraIdle(state, high).node.text]) {
+    assert.match(text, /steady|lit/i);
+  }
+});
+
+test('the lit-lanterns opening never fires while the quest is still open', () => {
+  for (const status of ['none', 'started', 'oil_bought']) {
+    const state = createInitialState();
+    state.quests.lanterns = status;
+    const { node } = maraIdle(state, rng());
+    assert.doesNotMatch(node.text, /burns steady|plaza is lit/i, `status ${status}`);
+  }
+});
+
+test('the recall opens when nothing live is set and Mara remembers', () => {
+  const state = createInitialState();
+  state.memory.mara = { lastTopic: 'wicks' };
+  const { node } = maraIdle(state, rng());
+  assert.match(node.text, /You asked about the wicks last time/);
+});
+
+test('the recall names the remembered subject for each topic', () => {
+  for (const [topic, label] of [['lanterns', 'the lanterns'], ['arrears', 'the arrears'], ['fountain', 'the fountain']]) {
+    const state = createInitialState();
+    state.memory.mara = { lastTopic: topic };
+    const { node } = maraIdle(state, rng());
+    assert.match(node.text, new RegExp(`You asked about ${label} last time`));
+  }
+});
+
+test('a live fact outranks a remembered topic', () => {
+  const state = createInitialState();
+  state.quests.lanterns = 'done';
+  state.memory.mara = { lastTopic: 'fountain' };
+  const { node } = maraIdle(state, rng());
+  assert.doesNotMatch(node.text, /You asked about/);
+});
+
+test('an inherited lastTopic key is not a remembered topic', () => {
+  for (const topic of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    const state = createInitialState();
+    state.memory.mara = { lastTopic: topic };
+    const { node } = maraIdle(state, rng());
+    assert.doesNotMatch(node.text, /You asked about/);
+    assert.doesNotMatch(node.text, /\[native code\]/);
+  }
+});
+
+test('the lantern reply reads the lantern quest', () => {
+  const gutter = createInitialState();
+  assert.match(choiceFor(maraIdle(gutter, rng()), 'lanterns').reply, /north one|oil/i);
+
+  const oil = createInitialState();
+  oil.quests.lanterns = 'oil_bought';
+  assert.match(choiceFor(maraIdle(oil, rng()), 'lanterns').reply, /oil/i);
+
+  const lit = createInitialState();
+  lit.quests.lanterns = 'done';
+  assert.match(choiceFor(maraIdle(lit, rng()), 'lanterns').reply, /steady|trimmed/i);
+});
+
+test('the arrears reply reads the quest row and the recorded branch', () => {
+  const started = createInitialState();
+  started.quests.arrears = 'started';
+  assert.match(choiceFor(maraIdle(started, rng()), 'arrears').reply, /lane’s money|pouch/i);
+
+  const delivered = createInitialState();
+  delivered.quests.arrears = 'delivered';
+  assert.match(choiceFor(maraIdle(delivered, rng()), 'arrears').reply, /Wren|mark/i);
+
+  const paid = createInitialState();
+  paid.quests.arrears = 'done';
+  paid.outcomes.arrears = 'pay';
+  assert.match(choiceFor(maraIdle(paid, rng()), 'arrears').reply, /paid|balance|square/i);
+
+  const forgiven = createInitialState();
+  forgiven.quests.arrears = 'done';
+  forgiven.outcomes.arrears = 'forgive';
+  assert.match(choiceFor(maraIdle(forgiven, rng()), 'arrears').reply, /wrote|forgive|written/i);
+
+  const unknown = createInitialState();
+  unknown.quests.arrears = 'done';
+  assert.match(choiceFor(maraIdle(unknown, rng()), 'arrears').reply, /settled/i);
+  assert.doesNotMatch(choiceFor(maraIdle(unknown, rng()), 'arrears').reply, /paid|forgave/i);
+});
+
+test('the wicks reply reads every step of the wick quest', () => {
+  const cases = [
+    ['none', /Twenty years|myself/],
+    ['started', /Walk the wicks/],
+    ['trimmed', /walked them|logged/],
+    ['done', /logged|paid|steady/]
+  ];
+  for (const [status, pattern] of cases) {
+    const state = createInitialState();
+    state.quests.wicks = status;
+    assert.match(choiceFor(maraIdle(state, rng()), 'wicks').reply, pattern, `status ${status}`);
+  }
+});
+
+test('the fountain reply is fixed and reads no quest', () => {
+  const freshReply = choiceFor(maraIdle(fresh(), rng()), 'fountain').reply;
+  assert.equal(freshReply, 'The fountain was here before the lanterns, and the lanterns before me. I keep the peace between them.');
+
+  const done = createInitialState();
+  done.quests.lanterns = 'done';
+  done.quests.wicks = 'done';
+  assert.equal(choiceFor(maraIdle(done, rng()), 'fountain').reply, freshReply);
+});
+
+test('the promise line is only used while the promise is in the pack', () => {
+  const state = createInitialState();
+  state.inventory.push('keeper_promise');
+  const reply = choiceFor(maraIdle(state, rng()), 'lanterns').reply;
+  // The lantern answer still reads the lantern quest, not the promise: only the
+  // opening reacts to the token, so the choice text stays truthful.
+  assert.match(reply, /steady|oil|north one/i);
+});

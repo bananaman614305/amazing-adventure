@@ -1,0 +1,284 @@
+// Oswin the Trader's idle small talk, kept as pure data.
+//
+// Why this exists: rounds 188, 189, 200 and 201 gave Wren, Pip, Halden and
+// Mara the idle small-talk blocks the rest of the cast already had, and the
+// round-201 survey found Oswin the one cast member still without one. He is
+// the trader the player deals with most (the oil, the night round, the
+// marker, the favour all run through his stall), so his idle node is also the
+// one that would most often lie about the world if it guessed. This module
+// gives him the block in the one place it can be tested without a browser. It
+// knows Oswin's lines and nothing else: no Three.js, no DOM, no clock, no
+// Math.random, and no imports. `dialogue.js` decides when to offer the node,
+// and `applyChoice` remains the only code that writes NPC memory -- this
+// module only labels each choice with the topic that should be remembered.
+//
+// Two decisions are load-bearing.
+//
+// The opening line reads live state first, then a remembered topic, in the
+// round-188 order: the debt Oswin is owed outranks the favour he owes, which
+// outranks the lane's lamps, which outranks anything Oswin remembers. Round
+// 187 made the game stop claiming spent rewards were still held, and idle
+// chatter obeys the same rule here: a debt is only remarked on while
+// state.perks.oswin_debt is actually set (the spend action clears it, so a
+// settled debt is never described as owed), and a favour only while
+// oswin_favour is set. The perks check is re-derived defensively -- both
+// reads behind their own try/catch -- rather than importing hasPerk, because
+// the module stays import-free so it can be imported back into dialogue.js
+// with no cycle to untangle. The lantern and lane facts read the quest rows
+// and flags the same way the rest of the cast does: a lit lane is claimed
+// only while nightLightUnlocked would open the stall to it, which is the
+// same gate the night-order offer uses, so the idle line and the offer never
+// disagree about whether Oswin has work. The "what do you sell" reply reads
+// the rope in the pack, so a bought coil is remarked on only while carried.
+// A reply always matches the state the world is actually in, never the state
+// Oswin might wish for.
+//
+// The recall line is the one place Oswin reads memory
+// (memory.oswin.lastTopic), the memory read the round-188 survey found
+// missing elsewhere. Unlike Halden's, which suppresses the gate memory, his
+// template reads every remembered subject alike -- "You asked about X the
+// other day." -- with X from the topic-label map, and the one subject whose
+// live state outranks a memory (the debt) falls through to its live line
+// instead of being said twice in one breath. The goods subject is the one
+// gap: every Oswin node already carries a standing "What do you sell?"
+// choice, and the wiring drops the idle block's duplicate, so the goods
+// topic is never remembered and its recall line never fires. That is the
+// price of not offering the same question twice on one node.
+//
+// Everything is total. Dialogue runs on the frame the player clicks, so a
+// hand-edited save with a malformed quest table, a missing perks object or a
+// null state must still produce a node rather than throw and wedge the
+// conversation. Every field is read defensively, every read sits behind a
+// try/catch, and every guard falls back to a plain, deterministic line. A
+// null rng is not an error either: it just picks the first variant, so a
+// caller without a seed still gets a stable answer.
+//
+// The node is plain data, not a closure tree. The local `node(...)` helper in
+// dialogue.js is not exported, and embedding per-choice `do`/`next` functions
+// would make two identical runs compare unequal (separately created functions
+// are never `deepEqual`), which is exactly the determinism the tests pin. So
+// the node carries `{ speaker, text, choices }` where each choice is
+// `{ label, topic, reply }`, and dialogue.js wraps those into dialogue
+// choices with its idleChoices helper when the idle block is wired in. Like
+// the round-188 modules, the function returns `{ changed, node }`:
+// `changed` says whether this is a real exchange (a usable state object)
+// rather than the hostile-input fallback, so the caller knows whether the
+// node is worth remembering.
+
+const OSWIN = 'Oswin the Trader';
+
+// The debt Oswin is owed is the strongest thing he could notice: it is money
+// on his ledger, and he never forgets a column. Only while the perk is set --
+// settleDebtChoice clears it, so a paid debt is never described as owed.
+const DEBT_LINES = [
+  'My ledger still has your name in it. Four coins, or the promise stands. You know how I like a settled column.',
+  'You owe me a promise and I have not forgotten it. Four coins and the column closes, or I will find a use for you instead.'
+];
+
+// The favour Oswin owes is the second-strongest: he does not like owing, and
+// he likes less the player who reminds him. Only while the perk is set --
+// redeemOswinFavour clears it.
+const FAVOUR_LINES = [
+  'I owe you a favour and I intend to pay it the day I can make it cost you least.',
+  'The ledger says I owe you. I am waiting for the moment it costs me nothing to settle.'
+];
+
+// The lane's lamps are Oswin's business twice over: he sells the oil and he
+// pays for the walk. A lane that has been lit once is a fact he keeps (the
+// laneEverLit flag), and a lane lit right now is the one the night-order
+// gate opens on -- the same condition nightLightUnlocked tests, so the idle
+// line and the offer never disagree.
+const LANE_LINES = [
+  'A lit lane is a trading lane. I make coin off every lamp you keep burning.',
+  'You walk the round and the lane pays me. That is the best trade in the plaza.'
+];
+
+// The generic trader line, for a player Oswin has nothing live to remark on.
+const GENERIC_LINES = [
+  'Everything worth having is worth haggling for. You know my prices.',
+  'The stall is open. Bring me a problem and I will sell you the solution twice over.'
+];
+
+// Topic key to the wording Oswin uses for the subject. The recall line reads
+// its X from this map so the four remembered subjects read alike, and the
+// choice topics are the same four keys so a remembered topic always matches a
+// choice the player could have picked.
+const TOPIC_LABELS = {
+  debt: 'the debt',
+  favour: 'the favour',
+  lane: 'the lane',
+  goods: 'the goods'
+};
+
+const DEBT_OPEN_REPLY = 'Four coins, or the promise. I am in no hurry -- but the Watch is not the only one who keeps a ledger.';
+const DEBT_SETTLED_REPLY = 'Settled. The column closes and I will not mention it again.';
+const FAVOUR_OPEN_REPLY = 'I owe you one, and I pay my debts. Name the price and we will see if the Market lets me afford it.';
+const FAVOUR_SPENT_REPLY = 'Spent. You got your price out of me; do not expect a second one.';
+const LANE_LIT_REPLY = 'Lit tonight and counting every flame. A dark lane is a short book, and I keep both.';
+const LANE_DARK_REPLY = 'Dark, so far. Light it and I will have work for you -- a lit lane is a trading lane.';
+const GOODS_ROPE_REPLY = 'Rope, oil, and the odd thing worth more than it looks. The rope coil is the honest one: it holds, and it does not argue.';
+const GOODS_EMPTY_REPLY = 'Rope, oil, and the odd thing worth more than it looks. Nothing you need tonight, I think.';
+
+/** True for a plain object, rejecting null and arrays (both `typeof object`). */
+function isObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Whether a perk is set truthy, read behind a try/catch so a hostile perks table reads as unset. */
+function hasPerk(state, perkId) {
+  try {
+    return isObject(state) && isObject(state.perks) && Boolean(state.perks[perkId]);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the lane is lit, the same condition the night-order gate tests, so the idle line and the offer never disagree. */
+function laneIsLit(state) {
+  try {
+    if (!isObject(state)) return false;
+    const flags = state.flags;
+    return isObject(flags) && Boolean(flags.laneEverLit || flags.laneLanternsLit);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the pack holds the rope coil, reading the pack defensively. */
+function hasRope(state) {
+  try {
+    if (isObject(state) && Array.isArray(state.inventory) && state.inventory.includes('rope')) return true;
+  } catch {
+    // A hostile inventory table is just a pack without the rope.
+  }
+  try {
+    if (isObject(state) && Array.isArray(state.items) && state.items.includes('rope')) return true;
+  } catch {
+    // Same.
+  }
+  try {
+    if (isObject(state) && Array.isArray(state.pack) && state.pack.includes('rope')) return true;
+  } catch {
+    // Same.
+  }
+  return false;
+}
+
+/**
+ * The idle topic Oswin remembers from last time, or null. Read through guards
+ * so a malformed memory table on a hand-edited save simply reads as "nothing
+ * remembered" rather than throwing inside the frame the player clicked.
+ */
+function lastIdleTopic(state) {
+  try {
+    if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.oswin)) return null;
+    const topic = state.memory.oswin.lastTopic;
+    // `topic in TOPIC_LABELS` would also accept inherited keys ('constructor',
+    // 'toString', '__proto__'), and then the recall template would read an
+    // undefined X -- a save with a hand-edited lastTopic could hand the
+    // dialogue a non-string. Only an own key is a real remembered topic.
+    return typeof topic === 'string' && Object.hasOwn(TOPIC_LABELS, topic) ? topic : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A single random draw in [0, 1) from the caller's seeded rng. A missing or
+ * throwing rng yields 0, which is deterministic, never out of range, and picks
+ * the first variant -- exactly the fallback a caller without a seed should see.
+ * A non-finite draw does the same. The module does not own the generator -- the
+ * caller seeds it -- so this is the only place randomness is touched.
+ */
+function roll(rng) {
+  if (typeof rng !== 'function') return 0;
+  let value;
+  try {
+    value = rng();
+  } catch {
+    return 0;
+  }
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** Picks a bank entry from one draw, clamped so a bad draw cannot index out. */
+function pick(bank, rng) {
+  const index = Math.floor(roll(rng) * bank.length);
+  return bank[Math.min(bank.length - 1, Math.max(0, index))];
+}
+
+/** One idle choice: the memory key and Oswin's answer, as plain data. */
+function choice(label, topic, reply) {
+  return { label, topic, reply };
+}
+
+/** The debt answer, reading whether Oswin is still owed. */
+function debtReply(state) {
+  return hasPerk(state, 'oswin_debt') ? DEBT_OPEN_REPLY : DEBT_SETTLED_REPLY;
+}
+
+/** The favour answer, reading whether Oswin still owes. */
+function favourReply(state) {
+  return hasPerk(state, 'oswin_favour') ? FAVOUR_OPEN_REPLY : FAVOUR_SPENT_REPLY;
+}
+
+/** The lane answer, reading whether the lamps are burning. */
+function laneReply(state) {
+  return laneIsLit(state) ? LANE_LIT_REPLY : LANE_DARK_REPLY;
+}
+
+/** The goods answer, reading whether the rope coil is in the pack. */
+function goodsReply(state) {
+  return hasRope(state) ? GOODS_ROPE_REPLY : GOODS_EMPTY_REPLY;
+}
+
+/**
+ * Builds Oswin's idle node for the current world. Returns `{ changed, node }`:
+ * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
+ * carry a `topic` for `remember`, and `changed` says whether this is a real
+ * exchange (a usable state object) rather than the hostile-input fallback.
+ *
+ * The module never calls `remember`; it only labels what should be remembered.
+ *
+ * The opening rules are ordered and the first match wins: the debt owed
+ * (oswin_debt set), then the favour owed (oswin_favour set), then the lit
+ * lane (laneEverLit or laneLanternsLit), then a remembered topic other than
+ * the debt, then the generic trader line. One rng draw picks the opening
+ * variant, so the draw order the tests pin is fixed.
+ */
+export function oswinIdle(state, rng) {
+  const usable = isObject(state);
+
+  let opening;
+  if (!usable) {
+    // A null or non-object state is not an exchange: fall back to one fixed
+    // line, ignore the rng, and report changed: false so nothing is remembered.
+    opening = GENERIC_LINES[0];
+  } else if (hasPerk(state, 'oswin_debt')) {
+    opening = pick(DEBT_LINES, rng);
+  } else if (hasPerk(state, 'oswin_favour')) {
+    opening = pick(FAVOUR_LINES, rng);
+  } else if (laneIsLit(state)) {
+    opening = pick(LANE_LINES, rng);
+  } else {
+    const recalled = lastIdleTopic(state);
+    opening =
+      recalled && recalled !== 'debt'
+        ? `You asked about ${TOPIC_LABELS[recalled]} the other day.`
+        : pick(GENERIC_LINES, rng);
+  }
+
+  return {
+    changed: usable,
+    node: {
+      speaker: OSWIN,
+      text: opening,
+      choices: [
+        choice('The debt', 'debt', debtReply(state)),
+        choice('The favour', 'favour', favourReply(state)),
+        choice('The lane', 'lane', laneReply(state)),
+        choice('What do you sell?', 'goods', goodsReply(state))
+      ]
+    }
+  };
+}

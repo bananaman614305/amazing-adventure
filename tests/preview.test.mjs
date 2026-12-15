@@ -169,3 +169,43 @@ test('the shipped game fetches nothing from another origin', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the Pages check accepts a site that serves the built preview byte for byte', async () => {
+  // The deployment claim needs a check that can also fail. This drives the same
+  // `verifyPreview` the CLI uses against one temp directory standing in for the site,
+  // with no network: it must pass when the site is the preview and fail, naming the
+  // file, when a single module drifts -- the shape a stale Pages deployment has.
+  const { verifyPreview } = await import('../scripts/check-pages.mjs');
+  const { dir, meta } = make();
+  try {
+    const serve = async (path) => readFileSync(join(dir, path)); // the site IS the preview
+    const same = await verifyPreview({ preview: meta, previewDir: dir, baseUrl: 'test://', fetchFile: serve });
+    assert.equal(same.matches, true, `a byte-identical site matches: ${same.reason}`);
+    assert.equal(same.checked, meta.files.length, 'every file was hashed');
+
+    const stale = await verifyPreview({
+      preview: meta,
+      previewDir: dir,
+      baseUrl: 'test://',
+      fetchFile: async (path) => path === 'src/dialogue.js'
+        ? Buffer.from(`${readFileSync(join(dir, path), 'utf8')}\n// an older module\n`)
+        : serve(path)
+    });
+    assert.equal(stale.matches, false, 'a drifted module fails the check');
+    assert.deepEqual(stale.mismatched.map((m) => m.file), ['src/dialogue.js'], 'the drifted file is named');
+
+    const oldMetadata = await verifyPreview({
+      preview: meta,
+      previewDir: dir,
+      baseUrl: 'test://',
+      fetchFile: async (path) => path === 'preview.json'
+        ? Buffer.from(JSON.stringify({ ...meta, sourceDigest: '0'.repeat(64) }))
+        : serve(path)
+    });
+    assert.equal(oldMetadata.matches, false, 'a stale sourceDigest fails before hashing');
+    assert.match(oldMetadata.reason, /stale/, 'the reason names staleness');
+    assert.equal(oldMetadata.checked, undefined, 'stale metadata short-circuits the file walk');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

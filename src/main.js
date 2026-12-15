@@ -95,6 +95,7 @@ import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
+import { frameMode } from './loopfreeze.js';
 import {
   stickVector, knobOffset, lookDelta, clampPitch, wantsTouchControls,
   interactLabel, STICK_RADIUS
@@ -1650,9 +1651,16 @@ function syncPickups() {
 }
 
 // --- Dusk watch (Pip's quest) --------------------------------------------
+// The favour is dusk-only: the lanterns light once, and that moment is what
+// Pip wants watched. But a night visitor to the wall used to get silence,
+// which reads as "nothing works here". The wall now answers once per night
+// with watchLanterns' truthful refusal (the lanterns are lit; the moment was
+// dusk), then goes quiet again so standing there never spams toasts.
+let nightWallTold = false;
 function checkDuskWatch() {
   const phase = phaseAt(clockSeconds);
-  if (phase.id !== 'dusk') return;
+  if (phase.id !== 'night') nightWallTold = false;
+  if (phase.id !== 'dusk' && phase.id !== 'night') return;
   if (!onTerrace(player.position.x, player.position.z)) return;
   const result = watchLanterns(state, phase.id);
   if (result.changed) {
@@ -1662,6 +1670,13 @@ function checkDuskWatch() {
     announce(result.message);
     refreshHUD();
     autoSave();
+  } else if (phase.id === 'night' && !nightWallTold
+    && questStatus(state, 'cheer') === 'started' && result.message) {
+    // The refusal speaks once, so the player is told why the wall gives
+    // nothing — the same way the lamp and wick rounds speak their refusals.
+    nightWallTold = true;
+    toast(result.message);
+    announce(result.message);
   }
 }
 
@@ -2536,9 +2551,19 @@ const LISTENER_STEP = 0.3;
 
 let lastFrameMs = 16;
 function frame() {
+  // Round 199: a frame no UI state can act on renders but does not advance the
+  // world. While a conversation or the pause sheet owns the frame, the player
+  // is frozen and the camera is held, so the clock, sky, clouds, NPCs, audio
+  // fades and step sounds would all run for nothing — and a paused machine's
+  // frame time must not feed the adaptive controllers, which read it as
+  // hardware speed. The render call below is unconditional so the sheet stays
+  // composited over a stable scene, and the world resumes at the same clock it
+  // paused on the frame the sheet closes.
+  const mode = frameMode(player.frozen, !dialogueEl.hidden, !touchPause.hidden);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
   updateGuidedTravel();
+  if (mode.advance) {
   player.update(dt);
 
   // Footsteps: distance-driven, so pushing into a wall is silent and half-speed
@@ -2761,6 +2786,7 @@ function frame() {
     }
   }
   prevArea = area;
+  } // end the mode.advance world update: frozen frames render, but do not advance
 
   hudTimer += dt;
   if (hudTimer > 0.2) {
@@ -2780,8 +2806,11 @@ function frame() {
 
   // Adapt resolution from the real frame time, not the clamped game delta. The
   // first few frames are dropped by the controller itself so shader compiles do
-  // not count against the machine.
+  // not count against the machine. A frozen frame is skipped entirely: the
+  // machine paused, not the hardware, so its frame time says nothing about
+  // either controller's target.
   lastFrameMs = rawDt * 1000;
+  if (!mode.frozen) {
   if (adaptiveResolution) {
     // If a frame is catastrophically long, shed resolution immediately instead
     // of waiting for the smoothed average to catch up.
@@ -2798,6 +2827,7 @@ function frame() {
   if (adaptiveQuality) {
     const atFloor = resolution.ratio <= MIN_RATIO;
     applyQuality(quality.sample(atFloor ? resolution.smoothed : NaN));
+  }
   }
 
   requestAnimationFrame(frame);

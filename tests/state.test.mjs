@@ -125,7 +125,12 @@ test('cheer: only counts at dusk and only once', () => {
   assert.equal(questStatus(state, 'cheer'), 'none');
   startCheer(state);
   assert.equal(watchLanterns(state, 'day').changed, false);
-  assert.equal(watchLanterns(state, 'night').changed, false);
+  const night = watchLanterns(state, 'night');
+  assert.equal(night.changed, false);
+  // The night refusal must not claim the lanterns are unlit: they burn all
+  // night, so the old wording described the opposite of the scene.
+  assert.doesNotMatch(night.message, /not lit/);
+  assert.match(night.message, /lit already/);
   assert.equal(watchLanterns(state, 'dusk').changed, true);
   assert.equal(questStatus(state, 'cheer'), 'watched');
   assert.equal(watchLanterns(state, 'dusk').changed, false);

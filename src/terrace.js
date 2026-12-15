@@ -11,6 +11,7 @@
 // framing, the quest is the point.
 import { setFlag, questStatus, QUEST_ORDER } from './state.js';
 import { CHORE_ORDER } from './state.js';
+import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 
 export const REACTIONS = {
   // The two opening quests, so a player who has just spoken to Mara or Halden
@@ -22,7 +23,7 @@ export const REACTIONS = {
   nightlight: 'The terrace has the best seat for the lane lamps, but you will still have to walk the post at the far end, past the barrels. The lamp does not carry itself.',
   ledger: 'From up here the lane reads like a ledger: every stall a column, every light a figure. Wren’s book is somewhere down there, and the north end of the lane, past the barrels, is where the numbers stop adding up.',
   toll: 'Look south past the gate. That is the toll house where the Watch sits, and Oswin’s debt is written in the lane’s ledgers. The plaza is bright; the lane is still counting.',
-  wicks: 'The wick round is best done from up here, where you can see all four lantern flames at once. Trim them at dusk and the whole ring will burn steady, and Mara will know it.',
+  wicks: `The wick round is best done from up here, where you can see all four lantern flames at once. Trim them ${WICK_WINDOW_PHRASE} and the whole ring will burn steady, and Mara will know it.`,
   tally: 'The tally is a walk out through the gate and back, past the barrels and into the lane. From up here you can see both ends of that walk before you start it, which is more than Halden gets from his post.',
   maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at day, at dusk and at night, and you will see the lanterns redraw it each time.'
 };

@@ -1,44 +1,43 @@
 ## Current task
 
-**Rounds 193 + 194 are going out as one release from this branch's committed
-head, and round 195 (Mara's promise label) is authored in the mirror clone
-at `grunt/round195-keeperpromise2` (head f6bedc5 + dist rebuild 1831127).**
+**Round 203: Sable's idle small talk — sources, tests and focused check
+committed; the desktop browser suite is running in the background.** New pure
+module `src/sableidle.js` (opening + four-choice menu, four-stage errand
+aware, SHEET_ORDER re-derived and pinned against fourthmap.js), wiring in
+`src/dialogue.js` at all three terminal Sable nodes (salt 0x2545f491), manifest
+entry, `tests/sableidle.test.mjs` 32/32, four Sable wiring tests in
+`tests/dialogue.test.mjs` (61/61), full unit suite 2826/2827 (only the stale
+`dist/` digest failed, before the dist rebuild). Focused browser check
+`scripts/test-round203.mjs`: 13/13, screenshot
+`output/playwright/round203-sable-idle.png`. Sources committed at
+5551094, dist rebuilt and committed at b0b2dba (digest f39fc86e). Next:
+desktop suite result, then the mobile suite, then
+grunt-release verify/prepare/review/advance.
 
-Rounds 193 + 194 give every priced choice one arithmetic owner
-(`src/choicelabel.js`, `lanevouch.vouchGain`) so a label can only quote the
-gain the action really applies, thread the real clock through the refusal
-path, and make the browser harness survive a stalled SwiftShader screenshot.
-Round 194 moves the epilogue's two time claims into
-`src/endingtime.js` and passes the real phase at both build sites. Evidence:
-unit suite green (2670 passing, preview test green after dist rebuild),
-desktop browser suite 463/463, mobile suite 192/192, `scripts/test-round194.mjs`
-7/7, round-193 check 10/10, all in a real headless Chrome. Round 195 adds
-unit tests pinning the Mara's-promise label at Keepers 96 and at the
-ceiling, plus `scripts/test-round195.mjs` 5/5; it closes the last site of
-the family: the label quoted the nominal delta while the action applies the
-clamped gain.
-
-The trusted verification ids at head 21618298cd6b9ecc0d0d21e124a9bbc9248cdd87
-are recorded in `/worker/state/outbox/round193-verifications.txt`
-(tests `d897cb15`, browser `53021242`, mobile `081caaaa`; the
-`1abf1c60`/`5aad2a9a`/`4b07a86f` ids were requeued as superseded). Release
-body: `/worker/state/outbox/round193-release.md`; review:
-`/worker/state/outbox/round193-194-review.md`.
+The two deferred surveys are now done (inline, the subagents died on the
+HTTP 429): the idle modules' live-state gating is correct (each guards
+hostile tables, and suppresses a recalled topic when the same live fact
+outranks it — wren via liveTopic tracking, pip via `recalled !== liveTopic`,
+Oswin/Halden by excluding 'debt'/'gate'); the stale-text survey found one
+STALE item: the touch clause of `travelStartLine` in `src/controlwording.js`
+says "tap Take me again to stop", but the touch travel button has no stop
+branch (main.js:2143-2145 only starts the walk).
 
 ## Next steps
 
-1. **Advance the 193+194 release** `c503557f-16c8-46de-b599-cf042e965c72`
-   (PR #79) and poll `grunt-release status ID` until the host finishes
-   PR + merge + Pages. Report deployed only after the exact Pages build is
-   verified.
-2. **Recover round 191's release** `f1bde81e-4693-4904-9bbc-3837e0e8c0e3`
-   (PR #77, blocked on `stale_evidence`) and **round 192's release**
-   `9cbfda45-fb58-497c-a4c7-688bd2cd6adb` (PR #78, `pull_request`,
-   `release_not_advanced`). Prepare each from its exact head and correct
-   verification ids when the evidence is clean; do not retry round 189.
-3. **Round 195 is committed on `grunt/round195-keeperpromise2`** (mirror,
-   head f6bedc5 + dist rebuild 1831127): unit tests pin the clamped label,
-   `scripts/test-round195.mjs` 5/5, dist rebuilt. Queue its three verifications
-   (tests/browser/mobile) at that exact head and prepare the release once
-   the 193+194 release lands.
-4. Do not report 190/191/192 deployed until the exact Pages build is verified.
+1. **Watch PR #81** (rounds 200–202; round 201 is release 1b961d76 at head
+   5826f7a, round 202 is release 33269686 at head 2bfad6e). When the host
+   reports the PR merged, run `node scripts/check-pages.mjs` against the
+   exact served build before reporting any of them deployed.
+2. **Host-side deployment is still stalled.** gh-pages is at b10bff2a
+   (2026-12-04) while remote main is at 1e304ed; no Pages deployments since.
+   Recorded in /worker/state/outbox/needs-supervision.json.
+3. **Round 196 recovery is queued on the host side**: rebased tip b547d1b
+   (byte-identical tree to verified eff5a3d) with verifications 8e0663b3 /
+   1c5598f3 / 131e8a74; prepare fresh from b547d1b once those verify.
+4. **Round 203 (Sable's idle small talk)**: sources, dist and focused check
+   committed (5551094, b0b2dba, digest f39fc86e); desktop suite running;
+   mobile suite and grunt-release pending.
+5. **Watch PR #81 once the host merges it** (it now carries rounds 200, 201
+   and 202 as ancestors): run `node scripts/check-pages.mjs` against the
+   exact served build before reporting any of them deployed.

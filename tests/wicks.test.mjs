@@ -13,6 +13,7 @@ import {
 import { reputation } from '../src/factions.js';
 import { wicksActive, wicksHint } from '../src/areas.js';
 import { PLAZA_LAMPS, WICKS_SPOT } from '../src/lamps.js';
+import { WICK_WINDOW_PHRASE } from '../src/wickwindow.js';
 
 /** Puts the key quest on the board so questCounts has something to attribute. */
 function startKeyQuest(state) {
@@ -55,18 +56,35 @@ test('the wick round starts once, with a journal promise', () => {
   assert.equal(startWicks(state).changed, false);
 });
 
-test('trimming is a dusk act, not a noon click', () => {
+test('trimming is a lit-window act, not a noon click', () => {
   const state = afterLanterns();
   startWicks(state);
   const noon = trimWicks(state, 'day');
   assert.equal(noon.changed, false);
-  assert.match(noon.message, /at dusk/);
+  // The refusal quotes the one shared phrase, so it cannot re-narrow the window
+  // to dusk alone and tell a night-phase player the round is shut.
+  assert.ok(noon.message.includes(WICK_WINDOW_PHRASE), noon.message);
   assert.equal(questStatus(state, 'wicks'), 'started');
 
   const dusk = trimWicks(state, 'dusk');
   assert.equal(dusk.changed, true);
   assert.equal(questStatus(state, 'wicks'), 'trimmed');
   assert.match(journalEntries(state).find((e) => e.id === 'wicks').text, /trimmed/);
+});
+
+test('the trim is accepted in the night phase too, not only at dusk', () => {
+  // The guard has always accepted dusk OR night (round 60). This test pins the
+  // night half, which the wording used to hide from the player.
+  const state = afterLanterns();
+  startWicks(state);
+  const night = trimWicks(state, 'night');
+  assert.equal(night.changed, true, 'a night-phase trim is a real trim');
+  assert.equal(night.reward, WICKS_REWARD.coins);
+  assert.equal(questStatus(state, 'wicks'), 'trimmed');
+  // And dawn is still not a trim.
+  const second = afterLanterns();
+  startWicks(second);
+  assert.equal(trimWicks(second, 'dawn').changed, false);
 });
 
 test('the trim pays once, and a later night cannot farm the flag', () => {

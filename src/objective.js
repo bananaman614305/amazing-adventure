@@ -18,6 +18,7 @@ import { QUEST_ORDER, CHORE_ORDER } from './state.js';
 // tracker and the use-key answer say "tap Use" on exactly the same devices the
 // keyboard hint says E on.
 import { useAction } from './controlwording.js';
+import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 
 /**
  * The next concrete move for every active quest step, keyed by the step id the
@@ -59,7 +60,9 @@ export const STEP_OBJECTIVES = {
     walked: 'Take Oswin’s word back to his stall in the plaza.'
   },
   wicks: {
-    started: 'Walk the plaza’s wick round at dusk and trim every lantern.',
+    // The one phrase, so the tracker cannot tell a night-phase player the
+    // round has closed when trimWicks still accepts it.
+    started: `Walk the plaza’s wick round ${WICK_WINDOW_PHRASE} and trim every lantern.`,
     trimmed: 'Tell Mara by the fountain that the round is done.'
   },
   tally: {
