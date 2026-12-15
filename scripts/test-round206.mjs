@@ -122,7 +122,7 @@ try {
     await page.evaluate(() => {
       const api = window.amazingAdventure;
       const npc = api.npcs.find((n) => n.id === 'wren');
-      api.player.placeAt(npc.group.position.x, npc.group.position.z + 1.7, 0, -0.05);
+      api.player.placeAt(npc.group.position.x, npc.group.position.z - 0.5, 0, -0.05);
     });
     await sleep(400);
     await page.keyboard.press('E');
