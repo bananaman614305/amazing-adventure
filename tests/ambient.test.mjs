@@ -258,6 +258,23 @@ test('every script key has lines and a distinct opening', () => {
   }
 });
 
+test('a pair with its own key builds its own script', () => {
+  // The round-206 lane pair (wren/cob) has a dedicated script (shift_change)
+  // that the shared outcome ladder would never pick, so buildExchange must
+  // honour the key the pair selector chose.
+  const args = {
+    state: createInitialState(), phase: 'day',
+    a: { id: 'wren' }, b: { id: 'cob' },
+    key: 'shift_change'
+  };
+  const lines = buildExchange(args);
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0].speakerId, 'wren');
+  assert.ok(lines[0].text.includes('gate torch'));
+  assert.ok(lines.every((l) => l.text.includes('Watch changes at midnight') || l.text.includes('ledger') || l.text.includes('torch') || l.text.includes('nodding')),
+    'shift_change lines, not the shared-ladder default lines');
+});
+
 test('the exchange is deterministic for the same inputs', () => {
   const args = {
     state: createInitialState(), phase: 'dusk',

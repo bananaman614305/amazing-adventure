@@ -2388,7 +2388,7 @@ function maybeStartAmbient(dt) {
   if (deterministicChance(`${pair.a.id}|${pair.b.id}|${Math.floor(clockSeconds)}`) > AMBIENT_CHANCE) return;
 
   const names = Object.fromEntries(npcs.map((npc) => [npc.id, npc.name]));
-  ambient.lines = buildExchange({ state, phase: currentPhase, a: pair.a, b: pair.b, names });
+  ambient.lines = buildExchange({ state, phase: currentPhase, a: pair.a, b: pair.b, names, key: pair.key });
   ambient.speakerIds = [pair.a.id, pair.b.id];
   ambient.index = 0;
   ambient.spokenIndex = -1;

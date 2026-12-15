@@ -106,13 +106,22 @@ try {
             phase: 'dusk',
             playerPosition: player
           });
-          return { pick: pick ? { a: pick.a.id, b: pick.b.id, key: pick.key } : null };
+          return { pick: pick ? { a: pick.a.id, b: pick.b.id, key: pick.key } : null,
+                   lines: pick ? m.buildExchange({ state: { quests: {}, flags: {}, outcomes: {}, perks: {} }, phase: 'dusk', a: pick.a, b: pick.b, names: { wren: 'Wren', cob: 'Cob' }, key: pick.key }) : null };
         })
         .catch((e) => ({ error: String(e.message) })), selectorPick)
     : { pick: null };
   check('chooseAmbientPair selects the wren/cob shift_change pair at dusk',
     selectResult.pick && selectResult.pick.a === 'wren' && selectResult.pick.b === 'cob' && selectResult.pick.key === 'shift_change',
     selectResult);
+  // The pair's key must actually drive the exchange lines (shift_change, not
+  // whatever the shared ladder would have chosen).
+  check('the wren/cob exchange uses the shift_change lines',
+    selectResult.lines && selectResult.lines.length === 3
+      && selectResult.lines.every((l) => ['wren', 'cob'].includes(l.speakerId))
+      && selectResult.lines.some((l) => l.text.includes('gate torch'))
+      && selectResult.lines.some((l) => l.text.includes('Watch changes at midnight')),
+    selectResult.lines);
 
   // --- 4. Cob's idle block is reachable through real dialogue -------------
   // Talk to cob (place player a stride south of his post, press E); his
