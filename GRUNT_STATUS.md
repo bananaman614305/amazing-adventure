@@ -40,7 +40,6 @@ head b547d1b; releases 408c88c6/71d1c840 are moot — do not re-advance); the
    poll `status`. All three exact-head verifications already completed (unit
    tests `481bba4f`, desktop browser `cb319482`, mobile `4787e52a` — each
    exitCode 0, unchanged=true).
-   more; do not touch the check.
 2. **Watch the Pages publication**: the live site still serves the 2026-12-04
    build (digest 91d566c4) against local digest f39fc86e (round-203 build) —
    the one open host-side ask, recorded in /worker/state/outbox/
