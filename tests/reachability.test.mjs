@@ -76,7 +76,7 @@ test('the rope is not keyed, because no rule branches on holding it', () => {
 test('same-key states must offer the same dialogue choices', () => {
   // Two states identical in every keyed field must offer the same choices for
   // every NPC; otherwise the key is coarser than the game can act on.
-  const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
+  const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable', 'cob'];
   const base = createInitialState();
   for (const npc of NPCS) {
     const a = structuredClone(base);
@@ -94,7 +94,7 @@ test('opinion magnitude that crosses an NPC tier boundary must not collapse', ()
   // by 10 points, so opinion -3 puts Mara in the cold tier while -1/-2/0 do
   // not. The key must separate them: a shared key with different tiers would
   // let the walk miss branches the dialogue gates.
-  const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
+  const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable', 'cob'];
   for (const npc of NPCS) {
     const a = createInitialState();
     a.memory = { [npc]: { talks: 1, opinion: -1 } };

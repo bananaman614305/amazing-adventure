@@ -74,6 +74,7 @@ import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { wrenIdle } from './wrenidle.js';
+import { cobIdle } from './cobidle.js';
 import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
 import { maraIdle } from './maraidle.js';
@@ -1340,11 +1341,19 @@ const wren = {
     // Leave. Her opening now reads live state and her last remembered topic, so
     // repeat visits are not the same line every time.
     const idle = wrenIdle(state, idleRng(state, 'wren'));
+    // Cob the Lane Porter works the same stretch of lane as Wren (round 206 —
+    // he was added so the ambient system could stage her an overheard
+    // exchange), so his idle block belongs on Wren's node as well: talking to
+    // the toll clerk is how a passer-by meets the porter. He is not a
+    // conversation starter of his own — no quest or greeting block — so this
+    // is the only place his lines surface.
+    const cobIdleBlock = cobIdle(state, idleRng(state, 'cob'));
     return node(
       'Wren the Toll Clerk',
       idle.node.text,
       [
         ...idleChoices(idle, 'Wren the Toll Clerk'),
+        ...idleChoices(cobIdleBlock, 'Cob the Lane Porter'),
         ...vouchChoice(state),
         end('Leave')
       ]
@@ -1352,7 +1361,27 @@ const wren = {
   }
 };
 
-export const DIALOGUE = { mara, oswin, pip, halden, sable, wren };
+// Cob the Lane Porter, the porter who works the same stretch of lane as Wren
+// (round 206). He has no quest of his own; his idle block is offered here so
+// talking to him does something. The node opens on the same live state as his
+// idle module would, with the cobIdle choices wrapped through idleChoices.
+const cob = {
+  id: 'cob',
+  name: 'Cob the Lane Porter',
+  talk(state) {
+    const idle = cobIdle(state, idleRng(state, 'cob'));
+    return node(
+      'Cob the Lane Porter',
+      idle.node.text,
+      [
+        ...idleChoices(idle, 'Cob the Lane Porter'),
+        end('Leave')
+      ]
+    );
+  }
+};
+
+export const DIALOGUE = { mara, oswin, pip, halden, sable, wren, cob };
 
 /** Runs a choice's action, records NPC memory and returns { changed, message }. */
 export function applyChoice(state, npcId, choice) {

@@ -75,7 +75,10 @@ async function modelledCast() {
     return { ok: true, status: 200, arrayBuffer: async () => copy };
   };
   const summary = await upgradeNPCs(npcs, { THREE, loadGlb, fetchImpl });
-  return { THREE, npcs, summary };
+  // Round 206: cob is procedural-only (no GLB), so model-based rig tests scope
+  // to the modelled NPCs.
+  const modelled = npcs.filter((n) => summary.mode === 'model' || n.mode === 'model');
+  return { THREE, npcs: modelled, summary };
 }
 
 function mapSet(THREE) {
@@ -112,7 +115,7 @@ function uvSpan(mesh) {
 
 test('the shipped rigs carry 9 Accent meshes, with no UVs', async () => {
   const { npcs, summary } = await modelledCast();
-  assert.equal(summary.mode, 'model', 'all six rigs must load for this test to mean anything');
+  assert.equal(summary.loaded, summary.total - 1, 'all modelled rigs load; cob is procedural-only');
   const accents = meshesWithMaterial(npcs, ACCENT);
   assert.equal(accents.length, 9);
   for (const { npc, mesh } of accents) {

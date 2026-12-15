@@ -196,6 +196,19 @@ test('every script is reachable from some clock phase and state', () => {
     for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(s, phase));
   }
 
+  // The round-206 lane pair has its own script, so it is reachable via the
+  // wren/cob proximity rather than from any quest outcome.
+  const laneNpcs = [
+    { id: 'wren', name: 'Wren', position: { x: 0, z: 0 } },
+    { id: 'cob', name: 'Cob', position: { x: 1, z: 0 } }
+  ];
+  const lanePair = chooseAmbientPair({
+    npcs: laneNpcs, state: createInitialState(), phase: 'day', playerPosition: { x: 0, z: -10 }
+  });
+  assert.ok(lanePair, 'wren and cob can form a pair');
+  assert.equal(lanePair.key, 'shift_change');
+  reachable.add('shift_change');
+
   // Prove the walks themselves are real: a walk whose action was silently
   // refused tests nothing, because the state it inspects is the initial one.
   const keyDoneState = createInitialState();
@@ -417,7 +430,7 @@ test('exchanges are counted per pair, in either order', () => {
 });
 
 test('every scripted pair is a real pair of known NPCs', () => {
-  const ids = new Set(['mara', 'oswin', 'pip', 'halden', 'sable']);
+  const ids = new Set(['mara', 'oswin', 'pip', 'halden', 'sable', 'wren', 'cob']);
   for (const [a, b] of PAIRS) {
     assert.ok(ids.has(a) && ids.has(b), `${a}/${b} are known NPCs`);
     assert.notEqual(a, b);

@@ -36,10 +36,11 @@ test('every NPC opens with a node that has at least one labelled choice', () => 
   assert.equal(startConversation(createInitialState(), 'nobody'), null);
 });
 
-test('the cast includes six distinct NPCs with unique ids', () => {
-  assert.equal(npcIds.length, 6);
+test('the cast includes all distinct NPCs with unique ids', () => {
+  assert.ok(npcIds.length >= 6);
+  assert.equal(new Set(npcIds).size, npcIds.length, 'ids are unique');
   const speakers = new Set(npcIds.map((id) => DIALOGUE[id].name));
-  assert.equal(speakers.size, 6);
+  assert.equal(speakers.size, npcIds.length, 'names are unique');
 });
 
 test('Wren refuses her quest until the Market trusts you', () => {

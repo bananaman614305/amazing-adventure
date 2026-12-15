@@ -44,6 +44,7 @@
     "src/idle.js",
     "src/dialogue.js",
     "src/wrenidle.js",
+    "src/cobidle.js",
     "src/pipidle.js",
     "src/haldenidle.js",
     "src/maraidle.js",

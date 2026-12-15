@@ -22,7 +22,10 @@ const PAIRS = [
   ['oswin', 'pip'],
   ['mara', 'sable'],
   ['halden', 'oswin'],
-  ['pip', 'sable']
+  ['pip', 'sable'],
+  // The lane pair (round 206): Wren kept no company before Cob moved to the
+  // ledger, so she was in no pair and could never be overheard.
+  ['wren', 'cob']
 ];
 
 /**
@@ -106,6 +109,14 @@ const SCRIPTS = {
     ['a', 'The lane lanterns are still dark.'],
     ['b', 'Then go and light them, or stop complaining about the dark.'],
     ['a', 'Somebody has to be first.']
+  ],
+  // The lane hand-over, for the pair that actually works the lane (round 206 —
+  // Wren and Cob). A toll clerk and a porter talk gate and lanterns because
+  // those are the two things their shift is made of.
+  shift_change: [
+    ['a', 'I will take the gate torch; you mind the ledger.'],
+    ['b', 'The Watch changes at midnight. Do not let them catch you nodding.'],
+    ['a', 'The Watch changes at midnight is why I nod.']
   ],
   night: [
     ['a', 'Quiet tonight.'],
@@ -201,7 +212,12 @@ export function chooseAmbientPair({ npcs, state, phase, playerPosition, busyIds 
     if (!a || !b) continue;
     if (distance(a.position, b.position) > AMBIENT_RANGE) continue;
     if (playerPosition && distance(a.position, playerPosition) > playerDistanceLimit) continue;
-    return { a, b, key: scriptKeyFor(state, phase) };
+    // A pair with its own script (the round-206 lane pair) uses that script,
+    // regardless of quest outcomes; the shared ladder belongs to the rest.
+    const key = aId === 'wren' && bId === 'cob'
+      ? 'shift_change'
+      : scriptKeyFor(state, phase);
+    return { a, b, key };
   }
   return null;
 }
