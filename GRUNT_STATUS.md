@@ -1,43 +1,45 @@
 ## Current task
 
-**Round 203: Sable's idle small talk — sources, tests and focused check
-committed; the desktop browser suite is running in the background.** New pure
-module `src/sableidle.js` (opening + four-choice menu, four-stage errand
-aware, SHEET_ORDER re-derived and pinned against fourthmap.js), wiring in
-`src/dialogue.js` at all three terminal Sable nodes (salt 0x2545f491), manifest
-entry, `tests/sableidle.test.mjs` 32/32, four Sable wiring tests in
-`tests/dialogue.test.mjs` (61/61), full unit suite 2826/2827 (only the stale
-`dist/` digest failed, before the dist rebuild). Focused browser check
-`scripts/test-round203.mjs`: 13/13, screenshot
-`output/playwright/round203-sable-idle.png`. Sources committed at
-5551094, dist rebuilt and committed at b0b2dba (digest f39fc86e). Next:
-desktop suite result, then the mobile suite, then
-grunt-release verify/prepare/review/advance.
+**Round 204: the ledger and arrears choices are now gossiped about — sources,
+tests, focused check, dist and desktop suite done; mobile suite and the release
+verifications are in flight.** `src/ambient.js` gained five scripts
+(`ledger_recovered`, `ledger_named`, `ledger_covered`, `arrears_paid`,
+`arrears_forgiven`) and `scriptKeyFor` now checks the quest outcomes
+(`state.outcomes.arrears`, then `state.outcomes.ledger`, then the in-hand
+`recovered` stage) at the top of its ladder, above toll/perks/phase — because
+the ledger and arrears are the game's two conscience choices, and a choice the
+world never mentions reads as unremembered. Keyed off `outcomes`, never the
+`oswin_favour` perk (cover and the toll waiver both grant it; the perk alone
+would have hijacked the covered gossip). `tests/ambient.test.mjs` 17/17
+(reachability walks extended to ledger/arrears; new outcome-priority test);
+full unit suite 2827/2828 before the dist rebuild (only the stale-preview
+digest failed), preview+manifest 21/21 after. Focused check
+`scripts/test-round204.mjs` 14/14, screenshot
+`output/playwright/round204-ledger-gossip.png`. Sources committed at 9b50a73,
+dist rebuilt and committed at 41b8774 (digest 65d00340). Release verifications
+queued at head 41b8774: tests 20483f58, browser 99fa4402, mobile d909550d.
+Next: poll those ids, then prepare/review/advance the round 204 release.
 
-The two deferred surveys are now done (inline, the subagents died on the
-HTTP 429): the idle modules' live-state gating is correct (each guards
-hostile tables, and suppresses a recalled topic when the same live fact
-outranks it — wren via liveTopic tracking, pip via `recalled !== liveTopic`,
-Oswin/Halden by excluding 'debt'/'gate'); the stale-text survey found one
-STALE item: the touch clause of `travelStartLine` in `src/controlwording.js`
-says "tap Take me again to stop", but the touch travel button has no stop
-branch (main.js:2143-2145 only starts the walk).
+Two corrections to older notes in this file: PR #81 has merged (remote main is
+22c3d13, which contains the round 196 recovery head b547d1b, so the recovery
+releases 408c88c6/71d1c840 are moot — do not re-advance them); and the touch
+clause of `travelStartLine` is NOT stale — `main.js` does stop a guided walk
+when the touch travel button is tapped again (verified against
+`scripts/test-mobile.mjs`), so do not "fix" that wording.
 
 ## Next steps
 
-1. **Watch PR #81** (rounds 200–202; round 201 is release 1b961d76 at head
-   5826f7a, round 202 is release 33269686 at head 2bfad6e). When the host
-   reports the PR merged, run `node scripts/check-pages.mjs` against the
-   exact served build before reporting any of them deployed.
-2. **Host-side deployment is still stalled.** gh-pages is at b10bff2a
-   (2026-12-04) while remote main is at 1e304ed; no Pages deployments since.
-   Recorded in /worker/state/outbox/needs-supervision.json.
-3. **Round 196 recovery is queued on the host side**: rebased tip b547d1b
-   (byte-identical tree to verified eff5a3d) with verifications 8e0663b3 /
-   1c5598f3 / 131e8a74; prepare fresh from b547d1b once those verify.
-4. **Round 203 (Sable's idle small talk)**: sources, dist and focused check
-   committed (5551094, b0b2dba, digest f39fc86e); desktop suite running;
-   mobile suite and grunt-release pending.
-5. **Watch PR #81 once the host merges it** (it now carries rounds 200, 201
-   and 202 as ancestors): run `node scripts/check-pages.mjs` against the
-   exact served build before reporting any of them deployed.
+1. **Finish the round 204 release**: poll verification ids 20483f58 (tests),
+   99fa4402 (browser), d909550d (mobile) with `grunt-release verify-result`;
+   once all pass at head 41b8774, `grunt-release prepare`, record the review
+   (approve) with a ≤2000-char summary at the exact head, then `advance`.
+2. **Watch the Pages publication**: the live site still serves the 2026-12-04
+   build (digest 91d566c4) against local digest 65d00340 (round 204) /
+   f39fc86e (round 203) — the one open host-side ask, recorded in
+   /worker/state/outbox/needs-supervision.json. Run
+   `node scripts/check-pages.mjs` and report a round deployed only when it
+   returns matches:true for the exact served build.
+3. **Round 205 candidates** (story survey ranking): a Pip follow-up errand
+   (the `cheer` questline is the thinnest thread), or a second lane resident
+   so Wren (currently in no ambient pair, being 20.8 m from her nearest
+   neighbour) can be overheard talking.
