@@ -142,7 +142,7 @@ test('the terrace hint flag is not keyed, so it cannot split the proof graph', (
 test('chore-only quests never count as story completion', () => {
   const state = createInitialState();
   for (const chore of CHORE_ORDER) state.quests[chore] = 'done';
-  // The spine is untouched, so the story is 0/7 even though all three chores are
+  // The spine is untouched, so the story is 0/7 even though every chore is
   // done. This is exactly the state the old predicate miscounted as complete.
   assert.equal(storyComplete(state), false);
   assert.equal(isComplete(state), false, 'the predicate findDeadEnds uses must agree');
@@ -194,7 +194,7 @@ test('every started chore can still be finished', () => {
     assert.ok(entry, `${chore} must be reported`);
     assert.ok(entry.winnable > 0, `${chore} must have at least one done state`);
     assert.ok(entry.done > 0, `${chore} must have at least one done state`);
-    assert.ok(entry.started > 0, `${chore} must have a state at its first started step`);
+    assert.ok(entry.started > 0, `${chore} must have an in-progress state (taken, not yet done)`);
   }
 });
 

@@ -15,6 +15,7 @@ import { reputation } from '../src/factions.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
 import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
+import { startPipnote, deliverPipnote } from '../src/pipnote.js';
 import { visitTerrace } from '../src/terrace.js';
 import { TERRACE } from '../src/terrain.js';
 
@@ -389,6 +390,14 @@ const STATES = [
     startKey(s); pickUpKey(s); returnKey(s);
     startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
     startToll(s); waiveToll(s, 'warm'); finishToll(s);
+  }],
+  ['note carried', (s) => {
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    startPipnote(s);
+  }],
+  ['note delivered', (s) => {
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    startPipnote(s); deliverPipnote(s);
   }]
 ];
 
@@ -434,7 +443,7 @@ test('applying every choice in every state never throws or corrupts state', () =
         assert.ok(parsed.quests, `${label}/${npcId}#${index} keeps quests`);
         for (const value of Object.values(state.quests)) {
           assert.ok(['none', 'done', 'started', 'oil_bought', 'found', 'watched',
-            'collected', 'waived', 'delivered', 'walked'].includes(value),
+            'collected', 'waived', 'delivered', 'walked', 'note_carried', 'trimmed', 'drawn', 'booked', 'recovered'].includes(value),
             `${label}/${npcId}#${index} keeps valid quest steps (saw ${value})`);
         }
       }

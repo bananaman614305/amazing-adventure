@@ -72,6 +72,14 @@ export const STEP_OBJECTIVES = {
   maps: {
     started: 'Watch the plaza from the north terrace at dawn, day, dusk and night.',
     drawn: 'Take your four readings back down to Sable at her table.'
+  },
+  // The note is the cheer quest's follow-up, so its start line is the only one
+  // a tracker would ever show before Pip has handed it over; the tracker cannot
+  // say "take the note" before the note exists.
+  pipnote: {
+    started: 'Ask Pip if there is anything small for you to carry.',
+    note_carried: 'Take Pip’s note to Mara by the fountain.',
+    delivered: 'Tell Pip how Mara took the note.'
   }
 };
 

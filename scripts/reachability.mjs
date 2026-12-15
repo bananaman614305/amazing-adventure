@@ -7,7 +7,7 @@
 // rather than only the one a single playthrough happened to walk into.
 //
 // Round 178 adds a second, deliberately separate pass for the late chores
-// (`wicks`, `tally`, `maps`). Round 177 shipped a real soft-lock in exactly that
+// (`wicks`, `tally`, `maps`, and since round 205 `pipnote`). Round 177 shipped a real soft-lock in exactly that
 // territory: Sable's fourth map could only be closed by `drawMaps`/`finishMaps`,
 // the pure machine was correct, and no in-game caller existed for a whole round.
 // The spine proof missed it twice over — its key collapsed states that differed
@@ -32,6 +32,7 @@ import { visitTerrace, seenTerrace } from '../src/terrace.js';
 import {
   startMaps, recordMapReading, drawMaps, finishMaps, MAP_PHASES
 } from '../src/fourthmap.js';
+import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
 
 const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
 // Every choice a node offers is an edge out of the state, so capping this list
@@ -454,7 +455,13 @@ function choreActions() {
     // world state rather than a chore flag, but including both is harmless and
     // keeps a future dawn rule from arriving unnoticed.
     { key: 'wicksAtDawn', apply: (t) => S.wicksAtDawn(t, 'day') },
-    { key: 'laneLanternsAtDawn', apply: (t) => A.laneLanternsAtDawn(t, 'day') }
+    { key: 'laneLanternsAtDawn', apply: (t) => A.laneLanternsAtDawn(t, 'day') },
+    // Pip's note is paid at the act (Mara hands the coins over when the paper
+    // changes hands) and closes on the report back, so it has an act and a
+    // close like every other chore and belongs in the checklist.
+    { key: 'startPipnote', apply: (t) => startPipnote(t) },
+    { key: 'deliverPipnote', apply: (t) => deliverPipnote(t) },
+    { key: 'finishPipnote', apply: (t) => finishPipnote(t) }
   ];
   // Each reading is an action on its own. The frame loop's `lastMapReading`
   // marker advances on every frame, so the explorer advances it here too: a
@@ -484,14 +491,14 @@ function choreActions() {
  * Key for the chore pass: everything the spine key carries, plus the chores
  * (already in `stateKey`) and the map marker (also in `stateKey`). It exists as
  * a named wrapper so the seam is visible if the chore key ever needs more.
+ *
+ * Pip's note rides in the inventory segment like every other item (only the
+ * rope is unkeyed, for the cost reason given in `stateKey`). That is the right
+ * shape here anyway: delivery gates on the paper as well as the step, and the
+ * chore graph is small enough to afford keying both.
  */
 function choreKey(state) {
   return stateKey(state);
-}
-
-/** The first step id a chore moves to when taken ('started' for all three). */
-function firstStep(choreId) {
-  return S.QUESTS[choreId].steps[0].id;
 }
 
 /**
@@ -539,7 +546,12 @@ export function findChoreDeadEnds({ maxStates = 200000, log = () => {}, actions 
     for (const [key, state] of seen) {
       const status = state.quests?.[choreId] ?? 'none';
       if (status === 'done') done.add(key);
-      if (status === firstStep(choreId)) started.add(key);
+      // "Started" here means in progress — any step past taken and short of
+      // done — not the literal first step id. Pip's note jumps straight from
+      // 'none' to 'note_carried' (the promise and the paper change hands in
+      // one breath), so no resting 'started' state exists for it to count;
+      // the dead-end check below still walks every intermediate state.
+      if (status !== 'none' && status !== 'done') started.add(key);
     }
     const winnable = reverseReachable(edges, done);
     if (!winnable.has(startKey)) startCanFinishAll = false;

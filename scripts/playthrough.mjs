@@ -192,6 +192,16 @@ export function runPlaythrough({ log = () => {}, chores = false } = {}) {
     // reached it. If the menu loses its hand-in choice, this must fail here.
     talk(state, 'sable', /I have all four readings/i, log);
     require(state, 'maps', log);
+
+    // Pip's note opens only after the lantern favour (the ribbon) is handed
+    // over, which the spine already did in step 3 — so the note errand is
+    // offered here, south to Mara, and back to Pip to close.
+    talk(state, 'pip', /Anything small for me to carry/i, log);
+    requireStep(state, 'pipnote', 'note_carried', log);
+    talk(state, 'mara', /Pip’s/i, log);
+    requireStep(state, 'pipnote', 'delivered', log);
+    talk(state, 'pip', /Mara has your note/i, log);
+    require(state, 'pipnote', log);
   }
 
   return { state, counts: questCounts(state), ended: buildEpilogue(state) };
