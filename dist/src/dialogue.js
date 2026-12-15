@@ -60,6 +60,7 @@ import {
   OSWIN_FAVOUR_REWARD,
   hasPerk
 } from './state.js';
+import { pipnoteEligible, startPipnote, deliverPipnote, finishPipnote } from './pipnote.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
 import { JOBS, work } from './repair.js';
@@ -334,6 +335,27 @@ const mara = {
           // pouch sits while walking a mark back north, and it had no small talk.
           ...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'),
           end('Leave')
+        ]
+      );
+    }
+
+    // Pip's note is the cheer quest's follow-up: the only delivery in the
+    // game a child asks you to make, so it is answered before the oil trade
+    // and the promise both live on. Mara must be able to take it in hand, and
+    // the note must actually leave the pack or the errand would be a button
+    // that pays twice.
+    const pipnote = questStatus(state, 'pipnote');
+    if (pipnote === 'note_carried' && hasItem(state, 'pip_note')) {
+      return node(
+        'Mara the Keeper',
+        'Mara squints at the paper. “In the middle of the day? Pip said it was for me. Let me see it.” She unfolds it and reads it twice, and is still smiling when she folds it back.',
+        [
+          {
+            label: 'It is Pip’s. They asked me to carry it.',
+            do: () => ({ ...deliverPipnote(state), topic: 'pip_note_delivered', opinion: 1 }),
+            next: () => node('Mara the Keeper', 'She tucks the note into her sleeve. “Tell Pip their message arrived exactly as written, and a day early, which Pip will be insufferable about. Two coins for the walk.”')
+          },
+          { label: 'Not yet.', end: true }
         ]
       );
     }
@@ -639,7 +661,33 @@ const pip = {
       // 189's browser check found this node still speaking a fixed line, which
       // meant the recall never appeared even though pipIdle produced it.
       const idle = pipIdle(state, idleRng(state, 'pip'));
+      // Pip's note: the lantern favour's follow-up. The choice lives here, in
+      // the done branch, because the errand only opens once the ribbon has
+      // been handed over; before that Pip is still waiting on the wall.
+      const noteStatus = questStatus(state, 'pipnote');
+      const noteChoices = [];
+      if (pipnoteEligible(state)) {
+        noteChoices.push({
+          label: 'Anything small for me to carry?',
+          do: () => ({ ...startPipnote(state), topic: 'pip_note_carried', opinion: 1 }),
+          next: () => node('Pip', 'A note. For Mara, by the fountain. Folded square, round handwriting, very important. Take it south and hand it over — and come back and tell me exactly how she took it.')
+        });
+      }
+      if (noteStatus === 'note_carried') {
+        noteChoices.push({
+          label: 'About the note for Mara.',
+          next: () => node('Pip', 'Folded square, round handwriting, fountain. You cannot miss her, and do not open it — that part is not for you.')
+        });
+      }
+      if (noteStatus === 'delivered') {
+        noteChoices.push({
+          label: 'Mara has your note.',
+          do: () => ({ ...finishPipnote(state), topic: 'pip_note_done', opinion: 2 }),
+          next: () => node('Pip', 'I KNEW it. She laughed, did she? Read it twice? A day early, perfectly on time. Pip’s secrets are safe and Mara is insufferable, and both of those are exactly as planned.')
+        });
+      }
       return node('Pip', idle.node.text, [
+        ...noteChoices,
         { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
         { label: 'Why not go up and look yourself?', next: () => node('Pip', 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.') },
         ...idleChoices(idle, 'Pip'),

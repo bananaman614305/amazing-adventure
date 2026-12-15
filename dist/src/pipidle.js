@@ -97,7 +97,12 @@ const RECALL = {
   ribbon: 'You asked about my ribbon. It is still yours — I gave it to you and I do not take things back.',
   wall: 'You asked what I see from the wall. All four lanterns, when they light. I still count them, every dusk.',
   gate: 'You asked what is beyond the gate. The lane, and more lane, and Oswin’s cart coming back late with his lamp still lit.',
-  trader: 'You asked whether Oswin pays me. He pays in coppers and in news, and the news is worth more than the coppers.'
+  trader: 'You asked whether Oswin pays me. He pays in coppers and in news, and the news is worth more than the coppers.',
+  // The note errand is Pip's own errand — they asked for the errand, so its
+  // reminder has to sound like them and not like another favour you owe Mara.
+  'pip_note_carried': 'You asked about the note for Mara. It is still in your hands, folded square. Do not open it — that part is not for you.',
+  'pip_note_delivered': 'You asked about the note for Mara. It reached her by the fountain, and she smiled reading it. Tell Pip exactly how she took it.',
+  'pip_note_done': 'You asked about the note for Mara. It made her laugh, which means Pip is insufferable, which means the plan worked exactly.'
 };
 
 // The wall answer is the one that reads two facts at once: whether the player
