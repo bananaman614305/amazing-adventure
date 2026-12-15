@@ -115,25 +115,31 @@ try {
     selectResult);
 
   // --- 4. Cob's idle block is reachable through Wren's node -------------
-  // Talk to wren (place player near her), the node should offer cob's idle
-  // choices alongside hers.
+  // Talk to wren (place player a stride south of her, press E), the node
+  // should offer cob's idle choices alongside hers. Uses the same
+  // placeAt + keyboard E path as the round-201 check.
   const wrenOffer = await (async () => {
     await page.evaluate(() => {
       const api = window.amazingAdventure;
       const npc = api.npcs.find((n) => n.id === 'wren');
       api.player.placeAt(npc.group.position.x, npc.group.position.z + 1.7, 0, -0.05);
     });
-    await sleep(300);
-    await page.evaluate(() => window.amazingAdventure.touch.interact());
-    await sleep(300);
-    return page.evaluate(() => ({
-      name: document.getElementById('dialogue-name').textContent,
-      choices: [...document.querySelectorAll('#dialogue-choices button')].map((b) => b.textContent.trim())
-    }));
+    await sleep(400);
+    await page.keyboard.press('E');
+    await sleep(700);
+    return page.evaluate(() => {
+      const api = window.amazingAdventure;
+      const d = api.getDialogue();
+      return {
+        open: api.isDialogueOpen(),
+        speaker: d ? d.speaker : null,
+        choices: d ? d.choices : []
+      };
+    });
   })();
   check('Wren’s node offers Cob’s idle choices',
-    wrenOffer.choices.some((l) => /lanterns|gate toll/i.test(l)) || wrenOffer.choices.some((l) => /Cob the Lane Porter/.test(l)),
-    { name: wrenOffer.name, choices: wrenOffer.choices });
+    wrenOffer.open && wrenOffer.choices.some((l) => /lane lanterns|gate toll|crates|Wren’s book/i.test(l)) || wrenOffer.choices.some((l) => /Cob the Lane Porter/.test(l)),
+    { open: wrenOffer.open, name: wrenOffer.speaker, choices: wrenOffer.choices });
 
   // Restore the quality tier and adaptive flag pinned at the start.
   const restored = await page.evaluate((before) => {
