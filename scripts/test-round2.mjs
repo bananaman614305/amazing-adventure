@@ -91,9 +91,16 @@ try {
   checks.check('click to play locks the pointer and shows the HUD',
     started.locked && started.enabled && started.overlayHidden && started.hudVisible, JSON.stringify(started));
 
-  const castCount = await page.evaluate(() => window.amazingAdventure.npcs.length);
-  checks.check('six NPCs in the cast, one of them in the lane', castCount === 6,
-    `${castCount} NPCs`);
+  // Seven since round 206 added Cob the Lane Porter beside Wren: six wear a
+  // modelled rig, Cob is the procedural fallback (nothing to download for him).
+  const castCount = await page.evaluate(() => ({
+    total: window.amazingAdventure.npcs.length,
+    lane: window.amazingAdventure.npcs
+      .filter((n) => n.group.position.z < -17.5).map((n) => n.id).sort()
+  }));
+  checks.check('seven NPCs in the cast, two of them in the lane',
+    castCount.total === 7 && castCount.lane.join(',') === 'cob,wren',
+    JSON.stringify(castCount));
 
   // --- 2. Walking and the north terrace ---------------------------------
   await page.evaluate(() => {
@@ -991,20 +998,45 @@ try {
     await new Promise((r) => setTimeout(r, 250));
     return { ok: true };
   };
+  // Talk to a named NPC deterministically. The old helper stood the player 1.7
+  // m north of the target and pressed E, which used to be safe because every
+  // NPC was alone on its own patch of ground. Round 206 put Cob the Lane Porter
+  // beside Wren, so "nearest" became a race between two live positions and the
+  // arrears check opened Cob's crates line instead of Wren's offer, cascading
+  // through the rest of the quest. The helper now asks the game for the target's
+  // own interactable, which is only present when the player is genuinely inside
+  // TALK_RANGE, and runs that one: still the real open path, no coordinate
+  // guessing and no dependence on who else is standing nearby.
   const talkToNpc = async (npcId) => {
-    await page.evaluate((id) => {
+    const placed = await page.evaluate((id) => {
       const api = window.amazingAdventure;
       const npc = api.npcs.find((n) => n.id === id);
+      if (!npc) return { found: false };
       api.player.placeAt(npc.group.position.x, npc.group.position.z + 1.7, 0, -0.05);
+      return { found: true };
     }, npcId);
     await new Promise((r) => setTimeout(r, 300));
-    await page.evaluate(() => window.amazingAdventure.touch.interact());
+    if (!placed.found) {
+      return { name: '', line: '', visible: false, inReach: false };
+    }
+    const opened = await page.evaluate((id) => {
+      const api = window.amazingAdventure;
+      // Interactables are recomputed per frame from live NPC positions, so a
+      // stale one would skip a porter who has since walked into range; build
+      // the list from the current frame the same way the hint does.
+      const entry = api.interactables()
+        .find((e) => e.kind === 'npc' && e.npc && e.npc.id === id);
+      if (!entry) return { inReach: false, nearest: api.interactables().map((e) => e.label) };
+      entry.run();
+      return { inReach: true };
+    }, npcId);
     await new Promise((r) => setTimeout(r, 300));
-    return page.evaluate(() => ({
+    const shown = await page.evaluate(() => ({
       name: document.getElementById('dialogue-name').textContent,
       line: document.getElementById('dialogue-line').textContent,
       visible: !document.getElementById('dialogue').hidden
     }));
+    return { ...shown, inReach: opened.inReach, nearest: opened.nearest };
   };
   const closeDialogue = async () => {
     await page.evaluate(() => document.getElementById('dialogue-close')?.click() ?? null);
@@ -3191,8 +3223,14 @@ try {
       alternating: samples[0] * samples[1] < 0
     };
   });
-  checks.check('every NPC wears its modelled rig, not the cylinder fallback',
-    cast.modes.every((m) => m === 'model') && cast.cast.loaded === 6,
+  // Cob is the one deliberate exception (round 206): a lane-only porter whose
+  // idle block needed a body, not a download. Everything shipped in CAST_ASSETS
+  // must still upgrade -- a sixth model failing to load would show as one more
+  // 'boxes' here, so the count of modelled rigs is pinned rather than waved at.
+  checks.check('every downloaded character wears its modelled rig, not the cylinder fallback',
+    cast.modes.filter((m) => m === 'model').length === 6 &&
+    cast.modes.filter((m) => m === 'boxes').length === 1 &&
+    cast.cast.loaded === 6,
     JSON.stringify({ modes: cast.modes, loaded: cast.cast.loaded }));
   checks.check('the cast rig carries the modelled detail meshes',
     ['Torso', 'Head', 'Nose', 'Hair'].every((n) => cast.meshNames.includes(n)) &&
@@ -3388,12 +3426,24 @@ try {
     }
     return out;
   });
+  // Cob (round 206) is the procedural fallback and carries no joint-space
+  // meshes or eye pairs, so the two rig guarantees are asserted over the
+  // modelled cast and his row is recorded rather than demanded: if a downloaded
+  // model ever lost its hands or eyes, its row would fail here because it is
+  // still in `modelled`.
+  const modelled = {};
+  for (const npc of await page.evaluate(() => window.amazingAdventure.npcs
+    .filter((n) => n.mode === 'model').map((n) => n.id))) {
+    if (joints[npc]) modelled[npc] = joints[npc];
+  }
   checks.check('joint-space meshes ride their limb pivots, not the body root',
-    Object.values(joints).every((j) => j.checked > 0 && j.bad === 0),
+    Object.keys(modelled).length === 6 &&
+    Object.values(modelled).every((j) => j.checked > 0 && j.bad === 0),
     JSON.stringify(joints));
-  checks.check('every character has a face (eyes and iris) on the head',
-    Object.values(joints).every((j) => j.eyes === 4),
-    JSON.stringify(Object.fromEntries(Object.entries(joints).map(([k, v]) => [k, v.eyes]))));
+  checks.check('every modelled character has a face (eyes and iris) on the head',
+    Object.values(modelled).every((j) => j.eyes === 4),
+    JSON.stringify({ eyes: Object.fromEntries(Object.entries(joints).map(([k, v]) => [k, v.eyes])),
+                     fallback: Object.keys(joints).filter((k) => !(k in modelled)) }));
 
   await capture(page, 'round46-faces.png');
   // --- 28m. Attention: head turns and blinks ---------------------------------
