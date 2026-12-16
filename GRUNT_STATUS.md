@@ -1,10 +1,10 @@
 ## Current task
 
 **Round 206 close-out: desktop-suite repair done, full desktop suite
-re-running.** HEAD is `bd65734` on `grunt/round205` (round-206
+re-running.** HEAD is `26f5f01` on `grunt/round205` (round-206
 sources `d31dd07`, ambient-key fix `f43913f`, Cob-aware desktop-suite
 repair `4465a80`, smoke harness `e0ba24e`, status checkpoints
-`bd65734`; dist rebuild `35a3dd4` digest 5df76bdf). Round 206 added the pure cobidle module (13 unit
+`26f5f01`; dist rebuild `35a3dd4` digest 5df76bdf). Round 206 added the pure cobidle module (13 unit
 tests), the Cob NPC entry (procedural fallback only, no
 CAST_ASSETS), the `['wren','cob']` ambient pair with a dedicated
 `shift_change` script, Cob's idle block on his own node and on Wren's
@@ -33,8 +33,8 @@ once it is green.
    re-running against the Cob-aware harness (`/tmp/desktop-run2.log`).
    When it is green, run the mobile suite once, confirm counts, then
    `grunt-release verify release tests|browser|mobile` at the exact head
-   `bd65734` (tree must be clean and committed — GRUNT_STATUS.md must be
-   committed before the release verify), `prepare --head bd65734
+   `26f5f01` (tree must be clean and committed — GRUNT_STATUS.md must be
+   committed before the release verify), `prepare --head 26f5f01
    --branch grunt/round205`, `review approve`, and `advance`.
 2. **Close out round 205 (in flight)**: release
    `0435c38f-51dd-4fac-b75e-514c098871ba` is queued for
