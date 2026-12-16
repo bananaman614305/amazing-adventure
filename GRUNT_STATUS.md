@@ -1,10 +1,10 @@
 ## Current task
 
 **Round 206 close-out: desktop-suite repair done, full desktop suite
-re-running.** HEAD is `13a15eb` on `grunt/round205` (round-206
+re-running.** HEAD is `1ff55c3` on `grunt/round205` (round-206
 sources `d31dd07`, ambient-key fix `f43913f`, Cob-aware desktop-suite
 repair `4465a80`, smoke harness `e0ba24e`, status checkpoints
-`13a15eb`; dist rebuild `35a3dd4` digest 5df76bdf). Round 206 added the pure cobidle module (13 unit
+`1ff55c3`; dist rebuild `35a3dd4` digest 5df76bdf). Round 206 added the pure cobidle module (13 unit
 tests), the Cob NPC entry (procedural fallback only, no
 CAST_ASSETS), the `['wren','cob']` ambient pair with a dedicated
 `shift_change` script, Cob's idle block on his own node and on Wren's
@@ -23,18 +23,25 @@ else stands nearby. Focused round-206 check still 8/8; the new smoke
 harness (`scripts/test-round2-smoke.mjs`, hand-run, not in npm test)
 opens wren/mara correctly six times in both orders.
 
-The full desktop suite (`npm run test:browser`) is re-running now with
-the log at `/tmp/desktop-run2.log`; mobile and the release flow follow
-once it is green.
+The full desktop suite (`npm run test:browser`) passed: 463/463
+checks, exit 0, no abort, no failed screenshot (log
+`/tmp/desktop-run2.log`). All Cob-aware checks pass: seven NPCs in
+the cast with cob and wren the two lane residents, the modelled-rig
+count pinning the six modelled plus the one deliberate `boxes`
+fallback, and the joint/eye guarantees asserted over the modelled
+NPCs only.
+
+Next: run the mobile suite once, then the release flow for the
+exact head (the tree must be clean and committed).
 
 ## Next steps
 
-1. **Round 206 close-out (in flight)**: the full desktop suite is
-   re-running against the Cob-aware harness (`/tmp/desktop-run2.log`).
-   When it is green, run the mobile suite once, confirm counts, then
-   `grunt-release verify release tests|browser|mobile` at the exact head
-   `13a15eb` (tree must be clean and committed — GRUNT_STATUS.md must be
-   committed before the release verify), `prepare --head 26f5f01
+1. **Round 206 close-out (in flight)**: the full desktop suite passed
+   463/463 (exit 0, no abort). Next: run the mobile suite once
+   (`npm run test:mobile`, ~15-20 min), confirm counts, then
+   `grunt-release verify release tests|browser|mobile` at the exact
+   HEAD (tree must be clean and committed — GRUNT_STATUS.md must be
+   committed before the release verify), `prepare --head <HEAD>
    --branch grunt/round205`, `review approve`, and `advance`.
 2. **Close out round 205 (in flight)**: release
    `0435c38f-51dd-4fac-b75e-514c098871ba` is queued for
