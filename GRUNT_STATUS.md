@@ -1,48 +1,41 @@
 ## Current task
 
-**Round 206: Wren's lane neighbour (Cob) is fully implemented, committed,
-locally verified, dist rebuilt.** HEAD is `f43913f` on
-`grunt/round205` (round-206 sources `d31dd07`, ambient-key fix commit
-`f43913f`, check fix commits `60860d8`, `193f890`, dist rebuild
-`764465f`). The round adds the pure cobidle module (13 unit tests),
-the Cob NPC data entry (procedural fallback only), the `['wren','cob']`
-ambient pair with a dedicated `shift_change` script, Cob's idle block
-on his own dialogue node and on Wren's tail node, the dialogue/faction
-wiring and manifest entry (`src/cobidle.js` in REQUIRED_FILES,
-release-manifest regenerated). All 15 NPC pair distances were checked
-first: no configured pair was ever within AMBIENT_RANGE (4.5 m), and
-Wren was 20.8 m from her nearest neighbour, so no exchange could ever
-stage.
+**Round 206 close-out: desktop-suite repair done, full desktop suite
+re-running.** HEAD is `e0ba24e` on `grunt/round205` (round-206
+sources `d31dd07`, ambient-key fix `f43913f`, Cob-aware desktop-suite
+repair `4465a80`, smoke harness `e0ba24e`; dist rebuild `35a3dd4`
+digest 5df76bdf). Round 206 added the pure cobidle module (13 unit
+tests), the Cob NPC entry (procedural fallback only, no
+CAST_ASSETS), the `['wren','cob']` ambient pair with a dedicated
+`shift_change` script, Cob's idle block on his own node and on Wren's
+tail node, and the manifest entry.
 
-Local evidence: unit 2853/2853, focused round-206 browser check
-8/8 (cob in scene graph, cob within 4.5 m of wren at dusk, ambient
-environment handle, chooseAmbientPair selects the wren/cob
-shift_change pair via the served src/ambient.js, the wren/cob exchange
-builds the shift_change lines, Cob's idle choices reachable through
-real dialogue), dist rebuilt (240 files) and committed. A wiring bug
-found in self-review was fixed: buildExchange now honours the pair's
-key, so the wren/cob exchange uses shift_change instead of the shared
-ladder's default lines.
+The first full desktop run after Cob landed failed 11 checks: the suite
+assumed a six-NPC cast, and its `talkToNpc` helper stood the player 1.7
+m north of the target and pressed E, which raced Cob's crates line
+against Wren's arrears offer. Fixed in `4465a80`: the cast-count check
+now expects seven and names the two lane residents (cob, wren); the
+modelled-rig, joint-space and eye checks assert over the six modelled
+NPCs with Cob recorded as the one deliberate `boxes` fallback; and
+`talkToNpc` finds the target's own live interactable inside
+TALK_RANGE and runs it, so it opens the intended NPC regardless of who
+else stands nearby. Focused round-206 check still 8/8; the new smoke
+harness (`scripts/test-round2-smoke.mjs`, hand-run, not in npm test)
+opens wren/mara correctly six times in both orders.
 
-Host verifications at head `f43913f...` are pending: the desktop and
-mobile browser suites (run once per round) and the trusted release
-flow for this head.
-
-The round-205 close-out stands: release
-`0435c38f-51dd-4fac-b75e-514c098871ba` is blocked on host verification;
-when it reads `awaiting_review`, record `review` approve at the exact
-head `35c89c11efb5b6377a42f5e783a4fbd46ad9638e` with
-`/worker/state/claude-tmp/round205-review-summary.md`, then
-`advance` and poll `status`.
+The full desktop suite (`npm run test:browser`) is re-running now with
+the log at `/tmp/desktop-run2.log`; mobile and the release flow follow
+once it is green.
 
 ## Next steps
 
-1. **Round 206 close-out, in flight**: the desktop and mobile browser suites
-   have not yet been run for head `f43913f` (a full desktop run is in
-   progress now). Run them once, confirm counts, then
-   `grunt-release verify release tests|browser|mobile` at the exact head,
-   `prepare --head SHA --branch grunt/round205`, `review approve`, and
-   `advance`.
+1. **Round 206 close-out (in flight)**: the full desktop suite is
+   re-running against the Cob-aware harness (`/tmp/desktop-run2.log`).
+   When it is green, run the mobile suite once, confirm counts, then
+   `grunt-release verify release tests|browser|mobile` at the exact head
+   `e0ba24e` (tree must be clean and committed — GRUNT_STATUS.md must be
+   committed before the release verify), `prepare --head e0ba24e
+   --branch grunt/round205`, `review approve`, and `advance`.
 2. **Close out round 205 (in flight)**: release
    `0435c38f-51dd-4fac-b75e-514c098871ba` is queued for
    host verification; when it reads `awaiting_review`, record
