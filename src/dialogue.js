@@ -722,7 +722,6 @@ const pip = {
             { label: 'That sounds like a lot of stairs.', next: () => node('Pip', 'It is only a few. Please?') }
           ])
         },
-        { label: 'What do you do around here?', next: () => node('Pip', 'Run messages, mostly. And notice things nobody asks me about.') },
         ...idleChoices(pipIdle(state, idleRng(state, 'pip')), 'Pip'),
         end('Leave')
       ]

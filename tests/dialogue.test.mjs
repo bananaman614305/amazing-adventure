@@ -755,7 +755,7 @@ test('every fourth-map owed list uses the same wording', () => {
 // --- Pip's idle block (round 189) ----------------------------------------
 //
 // src/pipidle.js is pure and tested on its own, but the wiring that decides
-// *when* its four idle questions are offered lives in dialogue.js. These tests
+// *when* its five idle questions are offered lives in dialogue.js. These tests
 // pin that seam: the questions must reach the player on the nodes where Pip has
 // nothing left to push (fresh and done), and must stay out of the two nodes
 // where Pip is mid-errand and should be steering the player forward.
@@ -764,10 +764,11 @@ const PIP_IDLE_LABELS = [
   'Do you still have my ribbon?',
   'What do you see from the wall?',
   'What is beyond the gate?',
-  'Does Oswin ever pay you for messages?'
+  'Does Oswin ever pay you for messages?',
+  'What do you do around here?'
 ];
 
-test('Pip\'s fresh node offers the four idle questions alongside the quest hook and Leave', () => {
+test('Pip\'s fresh node offers the five idle questions alongside the quest hook and Leave', () => {
   // Before round 189 Pip was the thinnest NPC: a fresh player could start the
   // dusk errand or ask what Pip does, and nothing else. The idle block now sits
   // on the same default node, and the original quest-start choice must survive
@@ -858,6 +859,30 @@ test('taking Pip\'s ribbon idle choice remembers the topic and answers from the 
   const reply = ribbon.next();
   assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
   assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle\'s ribbon answer');
+});
+
+test('asking Pip the around-here question remembers the topic and answers from the pure module', () => {
+  // The around-here hook is state-aware like the other idle questions: applyChoice
+  // is the single remember site and the wired reply must match the pure module
+  // for the same state, so the two cannot drift.
+  const state = createInitialState();
+  const open = startConversation(state, 'pip');
+  const around = open.choices.find((c) => c.label === 'What do you do around here?');
+  assert.ok(around, 'the around-here question is offered');
+
+  // The pure module's own answer for this exact state, taken by matching topic.
+  const expected = pipIdle(state, () => 0.5).node.choices.find((c) => c.topic === 'aroundHere');
+
+  const result = applyChoice(state, 'pip', around);
+  assert.equal(result.changed, false, 'idle small talk changes no quest or item');
+  assert.equal(state.memory.pip.lastTopic, 'aroundHere', 'the topic is remembered');
+
+  const reply = around.next();
+  assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
+  assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle aroundHere answer');
+
+  // The answer reads the live facts: no quests done, the plain default line.
+  assert.match(reply.text, /nobody tells me the important ones/i, 'unseen and locked: ' + reply.text);
 });
 
 // --- Halden's idle block (round 200) -------------------------------------

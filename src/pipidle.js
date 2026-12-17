@@ -98,6 +98,7 @@ const RECALL = {
   wall: 'You asked what I see from the wall. All four lanterns, when they light. I still count them, every dusk.',
   gate: 'You asked what is beyond the gate. The lane, and more lane, and Oswin’s cart coming back late with his lamp still lit.',
   trader: 'You asked whether Oswin pays me. He pays in coppers and in news, and the news is worth more than the coppers.',
+  aroundHere: 'You asked what I do around here. Messages between the fountain and the stall, and watching. I am very good at watching.',
   // The note errand is Pip's own errand — they asked for the errand, so its
   // reminder has to sound like them and not like another favour you owe Mara.
   'pip_note_carried': 'You asked about the note for Mara. It is still in your hands, folded square. Do not open it — that part is not for you.',
@@ -130,6 +131,21 @@ const TRADER_NEITHER_REPLY = 'He pays in coppers, and in news. The news is usual
 // different conversation from having given it away or lost it.
 const RIBBON_HELD_REPLY = 'You have it on you now. I can see the green. That means you kept your word about the lanterns, and I was right to give it.';
 const RIBBON_SPENT_REPLY = 'I gave it away once and I would give it again. A ribbon is no use sitting in a drawer — did you keep it, or did you lose it?';
+
+// What Pip actually does around the plaza: runs messages between the fountain
+// and the stall, hangs near the lanterns, watches the gate. This topic exists
+// because dialogue.js had a dead "What do you do around here?" hook that read no
+// state at all -- a fixed line claiming Pip "notices things nobody asks about",
+// which the round-189 survey flagged as unused. A fixed answer would also be a
+// lie the moment it described a gate that is locked or lanterns nobody has
+// watched, so the reply reads the two live facts Pip keeps score of: whether the
+// player watched the lanterns with Pip (the cheer quest) and whether the gate
+// stands open (the key quest). All four combinations get their own line, the
+// same way wallReply reads cheer and laneEverLit together.
+const AROUND_HERE_SEEN_OPEN_REPLY = 'I run messages between the fountain and the stall, and I watch the gate, which stands open because of you. And I watch the lanterns with you — you went up and saw them, so they are real and nobody can say I made them up.';
+const AROUND_HERE_SEEN_LOCKED_REPLY = 'I run messages between the fountain and the stall, and I watch the lanterns from the stair. You went up and saw them, which means they are real; the gate is still locked, but Halden is very serious about that and I am very good at watching.';
+const AROUND_HERE_UNSEEN_OPEN_REPLY = 'I run messages between the fountain and the stall, and I watch the gate, which stands open now — you can walk straight out, and so can I, though I try not to make a game of it. The lanterns still wait for somebody to watch them properly.';
+const AROUND_HERE_UNSEEN_LOCKED_REPLY = 'I run messages between the fountain and the stall, and nobody tells me the important ones, but I hear them anyway. I also watch the gate and the lanterns, which is most of my day.';
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
@@ -237,6 +253,25 @@ function ribbonReply(state) {
 }
 
 /**
+ * The "what do you do around here" answer, reading two live facts in combination:
+ * whether the player watched the lanterns with Pip (the cheer quest) and whether
+ * the gate stands open (the key quest). Mirrors wallReply, which reads
+ * `cheer`+`laneEverLit` the same way, and it is honest by construction: a
+ * watched lantern is never claimed for a player who has not gone up, and an open
+ * gate is never claimed while Halden still lacks his key. Malformed state reads
+ * as seen:false/locked:false and lands on the plain default line, never a throw
+ * and never a NaN or null in the string.
+ */
+export function aroundHereReply(state) {
+  const seen = questIsDone(state, 'cheer');
+  const open = questIsDone(state, 'key');
+  if (seen && open) return AROUND_HERE_SEEN_OPEN_REPLY;
+  if (seen) return AROUND_HERE_SEEN_LOCKED_REPLY;
+  if (open) return AROUND_HERE_UNSEEN_OPEN_REPLY;
+  return AROUND_HERE_UNSEEN_LOCKED_REPLY;
+}
+
+/**
  * Builds Pip's idle node for the current world. Returns `{ node, changed }`:
  * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
  * carry a `topic` for `remember`, and `changed` says whether this is a real
@@ -292,7 +327,8 @@ export function pipIdle(state, rng) {
         choice('Do you still have my ribbon?', 'ribbon', ribbonReply(state)),
         choice('What do you see from the wall?', 'wall', wallReply(state)),
         choice('What is beyond the gate?', 'gate', gateReply(state)),
-        choice('Does Oswin ever pay you for messages?', 'trader', traderReply(state))
+        choice('Does Oswin ever pay you for messages?', 'trader', traderReply(state)),
+        choice('What do you do around here?', 'aroundHere', aroundHereReply(state))
       ]
     }
   };
