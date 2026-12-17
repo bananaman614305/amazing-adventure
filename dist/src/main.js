@@ -27,6 +27,7 @@ import {
 import { appendMapsProgress } from './mapjournal.js';
 import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js';
 import { reputationView, npcTier } from './factions.js';
+import { classifyChoiceResult } from './choicerefusal.js';
 import {
   GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, LEDGER_SPOT, JOB_BOARD,
   LANE, LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
@@ -1244,16 +1245,15 @@ function choose(index) {
     syncPhase(true);
   }
   // Distinct sounds for the outcomes a player can tell apart: a refusal, a quest
-  // finishing, a job done, and an ordinary acknowledgement.
-  if (!result.changed && /nothing for you|will not|need \d+ coins|not deal/i.test(result.message || '')) {
-    cue('refuse');
-  } else if (result.changed && /Quest (started|complete)/.test(result.message || '')) {
-    cue('quest');
-  } else if (result.changed && /Reputation:/.test(result.message || '')) {
-    cue('work');
-  } else {
-    cue('choose');
-  }
+  // finishing, a job done, and an ordinary acknowledgement. The classifier is
+  // the single rule for what counts as a refusal — a refusal is an unchanged
+  // result that still has something to say — so the cue cannot drift from the
+  // dialogue texts the way the old regex did.
+  const cueKind = classifyChoiceResult(result);
+  if (cueKind === 'refuse') cue('refuse');
+  else if (cueKind === 'quest') cue('quest');
+  else if (cueKind === 'work') cue('work');
+  else cue('choose');
 
   if (result.changed) {
     toast(result.message);
@@ -3165,6 +3165,18 @@ window.amazingAdventure = {
     clearStepLog: () => {
       try {
         if (typeof sound.clearStepLog === 'function') sound.clearStepLog();
+      } catch { /* a broken hook must never break the caller */ }
+    },
+    // Debug hook: the cue names actually requested through play(), for the same
+    // reason as stepLog.
+    cueLog: () => {
+      try {
+        return typeof sound.cueLog === 'function' ? sound.cueLog() : { count: 0, entries: [] };
+      } catch { return { count: 0, entries: [] }; }
+    },
+    clearCueLog: () => {
+      try {
+        if (typeof sound.clearCueLog === 'function') sound.clearCueLog();
       } catch { /* a broken hook must never break the caller */ }
     },
     // Debug hook: the crowd-bed gain the player's current spot asks for, from the
