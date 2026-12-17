@@ -82,6 +82,9 @@ export const REQUIRED_FILES = [
   // The sentences priced-choice actions quote, derived from the same clamps the
   // actions apply so a label can never promise what the action cannot pay.
   'src/choicelabel.js',
+  // The single classifier that turns every choice result into the cue it
+  // deserves, so the refusal sound can never drift from the dialogue texts.
+  'src/choicerefusal.js',
   'src/endingtime.js',
   'src/statechanges.js',
   // The favours the pack holds and the sentences for granting or spending one,

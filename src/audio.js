@@ -489,6 +489,13 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   const STEP_LOG_CAP = 32;
   const stepEntries = [];
   let stepCount = 0;
+  // A small trace of the cue names actually requested through play(), so a
+  // browser check can read back which cue a dialogue path played rather than
+  // trusting the code that chose it. Only the real play() path records (a
+  // missing cue, muted or unstarted is a silent no-op), mirroring stepLog.
+  const CUE_LOG_CAP = 64;
+  const cueEntries = [];
+  let cueCount = 0;
 
   /**
    * Stops the drone oscillators and both looping bed sources, and drops every
@@ -747,6 +754,19 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       return { count: stepCount, entries: stepEntries.slice() };
     },
 
+    /**
+     * What the last scheduled cues actually were, for the browser checks: the
+     * count of every cue ever requested plus the most recent entries (cap 64).
+     */
+    cueLog() {
+      return { count: cueCount, entries: cueEntries.slice() };
+    },
+
+    /** Empties the visible cue entries; the count keeps rising. */
+    clearCueLog() {
+      cueEntries.length = 0;
+    },
+
     /** Empties the visible step entries; the count keeps rising. */
     clearStepLog() {
       stepEntries.length = 0;
@@ -800,6 +820,11 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       // caller believes is shut down.
       if (!cue || !enabled || !ctx || !master || !started) return false;
       if (ctx.state === 'suspended') ctx.resume?.();
+      // Record the requested cue here: this is the real play path, the one
+      // every cue('name') caller uses.
+      cueCount += 1;
+      if (cueEntries.length >= CUE_LOG_CAP) cueEntries.shift();
+      cueEntries.push({ name });
       const tone = phaseTone(currentPhase);
       const midi = pentatonicNote(tone.root + 24, cue.degree);
       const freq = noteFrequency(midi);

@@ -1351,6 +1351,32 @@ try {
   await page.evaluate(() => window.amazingAdventure.setClock(20));
   await new Promise((r) => setTimeout(r, 250));
 
+  // Round 207: an unavailable slip must sound a refusal, not a friendly
+  // acknowledgement. Trade at 100 means the Carry crates slip refuses with
+  // "They could not think better of you..." — a sentence the old text regex in
+  // choose() did not match, so the board used to chime 'choose' when it said no.
+  // The classifier keys on the result shape (changed: false with a message), so
+  // the refusal cue is the one that plays.
+  const slipRefusal = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    api.audio.clearCueLog();
+    api.getState().reputation.trade = 100;
+    const idx = [...document.querySelectorAll('#dialogue-choices button')]
+      .findIndex((b) => new RegExp('Carry crates', 'i').test(b.textContent));
+    if (idx < 0) return { ok: false, choices: [...document.querySelectorAll('#dialogue-choices button')].map((b) => b.textContent.trim()) };
+    document.querySelectorAll('#dialogue-choices button')[idx].click();
+    await new Promise((r) => setTimeout(r, 250));
+    const { entries } = api.audio.cueLog();
+    api.getState().reputation.trade = 0;
+    return { ok: true, last: entries.length ? entries[entries.length - 1].name : null };
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  checks.check('a refused job slip plays the refusal cue, not the choose cue',
+    slipRefusal.ok && slipRefusal.last === 'refuse',
+    JSON.stringify(slipRefusal));
+  // Restore trade reputation so the rest of the suite runs from a neutral board.
+  await page.evaluate(() => { window.amazingAdventure.getState().reputation.trade = 0; });
+
   const neutralBefore = await page.evaluate(() => ({
     trade: window.amazingAdventure.getState().reputation.trade,
     coins: window.amazingAdventure.getState().flags.coins,
