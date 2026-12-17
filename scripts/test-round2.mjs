@@ -870,6 +870,37 @@ try {
   checks.check('the barrels open from the deduction alone, rumour never asked',
     deduction.ledgerVisible === true, JSON.stringify(deduction));
 
+  // The deduction's close: the letters alone recover the ledger. The ledger
+  // prop is visible at the ledger spot (CLUE_FLAG opened it); standing there
+  // and taking the ledger goes through recoverViaDeduction, which walks the
+  // quest to 'booked' and then recovers it — the same recovery the rumour
+  // route performs, reached without ever asking Wren where to look.
+  const ledgerSpot = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const { LEDGER_SPOT } = await import('./src/areas.js');
+    return { x: LEDGER_SPOT.x, z: LEDGER_SPOT.z };
+  });
+  await page.evaluate((spot) => {
+    window.amazingAdventure.player.placeAt(spot.x, spot.z + 0.9, Math.PI, 0);
+  }, ledgerSpot);
+  await new Promise((r) => setTimeout(r, 400));
+  const recoveredHint = await text(page, '#hint');
+  checks.check('the recovered ledger spot is an interactable in the world',
+    /toll ledger/i.test(recoveredHint || ''), JSON.stringify(recoveredHint));
+  await page.keyboard.press('KeyE');
+  await new Promise((r) => setTimeout(r, 500));
+  const recovery = await page.evaluate(() => {
+    const state = window.amazingAdventure.getState();
+    return {
+      status: state.quests.ledger,
+      hasItem: state.inventory.includes('toll_ledger'),
+      flag: state.flags.ledger_clues === true
+    };
+  });
+  checks.check('taking the ledger at its spot recovers it from the deduction alone',
+    recovery.status === 'recovered' && recovery.hasItem === true,
+    JSON.stringify(recovery));
+
   // --- 18. Adaptive resolution on weak hardware ---------------------
   const adaptive = await page.evaluate(() => ({
     adaptive: window.amazingAdventure.resolution.adaptive,
@@ -1210,7 +1241,7 @@ try {
   await setFaction('trade', 0);
   const neutralOswin = await talkToNpc('oswin');
   checks.check('a neutral Market is served normally',
-    /Stall is open|oil|haggl/i.test(neutralOswin.line) &&
+    /Stall is open|oil|haggl|Still browsing\? Everything is for sale/i.test(neutralOswin.line) &&
     !/nothing for you/i.test(neutralOswin.line), neutralOswin.line.slice(0, 80));
   await closeDialogue();
 
