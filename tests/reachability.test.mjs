@@ -37,8 +37,11 @@ test('the spine proof still finds no dead ends', () => {
   // The memory fix added real states (memory gates dialogue choices and NPC
   // tiers), round 185 gives the standing favour its own keyed state (the perk
   // can be set or spent), and round 189's rope purchase adds the coin paths a
-  // player takes when they spend at the stall. The graph is now ~835k states,
-  // so the cap sits at 1.2M with deliberate headroom.
+  // player takes when they spend at the stall. Round 208's ledger deduction
+  // adds the clue flags, which are deliberately NOT keyed (the world opens
+  // the barrels on them, but the dialogue enumeration already covers the
+  // offers), while the three letters are keyed inventory. The graph is now
+  // ~846k states, so the cap sits at 1.2M with deliberate headroom.
   const result = findDeadEnds({ maxStates: 1200000 });
   assert.equal(result.truncated, false, 'a capped run proves nothing');
   // A silent approach to the cap would first turn into a much slower run
@@ -55,7 +58,7 @@ test('the spine proof still finds no dead ends', () => {
   // (which adds balance paths through the stall). This assertion exists to
   // catch a silent collapse in the key, so it is re-pinned only with a measured
   // run, never adjusted to make the suite green.
-  assert.equal(result.explored, 835151);
+  assert.equal(result.explored, 846415);
 });
 
 test('the rope is not keyed, because no rule branches on holding it', () => {
@@ -139,6 +142,20 @@ test('the terrace hint flag is not keyed, so it cannot split the proof graph', (
   assert.notEqual(stateKey(a), stateKey(c), 'a gameplay flag must stay in the key');
 });
 
+// The deduction flag and the three letter flags must not split the proof graph.
+test('the ledger deduction flags are not keyed, so the hunt is not forked', () => {
+  const a = createInitialState();
+  const b = structuredClone(a);
+  // The deduction flag opens the barrels but is read by the dialogue offers'
+  // guards, which the enumeration already covers — keying it would fork the
+  // hunt for no ending.
+  b.flags.ledger_clues = true;
+  assert.equal(stateKey(a), stateKey(b), 'the deduction flag must not split the key');
+  // A gameplay flag still does, so the exclusion is targeted, not a blanket.
+  const c = structuredClone(a);
+  c.flags.mapsPaid = true;
+  assert.notEqual(stateKey(a), stateKey(c), 'a gameplay flag must stay in the key');
+});
 test('chore-only quests never count as story completion', () => {
   const state = createInitialState();
   for (const chore of CHORE_ORDER) state.quests[chore] = 'done';

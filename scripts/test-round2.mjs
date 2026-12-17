@@ -813,6 +813,63 @@ try {
     JSON.stringify(ending).slice(0, 220));
   await capture(page, 'round4-wren-lane.png');
 
+  // --- 17b. The ledger deduction: three letters, no rumour --------------
+  // A player who never asks Wren where to look can still open the barrels:
+  // Cob and Oswin each hand over one letter, and the third letter opens the
+  // spot on its own. This runs on a fresh state so the rumour path above
+  // (which booked the spot) cannot leak its visibility into this one.
+  const deduction = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    api.saves.clear();
+    localStorage.clear();
+    const s = await import('./src/state.js');
+    const state = s.createInitialState();
+    const dialogue = await import('./src/dialogue.js');
+    // Warm Market standing, without taking Wren's quest.
+    s.startKey(state); s.pickUpKey(state); s.returnKey(state);
+    s.startToll(state); s.waiveToll(state, 'warm');
+    const tier = (await import('./src/factions.js')).npcTier(state, 'wren').id;
+    const open = dialogue.startConversation(state, 'wren');
+    const offer = open.choices.find((c) => /look for it/i.test(c.label));
+    dialogue.applyChoice(state, 'wren', offer);
+    // The 'started' node now names the letters route without booking the spot.
+    const step2 = dialogue.startConversation(state, 'wren');
+    const lettersChoice = step2.choices.find((c) => /without being told/i.test(c.label));
+    // Cob holds the barrel and pattern letters; Oswin the pledge.
+    const cob1 = dialogue.startConversation(state, 'cob');
+    const barrel = cob1.choices.find((c) => /Ask about the ledger/i.test(c.label));
+    const r1 = dialogue.applyChoice(state, 'cob', barrel);
+    const oswinTalk = dialogue.startConversation(state, 'oswin');
+    const pledge = oswinTalk.choices.find((c) => /Ask about the ledger/i.test(c.label));
+    const r2 = dialogue.applyChoice(state, 'oswin', pledge);
+    const cob2 = dialogue.startConversation(state, 'cob');
+    const pattern = cob2.choices.find((c) => /Ask about the ledger/i.test(c.label));
+    const r3 = dialogue.applyChoice(state, 'cob', pattern);
+    // The frame loop must see this state, or syncPickups keeps working from
+    // the old (rumour-free, ledger-hidden) one.
+    api.setState(state);
+    api.refreshHUD();
+    api.syncPickups();
+    return {
+      tier,
+      status: state.quests.ledger,
+      r1: r1.changed && r1.count === 1,
+      r2: r2.changed && r2.count === 2,
+      r3: r3.changed && r3.count === 3,
+      lettersChoice: Boolean(lettersChoice),
+      ledgerVisible: api.environment.ledgerGroup.visible,
+      flags: { barrel: state.flags.clueBarrelSeen === true, pledge: state.flags.cluePledgeSeen === true, pattern: state.flags.cluePatternSeen === true }
+    };
+  });
+  checks.check('the ledger deduction runs without the rumour',
+    deduction.tier === 'warm' && deduction.status === 'started' &&
+    deduction.r1 && deduction.r2 && deduction.r3 &&
+    deduction.lettersChoice &&
+    deduction.flags.barrel && deduction.flags.pledge && deduction.flags.pattern,
+    JSON.stringify(deduction));
+  checks.check('the barrels open from the deduction alone, rumour never asked',
+    deduction.ledgerVisible === true, JSON.stringify(deduction));
+
   // --- 18. Adaptive resolution on weak hardware ---------------------
   const adaptive = await page.evaluate(() => ({
     adaptive: window.amazingAdventure.resolution.adaptive,

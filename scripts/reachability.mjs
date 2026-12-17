@@ -32,6 +32,7 @@ import { visitTerrace, seenTerrace } from '../src/terrace.js';
 import {
   startMaps, recordMapReading, drawMaps, finishMaps, MAP_PHASES
 } from '../src/fourthmap.js';
+import * as C from '../src/ledgerclues.js';
 import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
 
 const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
@@ -136,11 +137,17 @@ export function stateKey(state) {
   // out of the flags segment and named separately. Two states whose last reading
   // was night and day are genuinely different: dawn is only collectable from one.
   // A flag goes in unless something reads it: `coins` is bucketed below, the
-  // map marker is named separately, and the terrace hint is pure cosmetics (it
-  // adds one toast and gates nothing). Keying a flag that no rule branches on
-  // splits every state it can hold in two and doubles the proof graph for no
-  // safety. Keep this list and `fourthmap.js`'s MAP_HINT_FLAG in step.
-  const hints = ['mapHintShown'];
+  // map marker is named separately, the terrace hint is pure cosmetics (it
+  // adds one toast and gates nothing), and the ledger deduction's four flags
+  // (ledger_clues, clueBarrelSeen, cluePledgeSeen, cluePatternSeen) are read
+  // only by Cob's and Oswin's letter offers, which the dialogue enumeration
+  // already covers — keying them would fork the ledger hunt into 16 copies
+  // that no ending depends on, exactly the proof cost without proof value
+  // that rope and mapHintShown avoid. Ledger *state* stays keyed: the quest
+  // step is in the spine list above, and the three letters are real
+  // inventory items, so the walk still sees which door the player took.
+  // Keep this list and `fourthmap.js`'s MAP_HINT_FLAG in step.
+  const hints = ['mapHintShown', 'ledger_clues', 'clueBarrelSeen', 'cluePledgeSeen', 'cluePatternSeen'];
   const flags = Object.keys(state.flags)
     .filter((f) => f !== 'coins' && f !== MAP_PREV && !hints.includes(f) && state.flags[f])
     .sort()

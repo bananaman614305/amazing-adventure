@@ -20,7 +20,8 @@ import {
   walkTally,
   journalEntries,
   inventoryItems,
-  questCounts
+  questCounts,
+  getFlag
 } from './state.js';
 // The journal's Fourth Map counter, pure so the HUD and the screen reader both
 // append the same sentence to the same entry.
@@ -104,6 +105,7 @@ import {
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
 import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
+import { CLUE_FLAG, recoverViaDeduction } from './ledgerclues.js';
 // The sentence that says what to do next: the tracker's fallback line and the
 // answer to a use key pressed with nothing in reach. Pure, so the live DOM and
 // the spoken live region always read the same words.
@@ -1318,7 +1320,16 @@ function interactables() {
         run: () => {
           // Pickups are a state change too: wrapping them gives the live region
           // the item's name instead of leaving a blind player to guess.
-          const result = withAnnouncements(() => recoverLedger(state));
+          // Two routes reach this barrel: the rumour booked the spot, and the
+          // deduction opened the barrels on its own. recoverLedger only knows
+          // the booked route, so the deduction's route walks the quest to
+          // 'booked' first inside recoverViaDeduction; both land on the same
+          // 'recovered' state and the same toll_ledger item.
+          const result = withAnnouncements(() => {
+            return questStatus(state, 'ledger') === 'booked'
+              ? recoverLedger(state)
+              : recoverViaDeduction(state);
+          });
           // The item diff is already spoken by withAnnouncements; the pickup line
           // itself says where the ledger was, which is why it needs its own voice.
           toastAndSpeak(result.message, ledgerAnnouncement(result.message));
@@ -1647,7 +1658,19 @@ function nearestNPCOutsideTalkRange() {
  */
 function syncPickups() {
   environment.setKeyVisible(questStatus(state, 'key') === 'started');
-  environment.setLedgerVisible(questStatus(state, 'ledger') === 'booked');
+  // The ledger has two doors: the rumour books the spot, and the deduction
+  // flag opens it on its own — a player who gathered Cob's and Oswin's three
+  // letters never asked Wren where to look. The flag, not the third letter,
+  // opens the barrels: the deduction is "the lane knew before the clerk said
+  // it", so the ledger shows the moment the first letter lands.
+  environment.setLedgerVisible(
+    questStatus(state, 'ledger') === 'booked' || ledgerCluesOpen(state)
+  );
+}
+
+/** The deduction flag: the barrels open without the rumour once a letter lands. */
+function ledgerCluesOpen(state) {
+  return getFlag(state, CLUE_FLAG) === true;
 }
 
 // --- Dusk watch (Pip's quest) --------------------------------------------

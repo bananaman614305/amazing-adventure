@@ -33,6 +33,10 @@ export const REQUIRED_FILES = [
   // The journal's counter for that errand: the same four readings as a written
   // sentence, appended to the open map entry so the player need not ask Sable.
   'src/mapjournal.js',
+  // The ledger deduction's letters: each clue records under its own flag, the
+  // first letter opens the deduction, and the whole-set line is shared by the
+  // toast and Wren's reaction.
+  'src/ledgerclues.js',
   // Pip's note errand: the lantern favour's follow-up, paying at the act and
   // closing at the report, pure so the dialogue only wires the choices.
   'src/pipnote.js',

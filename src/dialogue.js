@@ -73,6 +73,7 @@ import { standingLabel } from './choicelabel.js';
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
+import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
 import { wrenIdle } from './wrenidle.js';
 import { cobIdle } from './cobidle.js';
 import { pipIdle } from './pipidle.js';
@@ -623,6 +624,7 @@ const oswin = {
       [
         { label: 'Do you have lantern oil?', next: () => node('Oswin the Trader', 'Always. Bring Mara’s name and I will even be polite about the price.') },
         { label: 'Ask about Halden.', next: () => node('Oswin the Trader', 'The guard? Lost his gate key again, I hear. Careless man for someone who watches doors.') },
+        ...ledgerQuestion(state, 'Oswin the Trader', 'ledger_clue_pledge'),
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
         ...favourChoice(state),
@@ -1176,6 +1178,33 @@ function idleChoices(idle, speaker, hasSellNode = false) {
     }));
 }
 
+// The three letters, each in its owner's voice. Cob's barrel letter moves like
+// something heavy and unwilling; Oswin's pledge letter is the closest he comes
+// to stillness; Cob's pattern letter is the one where he names the signal.
+const CLUE_LINES = {
+  ledger_clue_barrel: 'Cob glances at the far wall. "Barrels. Far wall. Someone moved them Tuesday night — heavy, awkward, like they did not want to be seen."',
+  ledger_clue_pledge: 'Oswin goes very still. "The pledge is Oswin\'s own ink. A quarter, entered in advance, to keep the gate lit. Whoever holds the ledger holds my name."',
+  ledger_clue_pattern: 'Cob spits. "Every trader here suddenly cannot remember their own name. All of them. At once. That is not coincidence, that is a signal."'
+};
+const clueLine = (clueId) => CLUE_LINES[clueId] || '';
+
+// The ledger deduction: while Wren's quest is open, Cob and Oswin each carry
+// one letter that fingers the culprit. The choice only appears while the quest
+// is 'started'; once the rumour route books the spot (or the ledger is in hand
+// or handed in), the letters stop mattering and the question goes away.
+function ledgerQuestion(state, speaker, clueId) {
+  if (ledgerStatus(state) !== 'started') return [];
+  if (hasClue(state, clueId)) return [];
+  return [{
+    label: 'Ask about the ledger.',
+    do: () => ({ ...collectClue(state, clueId), topic: 'ledger_clue' }),
+    // The reply names the letter. When the third one lands, the node closes on
+    // the deduction line instead — allCluesLine carries the live count, so the
+    // close reads "All 3 letters in hand." and nothing more.
+    next: () => node(speaker, clueCount(state) >= 3 ? allCluesLine(state) : clueLine(clueId))
+  }];
+}
+
 // Wren keeps the toll ledger in the market lane. She is the faction gate: her
 // quest is refused below Warm Market standing, which makes the reputation built
 // in the plaza the thing that opens the lane's story.
@@ -1229,15 +1258,27 @@ const wren = {
     }
 
     if (status === 'started') {
+      // The deduction half of the ledger quest: a player who has started
+      // gathering Cob's and Oswin's letters is told the lane already knew.
+      // Wren does not say which letters are missing — that is for Cob and
+      // Oswin — but she stops pretending the hunt is a blank page.
+      const letters = clueCount(state);
       return node(
         'Wren the Toll Clerk',
-        '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”',
+        letters > 0
+          ? `“You have ${letters} letter${letters === 1 ? '' : 's'} already. The lane knew before I said a word — ask the people who did not want the quarter found.”`
+          : '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”',
         [
           {
             label: 'Any idea who took it?',
             do: () => hearLedgerRumour(state),
             next: () => node('Wren the Toll Clerk', 'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then look behind a barrel.”')
           },
+          // The deduction half of the ledger quest: Wren names the two traders
+          // who hold letters and leaves the rumour as the shortcut. She says it
+          // in one breath so the player knows the question exists before
+          // wandering the lane; the letters themselves are gathered elsewhere.
+          { label: 'How would I find it without being told?', next: () => node('Wren the Toll Clerk', 'Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look.') },
           ...vouchChoice(state),
           end('Leave')
         ]
@@ -1375,6 +1416,8 @@ const cob = {
       idle.node.text,
       [
         ...idleChoices(idle, 'Cob the Lane Porter'),
+        ...ledgerQuestion(state, 'Cob the Lane Porter', 'ledger_clue_barrel'),
+        ...ledgerQuestion(state, 'Cob the Lane Porter', 'ledger_clue_pattern'),
         end('Leave')
       ]
     );
