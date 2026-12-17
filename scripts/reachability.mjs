@@ -32,7 +32,6 @@ import { visitTerrace, seenTerrace } from '../src/terrace.js';
 import {
   startMaps, recordMapReading, drawMaps, finishMaps, MAP_PHASES
 } from '../src/fourthmap.js';
-import * as C from '../src/ledgerclues.js';
 import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
 
 const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
