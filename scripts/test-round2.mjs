@@ -1376,6 +1376,9 @@ try {
     JSON.stringify(slipRefusal));
   // Restore trade reputation so the rest of the suite runs from a neutral board.
   await page.evaluate(() => { window.amazingAdventure.getState().reputation.trade = 0; });
+  // The refused slip leaves the board on the reason node; "Something else?"
+  // returns to the full work menu so the neutral-run check below finds its slip.
+  await clickChoiceRegex('Something else');
 
   const neutralBefore = await page.evaluate(() => ({
     trade: window.amazingAdventure.getState().reputation.trade,
