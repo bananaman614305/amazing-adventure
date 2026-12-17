@@ -1,55 +1,53 @@
 ## Current task
 
-**Round 206 released: PR #83 opened by the trusted channel.** HEAD is
-`2449aac` on `grunt/round205` (round-206 sources `d31dd07`, ambient-key
-fix `f43913f`, Cob-aware desktop-suite repair `4465a80`, smoke harness
-`e0ba24e`, status checkpoints `1ff55c3`, desktop-suite-green checkpoint
-`2449aac`; dist rebuild `35a3dd4` digest 5df76bdf). Round 206 added the
-pure cobidle module (13 unit tests), the Cob NPC entry (procedural
-fallback only, no CAST_ASSETS), the `['wren','cob']` ambient pair with a
-dedicated `shift_change` script, Cob's idle block on his own node and on
-Wren's tail node, and the manifest entry.
+**Round 207 released: PR #83 (trusted channel updated its head).** HEAD is
+`61c2d93` on `grunt/round205` (classifier `75809b0`, round-2 suite fix
+`944fa47`, round-2 suite reopen fix `61c2d93`, dist rebuild `2a4b1aa`
+digest 297aab4d). Round 207 replaced the refusal-text regex in
+`src/main.js choose()` with the pure `classifyChoiceResult` shape
+classifier (`src/choicerefusal.js`, 5 unit tests): a refusal is exactly
+`changed:false` + non-empty `message`, so the work-board slips "There is
+no work here." / "They could not think better of you..." / "You need 3
+coins for this." now cue the refuse sound instead of falling through to
+the neutral branch. Success cues (quest/work/choose) are byte-identical
+to the old behaviour. Also added `api.audio.cueLog()`/`clearCueLog()`
+debug hooks (CUE_LOG_CAP 64) mirroring the step log, and a round-2
+browser check driving a real unavailable Carry-crates slip through the
+work-board dialogue and asserting the refuse cue is logged.
 
-The first full desktop run after Cob landed failed 11 checks: the suite
-assumed a six-NPC cast, and its `talkToNpc` helper stood the player 1.7
-m north of the target and pressed E, which raced Cob's crates line
-against Wren's arrears offer. Fixed in `4465a80`: the cast-count check
-now expects seven and names the two lane residents (cob, wren); the
-modelled-rig, joint-space and eye checks assert over the six modelled
-NPCs with Cob recorded as the one deliberate `boxes` fallback; and
-`talkToNpc` finds the target's own live interactable inside TALK_RANGE
-and runs it, so it opens the intended NPC regardless of who else stands
-nearby. The smoke harness (`scripts/test-round2-smoke.mjs`, hand-run,
-not in npm test) opens wren/mara correctly six times in both orders.
+Local suites before release: unit `node --test tests/*.test.mjs`
+2859/2859; full desktop `npm run test:browser` 464/464 (exit 0);
+full mobile `npm run test:mobile` 192/192 (exit 0 — first local run
+flaked on "Pixel 7 (portrait): renders above 1fps" at exactly 1fps, a
+host-slowness flake, not a code regression; full re-run passed).
+Release `4cb3a8a2-e4bc-46fc-9e3e-53c032c8a28c` at head `61c2d93`
+advanced `awaiting_review` -> `ready` -> `pull_request` (PR #83,
+https://github.com/bananaman614305/amazing-adventure/pull/83 — the host
+returned the same PR number as round 206's release, meaning the channel
+updated the existing PR's head). All exact-head verifications
+completed exitCode 0, unchanged:true: tests `8b43e979-e7c0-48c1-84d5-
+2bcdb7eb8760`, browser `1e0fb5c4-00a4-4f33-a4ef-e1b2509b4cae`, mobile
+re-queue `1a8b0857-8fab-46b4-9342-bf66ba665ca8` (the original mobile
+verification `109472c4` failed `execution_failed` on the same Pixel-7
+fps flake and was superseded; a duplicate browser `309c613f-2b2a-4dcf-
+a0f8-0cfc80c218d2` was also queued and passed). Review recorded approve
+at `61c2d93` with `/worker/state/claude-tmp/round207-review-summary.md`
+(1872 chars).
 
-Local suites before release: full desktop `npm run test:browser` 463/463
-(exit 0, no abort, no failed screenshot, log `/tmp/desktop-run2.log`);
-full mobile `npm run test:mobile` 192/192 (exit 0). Release
-`7ba48b3b-1dc9-4894-a6ca-dd8f0f3ed53e` at head `2449aac` advanced
-`awaiting_review` -> `ready` -> `pull_request` (PR #83,
-https://github.com/bananaman614305/amazing-adventure/pull/83). All three
-exact-head verifications completed exitCode 0, unchanged:true: tests
-`0e365285-9d95-40b4-8922-c530029eaf27`, browser
-`37fd09f5-40e7-4c85-90b6-978f60cadb37`, mobile
-`6f05381f-aabf-42a0-a848-0c261751fad2`. Review recorded approve at
-`2449aac` with `/worker/state/claude-tmp/round206-review-summary.md`.
-
-Two earlier verifications failed with `inputs_changed` (browser
-`8b09ee59-a92c-457b-8ad1-7b7fb9ab0a5d`, mobile
-`bf5e23aa-2a22-4895-abae-f2b834737427`): a transient GRUNT_STATUS.md
-edit dirtied the tree while the host ran them. The edit was reverted to
-the clean `2449aac` tree and both were re-queued; the re-queued checks
-completed exitCode 0, unchanged:true.
+Round 206's release `7ba48b3b-1dc9-4894-a6ca-dd8f0f3ed53e` reports the
+same PR #83 URL; both releases sit at phase `pull_request`. The tree is
+clean at `61c2d93`.
 
 ## Next steps
 
-1. **Round 206 publication (in flight)**: release
-   `7ba48b3b-1dc9-4894-a6ca-dd8f0f3ed53e` is at `pull_request` (PR #83);
-   poll `grunt-release status 7ba48b3b-1dc9-4894-a6ca-dd8f0f3ed53e` for
-   merge/deployment, and run `node scripts/check-pages.mjs` — report a
-   round deployed only when it returns matches:true for the exact served
-   build (the live site currently serves the 2026-12-04 build digest
-   91d566c4 against the local preview digest 5df76bdf, matches:false).
+1. **Round 206+207 publication (in flight)**: releases
+   `7ba48b3b-1dc9-4894-a6ca-dd8f0f3ed53e` and
+   `4cb3a8a2-e4bc-46fc-9e3e-53c032c8a28c` both sit at `pull_request`
+   (PR #83); poll `grunt-release status` for merge/deployment, and run
+   `node scripts/check-pages.mjs` — report a round deployed only when it
+   returns matches:true for the exact served build (the live site
+   currently serves the 2026-12-04 build digest 91d566c4 against the
+   local preview digest 297aab4d, matches:false).
 2. **Close out round 205 (blocked host gate)**: release
    `0435c38f-51dd-4fac-b75e-514c098871ba` at head `35c89c11` reads
    `phase:"blocked", reason:"verification_required"`; it cannot be
