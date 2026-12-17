@@ -14,8 +14,9 @@ next visit recalls it. Committed at `89a186d` (sources) and
 2883/2883 pass; pipidle 21/21, dialogue 62/62, and the
 round189 browser script 6/6; browser suite 468/468 exit 0;
 mobile suite 192/192 exit 0. Trusted verification of the tests
-check completed (exit 0, unchanged:true); browser and mobile
-verifications are queued against the current head. Round 208
+check completed (exit 0, unchanged:true); the browser and
+mobile verifications are queued (browser id 44df2fbc,
+mobile id 0f346eff) against the current head. Round 208
 remains the last released
 state: release `fa3d386e-61a5-4c4a-a373-f668a5587202` (head
 `81a4248`) passed all three trusted verifications (tests
