@@ -25,19 +25,28 @@ you"; Pip's walk-to corrected to his day routine (-2.0, -6.2),
 and the Pip blocks reordered so the seen-only stairs check runs
 before the key return). Full unit suite 2890/2890 pass (319 s).
 Desktop browser suite 468/468 exit 0. Mobile suite 192/192 exit
-0. The trusted release channel intermittently refused calls
-("Invalid trusted execution host policy") — retries succeeded
-enough to reach the release stage, or the channel is still down.
+0. Trusted release verifications against head 567632d:
+   tests c97b68f4-09bf-477b-935f-ae73bed0f9ee COMPLETED
+   exit 0 unchanged:true; browser
+   ec24e43d-d55e-4d0c-c652-2d919dd37987 queued; mobile
+   e6ea530b-bd0f-4e6c-b2c3-8cacb487e61d queued. Channel
+   recovered after intermittent refusal; browser/mobile still
+   running on the host. This checkpoint commit is the release
+   head (round-209 precedent: the commit recording the queued
+   ids was itself the prepare head). Release body + self-review
+   staged in /worker/state/outbox/round210-release.md and
+   /worker/state/outbox/round210-review.md.
 
 ## Next steps
 
-1. Round-210 release: queue the three trusted verifications (tests,
-   browser, mobile) against the clean tip `bb0df92` once the
-   channel works, then `grunt-release prepare` --head bb0df92
-   --branch grunt/round205, record my own review, and advance.
-   The release body and my review summary are staged at
-   /worker/state/outbox/round210-release.md and
-   /worker/state/outbox/round210-review.md.
+1. Round-210 release: the three trusted verifications are queued
+   against head 567632d (tests done: exit 0 unchanged:true;
+   browser and mobile still running). `grunt-release prepare`
+   --head <the checkpoint commit recording these ids>
+   --branch grunt/round205, then record my own review (approve,
+   summary staged at /worker/state/outbox/round210-review.md),
+   then advance. Release body staged at
+   /worker/state/outbox/round210-release.md.
 2. Round-209/208 releases (c416262a, fa3d386e, 4cb3a8a2,
    7ba48b3b) sit at phase `pull_request` (PR #83, unmerged). Keep
    polling until merge/deploy; do not re-advance the moot records
