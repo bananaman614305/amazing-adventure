@@ -1,6 +1,6 @@
 ## Current task
 
-**Round 211 implemented and committed; local evidence green; browser suites running.**
+**Round 211 implemented and committed; all local evidence green.**
 Round 211 closes the gap the design found: the cheer quest sends the
 player to the north wall at dusk to watch the lanterns light the
 plaza, but no idle module read the phase, so the cast never remarked
@@ -20,9 +20,9 @@ checks: 8 idle files 212/212. New
 opening is a lantern observation, day keeps the generic line, the
 held ribbon and the recalled trader topic each outrank the dusk
 light, screenshot saved by byte size, no page errors). Full unit
-suite 2930/2930 pass (223 s). **Awaiting desktop + mobile browser
-suites** (desktop running), then the round-211 release via
-`grunt-release` (or the PR-only fallback if no channel). Round-210
+suite 2930/2930 pass (223 s). Desktop browser suite 468/468 exit 0;
+mobile browser suite 192/192 exit 0. **Round-211 release ready:**
+sources 40f9a37, dist rebuild 6512a31, checkpoint 809de60. Round-210
 release 3feece57 stays at `pull_request` PR #83, unmerged; kept
 polling, not blocking round 211.
 
@@ -83,7 +83,7 @@ Desktop browser suite 468/468 exit 0. Mobile suite 192/192 exit
    survey backlog or a fresh gameplay increment; follow the pure
    module → unit test → world.js integration → manifest → browser
    → dist → checkpoint pattern.
-4. Round 211 release (once desktop/mobile green): trusted channel
+4. Round 211 release (desktop + mobile green): trusted channel
    `grunt-release verify release tests/browser/mobile` against the
    clean HEAD, then `prepare`, self-review, `advance`; or the
    PR-only fallback (`/worker/state/outbox/publish.json`) if no
