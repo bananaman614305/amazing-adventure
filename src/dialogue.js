@@ -772,7 +772,10 @@ const halden = {
     if (status === 'done') {
       const tally = questStatus(state, 'tally');
       const choices = [
-        { label: 'Who else has a key?', next: () => node('Halden the Guard', 'Mara, the captain, and me. That is the whole list, and it stays that way.') },
+        {
+          label: 'Who else has a key?',
+          next: () => node('Halden the Guard', 'No one, now. You found my key and brought it back — that is the only key to the gate, and it stays at my belt. But the Watch remembers what you carried it through. If Oswin has been weighing your debt or owing you a favour, that is yours to call in, not mine.', [...markerChoice(state), ...favourChoice(state)])
+        },
         tollChoice(state)
       ];
       if (tally === 'none' && tallyUnlocked(state)) {

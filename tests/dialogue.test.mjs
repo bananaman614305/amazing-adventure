@@ -979,6 +979,112 @@ test('Halden\'s post-waive reply is honest about whether the favour is still owe
     'with the favour spent Halden uses the past tense: ' + spentChoice.next().text);
 });
 
+// Halden's key answer names no second holder and offers the redemption choices
+// the player actually holds (the marker item, or the waived favour perk). The
+// old fabricated line -- "Mara, the captain, and me" -- invented a second key
+// holder after the gate had already stood open, which the honest sentence must
+// not do.
+const haldenKeyAnswer = (state) =>
+  startConversation(state, 'halden').choices.find((c) => c.label === 'Who else has a key?');
+
+const keyReturnedState = () => {
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  return state;
+};
+
+test('Halden\'s key answer after the return names no fabricated second holder', () => {
+  const state = keyReturnedState();
+  const ask = haldenKeyAnswer(state);
+  assert.ok(ask, 'the key question is offered once the quest is done');
+  const node = ask.next();
+  assert.match(node.text, /no one/i, 'the honest sentence admits no other holder: ' + node.text);
+  assert.doesNotMatch(node.text, /captain/i, 'no captain is named: ' + node.text);
+  assert.doesNotMatch(node.text, /Mara/i, 'no Mara is named: ' + node.text);
+  assert.match(node.text, /brought it back/, 'the truth credits the return: ' + node.text);
+});
+
+test('Halden\'s key answer offers the marker when the player holds it', () => {
+  // Returning the key grants Oswin's marker, so this is the natural path: the
+  // marker redemption has to be reachable from Halden's answer, not only from
+  // Oswin's own menu.
+  const state = keyReturnedState();
+  assert.equal(hasItem(state, 'oswin_marker'), true, 'the return grants the marker');
+  const ask = haldenKeyAnswer(state);
+  const node = ask.next();
+  const marker = node.choices.find((c) => /marker/.test(c.label));
+  assert.ok(marker, 'the marker call-in is offered from the key answer: ' +
+    node.choices.map((c) => c.label).join(' | '));
+  assert.match(marker.label, /2 coins/, 'the marker redeems for two coins: ' + marker.label);
+
+  const before = coins(state);
+  const result = applyChoice(state, 'halden', marker);
+  assert.equal(result.changed, true, 'spending the marker changes state');
+  assert.equal(hasItem(state, 'oswin_marker'), false, 'the marker is consumed');
+  assert.equal(coins(state) - before, 2, 'the marker pays out its two coins');
+});
+
+test('Halden\'s key answer offers the favour when the perk is held', () => {
+  // The waived toll leaves the oswin_favour perk behind; a player who walks to
+  // Halden with it must see the call-in here too. addPerk is handed the state
+  // directly because the toll quest itself is not part of this path.
+  const state = keyReturnedState();
+  addPerk(state, 'oswin_favour');
+  assert.equal(hasPerk(state, 'oswin_favour'), true, 'sanity: the favour perk is held');
+  const ask = haldenKeyAnswer(state);
+  const node = ask.next();
+  const favour = node.choices.find((c) => /favour/.test(c.label));
+  assert.ok(favour, 'the favour call-in is offered from the key answer: ' +
+    node.choices.map((c) => c.label).join(' | '));
+  assert.match(favour.label, /3 coins/, 'the favour redeems for three coins: ' + favour.label);
+});
+
+test('Halden\'s key answer offers no redemption when nothing is owed', () => {
+  // A fresh key return actually holds the marker (returnKey grants it), so the
+  // "nothing owed" state is built by taking the token back. The answer must
+  // then name no call-in the player cannot take.
+  const state = keyReturnedState();
+  assert.equal(removeItem(state, 'oswin_marker'), true, 'the marker is taken back');
+  assert.equal(hasItem(state, 'oswin_marker'), false, 'sanity: nothing is held');
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'sanity: no perk is held');
+  const ask = haldenKeyAnswer(state);
+  const node = ask.next();
+  assert.equal(node.choices.some((c) => /marker|favour/i.test(c.label)), false,
+    'no redemption is offered when nothing is owed: ' +
+    node.choices.map((c) => c.label).join(' | '));
+});
+
+test('the key answer is not offered before the key is returned', () => {
+  // The honest sentence presupposes the return ("you found my key and brought
+  // it back"), so it cannot be offered mid-errand. Sanity: the label only lives
+  // in the done branch of Halden's talk function.
+  const state = createInitialState();
+  startKey(state); pickUpKey(state);
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  assert.equal(labels.some((l) => /Who else has a key/.test(l)), false,
+    'the key answer waits for the done branch: ' + labels.join(' | '));
+});
+
+test('the key answer\'s marker is spent once', () => {
+  const state = keyReturnedState();
+  const before = coins(state);
+
+  const first = haldenKeyAnswer(state);
+  const marker = first.next().choices.find((c) => /marker/.test(c.label));
+  assert.ok(marker, 'the marker is offered on the first pass');
+  const result = applyChoice(state, 'halden', marker);
+  assert.equal(result.changed, true, 'the first spend takes the marker');
+  assert.equal(hasItem(state, 'oswin_marker'), false, 'the marker is gone after one spend');
+
+  // Re-opening the same conversation must not offer the call-in again: the
+  // choice list is built from the live item set, so a consumed token cannot be
+  // farmed.
+  const second = haldenKeyAnswer(state);
+  assert.equal(second.next().choices.some((c) => /marker/.test(c.label)), false,
+    'the marker is not offered a second time');
+  assert.equal(coins(state) - before, 2, 'the total payout is exactly two coins');
+});
+
 test('the refusal path hands its work menu the real clock', () => {
   // Round 193 follow-up: the work board names the phase a time job's rest
   // lands in, but the refusal path built its menu with no clock at all, so a
