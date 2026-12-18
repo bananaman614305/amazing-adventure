@@ -71,6 +71,10 @@ import { standingLabel } from './choicelabel.js';
 // reminder and the not-yet line all quote it, so none of them can promise a
 // narrower hour than trimWicks enforces.
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
+// Pip's stairs answer is exported so the done node's "why not go up" line can
+// read the same two live facts (cheer seen, gate open) the idle block honours,
+// instead of a fixed line denying the climb the node itself celebrated.
+import { whyNotGoUpReply } from './pipidle.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
@@ -79,7 +83,7 @@ import { cobIdle } from './cobidle.js';
 import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
 import { maraIdle } from './maraidle.js';
-import { oswinIdle } from './oswinidle.js';
+import { oswinIdle, haldenReply } from './oswinidle.js';
 import { sableIdle } from './sableidle.js';
 
 /**
@@ -623,13 +627,13 @@ const oswin = {
         : `Stall is open. Everything worth having is worth haggling for.${standingGreeting(state, 'oswin')}`,
       [
         { label: 'Do you have lantern oil?', next: () => node('Oswin the Trader', 'Always. Bring Mara’s name and I will even be polite about the price.') },
-        { label: 'Ask about Halden.', next: () => node('Oswin the Trader', 'The guard? Lost his gate key again, I hear. Careless man for someone who watches doors.') },
+        { label: 'Ask about Halden.', next: () => node('Oswin the Trader', haldenReply(state)) },
         ...ledgerQuestion(state, 'Oswin the Trader', 'ledger_clue_pledge'),
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
         ...favourChoice(state),
         // The idle small-talk block: the same live-fact-ordered opening the unit
-        // tests pin, with the four topic choices Oswin will remember. The
+        // tests pin, with the five topic choices Oswin will remember. The
         // greeting stays hand-built here, like Halden's and Pip's: the opening
         // of Oswin's talk is pinned behaviour, and the block only needs to be
         // offered, not to own the first word.
@@ -692,7 +696,14 @@ const pip = {
       return node('Pip', idle.node.text, [
         ...noteChoices,
         { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
-        { label: 'Why not go up and look yourself?', next: () => node('Pip', 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.') },
+        // The stairs line used to flatly claim the north-wall stairs were not
+        // for children, on a node whose whole premise is that the player
+        // already climbed them. The reply now reads the same two live facts
+        // the idle block's around-here answer reads: whether the player
+        // watched the lanterns with Pip (the cheer quest) and whether the
+        // gate stands open (the key quest) — an unseen gate says "not for
+        // children", a seen one says the player already went up.
+        { label: 'Why not go up and look yourself?', next: () => node('Pip', whyNotGoUpReply(state)) },
         ...idleChoices(idle, 'Pip'),
         end('Leave')
       ]);

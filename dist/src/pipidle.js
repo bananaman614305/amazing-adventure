@@ -119,6 +119,30 @@ const WALL_UNSEEN_DARK_REPLY = 'Dark roofs and a dark lane. From the wall you ca
 const GATE_OPEN_REPLY = 'Open. You can walk out and back and nobody asks why. Halden pretends he is still guarding it, which is funny.';
 const GATE_LOCKED_REPLY = 'A locked gate and a very serious guard. Halden says the key is somewhere and will not say where.';
 
+// The stairs answer reads the same two live facts the around-here reply reads:
+// whether the player watched the lanterns from the wall (the cheer quest) and
+// whether the gate stands open (the key quest). A player who never went up is
+// still a child on those stairs, so they get Halden's rule; a player who
+// stood at the top gets the acknowledgement, and the open gate adds they can
+// go again whenever they like.
+const STAIR_RULE_REPLY = 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.';
+const STAIR_GONE_REPLY = 'The stairs to the north wall are for people who have been up them once. You have. Halden knows, and he says nothing — that is his way of smiling.';
+const STAIR_GONE_GATE_REPLY = 'You already went up once and the sky turned and the gate stands open behind you. The stairs are yours to walk whenever you like, and Halden says nothing at all.';
+
+/**
+ * Pip's "why not go up and look" answer: the north-wall stairs as Pip sees
+ * them. Exported so the done node in dialogue.js can offer the same state
+ * read instead of a fixed line that denies the climb the node itself
+ * celebrated. Mirrors aroundHereReply's two-fact read.
+ */
+export function whyNotGoUpReply(state) {
+  const seen = questIsDone(state, 'cheer');
+  const open = questIsDone(state, 'key');
+  if (seen && open) return STAIR_GONE_GATE_REPLY;
+  if (seen) return STAIR_GONE_REPLY;
+  return STAIR_RULE_REPLY;
+}
+
 // The trader answer reads both halves of Oswin's ledger: the debt the player owes
 // him and the favour he owes the player. They can be true together, so the four
 // combinations are spelled out.
@@ -176,7 +200,12 @@ function hasTalked(state) {
 
 /** Whether a quest is done, treating any malformed table as not-done. */
 function questIsDone(state, questId) {
-  return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  try {
+    return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  } catch {
+    // A hostile quests table reads as no quest at all.
+  }
+  return false;
 }
 
 /**
