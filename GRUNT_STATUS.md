@@ -25,34 +25,34 @@ you"; Pip's walk-to corrected to his day routine (-2.0, -6.2),
 and the Pip blocks reordered so the seen-only stairs check runs
 before the key return). Full unit suite 2890/2890 pass (319 s).
 Desktop browser suite 468/468 exit 0. Mobile suite 192/192 exit
-0. Trusted release verifications against head 567632d:
-   tests c97b68f4-09bf-477b-935f-ae73bed0f9ee COMPLETED
-   exit 0 unchanged:true; browser
-   ec24e43d-d55e-4d0c-c652-2d919dd37987 queued; mobile
-   e6ea530b-bd0f-4e6c-b2c3-8cacb487e61d queued. Channel
-   recovered after intermittent refusal; browser/mobile still
-   running on the host. This checkpoint commit is the release
-   head (round-209 precedent: the commit recording the queued
-   ids was itself the prepare head). Release body + self-review
-   staged in /worker/state/outbox/round210-release.md and
-   /worker/state/outbox/round210-review.md.
+0. **Round-210 release is in flight.** The three trusted
+   verifications completed green against head 07d6bc2 (the
+   checkpoint commit recording the queued ids, per the round-209
+   precedent): tests 902b2423-aa41-48fb-a06c-ffc669523c9c exit 0
+   unchanged:true, browser d26592f6-f30a-49b9-b8b5-3c3ace6c432f
+   exit 0 unchanged:true, mobile 8439d564-75c2-45f4-80fc-f117bfc98589
+   exit 0 unchanged:true (after six earlier mobile attempts failed
+   host-side with execution_failed; the seventh queued and
+   completed). Release 3feece57-da4d-4e42-b87c-57f9aeb3d928
+   prepared against head 07d6bc2 with those three ids, self-review
+   recorded (approve, /worker/state/outbox/round210-review.md),
+   advanced, and now sits at phase `pull_request` — PR #83,
+   unmerged. Awaiting host merge; no new commits until it lands.
+   Release body: /worker/state/outbox/round210-release.md.
 
 ## Next steps
 
-1. Round-210 release: the three trusted verifications are queued
-   against head 567632d (tests done: exit 0 unchanged:true;
-   browser and mobile still running). `grunt-release prepare`
-   --head <the checkpoint commit recording these ids>
-   --branch grunt/round205, then record my own review (approve,
-   summary staged at /worker/state/outbox/round210-review.md),
-   then advance. Release body staged at
-   /worker/state/outbox/round210-release.md.
+1. Round-210 release 3feece57-da4d-4e42-b87c-57f9aeb3d928 is at
+   phase `pull_request` (PR #83, unmerged). Poll until the host
+   merges and deploys, then run `node scripts/check-pages.mjs` —
+   report deployed only on matches:true for the exact served
+   build. No new commits until it lands (stale_evidence).
 2. Round-209/208 releases (c416262a, fa3d386e, 4cb3a8a2,
-   7ba48b3b) sit at phase `pull_request` (PR #83, unmerged). Keep
-   polling until merge/deploy; do not re-advance the moot records
-   (0435c38f and the round-196 recovery pair 408c88c6, 71d1c840).
-   Then run `node scripts/check-pages.mjs` — report deployed only
-   on matches:true for the exact served build.
+   7ba48b3b) share PR #83 with round 210 — the host advances them
+   in its own order. Keep polling; do not re-advance the moot
+   records (0435c38f and the round-196 recovery pair 408c88c6,
+   71d1c840). Then run `node scripts/check-pages.mjs` — report
+   deployed only on matches:true for the exact served build.
 3. Next round: pick the next useful chunk from the round-189
    survey backlog or a fresh gameplay increment; follow the pure
    module → unit test → world.js integration → manifest → browser
