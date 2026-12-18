@@ -288,3 +288,46 @@ test('two identical states with two identical seeds stay deep-equal through a li
   const b = haldenIdle(state(), rng());
   assert.equal(JSON.stringify(a.node), JSON.stringify(b.node));
 });
+
+// --- Round 211: the dusk light speaks (src/duskidle.js)
+test('at dusk with no live fact and no recall, Halden opens on the lanterns', () => {
+  const state = fresh();
+  for (const phase of ['dusk', 'night']) {
+    const text = haldenIdle(state, rng(), phase).node.text;
+    assert.notEqual(text, haldenIdle(state, rng(), 'day').node.text, `phase ${phase} remarks on the lit lanterns instead of the default`);
+  }
+});
+
+test('at day or with no phase, Halden keeps the generic default line', () => {
+  const state = fresh();
+  assert.doesNotMatch(haldenIdle(state, rng(), 'day').node.text, /lantern/i);
+  assert.equal(haldenIdle(state, rng(), undefined).node.text, haldenIdle(state, rng()).node.text);
+});
+
+test('a junk phase degrades to the generic default, never a throw', () => {
+  const state = fresh();
+  for (const junk of [null, undefined, 7, NaN, {}, ['dusk']]) {
+    assert.doesNotThrow(() => haldenIdle(state, rng(), junk));
+    assert.doesNotMatch(haldenIdle(state, rng(), junk).node.text, /lantern/i);
+  }
+});
+
+test('a live fact and a recall still outrank the dusk light', () => {
+  const key = fresh();
+  key.inventory.push('brass_key');
+  assert.match(haldenIdle(key, rng(), 'dusk').node.text, /key|own/i,
+    'the key in the pack is a live fact and wins over the dusk line');
+  const recalled = fresh();
+  recalled.memory.halden = { lastTopic: 'toll' };
+  assert.match(haldenIdle(recalled, rng(), 'dusk').node.text, /You asked about the toll/,
+    'the recall outranks the dusk light');
+});
+
+test('the dusk-light opening is total on a hostile rng', () => {
+  const state = fresh();
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = haldenIdle(state, bad, 'dusk');
+    assert.equal(typeof node.node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});

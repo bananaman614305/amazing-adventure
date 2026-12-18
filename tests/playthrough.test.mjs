@@ -60,17 +60,19 @@ test('the ending is reachable by real play, with branches recorded', () => {
 });
 
 test('the late faction chores can be walked by real play, and the ending says so', () => {
-  // The wick round and the gate tally are optional, and deliberately outside
-  // QUEST_ORDER. That makes them easy to strand: nothing fails if the dialogue
-  // never offers them. Walk them through the real menus and check the ending
-  // gives the player credit for the work.
+  // The wick round, the gate tally and Pip's note are optional, and deliberately
+  // outside QUEST_ORDER. That makes them easy to strand: nothing fails if the
+  // dialogue never offers them. Walk them through the real menus and check the
+  // ending gives the player credit for the work.
   const { state, ended } = runPlaythrough({ chores: true });
   assert.equal(questStatus(state, 'tally'), 'done', 'Halden\'s gate tally is walkable');
   assert.equal(questStatus(state, 'wicks'), 'done', 'Mara\'s wick round is walkable');
+  assert.equal(questStatus(state, 'pipnote'), 'done', 'Pip\'s note is walkable');
   assert.equal(storyComplete(state), true, 'the spine is still finished');
-  assert.deepEqual(ended.sidework.map((line) => line.choreId), ['wicks', 'tally', 'maps'],
+  assert.deepEqual(ended.sidework.map((line) => line.choreId), ['wicks', 'tally', 'maps', 'pipnote'],
     'the ending names every chore, in a stable order');
   assert.match(ended.sidework[2].text, /fourth map/i);
+  assert.match(ended.sidework[3].text, /Pip’s note/i);
   assert.equal(ended.branches.length, 3, 'the side work does not disturb the branch record');
 });
 

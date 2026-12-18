@@ -338,6 +338,22 @@ export const NPC_DATA = [
       dusk: { x: 11.4, z: -22.2, facing: -1.9 },
       night: { x: 9.2, z: -24.0, facing: 0.9 }
     }
+  },
+  {
+    // Wren's neighbour at the ledger: close enough at every phase that the
+    // ambient system can stage their exchange (round 206 — before him Wren was
+    // in no pair and could never be overheard). Procedural fallback only; he
+    // has no CAST_ASSETS entry, so upgradeNPCs leaves the fallback rig.
+    id: 'cob',
+    name: 'Cob the Lane Porter',
+    role: 'Lane porter',
+    colors: { coat: 0x6b4f2a, skin: 0xc89a6b, hair: 0x2a2118, accent: 0xf0c46b },
+    home: 'lane',
+    routine: {
+      day: { x: 8.0, z: -21.6, facing: -1.4 },
+      dusk: { x: 8.6, z: -20.4, facing: -2.0 },
+      night: { x: 10.8, z: -23.4, facing: 0.9 }
+    }
   }
 ];
 

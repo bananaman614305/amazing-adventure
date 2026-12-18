@@ -20,13 +20,15 @@ import {
   walkTally,
   journalEntries,
   inventoryItems,
-  questCounts
+  questCounts,
+  getFlag
 } from './state.js';
 // The journal's Fourth Map counter, pure so the HUD and the screen reader both
 // append the same sentence to the same entry.
 import { appendMapsProgress } from './mapjournal.js';
 import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js';
 import { reputationView, npcTier } from './factions.js';
+import { classifyChoiceResult } from './choicerefusal.js';
 import {
   GATE, isGateOpen, gateHint, areaAt, NOTICE_BOARD, LEDGER_SPOT, JOB_BOARD,
   LANE, LANE_LIGHTING_POST, laneLightingStatus, laneLightingHint, laneLanternsShouldGlow,
@@ -103,6 +105,7 @@ import {
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
 import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
+import { CLUE_FLAG, recoverViaDeduction } from './ledgerclues.js';
 // The sentence that says what to do next: the tracker's fallback line and the
 // answer to a use key pressed with nothing in reach. Pure, so the live DOM and
 // the spoken live region always read the same words.
@@ -1097,7 +1100,8 @@ function openDialogue(npc) {
   activeNPC = npc;
   // The work board is a notice, not a person: it reuses the dialogue UI but has
   // no memory, so it provides its own opening node.
-  activeNode = npc.talk ? npc.talk(state, { clock: clockSeconds }) : startConversation(state, npc.id, { clock: clockSeconds });
+  const ctx = { clock: clockSeconds, phase: phaseAt(clockSeconds).id };
+  activeNode = npc.talk ? npc.talk(state, ctx) : startConversation(state, npc.id, ctx);
   if (!activeNode) return;
   dialogueEl.hidden = false;
   touchRoot.classList.add('dialogue-open');
@@ -1244,16 +1248,15 @@ function choose(index) {
     syncPhase(true);
   }
   // Distinct sounds for the outcomes a player can tell apart: a refusal, a quest
-  // finishing, a job done, and an ordinary acknowledgement.
-  if (!result.changed && /nothing for you|will not|need \d+ coins|not deal/i.test(result.message || '')) {
-    cue('refuse');
-  } else if (result.changed && /Quest (started|complete)/.test(result.message || '')) {
-    cue('quest');
-  } else if (result.changed && /Reputation:/.test(result.message || '')) {
-    cue('work');
-  } else {
-    cue('choose');
-  }
+  // finishing, a job done, and an ordinary acknowledgement. The classifier is
+  // the single rule for what counts as a refusal — a refusal is an unchanged
+  // result that still has something to say — so the cue cannot drift from the
+  // dialogue texts the way the old regex did.
+  const cueKind = classifyChoiceResult(result);
+  if (cueKind === 'refuse') cue('refuse');
+  else if (cueKind === 'quest') cue('quest');
+  else if (cueKind === 'work') cue('work');
+  else cue('choose');
 
   if (result.changed) {
     toast(result.message);
@@ -1318,7 +1321,16 @@ function interactables() {
         run: () => {
           // Pickups are a state change too: wrapping them gives the live region
           // the item's name instead of leaving a blind player to guess.
-          const result = withAnnouncements(() => recoverLedger(state));
+          // Two routes reach this barrel: the rumour booked the spot, and the
+          // deduction opened the barrels on its own. recoverLedger only knows
+          // the booked route, so the deduction's route walks the quest to
+          // 'booked' first inside recoverViaDeduction; both land on the same
+          // 'recovered' state and the same toll_ledger item.
+          const result = withAnnouncements(() => {
+            return questStatus(state, 'ledger') === 'booked'
+              ? recoverLedger(state)
+              : recoverViaDeduction(state);
+          });
           // The item diff is already spoken by withAnnouncements; the pickup line
           // itself says where the ledger was, which is why it needs its own voice.
           toastAndSpeak(result.message, ledgerAnnouncement(result.message));
@@ -1647,7 +1659,19 @@ function nearestNPCOutsideTalkRange() {
  */
 function syncPickups() {
   environment.setKeyVisible(questStatus(state, 'key') === 'started');
-  environment.setLedgerVisible(questStatus(state, 'ledger') === 'booked');
+  // The ledger has two doors: the rumour books the spot, and the deduction
+  // flag opens it on its own — a player who gathered Cob's and Oswin's three
+  // letters never asked Wren where to look. The flag, not the third letter,
+  // opens the barrels: the deduction is "the lane knew before the clerk said
+  // it", so the ledger shows the moment the first letter lands.
+  environment.setLedgerVisible(
+    questStatus(state, 'ledger') === 'booked' || ledgerCluesOpen(state)
+  );
+}
+
+/** The deduction flag: the barrels open without the rumour once a letter lands. */
+function ledgerCluesOpen(state) {
+  return getFlag(state, CLUE_FLAG) === true;
 }
 
 // --- Dusk watch (Pip's quest) --------------------------------------------
@@ -2388,7 +2412,7 @@ function maybeStartAmbient(dt) {
   if (deterministicChance(`${pair.a.id}|${pair.b.id}|${Math.floor(clockSeconds)}`) > AMBIENT_CHANCE) return;
 
   const names = Object.fromEntries(npcs.map((npc) => [npc.id, npc.name]));
-  ambient.lines = buildExchange({ state, phase: currentPhase, a: pair.a, b: pair.b, names });
+  ambient.lines = buildExchange({ state, phase: currentPhase, a: pair.a, b: pair.b, names, key: pair.key });
   ambient.speakerIds = [pair.a.id, pair.b.id];
   ambient.index = 0;
   ambient.spokenIndex = -1;
@@ -3165,6 +3189,18 @@ window.amazingAdventure = {
     clearStepLog: () => {
       try {
         if (typeof sound.clearStepLog === 'function') sound.clearStepLog();
+      } catch { /* a broken hook must never break the caller */ }
+    },
+    // Debug hook: the cue names actually requested through play(), for the same
+    // reason as stepLog.
+    cueLog: () => {
+      try {
+        return typeof sound.cueLog === 'function' ? sound.cueLog() : { count: 0, entries: [] };
+      } catch { return { count: 0, entries: [] }; }
+    },
+    clearCueLog: () => {
+      try {
+        if (typeof sound.clearCueLog === 'function') sound.clearCueLog();
       } catch { /* a broken hook must never break the caller */ }
     },
     // Debug hook: the crowd-bed gain the player's current spot asks for, from the

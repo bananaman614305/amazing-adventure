@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { oswinIdle } from '../src/oswinidle.js';
+import { oswinIdle, haldenReply } from '../src/oswinidle.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -33,17 +33,17 @@ const fresh = () => createInitialState();
 /** The first choice with a given topic, so tests read one reply by name. */
 const choiceFor = (result, topic) => result.node.choices.find((c) => c.topic === topic);
 
-const EXPECTED_LABELS = ['The debt', 'The favour', 'The lane', 'What do you sell?'];
-const EXPECTED_TOPICS = ['debt', 'favour', 'lane', 'goods'];
+const EXPECTED_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
+const EXPECTED_TOPICS = ['debt', 'favour', 'lane', 'halden', 'goods'];
 
-test('the node has Oswin’s name, real text and exactly four labelled choices', () => {
+test('the node has Oswin’s name, real text and exactly five labelled choices', () => {
   const { node, changed } = oswinIdle(fresh(), rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Oswin the Trader');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
   assert.ok(Array.isArray(node.choices));
-  assert.equal(node.choices.length, 4);
+  assert.equal(node.choices.length, 5);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -52,7 +52,7 @@ test('the node has Oswin’s name, real text and exactly four labelled choices',
   }
 });
 
-test('the four choices ship the exact labels and topics in order', () => {
+test('the five choices ship the exact labels and topics in order', () => {
   const { node } = oswinIdle(fresh(), rng());
   assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
   assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
@@ -64,7 +64,7 @@ test('totality: a null or non-object state yields a node and changed false', () 
     assert.equal(result.changed, false, `state ${String(state)} is not an exchange`);
     assert.equal(result.node.speaker, 'Oswin the Trader');
     assert.ok(result.node.text.length > 0);
-    assert.equal(result.node.choices.length, 4);
+    assert.equal(result.node.choices.length, 5);
   }
 });
 
@@ -83,7 +83,7 @@ test('totality: a malformed perks/flags/inventory table reads as no live facts',
   const { node, changed } = oswinIdle(state, rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Oswin the Trader');
-  assert.equal(node.choices.length, 4);
+  assert.equal(node.choices.length, 5);
   for (const choice of node.choices) assert.equal(typeof choice.reply, 'string');
 });
 
@@ -98,7 +98,7 @@ test('totality: hostile getters never throw out of the module', () => {
   const result = oswinIdle(hostile, rng());
   assert.equal(result.changed, true);
   assert.equal(result.node.speaker, 'Oswin the Trader');
-  assert.equal(result.node.choices.length, 4);
+  assert.equal(result.node.choices.length, 5);
 });
 
 test('a null rng is not an error and picks the first variant', () => {
@@ -208,8 +208,10 @@ test('the recall opens when nothing live is set and Oswin remembers', () => {
 test('the recall names the remembered subject for each unsuppressed topic', () => {
   // The debt memory is suppressed when no debt is live: a stale debt memory
   // falls through to the generic line rather than being said twice in one
-  // breath, so 'debt' is not in the recall list here.
-  for (const [topic, label] of [['favour', 'the favour'], ['lane', 'the lane'], ['goods', 'the goods']]) {
+  // breath, so 'debt' is not in the recall list here. The guard subject is
+  // always recallable: its reply reads the key quest, so no live state can
+  // outrank it on the same node.
+  for (const [topic, label] of [['favour', 'the favour'], ['lane', 'the lane'], ['goods', 'the goods'], ['halden', 'the guard']]) {
     const state = createInitialState();
     state.memory.oswin = { lastTopic: topic };
     const { node } = oswinIdle(state, rng());
@@ -279,4 +281,95 @@ test('the goods reply reads the rope in the pack', () => {
   const bought = createInitialState();
   bought.inventory.push('rope');
   assert.match(choiceFor(oswinIdle(bought, rng()), 'goods').reply, /coil|holds/i);
+});
+
+// --- The guard answer (round 210): Oswin's Halden line reads the key quest --
+//
+// The standing "Ask about Halden." line used to guess the key quest and always
+// guess wrong; it now delegates to haldenReply, which reads the same quest
+// table Halden's own idle block reads. The 'none'/'started' line keeps the
+// words Oswin has always used, so a fresh game hears the trader he has always
+// been.
+
+test('the guard answer reads the key quest in all its states', () => {
+  const fresh = createInitialState();
+  assert.match(haldenReply(fresh), /Lost his gate key/i, 'no quest: the old lost-key line');
+
+  const started = createInitialState();
+  started.quests['key'] = 'started';
+  assert.match(haldenReply(started), /Lost his gate key/i, 'quest started: still the lost-key line');
+
+  const carried = createInitialState();
+  carried.quests['key'] = 'found';
+  assert.match(haldenReply(carried), /one pocket lighter/i, 'quest found: the player carries it');
+
+  const done = createInitialState();
+  done.quests['key'] = 'done';
+  assert.match(haldenReply(done), /gate is open/i, 'quest done: the gate stands open');
+});
+
+test('the guard answer is total: null, empty and hostile states', () => {
+  assert.match(haldenReply(null), /Lost his gate key/i, 'null state is not a throw');
+  assert.match(haldenReply({}), /Lost his gate key/i, 'an empty object is no quest');
+  const hostile = { get quests() { throw new Error('quests'); } };
+  assert.match(haldenReply(hostile), /Lost his gate key/i, 'a hostile quests table reads as no quest');
+});
+
+test('the guard answer never prints NaN, undefined or null', () => {
+  for (const state of [null, {}, { quests: null }, { quests: { key: NaN } }, { quests: { key: 'done' } }]) {
+    const reply = haldenReply(state);
+    assert.equal(typeof reply, 'string');
+    assert.ok(!/NaN|undefined|null/.test(reply), `state ${JSON.stringify(state)} stays clean: ${reply}`);
+  }
+});
+
+test('the idle block ships the guard choice with the key-reading reply', () => {
+  const { node } = oswinIdle(fresh(), rng());
+  const guard = node.choices.find((c) => c.topic === 'halden');
+  assert.ok(guard, 'the guard choice exists');
+  assert.equal(guard.label, 'The guard');
+  assert.match(guard.reply, /Lost his gate key/i, 'the idle reply matches haldenReply on a fresh game');
+});
+
+// --- Round 211: the dusk light speaks (src/duskidle.js)
+test('at dusk with no live fact and no recall, Oswin opens on the lanterns', () => {
+  const state = fresh();
+  for (const phase of ['dusk', 'night']) {
+    const text = oswinIdle(state, rng(), phase).node.text;
+    assert.notEqual(text, oswinIdle(state, rng(), 'day').node.text, `phase ${phase} remarks on the lit lanterns instead of the default`);
+  }
+});
+
+test('at day or with no phase, Oswin keeps the generic default line', () => {
+  const state = fresh();
+  assert.doesNotMatch(oswinIdle(state, rng(), 'day').node.text, /lantern/i);
+  assert.equal(oswinIdle(state, rng(), undefined).node.text, oswinIdle(state, rng()).node.text);
+});
+
+test('a junk phase degrades to the generic default, never a throw', () => {
+  const state = fresh();
+  for (const junk of [null, undefined, 7, NaN, {}, ['dusk']]) {
+    assert.doesNotThrow(() => oswinIdle(state, rng(), junk));
+    assert.doesNotMatch(oswinIdle(state, rng(), junk).node.text, /lantern/i);
+  }
+});
+
+test('a live fact and a recall still outrank the dusk light', () => {
+  const owed = fresh();
+  owed.perks.oswin_debt = true;
+  assert.notEqual(oswinIdle(owed, rng(), 'dusk').node.text, oswinIdle(fresh(), rng(), 'dusk').node.text,
+    'the debt outranks the dusk light');
+  const recalled = fresh();
+  recalled.memory.oswin = { lastTopic: 'lane' };
+  assert.match(oswinIdle(recalled, rng(), 'dusk').node.text, /You asked about the lane/,
+    'the recall outranks the dusk light');
+});
+
+test('the dusk-light opening is total on a hostile rng', () => {
+  const state = fresh();
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = oswinIdle(state, bad, 'dusk');
+    assert.equal(typeof node.node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
 });

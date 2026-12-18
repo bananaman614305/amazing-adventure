@@ -8,7 +8,7 @@
 // one that would most often lie about the world if it guessed. This module
 // gives him the block in the one place it can be tested without a browser. It
 // knows Oswin's lines and nothing else: no Three.js, no DOM, no clock, no
-// Math.random, and no imports. `dialogue.js` decides when to offer the node,
+// Math.random. `dialogue.js` decides when to offer the node,
 // and `applyChoice` remains the only code that writes NPC memory -- this
 // module only labels each choice with the topic that should be remembered.
 //
@@ -23,7 +23,7 @@
 // settled debt is never described as owed), and a favour only while
 // oswin_favour is set. The perks check is re-derived defensively -- both
 // reads behind their own try/catch -- rather than importing hasPerk, because
-// the module stays import-free so it can be imported back into dialogue.js
+// the module stays free of dialogue.js imports so it can be imported back into dialogue.js
 // with no cycle to untangle. The lantern and lane facts read the quest rows
 // and flags the same way the rest of the cast does: a lit lane is claimed
 // only while nightLightUnlocked would open the stall to it, which is the
@@ -43,7 +43,10 @@
 // gap: every Oswin node already carries a standing "What do you sell?"
 // choice, and the wiring drops the idle block's duplicate, so the goods
 // topic is never remembered and its recall line never fires. That is the
-// price of not offering the same question twice on one node.
+// price of not offering the same question twice on one node. The guard
+// subject is the opposite case: a standing "Ask about Halden." line used to
+// guess the key quest and always guess wrong, so the pure block owns the
+// subject outright and Halden's key quest is the fifth choice's read.
 //
 // Everything is total. Dialogue runs on the frame the player clicks, so a
 // hand-edited save with a malformed quest table, a missing perks object or a
@@ -64,6 +67,8 @@
 // `changed` says whether this is a real exchange (a usable state object)
 // rather than the hostile-input fallback, so the caller knows whether the
 // node is worth remembering.
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
 
 const OSWIN = 'Oswin the Trader';
 
@@ -100,14 +105,15 @@ const GENERIC_LINES = [
 ];
 
 // Topic key to the wording Oswin uses for the subject. The recall line reads
-// its X from this map so the four remembered subjects read alike, and the
-// choice topics are the same four keys so a remembered topic always matches a
+// its X from this map so the five remembered subjects read alike, and the
+// choice topics are the same five keys so a remembered topic always matches a
 // choice the player could have picked.
 const TOPIC_LABELS = {
   debt: 'the debt',
   favour: 'the favour',
   lane: 'the lane',
-  goods: 'the goods'
+  goods: 'the goods',
+  halden: 'the guard'
 };
 
 const DEBT_OPEN_REPLY = 'Four coins, or the promise. I am in no hurry -- but the Watch is not the only one who keeps a ledger.';
@@ -227,6 +233,39 @@ function laneReply(state) {
   return laneIsLit(state) ? LANE_LIT_REPLY : LANE_DARK_REPLY;
 }
 
+/**
+ * The guard answer, reading Halden's key quest: the key is his, the player is
+ * carrying it, or the gate stands open with Halden's thanks in Oswin's pocket.
+ * The key states read the same quest table Halden's own idle block reads, so
+ * the trader's small talk and the guard's never disagree about the north gate.
+ * The 'none'/'started' line keeps the words Oswin has always used for a lost
+ * key, so a fresh game hears the trader he has always been.
+ */
+const HALDEN_LOST_REPLY = 'The guard? Lost his gate key again, I hear. Careless man for someone who watches doors.';
+const HALDEN_CARRIED_REPLY = 'The guard? Walking around with one pocket lighter than it should be, I hear. Careful, careful — he watches his door and his key with the same eye.';
+const HALDEN_RETURNED_REPLY = 'The guard? Found his key and his manners at the same time, I hear. The gate is open and he is in a forgiving mood.';
+
+/** Reads the key quest defensively: 'none' | step id | 'done', and 'none' for anything missing, non-string or unreadable. */
+function keyStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests['key'];
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no quest at all.
+  }
+  return 'none';
+}
+
+/** The guard answer, reading how far Halden's key quest has got. */
+export function haldenReply(state) {
+  const status = keyStatus(state);
+  if (status === 'found') return HALDEN_CARRIED_REPLY;
+  if (status === 'done') return HALDEN_RETURNED_REPLY;
+  return HALDEN_LOST_REPLY;
+}
+
 /** The goods answer, reading whether the rope coil is in the pack. */
 function goodsReply(state) {
   return hasRope(state) ? GOODS_ROPE_REPLY : GOODS_EMPTY_REPLY;
@@ -246,7 +285,7 @@ function goodsReply(state) {
  * the debt, then the generic trader line. One rng draw picks the opening
  * variant, so the draw order the tests pin is fixed.
  */
-export function oswinIdle(state, rng) {
+export function oswinIdle(state, rng, phase) {
   const usable = isObject(state);
 
   let opening;
@@ -262,10 +301,16 @@ export function oswinIdle(state, rng) {
     opening = pick(LANE_LINES, rng);
   } else {
     const recalled = lastIdleTopic(state);
-    opening =
-      recalled && recalled !== 'debt'
-        ? `You asked about ${TOPIC_LABELS[recalled]} the other day.`
-        : pick(GENERIC_LINES, rng);
+    if (recalled && recalled !== 'debt') {
+      opening = `You asked about ${TOPIC_LABELS[recalled]} the other day.`;
+    } else if (lanternsAlight(phase)) {
+      // The dusk light is the plaza's one nightly event. When the phase says
+      // the lanterns are lit and no live fact and no recall has won the
+      // opening, Oswin remarks on the light instead of the generic line.
+      opening = lanternOpening(rng);
+    } else {
+      opening = pick(GENERIC_LINES, rng);
+    }
   }
 
   return {
@@ -277,6 +322,7 @@ export function oswinIdle(state, rng) {
         choice('The debt', 'debt', debtReply(state)),
         choice('The favour', 'favour', favourReply(state)),
         choice('The lane', 'lane', laneReply(state)),
+        choice('The guard', 'halden', haldenReply(state)),
         choice('What do you sell?', 'goods', goodsReply(state))
       ]
     }

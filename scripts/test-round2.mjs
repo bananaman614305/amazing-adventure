@@ -91,9 +91,16 @@ try {
   checks.check('click to play locks the pointer and shows the HUD',
     started.locked && started.enabled && started.overlayHidden && started.hudVisible, JSON.stringify(started));
 
-  const castCount = await page.evaluate(() => window.amazingAdventure.npcs.length);
-  checks.check('six NPCs in the cast, one of them in the lane', castCount === 6,
-    `${castCount} NPCs`);
+  // Seven since round 206 added Cob the Lane Porter beside Wren: six wear a
+  // modelled rig, Cob is the procedural fallback (nothing to download for him).
+  const castCount = await page.evaluate(() => ({
+    total: window.amazingAdventure.npcs.length,
+    lane: window.amazingAdventure.npcs
+      .filter((n) => n.group.position.z < -17.5).map((n) => n.id).sort()
+  }));
+  checks.check('seven NPCs in the cast, two of them in the lane',
+    castCount.total === 7 && castCount.lane.join(',') === 'cob,wren',
+    JSON.stringify(castCount));
 
   // --- 2. Walking and the north terrace ---------------------------------
   await page.evaluate(() => {
@@ -806,6 +813,94 @@ try {
     JSON.stringify(ending).slice(0, 220));
   await capture(page, 'round4-wren-lane.png');
 
+  // --- 17b. The ledger deduction: three letters, no rumour --------------
+  // A player who never asks Wren where to look can still open the barrels:
+  // Cob and Oswin each hand over one letter, and the third letter opens the
+  // spot on its own. This runs on a fresh state so the rumour path above
+  // (which booked the spot) cannot leak its visibility into this one.
+  const deduction = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    api.saves.clear();
+    localStorage.clear();
+    const s = await import('./src/state.js');
+    const state = s.createInitialState();
+    const dialogue = await import('./src/dialogue.js');
+    // Warm Market standing, without taking Wren's quest.
+    s.startKey(state); s.pickUpKey(state); s.returnKey(state);
+    s.startToll(state); s.waiveToll(state, 'warm');
+    const tier = (await import('./src/factions.js')).npcTier(state, 'wren').id;
+    const open = dialogue.startConversation(state, 'wren');
+    const offer = open.choices.find((c) => /look for it/i.test(c.label));
+    dialogue.applyChoice(state, 'wren', offer);
+    // The 'started' node now names the letters route without booking the spot.
+    const step2 = dialogue.startConversation(state, 'wren');
+    const lettersChoice = step2.choices.find((c) => /without being told/i.test(c.label));
+    // Cob holds the barrel and pattern letters; Oswin the pledge.
+    const cob1 = dialogue.startConversation(state, 'cob');
+    const barrel = cob1.choices.find((c) => /Ask about the ledger/i.test(c.label));
+    const r1 = dialogue.applyChoice(state, 'cob', barrel);
+    const oswinTalk = dialogue.startConversation(state, 'oswin');
+    const pledge = oswinTalk.choices.find((c) => /Ask about the ledger/i.test(c.label));
+    const r2 = dialogue.applyChoice(state, 'oswin', pledge);
+    const cob2 = dialogue.startConversation(state, 'cob');
+    const pattern = cob2.choices.find((c) => /Ask about the ledger/i.test(c.label));
+    const r3 = dialogue.applyChoice(state, 'cob', pattern);
+    // The frame loop must see this state, or syncPickups keeps working from
+    // the old (rumour-free, ledger-hidden) one.
+    api.setState(state);
+    api.refreshHUD();
+    api.syncPickups();
+    return {
+      tier,
+      status: state.quests.ledger,
+      r1: r1.changed && r1.count === 1,
+      r2: r2.changed && r2.count === 2,
+      r3: r3.changed && r3.count === 3,
+      lettersChoice: Boolean(lettersChoice),
+      ledgerVisible: api.environment.ledgerGroup.visible,
+      flags: { barrel: state.flags.clueBarrelSeen === true, pledge: state.flags.cluePledgeSeen === true, pattern: state.flags.cluePatternSeen === true }
+    };
+  });
+  checks.check('the ledger deduction runs without the rumour',
+    deduction.tier === 'warm' && deduction.status === 'started' &&
+    deduction.r1 && deduction.r2 && deduction.r3 &&
+    deduction.lettersChoice &&
+    deduction.flags.barrel && deduction.flags.pledge && deduction.flags.pattern,
+    JSON.stringify(deduction));
+  checks.check('the barrels open from the deduction alone, rumour never asked',
+    deduction.ledgerVisible === true, JSON.stringify(deduction));
+
+  // The deduction's close: the letters alone recover the ledger. The ledger
+  // prop is visible at the ledger spot (CLUE_FLAG opened it); standing there
+  // and taking the ledger goes through recoverViaDeduction, which walks the
+  // quest to 'booked' and then recovers it — the same recovery the rumour
+  // route performs, reached without ever asking Wren where to look.
+  const ledgerSpot = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    const { LEDGER_SPOT } = await import('./src/areas.js');
+    return { x: LEDGER_SPOT.x, z: LEDGER_SPOT.z };
+  });
+  await page.evaluate((spot) => {
+    window.amazingAdventure.player.placeAt(spot.x, spot.z + 0.9, Math.PI, 0);
+  }, ledgerSpot);
+  await new Promise((r) => setTimeout(r, 400));
+  const recoveredHint = await text(page, '#hint');
+  checks.check('the recovered ledger spot is an interactable in the world',
+    /toll ledger/i.test(recoveredHint || ''), JSON.stringify(recoveredHint));
+  await page.keyboard.press('KeyE');
+  await new Promise((r) => setTimeout(r, 500));
+  const recovery = await page.evaluate(() => {
+    const state = window.amazingAdventure.getState();
+    return {
+      status: state.quests.ledger,
+      hasItem: state.inventory.includes('toll_ledger'),
+      flag: state.flags.ledger_clues === true
+    };
+  });
+  checks.check('taking the ledger at its spot recovers it from the deduction alone',
+    recovery.status === 'recovered' && recovery.hasItem === true,
+    JSON.stringify(recovery));
+
   // --- 18. Adaptive resolution on weak hardware ---------------------
   const adaptive = await page.evaluate(() => ({
     adaptive: window.amazingAdventure.resolution.adaptive,
@@ -991,20 +1086,45 @@ try {
     await new Promise((r) => setTimeout(r, 250));
     return { ok: true };
   };
+  // Talk to a named NPC deterministically. The old helper stood the player 1.7
+  // m north of the target and pressed E, which used to be safe because every
+  // NPC was alone on its own patch of ground. Round 206 put Cob the Lane Porter
+  // beside Wren, so "nearest" became a race between two live positions and the
+  // arrears check opened Cob's crates line instead of Wren's offer, cascading
+  // through the rest of the quest. The helper now asks the game for the target's
+  // own interactable, which is only present when the player is genuinely inside
+  // TALK_RANGE, and runs that one: still the real open path, no coordinate
+  // guessing and no dependence on who else is standing nearby.
   const talkToNpc = async (npcId) => {
-    await page.evaluate((id) => {
+    const placed = await page.evaluate((id) => {
       const api = window.amazingAdventure;
       const npc = api.npcs.find((n) => n.id === id);
+      if (!npc) return { found: false };
       api.player.placeAt(npc.group.position.x, npc.group.position.z + 1.7, 0, -0.05);
+      return { found: true };
     }, npcId);
     await new Promise((r) => setTimeout(r, 300));
-    await page.evaluate(() => window.amazingAdventure.touch.interact());
+    if (!placed.found) {
+      return { name: '', line: '', visible: false, inReach: false };
+    }
+    const opened = await page.evaluate((id) => {
+      const api = window.amazingAdventure;
+      // Interactables are recomputed per frame from live NPC positions, so a
+      // stale one would skip a porter who has since walked into range; build
+      // the list from the current frame the same way the hint does.
+      const entry = api.interactables()
+        .find((e) => e.kind === 'npc' && e.npc && e.npc.id === id);
+      if (!entry) return { inReach: false, nearest: api.interactables().map((e) => e.label) };
+      entry.run();
+      return { inReach: true };
+    }, npcId);
     await new Promise((r) => setTimeout(r, 300));
-    return page.evaluate(() => ({
+    const shown = await page.evaluate(() => ({
       name: document.getElementById('dialogue-name').textContent,
       line: document.getElementById('dialogue-line').textContent,
       visible: !document.getElementById('dialogue').hidden
     }));
+    return { ...shown, inReach: opened.inReach, nearest: opened.nearest };
   };
   const closeDialogue = async () => {
     await page.evaluate(() => document.getElementById('dialogue-close')?.click() ?? null);
@@ -1121,7 +1241,7 @@ try {
   await setFaction('trade', 0);
   const neutralOswin = await talkToNpc('oswin');
   checks.check('a neutral Market is served normally',
-    /Stall is open|oil|haggl/i.test(neutralOswin.line) &&
+    /Stall is open|oil|haggl|Still browsing\? Everything is for sale/i.test(neutralOswin.line) &&
     !/nothing for you/i.test(neutralOswin.line), neutralOswin.line.slice(0, 80));
   await closeDialogue();
 
@@ -1318,6 +1438,37 @@ try {
 
   await page.evaluate(() => window.amazingAdventure.setClock(20));
   await new Promise((r) => setTimeout(r, 250));
+
+  // Round 207: an unavailable slip must sound a refusal, not a friendly
+  // acknowledgement. Trade at 100 means the Carry crates slip refuses with
+  // "They could not think better of you..." — a sentence the old text regex in
+  // choose() did not match, so the board used to chime 'choose' when it said no.
+  // The classifier keys on the result shape (changed: false with a message), so
+  // the refusal cue is the one that plays.
+  const slipRefusal = await page.evaluate(async () => {
+    const api = window.amazingAdventure;
+    api.audio.clearCueLog();
+    api.getState().reputation.trade = 100;
+    const idx = [...document.querySelectorAll('#dialogue-choices button')]
+      .findIndex((b) => new RegExp('Carry crates', 'i').test(b.textContent));
+    if (idx < 0) return { ok: false, choices: [...document.querySelectorAll('#dialogue-choices button')].map((b) => b.textContent.trim()) };
+    document.querySelectorAll('#dialogue-choices button')[idx].click();
+    await new Promise((r) => setTimeout(r, 250));
+    const { entries } = api.audio.cueLog();
+    api.getState().reputation.trade = 0;
+    return { ok: true, last: entries.length ? entries[entries.length - 1].name : null };
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  checks.check('a refused job slip plays the refusal cue, not the choose cue',
+    slipRefusal.ok && slipRefusal.last === 'refuse',
+    JSON.stringify(slipRefusal));
+  // Restore trade reputation so the rest of the suite runs from a neutral board.
+  await page.evaluate(() => { window.amazingAdventure.getState().reputation.trade = 0; });
+  // Close the dialogue (it is on the refusal reason node) and reopen the board
+  // cleanly, so the neutral run starts from the same board as before.
+  await closeDialogue();
+  await page.evaluate(() => window.amazingAdventure.touch.interact());
+  await new Promise((r) => setTimeout(r, 350));
 
   const neutralBefore = await page.evaluate(() => ({
     trade: window.amazingAdventure.getState().reputation.trade,
@@ -3191,8 +3342,14 @@ try {
       alternating: samples[0] * samples[1] < 0
     };
   });
-  checks.check('every NPC wears its modelled rig, not the cylinder fallback',
-    cast.modes.every((m) => m === 'model') && cast.cast.loaded === 6,
+  // Cob is the one deliberate exception (round 206): a lane-only porter whose
+  // idle block needed a body, not a download. Everything shipped in CAST_ASSETS
+  // must still upgrade -- a sixth model failing to load would show as one more
+  // 'boxes' here, so the count of modelled rigs is pinned rather than waved at.
+  checks.check('every downloaded character wears its modelled rig, not the cylinder fallback',
+    cast.modes.filter((m) => m === 'model').length === 6 &&
+    cast.modes.filter((m) => m === 'boxes').length === 1 &&
+    cast.cast.loaded === 6,
     JSON.stringify({ modes: cast.modes, loaded: cast.cast.loaded }));
   checks.check('the cast rig carries the modelled detail meshes',
     ['Torso', 'Head', 'Nose', 'Hair'].every((n) => cast.meshNames.includes(n)) &&
@@ -3388,12 +3545,24 @@ try {
     }
     return out;
   });
+  // Cob (round 206) is the procedural fallback and carries no joint-space
+  // meshes or eye pairs, so the two rig guarantees are asserted over the
+  // modelled cast and his row is recorded rather than demanded: if a downloaded
+  // model ever lost its hands or eyes, its row would fail here because it is
+  // still in `modelled`.
+  const modelled = {};
+  for (const npc of await page.evaluate(() => window.amazingAdventure.npcs
+    .filter((n) => n.mode === 'model').map((n) => n.id))) {
+    if (joints[npc]) modelled[npc] = joints[npc];
+  }
   checks.check('joint-space meshes ride their limb pivots, not the body root',
-    Object.values(joints).every((j) => j.checked > 0 && j.bad === 0),
+    Object.keys(modelled).length === 6 &&
+    Object.values(modelled).every((j) => j.checked > 0 && j.bad === 0),
     JSON.stringify(joints));
-  checks.check('every character has a face (eyes and iris) on the head',
-    Object.values(joints).every((j) => j.eyes === 4),
-    JSON.stringify(Object.fromEntries(Object.entries(joints).map(([k, v]) => [k, v.eyes]))));
+  checks.check('every modelled character has a face (eyes and iris) on the head',
+    Object.values(modelled).every((j) => j.eyes === 4),
+    JSON.stringify({ eyes: Object.fromEntries(Object.entries(joints).map(([k, v]) => [k, v.eyes])),
+                     fallback: Object.keys(joints).filter((k) => !(k in modelled)) }));
 
   await capture(page, 'round46-faces.png');
   // --- 28m. Attention: head turns and blinks ---------------------------------

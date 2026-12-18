@@ -185,7 +185,7 @@ test('a done chore survives a save round trip and counts as a chore, not a spine
   // The chores are tracked but stay outside the spine's order.
   assert.equal(QUESTS.wicks.title, 'The Wick Round');
   assert.ok(!QUEST_ORDER.includes('wicks'), 'the wick round is a chore, not a spine quest');
-  assert.deepEqual(CHORE_ORDER, ['wicks', 'tally', 'maps']);
+  assert.deepEqual(CHORE_ORDER, ['wicks', 'tally', 'maps', 'pipnote']);
 });
 
 // --- Round 183: the done text names the pay --------------------------------
