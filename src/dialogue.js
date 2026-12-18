@@ -339,7 +339,7 @@ const mara = {
           // The idle block lives on every terminal node, not only the done
           // branch: this node is where a player who has just handed over the
           // pouch sits while walking a mark back north, and it had no small talk.
-          ...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'),
+          ...idleChoices(maraIdle(state, idleRng(state, 'mara'), ctx.phase), 'Mara the Keeper'),
           end('Leave')
         ]
       );
@@ -421,7 +421,7 @@ const mara = {
             : `“Not yet. Trim the lanterns ${WICK_WINDOW_PHRASE} first.”`)
         });
       }
-      choices.push(...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'));
+      choices.push(...idleChoices(maraIdle(state, idleRng(state, 'mara'), ctx.phase), 'Mara the Keeper'));
       choices.push(end('Leave'));
       return node('Mara the Keeper', 'The north lantern burns steady now. You did that.', choices);
     }
@@ -442,7 +442,7 @@ const mara = {
     // is appended here because factions are not the pure module's business. The
     // errand hook and the fixed "Who are you?" answer stay above it, and Leave
     // stays below.
-    const idle = maraIdle(state, idleRng(state, 'mara'));
+    const idle = maraIdle(state, idleRng(state, 'mara'), ctx.phase);
     return node(
       'Mara the Keeper',
       `${idle.node.text}${standingGreeting(state, 'mara')}`,
@@ -576,7 +576,7 @@ const oswin = {
         ...markerChoice(state),
         ...favourChoice(state),
         ...debtChoices(state),
-        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true),
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin'), ctx.phase), 'Oswin the Trader', true),
         end('Leave')
       ]);
     }
@@ -609,7 +609,7 @@ const oswin = {
       // the lantern quest is most players' first Oswin errand, and after it is
       // done this branch is the one they keep returning to, so the block would
       // otherwise be offered only to a player who has never helped him.
-      choices.push(...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true));
+      choices.push(...idleChoices(oswinIdle(state, idleRng(state, 'oswin'), ctx.phase), 'Oswin the Trader', true));
       choices.push(end('Leave'));
       return node(
         'Oswin the Trader',
@@ -637,7 +637,7 @@ const oswin = {
         // greeting stays hand-built here, like Halden's and Pip's: the opening
         // of Oswin's talk is pinned behaviour, and the block only needs to be
         // offered, not to own the first word.
-        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin')), 'Oswin the Trader', true),
+        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin'), ctx.phase), 'Oswin the Trader', true),
         end('Leave')
       ]
     );
@@ -647,7 +647,7 @@ const oswin = {
 const pip = {
   id: 'pip',
   name: 'Pip',
-  talk(state) {
+  talk(state, ctx) {
     const status = questStatus(state, 'cheer');
     const mem = memoryFor(state, 'pip');
 
@@ -667,7 +667,7 @@ const pip = {
       // keepsake honestly and falls back to the last remembered topic. Round
       // 189's browser check found this node still speaking a fixed line, which
       // meant the recall never appeared even though pipIdle produced it.
-      const idle = pipIdle(state, idleRng(state, 'pip'));
+      const idle = pipIdle(state, idleRng(state, 'pip'), ctx.phase);
       // Pip's note: the lantern favour's follow-up. The choice lives here, in
       // the done branch, because the errand only opens once the ribbon has
       // been handed over; before that Pip is still waiting on the wall.
@@ -723,7 +723,7 @@ const pip = {
       // faction, which the pure module deliberately does not know about.
     return node(
       'Pip',
-      `${pipIdle(state, idleRng(state, 'pip')).node.text}${standingGreeting(state, 'pip')}`,
+      `${pipIdle(state, idleRng(state, 'pip'), ctx.phase).node.text}${standingGreeting(state, 'pip')}`,
       [
         {
           label: 'What is so special about the lanterns?',
@@ -733,7 +733,7 @@ const pip = {
             { label: 'That sounds like a lot of stairs.', next: () => node('Pip', 'It is only a few. Please?') }
           ])
         },
-        ...idleChoices(pipIdle(state, idleRng(state, 'pip')), 'Pip'),
+        ...idleChoices(pipIdle(state, idleRng(state, 'pip'), ctx.phase), 'Pip'),
         end('Leave')
       ]
     );
@@ -801,7 +801,7 @@ const halden = {
       // returning the key is the first thing most players do, and after that
       // this branch is the only one they ever reach, so leaving the block out
       // would have given Halden idle chat for the first five minutes only.
-      choices.push(...idleChoices(haldenIdle(state, idleRng(state, 'halden')), 'Halden the Guard'));
+      choices.push(...idleChoices(haldenIdle(state, idleRng(state, 'halden'), ctx.phase), 'Halden the Guard'));
       choices.push(end('Leave'));
       // The gate opens the moment the key is returned, so by the time this
       // branch runs it always stands open; the old 'locked proper again' line
@@ -833,7 +833,7 @@ const halden = {
         { label: 'Tell me about the plaza.', next: () => node('Halden the Guard', 'Walls are for keeping the weather out. Mostly. The rest they keep out too.') },
         // The idle small-talk block: the same live-fact-ordered opening the unit
         // tests pin, with the four topic choices Halden will remember.
-        ...idleChoices(haldenIdle(state, idleRng(state, 'halden')), 'Halden the Guard'),
+        ...idleChoices(haldenIdle(state, idleRng(state, 'halden'), ctx.phase), 'Halden the Guard'),
         end('Leave')
       ]
     );
@@ -931,7 +931,7 @@ function tollOptionsNode(state) {
 const sable = {
   id: 'sable',
   name: 'Sable the Cartographer',
-  talk(state) {
+  talk(state, ctx) {
     const mem = memoryFor(state, 'sable');
     const hasSeenTerrace = seenTerrace(state);
     const knowsKey = questStatus(state, 'key') !== 'none';
@@ -1035,7 +1035,7 @@ const sable = {
         [
           ...reactionChoices,
           ...mapChoices,
-          ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
+          ...idleChoices(sableIdle(state, idleRng(state, 'sable'), ctx.phase), 'Sable the Cartographer'),
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
@@ -1054,7 +1054,7 @@ const sable = {
         [
           ...reactionChoices,
           ...mapChoices,
-          ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
+          ...idleChoices(sableIdle(state, idleRng(state, 'sable'), ctx.phase), 'Sable the Cartographer'),
           {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
@@ -1076,7 +1076,7 @@ const sable = {
         : `Mind the ink. This is the fourth map of this plaza I have drawn, and the only one that is right.${standingGreeting(state, 'sable')}`,
       [
         ...mapChoices,
-        ...idleChoices(sableIdle(state, idleRng(state, 'sable')), 'Sable the Cartographer'),
+        ...idleChoices(sableIdle(state, idleRng(state, 'sable'), ctx.phase), 'Sable the Cartographer'),
         {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),
@@ -1221,7 +1221,7 @@ function ledgerQuestion(state, speaker, clueId) {
 const wren = {
   id: 'wren',
   name: 'Wren the Toll Clerk',
-  talk(state) {
+  talk(state, ctx) {
     const mem = memoryFor(state, 'wren');
     const tier = npcTier(state, 'wren').id;
     const status = questStatus(state, 'ledger');
@@ -1391,14 +1391,14 @@ const wren = {
     // the full idle block instead (the survey's thinnest NPC), keeping vouch and
     // Leave. Her opening now reads live state and her last remembered topic, so
     // repeat visits are not the same line every time.
-    const idle = wrenIdle(state, idleRng(state, 'wren'));
+    const idle = wrenIdle(state, idleRng(state, 'wren'), ctx.phase);
     // Cob the Lane Porter works the same stretch of lane as Wren (round 206 —
     // he was added so the ambient system could stage her an overheard
     // exchange), so his idle block belongs on Wren's node as well: talking to
     // the toll clerk is how a passer-by meets the porter. He is not a
     // conversation starter of his own — no quest or greeting block — so this
     // is the only place his lines surface.
-    const cobIdleBlock = cobIdle(state, idleRng(state, 'cob'));
+    const cobIdleBlock = cobIdle(state, idleRng(state, 'cob'), ctx.phase);
     return node(
       'Wren the Toll Clerk',
       idle.node.text,
@@ -1419,8 +1419,8 @@ const wren = {
 const cob = {
   id: 'cob',
   name: 'Cob the Lane Porter',
-  talk(state) {
-    const idle = cobIdle(state, idleRng(state, 'cob'));
+  talk(state, ctx) {
+    const idle = cobIdle(state, idleRng(state, 'cob'), ctx.phase);
     return node(
       'Cob the Lane Porter',
       idle.node.text,

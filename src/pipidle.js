@@ -7,7 +7,7 @@
 // no line of dialogue ever mentions again. This module gives Pip the same
 // small-talk block the rest of the cast has, in the one place it can be tested
 // without a browser. It knows Pip's lines and nothing else: no Three.js, no DOM,
-// no clock, no Math.random, and no imports. `dialogue.js` decides when to offer
+// no clock, no Math.random. `dialogue.js` decides when to offer
 // the node, and `applyChoice` remains the only code that writes NPC memory --
 // this module only labels each choice with the topic that should be remembered.
 //
@@ -44,8 +44,12 @@
 // are never `deepEqual`), which is exactly the determinism the tests pin. So the
 // node carries `{ speaker, text, choices }` where each choice is
 // `{ label, topic, reply }`; dialogue.js wraps those into dialogue choices. That
-// keeps this module import-free and safe to import back into dialogue.js when the
-// idle block is wired in, with no import cycle to untangle.
+// keeps this module free of dialogue.js imports so it can be imported back into
+// dialogue.js when the idle block is wired in, with no import cycle to untangle.
+// The one import, duskidle.js, owns the phase-aware beat shared by all seven
+// idle modules -- one event, one observation, seven NPCs.
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
 
 const PIP = 'Pip';
 
@@ -308,7 +312,7 @@ export function aroundHereReply(state) {
  *
  * The module never calls `remember`; it only labels what should be remembered.
  */
-export function pipIdle(state, rng) {
+export function pipIdle(state, rng, phase) {
   const usable = isObject(state);
 
   // The live opening is the primary hint of what Pip notices now. The topic
@@ -345,6 +349,15 @@ export function pipIdle(state, rng) {
   const recalled = usable ? lastIdleTopic(state) : null;
   if (recalled && recalled !== liveTopic) {
     opening = RECALL[recalled];
+  }
+
+  // The dusk light is the plaza's one nightly event. When the phase says the
+  // lanterns are lit and no live fact and no recall has won the opening, Pip
+  // remarks on the light instead of the generic line. It is not a memory
+  // topic: the recall can repeat it honestly, and it sets no liveTopic.
+  const liveFired = liveTopic !== null || hasTalked(state);
+  if (usable && !liveFired && !recalled && lanternsAlight(phase)) {
+    opening = lanternOpening(rng);
   }
 
   return {

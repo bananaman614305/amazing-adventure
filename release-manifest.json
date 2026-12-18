@@ -51,6 +51,7 @@
     "src/maraidle.js",
     "src/oswinidle.js",
     "src/sableidle.js",
+    "src/duskidle.js",
     "src/state.js",
     "src/refusal.js",
     "src/repair.js",

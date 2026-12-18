@@ -8,7 +8,7 @@
 // truthfully reflect most of the plaza's story back at the player. This module
 // gives her the block in the one place it can be tested without a browser. It
 // knows Mara's lines and nothing else: no Three.js, no DOM, no clock, no
-// Math.random, and no imports. `dialogue.js` decides when to offer the node, and
+// Math.random. `dialogue.js` decides when to offer the node, and
 // `applyChoice` remains the only code that writes NPC memory -- this module only
 // labels each choice with the topic that should be remembered.
 //
@@ -54,6 +54,8 @@
 // knows whether the node is worth remembering.
 
 const MARA = 'Mara the Keeper';
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
 
 // The promise is the token she hands over with the oil. Seeing it still in the
 // pack is the strongest thing Mara could notice: most people spend a promise
@@ -280,7 +282,7 @@ function wicksReply(state) {
  * live fact already covers, then the generic or back-again line. One rng draw
  * picks the opening variant, so the draw order the tests pin is fixed.
  */
-export function maraIdle(state, rng) {
+export function maraIdle(state, rng, phase) {
   const usable = isObject(state);
 
   // One ordered chain, first match wins. Because every live fact is its own
@@ -307,6 +309,11 @@ export function maraIdle(state, rng) {
     const recalled = lastIdleTopic(state);
     if (recalled) {
       opening = `You asked about ${TOPIC_LABELS[recalled]} last time.`;
+    } else if (lanternsAlight(phase)) {
+      // The dusk light is the plaza's one nightly event. When the phase says
+      // the lanterns are lit and no live fact and no recall has won the
+      // opening, Mara remarks on the light instead of the generic line.
+      opening = lanternOpening(rng);
     } else {
       opening = pick(hasTalked(state) ? BACK_LINES : GENERIC_LINES, rng);
     }

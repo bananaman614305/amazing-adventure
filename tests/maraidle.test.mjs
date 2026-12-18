@@ -326,3 +326,46 @@ test('the promise line is only used while the promise is in the pack', () => {
   // opening reacts to the token, so the choice text stays truthful.
   assert.match(reply, /steady|oil|north one/i);
 });
+
+// --- Round 211: the dusk light speaks (src/duskidle.js)
+test('at dusk with no live fact and no recall, Mara opens on the lanterns', () => {
+  const state = fresh();
+  for (const phase of ['dusk', 'night']) {
+    const text = maraIdle(state, rng(), phase).node.text;
+    assert.notEqual(text, maraIdle(state, rng(), 'day').node.text, `phase ${phase} remarks on the lit lanterns instead of the default`);
+  }
+});
+
+test('at day or with no phase, Mara keeps the generic default line', () => {
+  const state = fresh();
+  assert.doesNotMatch(maraIdle(state, rng(), 'day').node.text, /lantern/i);
+  assert.equal(maraIdle(state, rng(), undefined).node.text, maraIdle(state, rng()).node.text);
+});
+
+test('a junk phase degrades to the generic default, never a throw', () => {
+  const state = fresh();
+  for (const junk of [null, undefined, 7, NaN, {}, ['dusk']]) {
+    assert.doesNotThrow(() => maraIdle(state, rng(), junk));
+    assert.doesNotMatch(maraIdle(state, rng(), junk).node.text, /lantern/i);
+  }
+});
+
+test('a live fact and a recall still outrank the dusk light', () => {
+  const promised = fresh();
+  promised.inventory.push('keeper_promise');
+  assert.match(maraIdle(promised, rng(), 'dusk').node.text, /promise|carry my word/i,
+    'the kept promise is a live fact and wins over the dusk line');
+  const recalled = fresh();
+  recalled.memory.mara = { lastTopic: 'fountain' };
+  assert.match(maraIdle(recalled, rng(), 'dusk').node.text, /You asked about the fountain/,
+    'the recall outranks the dusk light');
+});
+
+test('the dusk-light opening is total on a hostile rng', () => {
+  const state = fresh();
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = maraIdle(state, bad, 'dusk');
+    assert.equal(typeof node.node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});

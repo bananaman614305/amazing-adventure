@@ -212,3 +212,46 @@ test('inherited object keys are not mistaken for remembered topics', () => {
     assert.equal(node.text, cobIdle(fresh(), rng()).node.text, `${topic} reads as nothing remembered`);
   }
 });
+
+// --- Round 211: the dusk light speaks (src/duskidle.js)
+test('at dusk with no live fact and no recall, Cob opens on the lanterns', () => {
+  const state = fresh();
+  for (const phase of ['dusk', 'night']) {
+    const text = cobIdle(state, rng(), phase).node.text;
+    assert.notEqual(text, cobIdle(state, rng(), 'day').node.text, `phase ${phase} remarks on the lit lanterns instead of the default`);
+  }
+});
+
+test('at day or with no phase, Cob keeps the generic default line', () => {
+  const state = fresh();
+  assert.doesNotMatch(cobIdle(state, rng(), 'day').node.text, /lantern/i);
+  assert.equal(cobIdle(state, rng(), undefined).node.text, cobIdle(state, rng()).node.text);
+});
+
+test('a junk phase degrades to the generic default, never a throw', () => {
+  const state = fresh();
+  for (const junk of [null, undefined, 7, NaN, {}, ['dusk']]) {
+    assert.doesNotThrow(() => cobIdle(state, rng(), junk));
+    assert.doesNotMatch(cobIdle(state, rng(), junk).node.text, /lantern/i);
+  }
+});
+
+test('a live fact and a recall still outrank the dusk light', () => {
+  const lit = fresh();
+  lit.flags.laneEverLit = true;
+  assert.match(cobIdle(lit, rng(), 'dusk').node.text, /lane|lantern/i,
+    'a lit lane is a live fact and wins over the dusk line');
+  const recalled = fresh();
+  recalled.memory.cob = { talks: 1, lastTopic: 'wren', opinion: 0 };
+  assert.match(cobIdle(recalled, rng(), 'dusk').node.text, /You asked about Wren/,
+    'the recall outranks the dusk light');
+});
+
+test('the dusk-light opening is total on a hostile rng', () => {
+  const state = fresh();
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = cobIdle(state, bad, 'dusk');
+    assert.equal(typeof node.node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});

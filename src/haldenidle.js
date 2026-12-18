@@ -7,7 +7,7 @@
 // through him -- so his idle node is also the one that would most often lie
 // about the world if it guessed. This module gives him the block in the one
 // place it can be tested without a browser. It knows Halden's lines and
-// nothing else: no Three.js, no DOM, no clock, no Math.random, and no imports.
+// nothing else: no Three.js, no DOM, no clock, no Math.random.
 // `dialogue.js` decides when to offer the node, and `applyChoice` remains the
 // only code that writes NPC memory -- this module only labels each choice with
 // the topic that should be remembered.
@@ -23,7 +23,7 @@
 // all), so a player who has already handed the key back never hears Halden
 // thank them for a key he no longer has. The pack check is re-derived
 // defensively -- state.inventory first, then state.items and state.pack --
-// rather than importing hasItem, because the module stays import-free so it
+// rather than importing hasItem, because the module stays free of dialogue.js imports so it
 // can be imported back into dialogue.js with no cycle to untangle. The quest
 // status alone is not enough: 'found' with an empty pack is a hand-edited
 // save, and Halden must not claim to see a key the player is not carrying.
@@ -65,6 +65,8 @@
 // node is worth remembering.
 
 const HALDEN = 'Halden the Guard';
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
 
 // The key in the pack is the strongest thing Halden could notice: it is his
 // key, and he lost it. The quest must still be 'found' (or the table must say
@@ -263,7 +265,7 @@ function tollReply(state) {
  * remembered topic other than the gate, then the generic guard line. One rng
  * draw picks the opening variant, so the draw order the tests pin is fixed.
  */
-export function haldenIdle(state, rng) {
+export function haldenIdle(state, rng, phase) {
   const usable = isObject(state);
 
   // The live key status is read once and drives both the opening and the gate
@@ -283,10 +285,16 @@ export function haldenIdle(state, rng) {
     opening = pick(GATE_LINES, rng);
   } else {
     const recalled = lastIdleTopic(state);
-    opening =
-      recalled && recalled !== 'gate'
-        ? `You asked about ${TOPIC_LABELS[recalled]} the other day.`
-        : pick(GENERIC_LINES, rng);
+    if (recalled && recalled !== 'gate') {
+      opening = `You asked about ${TOPIC_LABELS[recalled]} the other day.`;
+    } else if (lanternsAlight(phase)) {
+      // The dusk light is the plaza's one nightly event. When the phase says
+      // the lanterns are lit and no live fact and no recall has won the
+      // opening, Halden remarks on the light instead of the generic line.
+      opening = lanternOpening(rng);
+    } else {
+      opening = pick(GENERIC_LINES, rng);
+    }
   }
 
   return {

@@ -1100,7 +1100,8 @@ function openDialogue(npc) {
   activeNPC = npc;
   // The work board is a notice, not a person: it reuses the dialogue UI but has
   // no memory, so it provides its own opening node.
-  activeNode = npc.talk ? npc.talk(state, { clock: clockSeconds }) : startConversation(state, npc.id, { clock: clockSeconds });
+  const ctx = { clock: clockSeconds, phase: phaseAt(clockSeconds).id };
+  activeNode = npc.talk ? npc.talk(state, ctx) : startConversation(state, npc.id, ctx);
   if (!activeNode) return;
   dialogueEl.hidden = false;
   touchRoot.classList.add('dialogue-open');

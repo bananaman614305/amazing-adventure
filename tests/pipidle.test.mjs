@@ -436,3 +436,56 @@ test('the stairs answer is total: null, empty and hostile quests', () => {
   const hostile = { get quests() { throw new Error('quests'); } };
   assert.match(whyNotGoUpReply(hostile), STAIR_RULE_RE, 'a hostile quests table reads as nothing seen');
 });
+
+// --- Round 211: the dusk light speaks (src/duskidle.js)
+test('at dusk with no live fact and no recall, Pip opens on the lanterns', () => {
+  const state = fresh();
+  for (const phase of ['dusk', 'night']) {
+    const text = pipIdle(state, rng(), phase).node.text;
+    assert.notEqual(text, pipIdle(state, rng(), 'day').node.text, `phase ${phase} remarks on the lit lanterns instead of the default`);
+  }
+  // The lantern opening is deterministic per seed.
+  assert.equal(
+    pipIdle(state, mulberry32(1), 'dusk').node.text,
+    pipIdle(state, mulberry32(1), 'dusk').node.text
+  );
+});
+
+test('at day or with no phase, Pip keeps the generic default line', () => {
+  const state = fresh();
+  const day = pipIdle(state, rng(), 'day').node.text;
+  assert.doesNotMatch(day, /lantern/i, 'day does not remark on the lit lanterns');
+  assert.equal(pipIdle(state, rng(), undefined).node.text, pipIdle(state, rng()).node.text,
+    'no phase behaves exactly as the two-arg call');
+});
+
+test('a junk phase degrades to the generic default, never a throw', () => {
+  const state = fresh();
+  for (const junk of [null, undefined, 7, NaN, {}, ['dusk']]) {
+    assert.doesNotThrow(() => pipIdle(state, rng(), junk));
+    const text = pipIdle(state, rng(), junk).node.text;
+    assert.doesNotMatch(text, /lantern/i, `phase ${String(junk)} stays generic`);
+  }
+});
+
+test('a live fact and a recall still outrank the dusk light', () => {
+  const state = fresh();
+  // Ribbon held is a live fact: it wins even at dusk.
+  state.inventory.push('pip_ribbon');
+  assert.match(pipIdle(state, rng(), 'dusk').node.text, /ribbon/i,
+    'the held ribbon outranks the dusk light');
+  // A remembered topic outranks the dusk light.
+  const recalled = fresh();
+  recalled.memory.pip = { talks: 1, lastTopic: 'trader', opinion: 0 };
+  assert.match(pipIdle(recalled, rng(), 'dusk').node.text, /You asked whether Oswin pays me/,
+    'the recall outranks the dusk light');
+});
+
+test('the dusk-light opening is total on a hostile rng', () => {
+  const state = fresh();
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = pipIdle(state, bad, 'dusk');
+    assert.equal(typeof node.node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});
