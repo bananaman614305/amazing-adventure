@@ -44,8 +44,8 @@ Pages still serves the stale 91d566c4 build.
    `node scripts/check-pages.mjs` — report deployed only on
    matches:true for the exact served build.
 2. The two audit subagents for the next round died on the free-pool
-   429 quota; re-launch them (two at a time) before picking the
-   next chunk.
+   429 quota (x2 attempts); re-launch them (one at a time) before
+   picking the next chunk.
 3. Next round: pick the next useful chunk from the round-189
    survey backlog or a fresh gameplay increment; follow the pure
    module → unit test → world.js integration → manifest → browser
