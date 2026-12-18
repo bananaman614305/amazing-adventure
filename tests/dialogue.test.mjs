@@ -1106,7 +1106,7 @@ test('Mara\'s default node speaks the pure module\'s opening, not a generic gree
 // favour and the night round all run through his stall -- so the block has to
 // survive on every terminal node, not only the fresh one.
 
-const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'What do you sell?'];
+const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
 
 test('Oswin\'s fresh node offers the idle small talk beside the standing choices', () => {
   const state = createInitialState();
@@ -1117,6 +1117,14 @@ test('Oswin\'s fresh node offers the idle small talk beside the standing choices
   assert.ok(labels.includes('Do you have lantern oil?'),
     'the oil question survives: ' + labels.join(' | '));
   assert.ok(labels.includes('Ask about Halden.'), 'the Halden line survives: ' + labels.join(' | '));
+  // The standing Halden question must now read the key quest: on a fresh
+  // game the key is lost, so its reply keeps the old lost-key words; with
+  // the quest found or done the reply changes with it.
+  const freshNode = startConversation(state, 'oswin');
+  const halden = freshNode.choices.find((c) => /Ask about Halden/.test(c.label));
+  const reply = halden && halden.next && halden.next();
+  assert.ok(reply, 'the Halden question has a next node');
+  assert.match(reply.text, /Lost his gate key/i, 'a fresh game still reports the lost key: ' + reply.text);
   assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
   // The standing sell choice and the idle block's "What do you sell?" share a
   // label, so the wiring offers it once; the goods reply lives behind the

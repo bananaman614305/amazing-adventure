@@ -400,3 +400,39 @@ test('inherited object keys are not mistaken for remembered topics', () => {
     assert.equal(node.text, plain, `${topic} reads as nothing remembered`);
   }
 });
+
+// --- The stairs answer (round 210): Pip's "why not go up" reads the same
+// two facts the idle block's around-here answer reads.
+import { whyNotGoUpReply } from '../src/pipidle.js';
+
+const STAIR_RULE_RE = /stairs to the north wall are not for children/;
+const STAIR_GONE_RE = /for people who have been up them once/;
+
+test('the stairs answer keeps the child rule until the player has gone up', () => {
+  // No live facts: the player is still a child on the stairs.
+  assert.match(whyNotGoUpReply(fresh()), STAIR_RULE_RE, 'fresh state keeps the child rule');
+  // Cheer started but not watched: the player has not stood at the top.
+  const started = fresh();
+  started.quests['cheer'] = 'started';
+  assert.match(whyNotGoUpReply(started), STAIR_RULE_RE, 'a quest merely started does not count');
+});
+
+test('the stairs answer acknowledges the climb once the cheer quest is done', () => {
+  // Cheer watched, gate still locked: the player went up, so the rule is
+  // lifted even though the gate is shut.
+  const seen = fresh();
+  seen.quests['cheer'] = 'done';
+  assert.match(whyNotGoUpReply(seen), STAIR_GONE_RE, 'seen without an open gate');
+  // Both seen and open: the gate open adds they can walk again any time.
+  const seenOpen = fresh();
+  seenOpen.quests['cheer'] = 'done';
+  seenOpen.quests['key'] = 'done';
+  assert.match(whyNotGoUpReply(seenOpen), /gate stands open behind you/, 'seen and open');
+});
+
+test('the stairs answer is total: null, empty and hostile quests', () => {
+  assert.equal(typeof whyNotGoUpReply(null), 'string', 'null state is total');
+  assert.match(whyNotGoUpReply({}), STAIR_RULE_RE, 'an empty object reads as nothing seen');
+  const hostile = { get quests() { throw new Error('quests'); } };
+  assert.match(whyNotGoUpReply(hostile), STAIR_RULE_RE, 'a hostile quests table reads as nothing seen');
+});
