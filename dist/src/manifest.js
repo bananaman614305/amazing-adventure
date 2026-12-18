@@ -79,6 +79,9 @@ export const REQUIRED_FILES = [
   // Sable's idle small talk, the last cast member to get one, and the one whose
   // four-stage terrace errand makes a guessed line likeliest to lie (round 203).
   'src/sableidle.js',
+  // The dusk light's phase predicate and its one shared lantern-opening bank,
+  // so all seven idle blocks remark on the plaza's one nightly event (round 211).
+  'src/duskidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',

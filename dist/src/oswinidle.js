@@ -8,7 +8,7 @@
 // one that would most often lie about the world if it guessed. This module
 // gives him the block in the one place it can be tested without a browser. It
 // knows Oswin's lines and nothing else: no Three.js, no DOM, no clock, no
-// Math.random, and no imports. `dialogue.js` decides when to offer the node,
+// Math.random. `dialogue.js` decides when to offer the node,
 // and `applyChoice` remains the only code that writes NPC memory -- this
 // module only labels each choice with the topic that should be remembered.
 //
@@ -23,7 +23,7 @@
 // settled debt is never described as owed), and a favour only while
 // oswin_favour is set. The perks check is re-derived defensively -- both
 // reads behind their own try/catch -- rather than importing hasPerk, because
-// the module stays import-free so it can be imported back into dialogue.js
+// the module stays free of dialogue.js imports so it can be imported back into dialogue.js
 // with no cycle to untangle. The lantern and lane facts read the quest rows
 // and flags the same way the rest of the cast does: a lit lane is claimed
 // only while nightLightUnlocked would open the stall to it, which is the
@@ -67,6 +67,8 @@
 // `changed` says whether this is a real exchange (a usable state object)
 // rather than the hostile-input fallback, so the caller knows whether the
 // node is worth remembering.
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
 
 const OSWIN = 'Oswin the Trader';
 
@@ -283,7 +285,7 @@ function goodsReply(state) {
  * the debt, then the generic trader line. One rng draw picks the opening
  * variant, so the draw order the tests pin is fixed.
  */
-export function oswinIdle(state, rng) {
+export function oswinIdle(state, rng, phase) {
   const usable = isObject(state);
 
   let opening;
@@ -299,10 +301,16 @@ export function oswinIdle(state, rng) {
     opening = pick(LANE_LINES, rng);
   } else {
     const recalled = lastIdleTopic(state);
-    opening =
-      recalled && recalled !== 'debt'
-        ? `You asked about ${TOPIC_LABELS[recalled]} the other day.`
-        : pick(GENERIC_LINES, rng);
+    if (recalled && recalled !== 'debt') {
+      opening = `You asked about ${TOPIC_LABELS[recalled]} the other day.`;
+    } else if (lanternsAlight(phase)) {
+      // The dusk light is the plaza's one nightly event. When the phase says
+      // the lanterns are lit and no live fact and no recall has won the
+      // opening, Oswin remarks on the light instead of the generic line.
+      opening = lanternOpening(rng);
+    } else {
+      opening = pick(GENERIC_LINES, rng);
+    }
   }
 
   return {
