@@ -60,6 +60,7 @@ import {
   OSWIN_FAVOUR_REWARD,
   hasPerk
 } from './state.js';
+import { pipnoteEligible, startPipnote, deliverPipnote, finishPipnote } from './pipnote.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint } from './refusal.js';
 import { JOBS, work } from './repair.js';
@@ -70,13 +71,19 @@ import { standingLabel } from './choicelabel.js';
 // reminder and the not-yet line all quote it, so none of them can promise a
 // narrower hour than trimWicks enforces.
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
+// Pip's stairs answer is exported so the done node's "why not go up" line can
+// read the same two live facts (cheer seen, gate open) the idle block honours,
+// instead of a fixed line denying the climb the node itself celebrated.
+import { whyNotGoUpReply } from './pipidle.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
+import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
 import { wrenIdle } from './wrenidle.js';
+import { cobIdle } from './cobidle.js';
 import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
 import { maraIdle } from './maraidle.js';
-import { oswinIdle } from './oswinidle.js';
+import { oswinIdle, haldenReply } from './oswinidle.js';
 import { sableIdle } from './sableidle.js';
 
 /**
@@ -334,6 +341,27 @@ const mara = {
           // pouch sits while walking a mark back north, and it had no small talk.
           ...idleChoices(maraIdle(state, idleRng(state, 'mara')), 'Mara the Keeper'),
           end('Leave')
+        ]
+      );
+    }
+
+    // Pip's note is the cheer quest's follow-up: the only delivery in the
+    // game a child asks you to make, so it is answered before the oil trade
+    // and the promise both live on. Mara must be able to take it in hand, and
+    // the note must actually leave the pack or the errand would be a button
+    // that pays twice.
+    const pipnote = questStatus(state, 'pipnote');
+    if (pipnote === 'note_carried' && hasItem(state, 'pip_note')) {
+      return node(
+        'Mara the Keeper',
+        'Mara squints at the paper. “In the middle of the day? Pip said it was for me. Let me see it.” She unfolds it and reads it twice, and is still smiling when she folds it back.',
+        [
+          {
+            label: 'It is Pip’s. They asked me to carry it.',
+            do: () => ({ ...deliverPipnote(state), topic: 'pip_note_delivered', opinion: 1 }),
+            next: () => node('Mara the Keeper', 'She tucks the note into her sleeve. “Tell Pip their message arrived exactly as written, and a day early, which Pip will be insufferable about. Two coins for the walk.”')
+          },
+          { label: 'Not yet.', end: true }
         ]
       );
     }
@@ -599,12 +627,13 @@ const oswin = {
         : `Stall is open. Everything worth having is worth haggling for.${standingGreeting(state, 'oswin')}`,
       [
         { label: 'Do you have lantern oil?', next: () => node('Oswin the Trader', 'Always. Bring Mara’s name and I will even be polite about the price.') },
-        { label: 'Ask about Halden.', next: () => node('Oswin the Trader', 'The guard? Lost his gate key again, I hear. Careless man for someone who watches doors.') },
+        { label: 'Ask about Halden.', next: () => node('Oswin the Trader', haldenReply(state)) },
+        ...ledgerQuestion(state, 'Oswin the Trader', 'ledger_clue_pledge'),
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
         ...favourChoice(state),
         // The idle small-talk block: the same live-fact-ordered opening the unit
-        // tests pin, with the four topic choices Oswin will remember. The
+        // tests pin, with the five topic choices Oswin will remember. The
         // greeting stays hand-built here, like Halden's and Pip's: the opening
         // of Oswin's talk is pinned behaviour, and the block only needs to be
         // offered, not to own the first word.
@@ -639,9 +668,42 @@ const pip = {
       // 189's browser check found this node still speaking a fixed line, which
       // meant the recall never appeared even though pipIdle produced it.
       const idle = pipIdle(state, idleRng(state, 'pip'));
+      // Pip's note: the lantern favour's follow-up. The choice lives here, in
+      // the done branch, because the errand only opens once the ribbon has
+      // been handed over; before that Pip is still waiting on the wall.
+      const noteStatus = questStatus(state, 'pipnote');
+      const noteChoices = [];
+      if (pipnoteEligible(state)) {
+        noteChoices.push({
+          label: 'Anything small for me to carry?',
+          do: () => ({ ...startPipnote(state), topic: 'pip_note_carried', opinion: 1 }),
+          next: () => node('Pip', 'A note. For Mara, by the fountain. Folded square, round handwriting, very important. Take it south and hand it over — and come back and tell me exactly how she took it.')
+        });
+      }
+      if (noteStatus === 'note_carried') {
+        noteChoices.push({
+          label: 'About the note for Mara.',
+          next: () => node('Pip', 'Folded square, round handwriting, fountain. You cannot miss her, and do not open it — that part is not for you.')
+        });
+      }
+      if (noteStatus === 'delivered') {
+        noteChoices.push({
+          label: 'Mara has your note.',
+          do: () => ({ ...finishPipnote(state), topic: 'pip_note_done', opinion: 2 }),
+          next: () => node('Pip', 'I KNEW it. She laughed, did she? Read it twice? A day early, perfectly on time. Pip’s secrets are safe and Mara is insufferable, and both of those are exactly as planned.')
+        });
+      }
       return node('Pip', idle.node.text, [
+        ...noteChoices,
         { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
-        { label: 'Why not go up and look yourself?', next: () => node('Pip', 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.') },
+        // The stairs line used to flatly claim the north-wall stairs were not
+        // for children, on a node whose whole premise is that the player
+        // already climbed them. The reply now reads the same two live facts
+        // the idle block's around-here answer reads: whether the player
+        // watched the lanterns with Pip (the cheer quest) and whether the
+        // gate stands open (the key quest) — an unseen gate says "not for
+        // children", a seen one says the player already went up.
+        { label: 'Why not go up and look yourself?', next: () => node('Pip', whyNotGoUpReply(state)) },
         ...idleChoices(idle, 'Pip'),
         end('Leave')
       ]);
@@ -671,7 +733,6 @@ const pip = {
             { label: 'That sounds like a lot of stairs.', next: () => node('Pip', 'It is only a few. Please?') }
           ])
         },
-        { label: 'What do you do around here?', next: () => node('Pip', 'Run messages, mostly. And notice things nobody asks me about.') },
         ...idleChoices(pipIdle(state, idleRng(state, 'pip')), 'Pip'),
         end('Leave')
       ]
@@ -1127,6 +1188,33 @@ function idleChoices(idle, speaker, hasSellNode = false) {
     }));
 }
 
+// The three letters, each in its owner's voice. Cob's barrel letter moves like
+// something heavy and unwilling; Oswin's pledge letter is the closest he comes
+// to stillness; Cob's pattern letter is the one where he names the signal.
+const CLUE_LINES = {
+  ledger_clue_barrel: 'Cob glances at the far wall. "Barrels. Far wall. Someone moved them Tuesday night — heavy, awkward, like they did not want to be seen."',
+  ledger_clue_pledge: 'Oswin goes very still. "The pledge is Oswin\'s own ink. A quarter, entered in advance, to keep the gate lit. Whoever holds the ledger holds my name."',
+  ledger_clue_pattern: 'Cob spits. "Every trader here suddenly cannot remember their own name. All of them. At once. That is not coincidence, that is a signal."'
+};
+const clueLine = (clueId) => CLUE_LINES[clueId] || '';
+
+// The ledger deduction: while Wren's quest is open, Cob and Oswin each carry
+// one letter that fingers the culprit. The choice only appears while the quest
+// is 'started'; once the rumour route books the spot (or the ledger is in hand
+// or handed in), the letters stop mattering and the question goes away.
+function ledgerQuestion(state, speaker, clueId) {
+  if (ledgerStatus(state) !== 'started') return [];
+  if (hasClue(state, clueId)) return [];
+  return [{
+    label: 'Ask about the ledger.',
+    do: () => ({ ...collectClue(state, clueId), topic: 'ledger_clue' }),
+    // The reply names the letter. When the third one lands, the node closes on
+    // the deduction line instead — allCluesLine carries the live count, so the
+    // close reads "All 3 letters in hand." and nothing more.
+    next: () => node(speaker, clueCount(state) >= 3 ? allCluesLine(state) : clueLine(clueId))
+  }];
+}
+
 // Wren keeps the toll ledger in the market lane. She is the faction gate: her
 // quest is refused below Warm Market standing, which makes the reputation built
 // in the plaza the thing that opens the lane's story.
@@ -1180,15 +1268,27 @@ const wren = {
     }
 
     if (status === 'started') {
+      // The deduction half of the ledger quest: a player who has started
+      // gathering Cob's and Oswin's letters is told the lane already knew.
+      // Wren does not say which letters are missing — that is for Cob and
+      // Oswin — but she stops pretending the hunt is a blank page.
+      const letters = clueCount(state);
       return node(
         'Wren the Toll Clerk',
-        '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”',
+        letters > 0
+          ? `“You have ${letters} letter${letters === 1 ? '' : 's'} already. The lane knew before I said a word — ask the people who did not want the quarter found.”`
+          : '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”',
         [
           {
             label: 'Any idea who took it?',
             do: () => hearLedgerRumour(state),
             next: () => node('Wren the Toll Clerk', 'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then look behind a barrel.”')
           },
+          // The deduction half of the ledger quest: Wren names the two traders
+          // who hold letters and leaves the rumour as the shortcut. She says it
+          // in one breath so the player knows the question exists before
+          // wandering the lane; the letters themselves are gathered elsewhere.
+          { label: 'How would I find it without being told?', next: () => node('Wren the Toll Clerk', 'Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look.') },
           ...vouchChoice(state),
           end('Leave')
         ]
@@ -1292,11 +1392,19 @@ const wren = {
     // Leave. Her opening now reads live state and her last remembered topic, so
     // repeat visits are not the same line every time.
     const idle = wrenIdle(state, idleRng(state, 'wren'));
+    // Cob the Lane Porter works the same stretch of lane as Wren (round 206 —
+    // he was added so the ambient system could stage her an overheard
+    // exchange), so his idle block belongs on Wren's node as well: talking to
+    // the toll clerk is how a passer-by meets the porter. He is not a
+    // conversation starter of his own — no quest or greeting block — so this
+    // is the only place his lines surface.
+    const cobIdleBlock = cobIdle(state, idleRng(state, 'cob'));
     return node(
       'Wren the Toll Clerk',
       idle.node.text,
       [
         ...idleChoices(idle, 'Wren the Toll Clerk'),
+        ...idleChoices(cobIdleBlock, 'Cob the Lane Porter'),
         ...vouchChoice(state),
         end('Leave')
       ]
@@ -1304,7 +1412,29 @@ const wren = {
   }
 };
 
-export const DIALOGUE = { mara, oswin, pip, halden, sable, wren };
+// Cob the Lane Porter, the porter who works the same stretch of lane as Wren
+// (round 206). He has no quest of his own; his idle block is offered here so
+// talking to him does something. The node opens on the same live state as his
+// idle module would, with the cobIdle choices wrapped through idleChoices.
+const cob = {
+  id: 'cob',
+  name: 'Cob the Lane Porter',
+  talk(state) {
+    const idle = cobIdle(state, idleRng(state, 'cob'));
+    return node(
+      'Cob the Lane Porter',
+      idle.node.text,
+      [
+        ...idleChoices(idle, 'Cob the Lane Porter'),
+        ...ledgerQuestion(state, 'Cob the Lane Porter', 'ledger_clue_barrel'),
+        ...ledgerQuestion(state, 'Cob the Lane Porter', 'ledger_clue_pattern'),
+        end('Leave')
+      ]
+    );
+  }
+};
+
+export const DIALOGUE = { mara, oswin, pip, halden, sable, wren, cob };
 
 /** Runs a choice's action, records NPC memory and returns { changed, message }. */
 export function applyChoice(state, npcId, choice) {

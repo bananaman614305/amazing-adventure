@@ -170,14 +170,16 @@ test('the ending names the late chores only when they were actually walked', () 
   all.quests.wicks = 'done';
   all.quests.tally = 'done';
   all.quests.maps = 'done';
+  all.quests.pipnote = 'done';
   const lines = sideWorkLines(all);
-  assert.deepEqual(lines.map((l) => l.choreId), ['wicks', 'tally', 'maps'], 'chores keep a stable order');
+  assert.deepEqual(lines.map((l) => l.choreId), ['wicks', 'tally', 'maps', 'pipnote'], 'chores keep a stable order');
   assert.match(lines[0].text, /wick round/i);
   assert.match(lines[1].text, /gate count/i);
   assert.match(lines[2].text, /fourth map/i);
+  assert.match(lines[3].text, /Pip’s note/i);
   for (const line of lines) assert.ok(line.text.length > 30, 'each chore gets a real sentence');
 
-  assert.deepEqual(buildEpilogue(all).sidework.map((l) => l.choreId), ['wicks', 'tally', 'maps']);
+  assert.deepEqual(buildEpilogue(all).sidework.map((l) => l.choreId), ['wicks', 'tally', 'maps', 'pipnote']);
   assert.deepEqual(buildEpilogue(finished()).sidework, []);
 
   // The map errand alone gets its line, and the ending stays in chore order.
@@ -194,6 +196,7 @@ test('side work is not counted as part of the main quests', () => {
   state.quests.wicks = 'done';
   state.quests.tally = 'done';
   state.quests.maps = 'done';
+  state.quests.pipnote = 'done';
   const progress = storyProgress(state);
   assert.equal(progress.total, QUEST_ORDER.length);
   assert.equal(progress.done, QUEST_ORDER.length);

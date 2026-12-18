@@ -1,0 +1,214 @@
+// Cob the Lane Porter's idle small-talk block. Pure, so no browser needed: the
+// node is data and every branch is reachable from a plain state object.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { cobIdle } from '../src/cobidle.js';
+import { createInitialState } from '../src/state.js';
+
+/**
+ * The same seeded PRNG the rest of the repo uses. Copied rather than imported so
+ * the test pins the exact draw order the module consumes: two fresh generators
+ * with the same seed must give the module the same sequence.
+ */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const rng = () => mulberry32(0x5eed);
+
+/** A normal save with no idle-relevant facts set. */
+const fresh = () => createInitialState();
+
+/** The first choice whose reply mentions the lane, so tests read the flag. */
+const laneChoice = (result) => result.node.choices.find((c) => c.topic === 'lane_lanterns');
+
+test('the node has Cob’s name, real text and a small set of labelled choices', () => {
+  const { node, changed } = cobIdle(fresh(), rng());
+  assert.equal(changed, true);
+  assert.equal(node.speaker, 'Cob the Lane Porter');
+  assert.equal(typeof node.text, 'string');
+  assert.ok(node.text.length > 10);
+  assert.ok(Array.isArray(node.choices) && node.choices.length >= 3 && node.choices.length <= 5);
+  for (const choice of node.choices) {
+    assert.equal(typeof choice.label, 'string');
+    assert.ok(choice.label.length > 0);
+    assert.equal(typeof choice.reply, 'string');
+    assert.ok(choice.reply.length > 0);
+  }
+});
+
+test('every choice carries a memory topic string', () => {
+  const { node } = cobIdle(fresh(), rng());
+  const topics = new Set();
+  for (const choice of node.choices) {
+    assert.equal(typeof choice.topic, 'string', 'topic is a string');
+    assert.ok(choice.topic.length > 0, 'topic is non-empty');
+    assert.ok(!topics.has(choice.topic), `topic ${choice.topic} is unique`);
+    topics.add(choice.topic);
+  }
+});
+
+test('determinism: two identical runs produce a byte-identical node', () => {
+  const state = fresh();
+  state.flags.laneEverLit = true;
+  const a = cobIdle(state, rng());
+  const b = cobIdle(state, rng());
+  assert.equal(JSON.stringify(a.node), JSON.stringify(b.node));
+  assert.equal(a.changed, b.changed);
+  // A different seed is allowed to choose a different variant, but must still be
+  // stable for its own seed.
+  const c = cobIdle(state, mulberry32(1));
+  const d = cobIdle(state, mulberry32(1));
+  assert.equal(JSON.stringify(c.node), JSON.stringify(d.node));
+});
+
+test('a lit lane is remarked on', () => {
+  const lit = fresh();
+  lit.flags.laneEverLit = true;
+  const withLit = cobIdle(lit, rng()).node.text;
+  const without = cobIdle(fresh(), rng()).node.text;
+  assert.match(withLit, /lane|lantern/i, 'the lit lane makes him remark on it');
+  assert.match(withLit, /burning|steady light/i, 'a lit lane is claimed as lit');
+  assert.notEqual(withLit, without);
+  // Both seeded variants must mention the lit lane, not just the first.
+  for (const seed of [0, 1, 2, 3]) {
+    assert.match(cobIdle(lit, mulberry32(seed)).node.text, /lane|lantern/i);
+  }
+});
+
+test('the opening does not claim a lane that was never lit', () => {
+  // laneEverLit is the only live fact the porter reads: without it a player
+  // must not be told the lane is burning — the same truthfulness rule as
+  // round 198's wren idle fix.
+  const dark = fresh();
+  const lit = fresh();
+  lit.flags.laneEverLit = true;
+  for (const seed of [0, 1, 2, 3]) {
+    const darkText = cobIdle(dark, mulberry32(seed)).node.text;
+    assert.doesNotMatch(darkText, /burning|steady light|lit again/i,
+      `a dark lane is not claimed as lit: ${darkText}`);
+    assert.notEqual(darkText, cobIdle(lit, mulberry32(seed)).node.text);
+  }
+});
+
+test('the lane-lanterns answer reads laneEverLit', () => {
+  const dark = fresh();
+  const lit = fresh();
+  lit.flags.laneEverLit = true;
+
+  const darkReply = laneChoice(cobIdle(dark, rng())).reply;
+  const litReply = laneChoice(cobIdle(lit, rng())).reply;
+  assert.notEqual(darkReply, litReply, 'the answer changes with the flag');
+  assert.match(litReply, /accounted for|walked the round/i);
+  assert.match(darkReply, /dark|until somebody/i);
+});
+
+test('totality: hostile and null inputs never throw and never emit NaN', () => {
+  const hostile = [
+    undefined,
+    null,
+    0,
+    42,
+    'state',
+    [],
+    [1, 2, 3],
+    {},
+    { quests: 'garbage' },
+    { quests: null, perks: null, flags: null, inventory: null },
+    { quests: [], perks: [], flags: [], inventory: 'not-an-array' },
+    { flags: { laneEverLit: 1 } }
+  ];
+  for (const state of hostile) {
+    assert.doesNotThrow(() => cobIdle(state, rng()));
+    const { node } = cobIdle(state, rng());
+    assert.equal(node.speaker, 'Cob the Lane Porter');
+    assert.equal(typeof node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.text), `text is clean: ${node.text}`);
+    for (const choice of node.choices) {
+      assert.equal(typeof choice.label, 'string');
+      assert.equal(typeof choice.topic, 'string');
+      assert.equal(typeof choice.reply, 'string');
+      assert.ok(!/NaN|undefined/.test(choice.reply), `reply is clean: ${choice.reply}`);
+    }
+  }
+  // A non-object state is not an exchange, so nothing should be remembered.
+  assert.equal(cobIdle(null, rng()).changed, false);
+  assert.equal(cobIdle(undefined, rng()).changed, false);
+});
+
+test('totality: a null or broken rng yields a deterministic default line', () => {
+  const state = fresh();
+  state.flags.laneEverLit = true;
+  for (const badRng of [null, undefined, 0, 'rng', () => NaN, () => Infinity, () => { throw new Error('boom'); }]) {
+    const a = cobIdle(state, badRng);
+    const b = cobIdle(state, badRng);
+    assert.equal(JSON.stringify(a.node), JSON.stringify(b.node), 'broken rng is deterministic');
+    assert.equal(a.changed, true, 'a usable state is still an exchange');
+    assert.ok(!/NaN/.test(a.node.text));
+  }
+  // All the broken generators collapse to the same first-variant line.
+  const first = cobIdle(state, null).node.text;
+  assert.equal(cobIdle(state, () => NaN).node.text, first);
+  assert.equal(cobIdle(state, () => { throw new Error('boom'); }).node.text, first);
+});
+
+test('a malformed quest table does not break the lantern branch', () => {
+  // A corrupt save can carry anything under quests; the module must treat an
+  // unrecognised table as "not done" rather than throw or leak a bad value.
+  for (const quests of [null, 'done', [], { lanterns: 'garbage' }, { lanterns: 'done' }]) {
+    const state = fresh();
+    state.quests = quests;
+    assert.doesNotThrow(() => cobIdle(state, rng()));
+    assert.equal(typeof cobIdle(state, rng()).node.text, 'string');
+  }
+});
+
+test('he remembers the idle topic you asked about last', () => {
+  const state = fresh();
+  state.memory.cob = { talks: 1, lastTopic: 'gate_toll', opinion: 0 };
+  const recalled = cobIdle(state, rng()).node.text;
+  const plain = cobIdle(fresh(), rng()).node.text;
+  assert.notEqual(recalled, plain, 'the recall changes the opening');
+  assert.match(recalled, /toll pays for|porter who carries/i);
+  // The choices are still offered, so the player can ask again or ask something new.
+  assert.ok(cobIdle(state, rng()).node.choices.length >= 3);
+});
+
+test('the recall is suppressed when the live opening is already that topic', () => {
+  const state = fresh();
+  state.flags.laneEverLit = true;
+  state.memory.cob = { talks: 1, lastTopic: 'lane_lanterns', opinion: 0 };
+  const text = cobIdle(state, rng()).node.text;
+  assert.doesNotMatch(text, /You asked me about the lane lanterns/,
+    'the live line stands in for the recall');
+  assert.match(text, /lane|lantern/i);
+});
+
+test('a malformed memory table is ignored, not fatal', () => {
+  for (const memory of [null, 'x', [], { cob: 'x' }, { cob: { lastTopic: 42 } }, { cob: { lastTopic: 'nonsense' } }]) {
+    const state = fresh();
+    state.memory = memory;
+    assert.doesNotThrow(() => cobIdle(state, rng()));
+    assert.equal(typeof cobIdle(state, rng()).node.text, 'string');
+    assert.ok(!/NaN|undefined/.test(cobIdle(state, rng()).node.text));
+  }
+});
+
+test('inherited object keys are not mistaken for remembered topics', () => {
+  for (const topic of ['constructor', 'toString', 'valueOf', 'hasOwnProperty', '__proto__']) {
+    const state = fresh();
+    state.memory.cob = { talks: 1, lastTopic: topic, opinion: 0 };
+    const { node } = cobIdle(state, rng());
+    assert.equal(typeof node.text, 'string', `${topic} must not replace the line`);
+    assert.doesNotMatch(node.text, /native code|\[object Object\]/);
+    assert.equal(node.text, cobIdle(fresh(), rng()).node.text, `${topic} reads as nothing remembered`);
+  }
+});

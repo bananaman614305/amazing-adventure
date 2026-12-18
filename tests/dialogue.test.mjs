@@ -15,6 +15,7 @@ import { reputation } from '../src/factions.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
 import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
+import { startPipnote, deliverPipnote } from '../src/pipnote.js';
 import { visitTerrace } from '../src/terrace.js';
 import { TERRACE } from '../src/terrain.js';
 
@@ -35,10 +36,11 @@ test('every NPC opens with a node that has at least one labelled choice', () => 
   assert.equal(startConversation(createInitialState(), 'nobody'), null);
 });
 
-test('the cast includes six distinct NPCs with unique ids', () => {
-  assert.equal(npcIds.length, 6);
+test('the cast includes all distinct NPCs with unique ids', () => {
+  assert.ok(npcIds.length >= 6);
+  assert.equal(new Set(npcIds).size, npcIds.length, 'ids are unique');
   const speakers = new Set(npcIds.map((id) => DIALOGUE[id].name));
-  assert.equal(speakers.size, 6);
+  assert.equal(speakers.size, npcIds.length, 'names are unique');
 });
 
 test('Wren refuses her quest until the Market trusts you', () => {
@@ -389,6 +391,14 @@ const STATES = [
     startKey(s); pickUpKey(s); returnKey(s);
     startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
     startToll(s); waiveToll(s, 'warm'); finishToll(s);
+  }],
+  ['note carried', (s) => {
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    startPipnote(s);
+  }],
+  ['note delivered', (s) => {
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    startPipnote(s); deliverPipnote(s);
   }]
 ];
 
@@ -434,7 +444,7 @@ test('applying every choice in every state never throws or corrupts state', () =
         assert.ok(parsed.quests, `${label}/${npcId}#${index} keeps quests`);
         for (const value of Object.values(state.quests)) {
           assert.ok(['none', 'done', 'started', 'oil_bought', 'found', 'watched',
-            'collected', 'waived', 'delivered', 'walked'].includes(value),
+            'collected', 'waived', 'delivered', 'walked', 'note_carried', 'trimmed', 'drawn', 'booked', 'recovered'].includes(value),
             `${label}/${npcId}#${index} keeps valid quest steps (saw ${value})`);
         }
       }
@@ -745,7 +755,7 @@ test('every fourth-map owed list uses the same wording', () => {
 // --- Pip's idle block (round 189) ----------------------------------------
 //
 // src/pipidle.js is pure and tested on its own, but the wiring that decides
-// *when* its four idle questions are offered lives in dialogue.js. These tests
+// *when* its five idle questions are offered lives in dialogue.js. These tests
 // pin that seam: the questions must reach the player on the nodes where Pip has
 // nothing left to push (fresh and done), and must stay out of the two nodes
 // where Pip is mid-errand and should be steering the player forward.
@@ -754,10 +764,11 @@ const PIP_IDLE_LABELS = [
   'Do you still have my ribbon?',
   'What do you see from the wall?',
   'What is beyond the gate?',
-  'Does Oswin ever pay you for messages?'
+  'Does Oswin ever pay you for messages?',
+  'What do you do around here?'
 ];
 
-test('Pip\'s fresh node offers the four idle questions alongside the quest hook and Leave', () => {
+test('Pip\'s fresh node offers the five idle questions alongside the quest hook and Leave', () => {
   // Before round 189 Pip was the thinnest NPC: a fresh player could start the
   // dusk errand or ask what Pip does, and nothing else. The idle block now sits
   // on the same default node, and the original quest-start choice must survive
@@ -848,6 +859,30 @@ test('taking Pip\'s ribbon idle choice remembers the topic and answers from the 
   const reply = ribbon.next();
   assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
   assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle\'s ribbon answer');
+});
+
+test('asking Pip the around-here question remembers the topic and answers from the pure module', () => {
+  // The around-here hook is state-aware like the other idle questions: applyChoice
+  // is the single remember site and the wired reply must match the pure module
+  // for the same state, so the two cannot drift.
+  const state = createInitialState();
+  const open = startConversation(state, 'pip');
+  const around = open.choices.find((c) => c.label === 'What do you do around here?');
+  assert.ok(around, 'the around-here question is offered');
+
+  // The pure module's own answer for this exact state, taken by matching topic.
+  const expected = pipIdle(state, () => 0.5).node.choices.find((c) => c.topic === 'aroundHere');
+
+  const result = applyChoice(state, 'pip', around);
+  assert.equal(result.changed, false, 'idle small talk changes no quest or item');
+  assert.equal(state.memory.pip.lastTopic, 'aroundHere', 'the topic is remembered');
+
+  const reply = around.next();
+  assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
+  assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle aroundHere answer');
+
+  // The answer reads the live facts: no quests done, the plain default line.
+  assert.match(reply.text, /nobody tells me the important ones/i, 'unseen and locked: ' + reply.text);
 });
 
 // --- Halden's idle block (round 200) -------------------------------------
@@ -1071,7 +1106,7 @@ test('Mara\'s default node speaks the pure module\'s opening, not a generic gree
 // favour and the night round all run through his stall -- so the block has to
 // survive on every terminal node, not only the fresh one.
 
-const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'What do you sell?'];
+const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
 
 test('Oswin\'s fresh node offers the idle small talk beside the standing choices', () => {
   const state = createInitialState();
@@ -1082,6 +1117,14 @@ test('Oswin\'s fresh node offers the idle small talk beside the standing choices
   assert.ok(labels.includes('Do you have lantern oil?'),
     'the oil question survives: ' + labels.join(' | '));
   assert.ok(labels.includes('Ask about Halden.'), 'the Halden line survives: ' + labels.join(' | '));
+  // The standing Halden question must now read the key quest: on a fresh
+  // game the key is lost, so its reply keeps the old lost-key words; with
+  // the quest found or done the reply changes with it.
+  const freshNode = startConversation(state, 'oswin');
+  const halden = freshNode.choices.find((c) => /Ask about Halden/.test(c.label));
+  const reply = halden && halden.next && halden.next();
+  assert.ok(reply, 'the Halden question has a next node');
+  assert.match(reply.text, /Lost his gate key/i, 'a fresh game still reports the lost key: ' + reply.text);
   assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
   // The standing sell choice and the idle block's "What do you sell?" share a
   // label, so the wiring offers it once; the goods reply lives behind the

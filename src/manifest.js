@@ -33,6 +33,13 @@ export const REQUIRED_FILES = [
   // The journal's counter for that errand: the same four readings as a written
   // sentence, appended to the open map entry so the player need not ask Sable.
   'src/mapjournal.js',
+  // The ledger deduction's letters: each clue records under its own flag, the
+  // first letter opens the deduction, and the whole-set line is shared by the
+  // toast and Wren's reaction.
+  'src/ledgerclues.js',
+  // Pip's note errand: the lantern favour's follow-up, paying at the act and
+  // closing at the report, pure so the dialogue only wires the choices.
+  'src/pipnote.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the
@@ -59,6 +66,8 @@ export const REQUIRED_FILES = [
   // Wren's idle small talk as pure data, so her lines key off live world state
   // and stay testable without a browser; dialogue.js owns when it is offered.
   'src/wrenidle.js',
+  // Cob the Lane Porter's idle small talk, mirroring the Wren block (round 206).
+  'src/cobidle.js',
   // Pip's idle small talk, mirroring the Wren block (round 189).
   'src/pipidle.js',
   // Halden's idle small talk, mirroring the Wren/Pip block (round 200).
@@ -77,6 +86,9 @@ export const REQUIRED_FILES = [
   // The sentences priced-choice actions quote, derived from the same clamps the
   // actions apply so a label can never promise what the action cannot pay.
   'src/choicelabel.js',
+  // The single classifier that turns every choice result into the cue it
+  // deserves, so the refusal sound can never drift from the dialogue texts.
+  'src/choicerefusal.js',
   'src/endingtime.js',
   'src/statechanges.js',
   // The favours the pack holds and the sentences for granting or spending one,

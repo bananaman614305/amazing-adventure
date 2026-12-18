@@ -100,7 +100,9 @@ async function modelledCast() {
     return { ok: true, status: 200, arrayBuffer: async () => copy };
   };
   const summary = await upgradeNPCs(npcs, { THREE, loadGlb, fetchImpl });
-  return { THREE, npcs, summary };
+  // Round 206: cob is procedural-only (no GLB), so rig tests scope to modelled.
+  const modelled = npcs.filter((n) => n.mode === 'model');
+  return { THREE, npcs: modelled, summary };
 }
 
 /** Three real Texture instances stand in for one downloaded map set. */
@@ -156,7 +158,7 @@ function uSpan(mesh) {
 
 test('the shipped rigs carry 36 Skin meshes and 8 HairC meshes, with no UVs', async () => {
   const { npcs, summary } = await modelledCast();
-  assert.equal(summary.mode, 'model', 'all six rigs must load for this test to mean anything');
+  assert.equal(summary.loaded, summary.total - 1, 'all modelled rigs load; cob is procedural-only');
   const skin = meshesWithMaterial(npcs, SKIN);
   const hair = meshesWithMaterial(npcs, HAIR);
   // Six rigs x (Head, Nose, HandL, ThumbL, HandR, ThumbR), and six caps plus

@@ -1,43 +1,59 @@
 ## Current task
 
-**Round 203: Sable's idle small talk — sources, tests and focused check
-committed; the desktop browser suite is running in the background.** New pure
-module `src/sableidle.js` (opening + four-choice menu, four-stage errand
-aware, SHEET_ORDER re-derived and pinned against fourthmap.js), wiring in
-`src/dialogue.js` at all three terminal Sable nodes (salt 0x2545f491), manifest
-entry, `tests/sableidle.test.mjs` 32/32, four Sable wiring tests in
-`tests/dialogue.test.mjs` (61/61), full unit suite 2826/2827 (only the stale
-`dist/` digest failed, before the dist rebuild). Focused browser check
-`scripts/test-round203.mjs`: 13/13, screenshot
-`output/playwright/round203-sable-idle.png`. Sources committed at
-5551094, dist rebuilt and committed at b0b2dba (digest f39fc86e). Next:
-desktop suite result, then the mobile suite, then
-grunt-release verify/prepare/review/advance.
-
-The two deferred surveys are now done (inline, the subagents died on the
-HTTP 429): the idle modules' live-state gating is correct (each guards
-hostile tables, and suppresses a recalled topic when the same live fact
-outranks it — wren via liveTopic tracking, pip via `recalled !== liveTopic`,
-Oswin/Halden by excluding 'debt'/'gate'); the stale-text survey found one
-STALE item: the touch clause of `travelStartLine` in `src/controlwording.js`
-says "tap Take me again to stop", but the touch travel button has no stop
-branch (main.js:2143-2145 only starts the walk).
+**Round 210 implemented and committed; all local evidence green.**
+Round 210 fixes the two fixed dialogue lines that lied about live
+game state. Oswin's standing "Ask about Halden." always reported
+the key as lost even while carried or returned; it now delegates
+to haldenReply in src/oswinidle.js, which reads the same quest
+table Halden's own idle block reads (none/started -> lost, found ->
+carried, done -> gate open). The idle block gains the fifth choice
+"The guard" with the same read, so the subject is never guessed
+anywhere Oswin speaks. Pip's "Why not go up and look yourself?"
+on the cheer-done node still called the stairs not for children;
+it now delegates to whyNotGoUpReply in src/pipidle.js, which reads
+cheer done and key done in all four combinations (child rule /
+climb-acknowledged / gate-open walk-again). questIsDone became
+defensive (try/catch) so a hostile quests table reads as
+not-done instead of throwing. Committed at `5c11041` (sources)
+and `7b1567e` (dist rebuild, digest 3cf913b7); checkpoint
+`bb0df92` records the green suites. Unit focus checks: oswinidle
+32/32, pipidle 24/24, dialogue 62/62. New scripts/test-round210.mjs
+15/15 through the live booted game (key carried -> "one pocket
+lighter", key done -> "gate is open", cheer-done stairs ->
+"been up them once", both done -> "gate stands open behind
+you"; Pip's walk-to corrected to his day routine (-2.0, -6.2),
+and the Pip blocks reordered so the seen-only stairs check runs
+before the key return). Full unit suite 2890/2890 pass (319 s).
+Desktop browser suite 468/468 exit 0. Mobile suite 192/192 exit
+0. Trusted release verifications against head 567632d:
+   tests c97b68f4-09bf-477b-935f-ae73bed0f9ee COMPLETED
+   exit 0 unchanged:true; browser
+   ec24e43d-d55e-4d0c-c652-2d919dd37987 queued; mobile
+   e6ea530b-bd0f-4e6c-b2c3-8cacb487e61d queued. Channel
+   recovered after intermittent refusal; browser/mobile still
+   running on the host. This checkpoint commit is the release
+   head (round-209 precedent: the commit recording the queued
+   ids was itself the prepare head). Release body + self-review
+   staged in /worker/state/outbox/round210-release.md and
+   /worker/state/outbox/round210-review.md.
 
 ## Next steps
 
-1. **Watch PR #81** (rounds 200–202; round 201 is release 1b961d76 at head
-   5826f7a, round 202 is release 33269686 at head 2bfad6e). When the host
-   reports the PR merged, run `node scripts/check-pages.mjs` against the
-   exact served build before reporting any of them deployed.
-2. **Host-side deployment is still stalled.** gh-pages is at b10bff2a
-   (2026-12-04) while remote main is at 1e304ed; no Pages deployments since.
-   Recorded in /worker/state/outbox/needs-supervision.json.
-3. **Round 196 recovery is queued on the host side**: rebased tip b547d1b
-   (byte-identical tree to verified eff5a3d) with verifications 8e0663b3 /
-   1c5598f3 / 131e8a74; prepare fresh from b547d1b once those verify.
-4. **Round 203 (Sable's idle small talk)**: sources, dist and focused check
-   committed (5551094, b0b2dba, digest f39fc86e); desktop suite running;
-   mobile suite and grunt-release pending.
-5. **Watch PR #81 once the host merges it** (it now carries rounds 200, 201
-   and 202 as ancestors): run `node scripts/check-pages.mjs` against the
-   exact served build before reporting any of them deployed.
+1. Round-210 release: the three trusted verifications are queued
+   against head 567632d (tests done: exit 0 unchanged:true;
+   browser and mobile still running). `grunt-release prepare`
+   --head <the checkpoint commit recording these ids>
+   --branch grunt/round205, then record my own review (approve,
+   summary staged at /worker/state/outbox/round210-review.md),
+   then advance. Release body staged at
+   /worker/state/outbox/round210-release.md.
+2. Round-209/208 releases (c416262a, fa3d386e, 4cb3a8a2,
+   7ba48b3b) sit at phase `pull_request` (PR #83, unmerged). Keep
+   polling until merge/deploy; do not re-advance the moot records
+   (0435c38f and the round-196 recovery pair 408c88c6, 71d1c840).
+   Then run `node scripts/check-pages.mjs` — report deployed only
+   on matches:true for the exact served build.
+3. Next round: pick the next useful chunk from the round-189
+   survey backlog or a fresh gameplay increment; follow the pure
+   module → unit test → world.js integration → manifest → browser
+   → dist → checkpoint pattern.

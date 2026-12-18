@@ -34,18 +34,19 @@ const EXPECTED_LABELS = [
   'Do you still have my ribbon?',
   'What do you see from the wall?',
   'What is beyond the gate?',
-  'Does Oswin ever pay you for messages?'
+  'Does Oswin ever pay you for messages?',
+  'What do you do around here?'
 ];
-const EXPECTED_TOPICS = ['ribbon', 'wall', 'gate', 'trader'];
+const EXPECTED_TOPICS = ['ribbon', 'wall', 'gate', 'trader', 'aroundHere'];
 
-test('the node has Pip’s name, real text and exactly four labelled choices', () => {
+test('the node has Pip’s name, real text and exactly five labelled choices', () => {
   const { node, changed } = pipIdle(fresh(), rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Pip');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
   assert.ok(Array.isArray(node.choices));
-  assert.equal(node.choices.length, 4);
+  assert.equal(node.choices.length, 5);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -54,7 +55,7 @@ test('the node has Pip’s name, real text and exactly four labelled choices', (
   }
 });
 
-test('the four choices ship the exact labels and topics in order', () => {
+test('the five choices ship the exact labels and topics in order', () => {
   const { node } = pipIdle(fresh(), rng());
   assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
   assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
@@ -69,7 +70,7 @@ test('every choice carries a unique, non-empty memory topic', () => {
     assert.ok(!topics.has(choice.topic), `topic ${choice.topic} is unique`);
     topics.add(choice.topic);
   }
-  assert.equal(topics.size, 4);
+  assert.equal(topics.size, 5);
 });
 
 test('determinism: two identical runs produce a JSON-identical node', () => {
@@ -166,6 +167,31 @@ test('the wall answer reads cheer done and laneEverLit across all four states', 
   assert.match(choiceFor(pipIdle(unwatchedDark, rng()), 'wall').reply, /waiting to be lit/i);
 });
 
+test('the aroundHere answer reads cheer done and quests.key done across all four states', () => {
+  const replies = new Set();
+  for (const [cheer, key] of [
+    ['none', 'none'], ['done', 'none'], ['none', 'done'], ['done', 'done']
+  ]) {
+    const state = fresh();
+    state.quests.cheer = cheer;
+    state.quests.key = key;
+    const reply = choiceFor(pipIdle(state, rng()), 'aroundHere').reply;
+    assert.equal(typeof reply, 'string');
+    replies.add(reply);
+  }
+  assert.equal(replies.size, 4, 'each combination of cheer and key is distinct');
+
+  // The watched lantern is never claimed for a player who has not gone up.
+  const seen = fresh();
+  seen.quests.cheer = 'done';
+  assert.match(choiceFor(pipIdle(seen, rng()), 'aroundHere').reply, /went up and saw them/i);
+
+  // The open gate is never claimed while the key errand is still running.
+  const open = fresh();
+  open.quests.key = 'done';
+  assert.match(choiceFor(pipIdle(open, rng()), 'aroundHere').reply, /stands open/i);
+});
+
 test('the gate answer reads quests.key done', () => {
   const open = fresh();
   open.quests.key = 'done';
@@ -206,7 +232,8 @@ test('Pip remembers the idle topic you asked about last', () => {
     ['ribbon', /You asked about my ribbon/i],
     ['wall', /You asked what I see from the wall/i],
     ['gate', /You asked what is beyond the gate/i],
-    ['trader', /You asked whether Oswin pays me/i]
+    ['trader', /You asked whether Oswin pays me/i],
+    ['aroundHere', /You asked what I do around here/i]
   ]) {
     const state = fresh();
     state.memory.pip = { talks: 1, lastTopic: topic, opinion: 0 };
@@ -216,7 +243,7 @@ test('Pip remembers the idle topic you asked about last', () => {
     assert.match(recalled, pattern);
   }
   // The choices are still offered, so the player can ask again or ask something new.
-  assert.equal(pipIdle(fresh(), rng()).node.choices.length, 4);
+  assert.equal(pipIdle(fresh(), rng()).node.choices.length, 5);
 });
 
 test('a returning player gets a "back again" greeting, and a recall still outranks it', () => {
@@ -285,7 +312,7 @@ test('totality: hostile and null inputs never throw and never emit NaN', () => {
     assert.equal(node.speaker, 'Pip');
     assert.equal(typeof node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.text), `text is clean: ${node.text}`);
-    assert.equal(node.choices.length, 4);
+    assert.equal(node.choices.length, 5);
     for (const choice of node.choices) {
       assert.equal(typeof choice.label, 'string');
       assert.equal(typeof choice.topic, 'string');
@@ -372,4 +399,40 @@ test('inherited object keys are not mistaken for remembered topics', () => {
     assert.doesNotMatch(node.text, /native code|\[object Object\]/);
     assert.equal(node.text, plain, `${topic} reads as nothing remembered`);
   }
+});
+
+// --- The stairs answer (round 210): Pip's "why not go up" reads the same
+// two facts the idle block's around-here answer reads.
+import { whyNotGoUpReply } from '../src/pipidle.js';
+
+const STAIR_RULE_RE = /stairs to the north wall are not for children/;
+const STAIR_GONE_RE = /for people who have been up them once/;
+
+test('the stairs answer keeps the child rule until the player has gone up', () => {
+  // No live facts: the player is still a child on the stairs.
+  assert.match(whyNotGoUpReply(fresh()), STAIR_RULE_RE, 'fresh state keeps the child rule');
+  // Cheer started but not watched: the player has not stood at the top.
+  const started = fresh();
+  started.quests['cheer'] = 'started';
+  assert.match(whyNotGoUpReply(started), STAIR_RULE_RE, 'a quest merely started does not count');
+});
+
+test('the stairs answer acknowledges the climb once the cheer quest is done', () => {
+  // Cheer watched, gate still locked: the player went up, so the rule is
+  // lifted even though the gate is shut.
+  const seen = fresh();
+  seen.quests['cheer'] = 'done';
+  assert.match(whyNotGoUpReply(seen), STAIR_GONE_RE, 'seen without an open gate');
+  // Both seen and open: the gate open adds they can walk again any time.
+  const seenOpen = fresh();
+  seenOpen.quests['cheer'] = 'done';
+  seenOpen.quests['key'] = 'done';
+  assert.match(whyNotGoUpReply(seenOpen), /gate stands open behind you/, 'seen and open');
+});
+
+test('the stairs answer is total: null, empty and hostile quests', () => {
+  assert.equal(typeof whyNotGoUpReply(null), 'string', 'null state is total');
+  assert.match(whyNotGoUpReply({}), STAIR_RULE_RE, 'an empty object reads as nothing seen');
+  const hostile = { get quests() { throw new Error('quests'); } };
+  assert.match(whyNotGoUpReply(hostile), STAIR_RULE_RE, 'a hostile quests table reads as nothing seen');
 });

@@ -875,3 +875,27 @@ test('setPhase fades the fountain bed as well as the lane bed', () => {
   assert.ok(made.ramps.length >= before + 2, 'lane + fountain fades');
   sound.stop();
 });
+
+test('cueLog records a real play and clearCueLog empties it without resetting the count', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  // A cue before start()/while off is a silent no-op: it must not be logged.
+  const silent = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  assert.equal(silent.play('quest'), false);
+  assert.deepEqual(silent.cueLog(), { count: 0, entries: [] }, 'no-op cues are never logged');
+
+  assert.deepEqual(sound.cueLog(), { count: 0, entries: [] }, 'nothing logged before playing');
+  assert.equal(sound.play('quest'), true);
+  const log = sound.cueLog();
+  assert.equal(log.count, 1, 'a real cue is counted');
+  assert.equal(log.entries.length, 1, 'and its entry recorded');
+  assert.equal(log.entries[0].name, 'quest');
+
+  sound.clearCueLog();
+  assert.deepEqual(sound.cueLog().entries, [], 'clearing empties the visible entries');
+  assert.equal(sound.cueLog().count, 1, 'but the count keeps rising');
+  assert.equal(sound.play('refuse'), true);
+  assert.equal(sound.cueLog().count, 2, 'and keeps counting afterwards');
+  assert.equal(sound.cueLog().entries[0].name, 'refuse');
+});
