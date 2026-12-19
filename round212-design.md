@@ -62,9 +62,10 @@ round-189 honesty pattern (build state via `createInitialState` →
 - Commit the design note + sources; `node scripts/build-preview.mjs` for
   `dist/` (clean tree required); commit; checkpoint `GRUNT_STATUS.md`.
 - `node --test tests/*.test.mjs` — full unit suite.
-- One browser suite this round (desktop, `npm run test:browser`); mobile is
-  deferred to the next round per the round-211 precedent.
-- Trusted release verifications (`tests`, `browser`) against the clean HEAD,
-  then `grunt-release prepare` / `review` / `advance` toward PR #85.
+- Desktop and mobile browser suites once each this round (`npm run
+  test:browser`, `npm run test:mobile`), one at a time.
+- Trusted release verifications (`tests`, `browser`, `mobile`) against the
+  clean HEAD, then `grunt-release prepare` / `review` / `advance` toward
+  PR #85.
 - Round-211's release `0ba6a1fe` sits at PR #84 and rounds 208–210 share
   PR #83 — host-side, polled, not blocking.
