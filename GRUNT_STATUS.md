@@ -43,26 +43,21 @@ blocking round 212.
 
 ## Next steps
 
-1. Round-212 release: the three trusted verifications are queued
-   against the clean HEAD dc3f080 (plan id `release`). Poll each with
-   `grunt-release verify-status ID` / `verify-result ID` until exit 0
-   unchanged:true, then `prepare --head dc3f080 --branch grunt/round211
-   --title "Round 212: Halden's key answer stops naming a captain"
-   --body-file /worker/state/outbox/round212-release.md
-   --verification-id <tests-id> --verification-id <browser-id>
-   --verification-id <mobile-id>`, self-review with
-   `review <release-id> --head dc3f080 --verdict approve
-   --summary-file /worker/state/outbox/round212-review.md`, then
-   `advance` and poll status toward PR #85. Report deployed only after
-   `node scripts/check-pages.mjs` matches:true for the exact served
+1. Round-212 release 9f55f3ad-c8c8-4744-8abf-962a2c60fd74 is at
+   phase `pull_request` (PR #84, unmerged). Poll until the host
+   merges and deploys, then run `node scripts/check-pages.mjs` —
+   report deployed only on matches:true for the exact served
    build.
-2. Round-211 release 0ba6a1fe is at phase `pull_request` (PR #84,
-   unmerged). Poll until the host merges and deploys, then run
-   `node scripts/check-pages.mjs` — report deployed only on
-   matches:true for the exact served build. No new commits until it
-   lands (stale_evidence).
+2. Round-211 release (0ba6a1fe, PR #84 in the host's numbering or
+   renumbered by the host) — same treatment: poll, do not re-advance
+   the moot records. Then check-pages.
 3. Rounds 208-210 records share PR #83 with round 210 — the host
-   advances them in its own order. Keep polling; do not re-advance the
-   moot records (0435c38f and the round-196 recovery pair 408c88c6,
-   71d1c840). Then run `node scripts/check-pages.mjs` — report
-   deployed only on matches:true for the exact served build.
+   advances them in its own order. Keep polling; do not re-advance
+   the moot records (0435c38f and the round-196 recovery pair
+   408c88c6, 71d1c840). Then run `node scripts/check-pages.mjs` —
+   report deployed only on matches:true for the exact served
+   build.
+4. Next round: pick the next useful chunk from the round-189
+   survey backlog or a fresh gameplay increment; follow the pure
+   module → unit test → world.js integration → manifest → browser
+   → dist → checkpoint pattern.
