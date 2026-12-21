@@ -27,7 +27,11 @@ faction suffix; Wren tail neutral and warm; Pip done neutral and
 warm; no page errors; screenshot saved by byte size). Full unit suite
 2938/2938 pass (was 2936). Desktop browser suite 468/468 exit 0.
 Mobile browser suite 192/192 exit 0. **Round-213 release body:
-/worker/state/outbox/round213-release.md.**
+/worker/state/outbox/round213-release.md. Trusted verification
+queued against head 2971f75 (plan id `release`): tests
+8fbc5640-8bfd-49af-89c7-81757e25f570, browser
+692be3b5-7bf4-4341-9729-a74c5ba8ddfd, mobile
+65d7801b-4493-45d7-a6b8-a942a826ab58.**
 
 
 ## Next steps
@@ -37,9 +41,12 @@ Mobile browser suite 192/192 exit 0. **Round-213 release body:
    merges and deploys, then run `node scripts/check-pages.mjs` —
    report deployed only on matches:true for the exact served
    build.
-2. Round-211 release (0ba6a1fe, PR #84 in the host's numbering or
-   renumbered by the host) — same treatment: poll, do not re-advance
-   the moot records. Then check-pages.
+2. Round-211 release 0ba6a1fe is at phase `pull_request` (PR #84,
+   unmerged; the full release id was not recorded before a
+   compaction — if `grunt-release status 0ba6a1fe…` fails, search
+   /worker/state for the id mapping). Same treatment: poll, do not
+   re-advance the moot records (0435c38f and the round-196 recovery
+   pair 408c88c6, 71d1c840). Then check-pages.
 3. Rounds 208-210 records share PR #83 with round 210 — the host
    advances them in its own order. Keep polling; do not re-advance
    the moot records (0435c38f and the round-196 recovery pair
