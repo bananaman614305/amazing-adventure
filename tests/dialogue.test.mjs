@@ -11,7 +11,7 @@ import {
   setQuestStep, hasPerk, addPerk, redeemOswinFavour, OSWIN_FAVOUR_REWARD,
   startNightLight, walkNightLight, finishNightLight, setFlag, removeItem
 } from '../src/state.js';
-import { reputation } from '../src/factions.js';
+import { reputation, changeReputation } from '../src/factions.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
 import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
@@ -1372,4 +1372,79 @@ test('the live errand stage speaks when the errand question is taken', () => {
   const again = later.choices.find((c) => c.label === 'How stands the fourth map?');
   assert.match(again.next().text, /You still owe me the dusk, night and dawn readings/,
     'the live stage updates with the sheet in hand: ' + again.next().text);
+});
+
+test('the lane nodes open on the idle text and append the Market standing greeting', () => {
+  // Wren's tail node (ledger and arrears both done) and Cob's whole node
+  // open on the pure idle modules' text, and that text must carry the
+  // faction standing the pure module cannot know. Neutral standing appends
+  // nothing; warm/cold/trusted/hostile each append their own sentence. The
+  // check is structural, not a pinned wording: the neutral text must be a
+  // strict prefix and the warm text must add exactly one suffix sentence,
+  // so the greeting can never arrive detached from the idle opening.
+  const tiers = [
+    ['warm', 30, 'The Market are saying good things about you.'],
+    ['cold', -40, 'Word travels, and the market have been careful around you since.'],
+    ['trusted', 70, 'You have done enough for the market that nobody questions you now.'],
+    ['hostile', -90, 'Every trader in this plaza has heard of you, and none of it is kind.']
+  ];
+
+  // Cob's node: reachable from any state, and his idle text varies with
+  // the seeded rng, so the greeting must append after whatever the block
+  // produced rather than replace it.
+  for (const [tier, delta, suffix] of tiers) {
+    const neutral = createInitialState();
+    const warm = createInitialState();
+    changeReputation(warm, 'trade', delta);
+    const neutralText = startConversation(neutral, 'cob').text;
+    const warmText = startConversation(warm, 'cob').text;
+    assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+      `cob at neutral (${tier}) keeps the plain idle line: ` + neutralText);
+    assert.equal(warmText.startsWith(neutralText), true,
+      `cob at ${tier} keeps the idle line in front of the greeting: ${warmText}`);
+    assert.equal(warmText.endsWith(suffix), true,
+      `cob at ${tier} appends the Market greeting: ${warmText}`);
+  }
+
+  // Wren's tail node: reached when the ledger is done and the arrears are
+  // done, so the player has been everywhere; the greeting rides on the
+  // idle opening the same way.
+  for (const [tier, delta, suffix] of tiers) {
+    const neutral = createInitialState();
+    neutral.quests.ledger = 'done';
+    neutral.quests.arrears = 'done';
+    const warm = createInitialState();
+    warm.quests.ledger = 'done';
+    warm.quests.arrears = 'done';
+    changeReputation(warm, 'trade', delta);
+    const neutralText = startConversation(neutral, 'wren').text;
+    const warmText = startConversation(warm, 'wren').text;
+    assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+      `wren tail at neutral (${tier}) keeps the plain idle line: ` + neutralText);
+    assert.equal(warmText.startsWith(neutralText), true,
+      `wren tail at ${tier} keeps the idle line in front of the greeting: ${warmText}`);
+    assert.equal(warmText.endsWith(suffix), true,
+      `wren tail at ${tier} appends the Market greeting: ${warmText}`);
+  }
+});
+
+test('Pip’s done node keeps the idle opening and appends the Market greeting', () => {
+  // Pip's cheer errand is done, so her node opens on the pure idle block.
+  // The standing greeting belongs on the opening the way it does for every
+  // other idle-driven node; at warm the suffix sentence arrives after the
+  // idle text, not in place of it.
+  const fresh = createInitialState();
+  fresh.quests.cheer = 'done';
+  const neutralText = startConversation(fresh, 'pip').text;
+  assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+    'pip at neutral keeps the plain idle line: ' + neutralText);
+
+  const warm = createInitialState();
+  warm.quests.cheer = 'done';
+  changeReputation(warm, 'trade', 30);
+  const warmText = startConversation(warm, 'pip').text;
+  assert.equal(warmText.startsWith(neutralText), true,
+    'pip at warm keeps the idle line in front of the greeting: ' + warmText);
+  assert.equal(warmText.endsWith('The Market are saying good things about you.'), true,
+    'pip at warm appends the Market greeting: ' + warmText);
 });
