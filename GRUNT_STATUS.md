@@ -41,18 +41,18 @@ queued against head 2971f75 (plan id `release`): tests
    merges and deploys, then run `node scripts/check-pages.mjs` —
    report deployed only on matches:true for the exact served
    build.
-2. Round-211 release 0ba6a1fe is at phase `pull_request` (PR #84,
-   unmerged; the full release id was not recorded before a
-   compaction — if `grunt-release status 0ba6a1fe…` fails, search
-   /worker/state for the id mapping). Same treatment: poll, do not
-   re-advance the moot records (0435c38f and the round-196 recovery
-   pair 408c88c6, 71d1c840). Then check-pages.
+2. Round-211 release 0ba6a1fe-7d4c-42ee-92ee-389b80753de7 is at
+   phase `pull_request` (PR #84, unmerged). Same treatment: poll,
+   do not re-advance the moot records. Then check-pages.
 3. Rounds 208-210 records share PR #83 with round 210 — the host
    advances them in its own order. Keep polling; do not re-advance
    the moot records (0435c38f and the round-196 recovery pair
-   408c88c6, 71d1c840). Then run `node scripts/check-pages.mjs` —
-   report deployed only on matches:true for the exact served
-   build.
+   408c88c6, 71d1c840). Their ids, found on the host channel:
+   round 208 `fa3d386e-61a5-4c4a-a373-f668a5587202`, round 209
+   `c416262a-7af2-47d8-98d8-07a678b61343`, round 210
+   `3feece57-da4d-4e42-b87c-57f9aeb3d928`. Then run
+   `node scripts/check-pages.mjs` — report deployed only on
+   matches:true for the exact served build.
 4. Next round: pick the next useful chunk from the round-189
    survey backlog or a fresh gameplay increment; follow the pure
    module → unit test → world.js integration → manifest → browser
