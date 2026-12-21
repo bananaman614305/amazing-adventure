@@ -1,44 +1,33 @@
 ## Current task
 
-**Round 212 implemented and committed; all local evidence green.**
-Round 212 removes a fixed dialogue line that lied about the world. Halden
-the Guard's done branch offered *"Who else has a key?"* and answered
-*"Mara, the captain, and me. That is the whole list, and it stays that
-way."* There is no captain anywhere in the game — a grep for "captain"
-across `src/`, `tests/`, `scripts/` and `index.html` finds nothing but
-that line. The answer now reads live state: *"No one, now. You found my
-key and brought it back — that is the only key to the gate, and it
-stays at my belt. But the Watch remembers what you carried it through.
-If Oswin has been weighing your debt or owing you a favour, that is
-yours to call in, not mine."*, spreading the existing
-`[...markerChoice(state), ...favourChoice(state)]` helpers into the
-answer node's choices — the same house pattern Oswin's own nodes use —
-so an owed redemption (Oswin's marker item, the waived-favour perk) is
-offered exactly when the player holds it, with its real standing-adjusted
-coin label. This also closes a reachability gap: the done branch offered
-no redemption before, so a player holding Oswin's marker had to walk to
-Oswin to spend it. The tally hand-off line in the same block ("I will pay
-for the tally. Two coins…") was audited in the same pass:
-`TALLY_REWARD` is `{ coins: 2, …}`, so the spoken number is honest and
-the line is untouched. Committed at `a6d715b` (design note, sources),
-`21631df` (dist rebuild) and `304a000` (browser check). Unit focus
-checks: dialogue 68/68 (six new tests: no fabricated holder, marker
-spendable with its real 2-coins label, favour with its real 3-coins
-label when the perk is held, no redemption when nothing is owed, the
-question waits for the done branch, the marker is spent once). New
-`scripts/test-round212.mjs` 16/16 through the live booted game
-(mid-errand the question is absent; the done answer names no fabricated
-holder; the marker call-in is offered on the answer node and spending
-consumes the token and pays; the favour call-in appears with the perk
-held; with nothing owed the answer offers no redemption and Halden still
-speaks; screenshot saved by byte size; no page errors). Full unit suite
-2936/2936 pass (was 2930/2930). Desktop browser suite 468/468 exit 0.
-Mobile browser suite 192/192 exit 0. **Round-212 release ready:**
-sources a6d715b, dist rebuild 21631df, browser check 304a000, this
-checkpoint commit; release body
-/worker/state/outbox/round212-release.md. Round-211 release
-0ba6a1fe stays at `pull_request` PR #84, unmerged; kept polling, not
-blocking round 212.
+**Round 213 implemented and committed; all local evidence green.**
+Round 213 closes the remaining gap in the standing-greeting pattern.
+The idle modules are pure data and deliberately know nothing about
+factions; `src/dialogue.js` wires the standing greeting (the one-line
+suffix that says how the NPC's faction sees you) onto every node that
+opens on an idle block's text. Three nodes broke that pattern and
+opened on the idle text bare: Cob's node (his whole `talk()`), Wren's
+tail node (the one that opens once both the ledger and arrears quests
+are done), and Pip's done node (the cheer-errand `done` branch). Those
+are precisely the nodes a returning player meets most. At neutral
+standing the greeting is the empty string, so a fresh player sees no
+change; at any moved standing the faction's words now ride on the
+opening. The greeting is appended after the idle text, not in place of
+it: the idle line stays a strict prefix and the moved text adds
+exactly one suffix sentence. All three NPCs belong to the Market
+(trade) faction, so the suffix is the market one at each tier. Committed
+at d35603f (design note, sources), 6708e23 (dist rebuild) and
+8785341 (browser check). Unit focus checks: dialogue 70/70 (two new
+tests: the lane nodes open on the idle text and append the Market
+standing greeting across warm/cold/trusted/hostile; Pip's done node
+keeps the idle opening and appends the Market greeting). New
+`scripts/test-round213.mjs` 14/14 through the live booted game
+(Cob neutral plus warm/cold/trusted/hostile, each appending the exact
+faction suffix; Wren tail neutral and warm; Pip done neutral and
+warm; no page errors; screenshot saved by byte size). Full unit suite
+2938/2938 pass (was 2936). Desktop browser suite 468/468 exit 0.
+Mobile browser suite 192/192 exit 0. **Round-213 release body:
+/worker/state/outbox/round213-release.md.**
 
 
 ## Next steps
