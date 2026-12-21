@@ -693,7 +693,7 @@ const pip = {
           next: () => node('Pip', 'I KNEW it. She laughed, did she? Read it twice? A day early, perfectly on time. Pip’s secrets are safe and Mara is insufferable, and both of those are exactly as planned.')
         });
       }
-      return node('Pip', idle.node.text, [
+      return node('Pip', `${idle.node.text}${standingGreeting(state, 'pip')}`, [
         ...noteChoices,
         { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
         // The stairs line used to flatly claim the north-wall stairs were not
@@ -1402,9 +1402,12 @@ const wren = {
     // conversation starter of his own — no quest or greeting block — so this
     // is the only place his lines surface.
     const cobIdleBlock = cobIdle(state, idleRng(state, 'cob'), ctx.phase);
+    // The standing greeting is appended like every other idle-opening node:
+    // the pure block deliberately does not know the faction tier, and the
+    // faction's words must ride on the opening text.
     return node(
       'Wren the Toll Clerk',
-      idle.node.text,
+      `${idle.node.text}${standingGreeting(state, 'wren')}`,
       [
         ...idleChoices(idle, 'Wren the Toll Clerk'),
         ...idleChoices(cobIdleBlock, 'Cob the Lane Porter'),
@@ -1424,9 +1427,11 @@ const cob = {
   name: 'Cob the Lane Porter',
   talk(state, ctx) {
     const idle = cobIdle(state, idleRng(state, 'cob'), ctx.phase);
+    // Same as Wren's tail: the pure block does not know the faction tier, so
+    // the standing greeting is appended to the idle opening text.
     return node(
       'Cob the Lane Porter',
-      idle.node.text,
+      `${idle.node.text}${standingGreeting(state, 'cob')}`,
       [
         ...idleChoices(idle, 'Cob the Lane Porter'),
         ...ledgerQuestion(state, 'Cob the Lane Porter', 'ledger_clue_barrel'),
