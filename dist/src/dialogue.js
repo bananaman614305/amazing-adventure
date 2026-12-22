@@ -1031,7 +1031,7 @@ const sable = {
         ? mem.talks > 0
           ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
           : `So you made it up here. Now the whole ring is yours, and your errands read differently from this height.${standingGreeting(state, 'sable')}`
-        : `You have been busy. ${notes[0]}`;
+        : `You have been busy. ${notes[0]}${standingGreeting(state, 'sable')}`;
       return node(
         'Sable the Cartographer',
         opening,
