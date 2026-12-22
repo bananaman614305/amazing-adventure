@@ -1448,3 +1448,25 @@ test('Pip’s done node keeps the idle opening and appends the Market greeting',
   assert.equal(warmText.endsWith('The Market are saying good things about you.'), true,
     'pip at warm appends the Market greeting: ' + warmText);
 });
+
+test('Sable’s pre-terrace opening appends the Keepers standing greeting', () => {
+  // Round 214: the pre-terrace opening (a lantern or key quest started,
+  // terrace not yet seen) kept its note without the greeting. Neutral
+  // standing appends nothing; warm/cold/trusted/hostile each append the
+  // keepers one, and the neutral note stays a strict prefix.
+  const neutral = createInitialState();
+  startLanterns(neutral);
+  const neutralText = startConversation(neutral, 'sable').text;
+  assert.ok(neutralText.startsWith('You have been busy. '), 'the pre-terrace opening keeps its note: ' + neutralText);
+  assert.equal(/saying good things|have been careful|have heard of you|nobody questions/.test(neutralText), false,
+    'neutral keeps the plain pre-terrace line: ' + neutralText);
+
+  for (const [delta, suffix] of [[30, 'The Keepers are saying good things about you.'], [-40, 'Word travels, and the keepers have been careful around you since.'], [70, 'You have done enough for the keepers that nobody questions you now.'], [-90, 'Every Keeper in this plaza has heard of you, and none of it is kind.']]) {
+    const warm = createInitialState();
+    startLanterns(warm);
+    changeReputation(warm, 'keepers', delta);
+    const warmText = startConversation(warm, 'sable').text;
+    assert.ok(warmText.startsWith(neutralText), `the pre-terrace note stays a prefix at delta ${delta}: ${warmText}`);
+    assert.ok(warmText.endsWith(suffix), `the warm text ends with the keepers greeting: ${warmText}`);
+  }
+});
