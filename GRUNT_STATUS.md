@@ -1,6 +1,24 @@
 ## Current task
 
-**Round 213 implemented and committed; all local evidence green.**
+**Round 214 implemented and committed; local evidence green.**
+Round 214 closes the last Sable standing-greeting gap: the
+pre-terrace opening (lantern/key quest started, terrace not yet seen)
+is the one Sable opening that appended no greeting. It now reads
+`You have been busy. ${notes[0]}${standingGreeting(state, 'sable')}` —
+the keepers suffix rides on the opening after the note, the note stays
+a strict prefix, and at neutral standing the suffix is the empty
+string, so a fresh player sees no change. Committed at 514d53b
+(design note, sources), a02dff2 (dist rebuild) and bdc54c2 (browser
+check). Unit focus: dialogue 71/71 (one new test across
+warm/cold/trusted/hostile plus neutral). Full unit suite 2939/2939.
+New `scripts/test-round214.mjs` 6/6 through the live booted game
+(no page errors; screenshot saved by byte size). Desktop browser suite
+285/285 exit 0. Mobile browser suite running this turn. **Round-214
+release body: /worker/state/outbox/round214-release.md.**
+
+
+## Round 213 (released, pending merge)
+
 Round 213 closes the remaining gap in the standing-greeting pattern.
 The idle modules are pure data and deliberately know nothing about
 factions; `src/dialogue.js` wires the standing greeting (the one-line
