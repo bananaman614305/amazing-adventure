@@ -28,10 +28,12 @@ warm; no page errors; screenshot saved by byte size). Full unit suite
 2938/2938 pass (was 2936). Desktop browser suite 468/468 exit 0.
 Mobile browser suite 192/192 exit 0. **Round-213 release body:
 /worker/state/outbox/round213-release.md. Trusted verification
-queued against head 2971f75 (plan id `release`): tests
-8fbc5640-8bfd-49af-89c7-81757e25f570, browser
-692be3b5-7bf4-4341-9729-a74c5ba8ddfd, mobile
-65d7801b-4493-45d7-a6b8-a942a826ab58.**
+verified against the clean HEAD 6596dbe (plan id `release`), receipts
+a93c599a-1863-4dc7-88cf-c436139c56f1 (tests), 7919a077-4164-4d59-aab2-28ddc728e139
+(browser), 050e169e-68b2-4e54-b0a6-889a0ebe4c29 (mobile), all exit 0,
+unchanged. Release id 5b2fbe61-c0a4-40c7-b840-103619afdeae,
+approved (summary at /worker/state/outbox/round213-review.md) and at
+phase `pull_request` (PR #84, shared with round 211).
 
 
 ## Next steps
