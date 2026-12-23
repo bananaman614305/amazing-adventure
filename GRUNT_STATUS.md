@@ -1,24 +1,17 @@
 ## Current task
 
-**Round 215 committed (d84a1e8, 459dbca); all local suites green; filing the release.**
-Round 215 closes the last Mara opening that lacked the standing
-greeting: the done node (oil delivered) appended no greeting. It now
-appends `standingGreeting(state, 'mara')` after the line, which stays
-a strict prefix; at neutral the suffix is empty.
-Local evidence: dialogue 72/72; full unit suite 2940/2940 exit 0;
-`scripts/test-round215.mjs` 7/7; desktop 468/468 exit 0; mobile
-192/192 exit 0 (4 profiles). dist rebuilt and committed at 459dbca,
-dist/src/dialogue.js matches src byte-for-byte.
-**Round-215 release body: /worker/state/outbox/round215-release.md.**
-Committed at d84a1e8 (design note, sources), 459dbca (dist rebuild),
-4056d3e (checkpoint). Full unit suite 2940/2940 exit 0. New
-`scripts/test-round215.mjs` 7/7. Desktop 468/468 exit 0. Mobile
-192/192 exit 0 (4 profiles). Trusted verification verified against
-clean HEAD 7e4558d (plan `release`), receipts aca2c133 (tests),
-4b4dad6a (browser), 05cd390c (mobile), all exit 0, unchanged.
-Release id 1d9409c6-1802-49e6-9dba-9d9364d1fe3d, approved (summary at
-/worker/state/outbox/round215-review.md) and at phase `pull_request`
-(PR #84).
+**Round 216 in progress: design committed (9d1a294); implementation agents running.**
+Round 216 closes the last standing-greeting gap on Oswin's talk: six
+hand-built openings (oil trade, oil carried, night order lit, night
+order dark, night round walked, lanterns done) appended no greeting
+while the fresh, nightlight-done and sell nodes already did. Each now
+appends `standingGreeting(state, 'oswin')` after its opening text,
+which stays a strict prefix; at neutral the suffix is empty. Design
+note committed at 9d1a294 (notes/round216-design.md). Implementation
+agents launched for the src/dialogue.js edits, the tests/dialogue.test.mjs
+test, and scripts/test-round216.mjs; integration, suites, dist, release
+to follow. Round 215 remains at phase `pull_request` (PR #84); poll and
+check-pages per Next steps.
 
 
 ## Round 215 (released, phase pull_request, PR #84)
@@ -126,7 +119,10 @@ phase `pull_request` (PR #84, shared with round 211).
    `3feece57-da4d-4e42-b87c-57f9aeb3d928`. Then run
    `node scripts/check-pages.mjs` — report deployed only on
    matches:true for the exact served build.
-4. Next round: pick the next useful chunk from the round-189
-   survey backlog or a fresh gameplay increment; follow the pure
-   module → unit test → world.js integration → manifest → browser
-   → dist → checkpoint pattern.
+4. Next round: round-216 greeting gap closure. Finish the three
+   implementation agents (src/dialogue.js edits, dialogue test,
+   scripts/test-round216.mjs), then run the focused dialogue suite,
+   the full unit suite, the round-216 browser check, desktop and
+   mobile suites once each, rebuild dist, commit, checkpoint, release
+   via grunt-release. Do not restart completed work or wait idle on
+   the open PRs.
