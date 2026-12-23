@@ -10,6 +10,11 @@ Local evidence: dialogue 72/72; full unit suite 2940/2940 exit 0;
 192/192 exit 0 (4 profiles). dist rebuilt and committed at 459dbca,
 dist/src/dialogue.js matches src byte-for-byte.
 **Round-215 release body: /worker/state/outbox/round215-release.md.**
+Pending release verifications against HEAD 4056d3e (plan `release`):
+tests 8462dee2-3db6-4fe6-a1f0-123d868f6e2c, browser
+733a54fb-a7c0-4080-bb2e-26f3521852b5, mobile
+cdf8559d-8daf-4a4d-a9a6-b776749c69c3.
+
 
 ## Round 214 (released, phase pull_request, PR #84)
 
