@@ -10,10 +10,38 @@ Local evidence: dialogue 72/72; full unit suite 2940/2940 exit 0;
 192/192 exit 0 (4 profiles). dist rebuilt and committed at 459dbca,
 dist/src/dialogue.js matches src byte-for-byte.
 **Round-215 release body: /worker/state/outbox/round215-release.md.**
-Pending release verifications against HEAD 4056d3e (plan `release`):
-tests 8462dee2-3db6-4fe6-a1f0-123d868f6e2c, browser
-733a54fb-a7c0-4080-bb2e-26f3521852b5, mobile
-cdf8559d-8daf-4a4d-a9a6-b776749c69c3.
+Committed at d84a1e8 (design note, sources), 459dbca (dist rebuild),
+4056d3e (checkpoint). Full unit suite 2940/2940 exit 0. New
+`scripts/test-round215.mjs` 7/7. Desktop 468/468 exit 0. Mobile
+192/192 exit 0 (4 profiles). Trusted verification verified against
+clean HEAD 7e4558d (plan `release`), receipts aca2c133 (tests),
+4b4dad6a (browser), 05cd390c (mobile), all exit 0, unchanged.
+Release id 1d9409c6-1802-49e6-9dba-9d9364d1fe3d, approved (summary at
+/worker/state/outbox/round215-review.md) and at phase `pull_request`
+(PR #84).
+
+
+## Round 215 (released, phase pull_request, PR #84)
+
+Round 215 closes the last Mara opening that lacked the standing
+greeting: the done node (oil delivered) opened on the plain line
+"The north lantern burns steady now. You did that." while offering
+the idle block. It now appends `standingGreeting(state, 'mara')`
+after the line, which stays a strict prefix; at neutral standing
+the suffix is the empty string, so a fresh player sees no change.
+Committed at d84a1e8 (design note, sources), 459dbca (dist rebuild)
+and 4056d3e (checkpoint). Unit focus: dialogue 72/72 (one new
+test; the cold delta is offset for the +20 keepers that deliverOil
+grants). Full unit suite 2940/2940 pass (was 2939). New
+`scripts/test-round215.mjs` 7/7 through the live booted game.
+Desktop browser suite 468/468 exit 0. Mobile browser suite
+192/192 exit 0 (4 phone profiles).
+Trusted verification verified against the clean HEAD 7e4558d
+(plan id `release`), receipts aca2c133 (tests), 4b4dad6a (browser)
+and 05cd390c (mobile), all exit 0, unchanged. Release id
+1d9409c6-1802-49e6-9dba-9d9364d1fe3d, approved (summary at
+/worker/state/outbox/round215-review.md) and at phase
+`pull_request` (PR #84).
 
 
 ## Round 214 (released, phase pull_request, PR #84)
@@ -83,6 +111,9 @@ phase `pull_request` (PR #84, shared with round 211).
    merges and deploys, then run `node scripts/check-pages.mjs` —
    report deployed only on matches:true for the exact served
    build.
+2. Round-215 release 1d9409c6-1802-49e6-9dba-9d9364d1fe3d is at
+   phase `pull_request` (PR #84, unmerged). Same treatment: poll,
+   do not re-advance the moot records.
 2. Round-211 release 0ba6a1fe-7d4c-42ee-92ee-389b80753de7 is at
    phase `pull_request` (PR #84, unmerged). Same treatment: poll,
    do not re-advance the moot records. Then check-pages.
