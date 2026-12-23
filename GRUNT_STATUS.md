@@ -1,6 +1,24 @@
 ## Current task
 
-**Round 214 implemented and committed; local evidence green.**
+**Round 215 implemented and committed; local evidence green.**
+Round 215 closes the last Mara opening that lacked the standing
+greeting: the done node (oil delivered) opened on the plain line
+"The north lantern burns steady now. You did that." while offering
+the idle block. It now appends `standingGreeting(state, 'mara')`
+after the line, which stays a strict prefix; at neutral standing the
+suffix is the empty string, so a fresh player sees no change.
+Committed as baa3d6b (design note, sources), 6a72d64 (browser check)
+and eeadfc2 (dist rebuild). Unit focus: dialogue 72/72 (one new test;
+the cold delta is offset for the +20 keepers that deliverOil grants).
+Full unit suite passes (count recorded in the round-215 entry).
+New `scripts/test-round215.mjs` checks through the live booted game
+(Mara at neutral keeps the plain done line; at warm keepers standing
+the line stays a prefix and the exact Keepers greeting is appended).
+Desktop and mobile browser suites pending the round-215 release.
+**Round-215 release body: /worker/state/outbox/round215-release.md.**
+
+## Round 214 (released, phase pull_request, PR #84)
+
 Round 214 closes the last Sable standing-greeting gap: the
 pre-terrace opening (lantern/key quest started, terrace not yet seen)
 is the one Sable opening that appended no greeting. It now reads
@@ -13,8 +31,13 @@ check). Unit focus: dialogue 71/71 (one new test across
 warm/cold/trusted/hostile plus neutral). Full unit suite 2939/2939.
 New `scripts/test-round214.mjs` 6/6 through the live booted game
 (no page errors; screenshot saved by byte size). Desktop browser suite
-285/285 exit 0. Mobile browser suite running this turn. **Round-214
-release body: /worker/state/outbox/round214-release.md.**
+285/285 exit 0. Mobile browser suite 192/192 exit 0 (4 profiles).
+Trusted verification verified against the clean HEAD 83b2a43 (plan
+id `release`), receipts 5750cdf0 (tests), bc1159ca (browser) and
+cbc7c376 (mobile), all exit 0, unchanged. Release id
+3e93402c-ea0e-4dc6-9a76-2599a1404bf9, approved (summary at
+/worker/state/outbox/round214-review.md) and at phase `pull_request`
+(PR #84).
 
 
 ## Round 213 (released, pending merge)

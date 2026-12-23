@@ -1470,3 +1470,33 @@ test('Sable’s pre-terrace opening appends the Keepers standing greeting', () =
     assert.ok(warmText.endsWith(suffix), `the warm text ends with the keepers greeting: ${warmText}`);
   }
 });
+
+test('Mara’s lantern-done opening appends the Keepers standing greeting', () => {
+  // Round 215: the done node (oil delivered) opened on the plain line
+  // "The north lantern burns steady now. You did that." while offering the
+  // idle block — the last Mara opening without the greeting. Neutral
+  // standing appends nothing; warm/cold/trusted/hostile each append the
+  // keepers one, and the neutral line stays a strict prefix.
+  const neutral = createInitialState();
+  startLanterns(neutral);
+  buyOilWithCoins(neutral);
+  deliverOil(neutral);
+  const neutralText = startConversation(neutral, 'mara').text;
+  assert.ok(neutralText.startsWith('The north lantern burns steady now. You did that.'), 'the done opening keeps its line: ' + neutralText);
+  assert.equal(/saying good things|have been careful|have heard of you|nobody questions/.test(neutralText), false,
+    'neutral keeps the plain done line: ' + neutralText);
+
+  // deliverOil itself grants +20 keepers standing, so the deltas are offset
+  // to land on the intended tier after that grant: warm 30→50, cold -60→-40,
+  // trusted 70→90, hostile -90→-70.
+  for (const [delta, suffix] of [[30, 'The Keepers are saying good things about you.'], [-60, 'Word travels, and the keepers have been careful around you since.'], [70, 'You have done enough for the keepers that nobody questions you now.'], [-90, 'Every Keeper in this plaza has heard of you, and none of it is kind.']]) {
+    const warm = createInitialState();
+    startLanterns(warm);
+    buyOilWithCoins(warm);
+    deliverOil(warm);
+    changeReputation(warm, 'keepers', delta);
+    const warmText = startConversation(warm, 'mara').text;
+    assert.ok(warmText.startsWith(neutralText), `the done line stays a prefix at delta ${delta}: ${warmText}`);
+    assert.ok(warmText.endsWith(suffix), `the warm text ends with the keepers greeting: ${warmText}`);
+  }
+});
