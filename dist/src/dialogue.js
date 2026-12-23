@@ -423,7 +423,7 @@ const mara = {
       }
       choices.push(...idleChoices(maraIdle(state, idleRng(state, 'mara'), ctx.phase), 'Mara the Keeper'));
       choices.push(end('Leave'));
-      return node('Mara the Keeper', 'The north lantern burns steady now. You did that.', choices);
+      return node('Mara the Keeper', `The north lantern burns steady now. You did that.${standingGreeting(state, 'mara')}`, choices);
     }
 
     if (status === 'started') {
