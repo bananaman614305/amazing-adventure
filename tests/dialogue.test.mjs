@@ -1500,3 +1500,47 @@ test('Mara’s lantern-done opening appends the Keepers standing greeting', () =
     assert.ok(warmText.endsWith(suffix), `the warm text ends with the keepers greeting: ${warmText}`);
   }
 });
+
+test('Oswin’s six hand-built openings append the Market standing greeting', () => {
+  // Round 216: Oswin's talk has six hand-built openings that appended no
+  // greeting while the fresh, nightlight-done and sell nodes already did. Each
+  // now appends standingGreeting(state, 'oswin') after its opening text, which
+  // stays a strict prefix; at neutral standing the suffix is '', so a fresh
+  // player sees no change. The done branch is reached by paying coins (no
+  // debt arm, no market grant) so +30 lands cleanly at warm. Oswin refuses
+  // below neutral (refusal.js) except while the lantern quest is open, so
+  // the night and done branches only append at warm/trusted (above neutral);
+  // the oil branches append at all four tiers.
+  const allTiers = [
+    ['warm', 30, 'The Market are saying good things about you.'],
+    ['cold', -40, 'Word travels, and the market have been careful around you since.'],
+    ['trusted', 70, 'You have done enough for the market that nobody questions you now.'],
+    ['hostile', -90, 'Every trader in this plaza has heard of you, and none of it is kind.']
+  ];
+  const servedTiers = allTiers.filter(([tier]) => tier === 'warm' || tier === 'trusted');
+  const setups = [
+    ['oil trade', (st) => { startLanterns(st); }, allTiers],
+    ['oil carried', (st) => { startLanterns(st); buyOilWithCoins(st); }, allTiers],
+    ['night lit', (st) => { setFlag(st, 'laneEverLit', true); setFlag(st, 'laneLanternsLit', true); startNightLight(st); }, servedTiers],
+    ['night dark', (st) => { setFlag(st, 'laneEverLit', true); startNightLight(st); }, servedTiers],
+    ['walked', (st) => { setFlag(st, 'laneEverLit', true); setFlag(st, 'laneLanternsLit', true); startNightLight(st); walkNightLight(st); }, servedTiers],
+    ['done', (st) => { startLanterns(st); buyOilWithCoins(st); deliverOil(st); }, servedTiers]
+  ];
+  for (const [name, setup, tiers] of setups) {
+    const neutralText = startConversation((() => { const st = createInitialState(); setup(st); return st; })(), 'oswin').text;
+    assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+      `oswin ${name} at neutral keeps the plain line: ` + neutralText);
+    for (const [tier, delta, suffix] of tiers) {
+      const moved = createInitialState();
+      setup(moved);
+      changeReputation(moved, 'trade', delta);
+      const movedText = startConversation(moved, 'oswin').text;
+      if (tier === 'warm') {
+        assert.equal(movedText.startsWith(neutralText), true,
+          `oswin ${name} at warm keeps the line in front of the greeting: ${movedText}`);
+      }
+      assert.equal(movedText.endsWith(suffix), true,
+        `oswin ${name} at ${tier} appends the Market greeting: ${movedText}`);
+    }
+  }
+});

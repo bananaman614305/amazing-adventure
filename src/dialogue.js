@@ -501,7 +501,8 @@ const oswin = {
     // stranded a player who lit the lane before taking Mara's quest with no
     // way to ever buy the oil. The night order is always still there afterwards.
     if (status === 'started') {
-      return node('Oswin the Trader', `Lantern oil? The good stuff. Four coins${state.perks.oswin_debt ? ', or another promise' : ' — or a promise I can call in later'}.`, [
+      // Hand-built opening, not an idle block: the standing greeting rides on the node text like the fresh and nightlight-done nodes.
+      return node('Oswin the Trader', `Lantern oil? The good stuff. Four coins${state.perks.oswin_debt ? ', or another promise' : ' — or a promise I can call in later'}.${standingGreeting(state, 'oswin')}`, [
         {
           label: `Pay 4 coins (you have ${coins(state)}).`,
           do: () => ({ ...buyOilWithCoins(state), topic: 'bought_oil', opinion: 1 })
@@ -526,7 +527,8 @@ const oswin = {
     // optional work is offered. A carried obligation must never be hidden
     // behind something the player could also say yes to.
     if (status === 'oil_bought') {
-      return node('Oswin the Trader', 'The oil is yours to carry. You are paying for it one way or another.', [
+      // Hand-built opening, not an idle block: the standing greeting rides on the node text like the fresh and nightlight-done nodes.
+      return node('Oswin the Trader', 'The oil is yours to carry. You are paying for it one way or another.' + standingGreeting(state, 'oswin'), [
         ...(state.perks.oswin_debt ? [settleDebtChoice(state)] : []),
         // A favour earned earlier is still callable here: the carried oil is an
         // open transaction, but it is not a reason to refuse a debt Oswin owes.
@@ -543,7 +545,8 @@ const oswin = {
     if (nightlight === 'started' && getFlag(state, 'laneLanternsLit')) {
       // The order is taken but its round is not walked yet: lighting the lane
       // after taking the order IS the walk, so this node only points at the post.
-      return node('Oswin the Trader', 'Oswin nods at the lit lane. “Go on then — the post is at the far end. Light them and the round is yours to finish.”', [
+      // Hand-built opening, not an idle block: the standing greeting rides on the node text like the fresh and nightlight-done nodes.
+      return node('Oswin the Trader', 'Oswin nods at the lit lane. “Go on then — the post is at the far end. Light them and the round is yours to finish.”' + standingGreeting(state, 'oswin'), [
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
@@ -553,7 +556,8 @@ const oswin = {
       ]);
     }
     if (nightlight === 'started' && !getFlag(state, 'laneLanternsLit')) {
-      return node('Oswin the Trader', '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”', [
+      // Hand-built opening, not an idle block: the standing greeting rides on the node text like the fresh and nightlight-done nodes.
+      return node('Oswin the Trader', '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”' + standingGreeting(state, 'oswin'), [
         { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
         ...markerChoice(state),
         ...favourChoice(state),
@@ -562,7 +566,8 @@ const oswin = {
       ]);
     }
     if (nightlight === 'walked') {
-      return node('Oswin the Trader', '“You walked the round and the lane is lit. A deal is a deal.”', [
+      // Hand-built opening, not an idle block: the standing greeting rides on the node text like the fresh and nightlight-done nodes.
+      return node('Oswin the Trader', '“You walked the round and the lane is lit. A deal is a deal.”' + standingGreeting(state, 'oswin'), [
         nightLightSettleChoice(state),
         ...markerChoice(state),
         ...favourChoice(state),
@@ -611,11 +616,12 @@ const oswin = {
       // otherwise be offered only to a player who has never helped him.
       choices.push(...idleChoices(oswinIdle(state, idleRng(state, 'oswin'), ctx.phase), 'Oswin the Trader', true));
       choices.push(end('Leave'));
+      // Hand-built opening, not an idle block: the standing greeting rides on the node text like the fresh and nightlight-done nodes.
       return node(
         'Oswin the Trader',
         state.perks.oswin_debt
-          ? 'There you are. My ledger still has your name in it. One favour, whenever I ask.'
-          : 'Paid in full. Mara’s lanterns and my purse both thank you.',
+          ? 'There you are. My ledger still has your name in it. One favour, whenever I ask.' + standingGreeting(state, 'oswin')
+          : 'Paid in full. Mara’s lanterns and my purse both thank you.' + standingGreeting(state, 'oswin'),
         choices
       );
     }
