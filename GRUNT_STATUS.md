@@ -1,17 +1,46 @@
 ## Current task
 
-**Round 216 in progress: design committed (9d1a294); implementation agents running.**
+**Round 216 committed and all local suites green; filing the release.**
 Round 216 closes the last standing-greeting gap on Oswin's talk: six
 hand-built openings (oil trade, oil carried, night order lit, night
 order dark, night round walked, lanterns done) appended no greeting
 while the fresh, nightlight-done and sell nodes already did. Each now
 appends `standingGreeting(state, 'oswin')` after its opening text,
-which stays a strict prefix; at neutral the suffix is empty. Design
-note committed at 9d1a294 (notes/round216-design.md). Implementation
-agents launched for the src/dialogue.js edits, the tests/dialogue.test.mjs
-test, and scripts/test-round216.mjs; integration, suites, dist, release
-to follow. Round 215 remains at phase `pull_request` (PR #84); poll and
-check-pages per Next steps.
+which stays a strict prefix; at neutral the suffix is empty. Oswin
+refuses below neutral (refusal.js) except while the lantern quest is
+open, so the night and done branches append only at warm/trusted;
+the oil branches append at all four tiers. Local evidence: dialogue
+73/73; full unit suite 2940/2940 exit 0; `scripts/test-round216.mjs`
+7/7; desktop 468/468 exit 0; mobile 192/192 exit 0 (4 profiles). dist
+rebuilt and committed at 3b8274b, dist/src/dialogue.js matches src
+byte-for-byte. Committed at 9d1a294 (design note), d47c8cf (browser
+check), c927247 (sources + test), 3b8274b (dist rebuild).
+**Round-216 release body: /worker/state/outbox/round216-release.md.**
+Trusted verification and release filing follow.
+
+
+## Round 216 (committed, suites green, release filing)
+
+Round 216 closes the last standing-greeting gap on Oswin's talk: six
+hand-built openings (oil trade, oil carried, night order lit, night
+order dark, night round walked, lanterns done) appended no greeting
+while the fresh, nightlight-done and sell nodes already did. Each now
+appends `standingGreeting(state, 'oswin')` after its opening text,
+which stays a strict prefix; at neutral the suffix is empty. Oswin
+refuses below neutral (refusal.js) except while the lantern quest is
+open, so the night and done branches append only at warm/trusted;
+the oil branches append at all four tiers. Committed at 9d1a294
+(design note, notes/round216-design.md), d47c8cf (scripts/test-round216.mjs),
+c927247 (src/dialogue.js + tests/dialogue.test.mjs) and 3b8274b
+(dist rebuild). Unit focus: dialogue 73/73 (one new test across
+warm/cold/trusted/hostile plus neutral, with the served tiers split
+per the refusal rule). Full unit suite 2940/2940 pass (was 2940; the
+preview check needed the dist rebuild). New `scripts/test-round216.mjs`
+7/7 through the live booted game (neutral keeps `Paid in full.`, warm
+appends `The Market are saying good things about you.`, no page
+errors, screenshot saved by byte size). Desktop browser suite
+468/468 exit 0. Mobile browser suite 192/192 exit 0 (4 profiles).
+dist/src/dialogue.js matches src byte-for-byte.
 
 
 ## Round 215 (released, phase pull_request, PR #84)
@@ -119,10 +148,8 @@ phase `pull_request` (PR #84, shared with round 211).
    `3feece57-da4d-4e42-b87c-57f9aeb3d928`. Then run
    `node scripts/check-pages.mjs` — report deployed only on
    matches:true for the exact served build.
-4. Next round: round-216 greeting gap closure. Finish the three
-   implementation agents (src/dialogue.js edits, dialogue test,
-   scripts/test-round216.mjs), then run the focused dialogue suite,
-   the full unit suite, the round-216 browser check, desktop and
-   mobile suites once each, rebuild dist, commit, checkpoint, release
-   via grunt-release. Do not restart completed work or wait idle on
-   the open PRs.
+4. Round-216 release (filing this turn): queue trusted verification
+   (plan `release`) against the clean HEAD, then prepare with the
+   verification ids, review, and advance. Poll the earlier releases
+   (PRs #83/#84) per items 1-3 and run check-pages; report deployed
+   only on matches:true.
