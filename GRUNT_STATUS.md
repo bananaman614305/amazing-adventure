@@ -16,7 +16,10 @@ rebuilt and committed at 3b8274b, dist/src/dialogue.js matches src
 byte-for-byte. Committed at 9d1a294 (design note), d47c8cf (browser
 check), c927247 (sources + test), 3b8274b (dist rebuild).
 **Round-216 release body: /worker/state/outbox/round216-release.md.**
-Trusted verification and release filing follow.
+Trusted verification queued against clean HEAD a4b1083 (plan
+`release`): receipts 2ea1417f-340e-4772-971e-c5d184e12803 (tests),
+e2e4a537-f0c6-4fd1-b71f-244d04421fa2 (browser),
+71273299-156c-49cb-a246-f7f1de44fc39 (mobile).
 
 
 ## Round 216 (committed, suites green, release filing)
