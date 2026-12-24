@@ -1,25 +1,28 @@
 ## Current task
 
-**Round 216 committed and all local suites green; filing the release.**
-Round 216 closes the last standing-greeting gap on Oswin's talk: six
-hand-built openings (oil trade, oil carried, night order lit, night
-order dark, night round walked, lanterns done) appended no greeting
-while the fresh, nightlight-done and sell nodes already did. Each now
-appends `standingGreeting(state, 'oswin')` after its opening text,
-which stays a strict prefix; at neutral the suffix is empty. Oswin
-refuses below neutral (refusal.js) except while the lantern quest is
-open, so the night and done branches append only at warm/trusted;
-the oil branches append at all four tiers. Local evidence: dialogue
-73/73; full unit suite 2940/2940 exit 0; `scripts/test-round216.mjs`
-7/7; desktop 468/468 exit 0; mobile 192/192 exit 0 (4 profiles). dist
-rebuilt and committed at 3b8274b, dist/src/dialogue.js matches src
-byte-for-byte. Committed at 9d1a294 (design note), d47c8cf (browser
-check), c927247 (sources + test), 3b8274b (dist rebuild).
-**Round-216 release body: /worker/state/outbox/round216-release.md.**
-Trusted verification queued against clean HEAD a4b1083 (plan
-`release`): receipts 2ea1417f-340e-4772-971e-c5d184e12803 (tests),
-e2e4a537-f0c6-4fd1-b71f-244d04421fa2 (browser),
-71273299-156c-49cb-a246-f7f1de44fc39 (mobile).
+**Round 216 RELEASED; round 217 in flight.** Round 216 (Oswin's six
+standing greetings) is filed: verification receipts completed exit 0,
+unchanged, against clean HEAD 12cb8c7 — tests 6c34cf21-0bdd-41e2-8802-952b012edee7,
+browser b9e2fc57-64cd-498b-9c16-7d2543afe8f1, mobile
+e883aef4-f6da-4031-9b07-9084bc4b628d. Release 17e97761-2acd-4755-8633-2072ef0a7c7c
+approved, phase pull_request (PR #84, unmerged). Local evidence:
+unit 2940/2940, desktop 468/468, mobile 192/192, round-216 browser
+check 7/7. Release body
+/worker/state/outbox/round216-release.md; review summary
+/worker/state/outbox/round216-review-summary.txt.
+**Round 217 (in flight): the describe key learns the time.** The C /
+touch-Describe summary reports area, gate, interactable, coins, pack,
+favours and standing but never the hour or phase, so a blind player
+crossing dusk hears only the fading toast. Design: new pure module
+src/timeannounce.js exporting timeSentence(seconds, { laneLit }) —
+"It is 18:40 and the plaza is in Dusk." / laneLit at dusk/night:
+"It is 18:40 and the lane lanterns are burning." / day plain — total
+on junk; describeState(state, areaId, interactable, clockSeconds?)
+appends it before standingSummary; the three main.js call sites
+(~2160, ~2235, ~3103) pass clockSeconds and api.timeSentence() is
+added for the browser check. Rejected: Sable/Wren refusal rule
+(all-or-nothing refusalNode would strand quest-critical NPCs);
+ledger clues (already wired via ledgerclues.js recoverViaDeduction).
 
 
 ## Round 216 (committed, suites green, release filing)
@@ -131,28 +134,24 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round-212 release 9f55f3ad-c8c8-4744-8abf-962a2c60fd74 is at
-   phase `pull_request` (PR #84, unmerged). Poll until the host
-   merges and deploys, then run `node scripts/check-pages.mjs` —
-   report deployed only on matches:true for the exact served
-   build.
-2. Round-215 release 1d9409c6-1802-49e6-9dba-9d9364d1fe3d is at
-   phase `pull_request` (PR #84, unmerged). Same treatment: poll,
-   do not re-advance the moot records.
-2. Round-211 release 0ba6a1fe-7d4c-42ee-92ee-389b80753de7 is at
-   phase `pull_request` (PR #84, unmerged). Same treatment: poll,
-   do not re-advance the moot records. Then check-pages.
-3. Rounds 208-210 records share PR #83 with round 210 — the host
-   advances them in its own order. Keep polling; do not re-advance
-   the moot records (0435c38f and the round-196 recovery pair
-   408c88c6, 71d1c840). Their ids, found on the host channel:
-   round 208 `fa3d386e-61a5-4c4a-a373-f668a5587202`, round 209
-   `c416262a-7af2-47d8-98d8-07a678b61343`, round 210
-   `3feece57-da4d-4e42-b87c-57f9aeb3d928`. Then run
+1. Round 217 (in flight): time-aware describe key. Subagents are
+   writing src/timeannounce.js + tests/timeannounce.test.mjs +
+   notes/round217-design.md (agent 1) and wiring src/announce.js +
+   src/main.js + tests/announce.test.mjs additions (agent 2).
+   When both report green: write scripts/test-round217.mjs, run the
+   focused suites, then the full unit suite `node --test
+   tests/*.test.mjs`, commit sources, `node scripts/build-preview.mjs`,
+   commit dist/, run the round-217 browser check, then desktop and
+   mobile suites once each. Then queue `grunt-release verify release
+   tests/browser/mobile` on the clean HEAD, poll receipts, prepare
+   with the three ids, review (<=2000-char summary), advance.
+2. Poll the open pull_request records — round-216 17e97761
+   (PR #84), round-212 9f55f3ad, round-215 1d9409c6, round-211
+   0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) —
+   until the host merges and deploys. Do not re-advance the moot
+   records (0435c38f, 408c88c6, 71d1c840). After each merge run
    `node scripts/check-pages.mjs` — report deployed only on
    matches:true for the exact served build.
-4. Round-216 release (filing this turn): queue trusted verification
-   (plan `release`) against the clean HEAD, then prepare with the
-   verification ids, review, and advance. Poll the earlier releases
-   (PRs #83/#84) per items 1-3 and run check-pages; report deployed
-   only on matches:true.
+3. needs-supervision.json is stale (2026-12-15): Pages deployment
+   is the host's item; the local side is to keep filing clean,
+   fully-verified releases so the host has something mergeable.
