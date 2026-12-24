@@ -67,6 +67,7 @@ import { WALK_SPEED_EXPORT } from './player.js';
 import { STEP_REFERENCE } from './step-variety.js';
 import { buildEpilogue, storyComplete, storyProgress } from './epilogue.js';
 import { describeState, questChanges, coinAnnouncement, interactableAnnouncement, areaAnnouncement } from './announce.js';
+import { timeSentence } from './timeannounce.js';
 import { stateChanges, flagChanges } from './statechanges.js';
 // The single wording source for the favours the pack holds and what changed when
 // one flips, so the panel and the live region say the same thing.
@@ -2157,7 +2158,7 @@ touchInteract.addEventListener('click', (event) => {
 touchDescribe.addEventListener('click', (event) => {
   event.preventDefault();
   if (!started) return;
-  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable), { urgent: true });
+  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds), { urgent: true });
 });
 
 touchNearby.addEventListener('click', (event) => {
@@ -2229,10 +2230,10 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyC') {
     // "Where am I?" A blind player cannot glance around, so this reports the same
     // facts a sighted player would take in at a glance: the area, the gate, the
-    // nearest thing to use, and their money. Silent before the game starts, when
-    // there is genuinely nowhere to be.
+    // nearest thing to use, their money, and the hour and day phase.
+    // Silent before the game starts, when there is genuinely nowhere to be.
     if (!started) return;
-    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable), { urgent: true });
+    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds), { urgent: true });
     event.preventDefault();
     return;
   }
@@ -2948,6 +2949,9 @@ window.amazingAdventure = {
     LANTERN_POOL_MAX_OPACITY,
     LANTERN_POOL_SHIMMER_DEPTH
   },
+  // Round 217: the pure time sentence, so a check can compare the describe key
+  // against the module rather than a hard-coded string.
+  timeSentence: (seconds, opts) => timeSentence(seconds, opts),
   // Round 165: the pure plaza-fountain water bed maths, for a browser check
   // that wants to compare the hook against the module rather than a constant.
   fountainWater: {
@@ -3100,7 +3104,7 @@ window.amazingAdventure = {
   WICKS_SPOT,
   TERRACE,
   areaAt: () => areaAt(player.position.x, player.position.z),
-  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable),
+  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds),
   compassTargets,
   announceNearby,
   announceRouteTo,

@@ -118,6 +118,8 @@ export const REQUIRED_FILES = [
   'src/audio.js',
   'src/epilogue.js',
   'src/announce.js',
+  // Round 217: the pure time sentence the describe key speaks.
+  'src/timeannounce.js',
   'src/compass.js',
   'src/pathfind.js',
   'src/guidedsteer.js',

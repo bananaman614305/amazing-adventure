@@ -79,6 +79,7 @@
     "src/audio.js",
     "src/epilogue.js",
     "src/announce.js",
+    "src/timeannounce.js",
     "src/compass.js",
     "src/pathfind.js",
     "src/guidedsteer.js",

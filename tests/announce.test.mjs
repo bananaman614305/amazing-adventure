@@ -189,3 +189,39 @@ test('the favour sentence is spoken after what you carry', () => {
     'the carried sentence comes before the favours'
   );
 });
+
+test('describing the state reports the dusk time when a clock is passed', () => {
+  // Round 217: the describe key names the hour and the phase, so a blind player
+  // hears that the day is moving on. 87 is dusk, and at dusk the world has the
+  // lane lanterns lit, so the sentence names the lanterns burning rather than
+  // the phase; the Dusk wording for an unlit lane is the timeannounce contract.
+  const text = describeState(createInitialState(), 'plaza', null, 87);
+  assert.match(text, /It is 18:27 and the lane lanterns are burning\./);
+  assert.match(text, /It is/, 'the time sentence is spoken');
+  // The lantern sentence replaces the phase sentence at dusk, so the word
+  // "Dusk" is deliberately absent; the phase wording for an unlit lane is
+  // covered by the timeannounce contract tests.
+});
+
+test('describing the state reports a daytime clock as Day', () => {
+  // 10 is morning, when the lane lanterns are out and the plaza is simply in Day.
+  const text = describeState(createInitialState(), 'plaza', null, 10);
+  assert.match(text, /It is 08:25 and the plaza is in Day\./);
+});
+
+test('an undefined clock appends no time sentence and keeps the old contract', () => {
+  // Callers that pass no clock (the old contract) hear nothing about the time,
+  // and the sentence still reads as one clean paragraph.
+  const text = describeState(createInitialState(), 'plaza', null);
+  assert.equal(text.includes('It is'), false, 'no time is spoken without a clock');
+  assert.equal(text.includes('  '), false, 'no double spaces');
+  assert.match(text, /\.$/, 'still ends cleanly');
+});
+
+test('a NaN clock appends nothing rather than a broken sentence', () => {
+  // A junk clock must not leak NaN or an empty fragment into the description.
+  const text = describeState(createInitialState(), 'plaza', null, NaN);
+  assert.equal(text.includes('It is'), false, 'no time is spoken from a junk clock');
+  assert.equal(/NaN|undefined/.test(text), false, 'no NaN or undefined leaks');
+  assert.match(text, /\.$/, 'still ends cleanly');
+});
