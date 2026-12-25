@@ -11,14 +11,17 @@ the market is still open or the lane is lit. The phase-change toast
 fills the gap only for a moment and then fades, so it cannot be the
 durable source.
 
-A second gap hides inside the first: at dusk and night the world
-lights the lane lanterns (`lanternsLit` in `src/daynight.js`), but a
-blind player is never told the light changed around them.
+A second gap hides inside the first: at dusk and night the lane lanterns
+only actually burn once the player walks the lamp round
+(`laneLanternsShouldGlow` in `src/areas.js` reads the `laneLanternsLit`
+flag). On a fresh save the lane is dark at dusk and night, so the second
+gap is conditional: the sentence must name the phase until the lane is
+lit, and only then name the burning lanterns.
 
 ## Change
 
 New pure module `src/timeannounce.js` exporting
-`timeSentence(seconds, { laneLit = false } = {})`, built from
+`timeSentence(seconds, options)`, built from
 `clockLabel` and `phaseAt` in `src/daynight.js` (both already exist;
 no new world logic, only a new spoken sentence over the existing one).
 `src/announce.js` (wired by a second subagent, not this one) calls it
@@ -31,11 +34,14 @@ and appends the sentence to the describe paragraph.
 - Night, laneLit true: `It is HH:MM and the lane lanterns are burning.`
 
 The lane-lit sentence replaces the phase sentence rather than sitting
-beside it: at dusk the lanterns are the news, and "Dusk" adds nothing
-the player can act on. Lane-lit at day never happens (the world's
-`lanternsLit` is false in day); if a caller passes `laneLit: true`
-out of sync, the module still says the phase, so the sentence is never
-something the world cannot back.
+beside it: when the lane is lit, the lanterns are the news, and the
+phase word adds nothing the player can act on. Lane-lit at day never
+happens (the world's lane rule is false in day); if a caller passes
+`laneLit: true` out of sync, the module still says the phase, so the
+sentence is never something the world cannot back. The caller that
+feeds `laneLit` must pass the world's own answer:
+`laneLanternsShouldGlow(state, phaseAt(seconds).id)` in
+`src/areas.js`, not a bare phase test.
 
 ## Rejected
 
@@ -54,12 +60,12 @@ something the world cannot back.
 ## Contract
 
 Total on junk: non-finite seconds (NaN, Infinity, undefined, 'x', null)
-read as 0, which is Day at 07:00 and laneLit-irrelevant, so every junk
-clock produces `It is 07:00 and the plaza is in Day.` Non-boolean
-laneLit reads as false. Never throws, never emits NaN, undefined or
-null into the string. Deterministic: pure function of its inputs, no
-randomness, no clock reads. Every sentence ends in one period, no
-double spaces.
+read as 0, which is Day at 07:00, so every junk clock produces
+`It is 07:00 and the plaza is in Day.` Non-boolean laneLit (or a
+missing options object) reads as false: only the literal true counts
+as lit. Never throws, never emits NaN, undefined or null into the
+string. Deterministic: pure function of its inputs, no randomness,
+no clock reads. Every sentence ends in one period, no double spaces.
 
 ## How it composes with describeState
 
@@ -84,9 +90,10 @@ the world clock.
 ## Integration points
 
 - `src/announce.js` — the wiring subagent appends `timeSentence` to
-  `describeState` (with `laneLit: lanternsLit(state)`-style world state
-  from `src/daynight.js`).
-- `src/daynight.js` — no change; `clockLabel`, `phaseAt`, `lanternsLit`
+  `describeState`, passing `laneLit` from the world's own
+  `laneLanternsShouldGlow(state, phaseAt(clockSeconds).id)` answer in
+  `src/areas.js` / `src/daynight.js`.
+- `src/daynight.js` — no change; `clockLabel`, `phaseAt`
   are the whole dependency.
 - `src/main.js` — the three `describeState` call sites (KeyC,
   touch-Describe, `api.describe`) pass `clockSeconds`, and

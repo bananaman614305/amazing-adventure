@@ -8,8 +8,11 @@
 // each assertion is matched against the pure module at the API's own clock at
 // the moment of reading, not a hard-coded label; the pure modules are loaded
 // once up front so no await yields to the game loop between the clock read and
-// the describe call. At dusk the lane lanterns are lit so the sentence names
-// them burning, at day it names the phase, and a junk clock reads as day
+// the describe call. At dusk and night the sentence names the lane lanterns
+// burning only when the world actually has them lit (`laneLanternsShouldGlow`,
+// the same rule that lights the lane's lamps): on a fresh save the lane is
+// dark so the sentence names the phase, and with the lane's own flag set it
+// names the lanterns. At day it names the phase, and a junk clock reads as day
 // rather than NaN. api.timeSentence() is checked against the same words at the
 // same clocks.
 // Run: node scripts/test-round217.mjs
@@ -43,8 +46,7 @@ try {
   // can read the clock and call describe() in one synchronous turn.
   await page.evaluate(async () => {
     const time = await import('./src/timeannounce.js');
-    const day = await import('./src/daynight.js');
-    window.__r217 = { timeSentence: time.timeSentence, lanternsLit: day.lanternsLit };
+    window.__r217 = { timeSentence: time.timeSentence };
   });
 
   // --- 1. api.timeSentence matches the pure module at known clocks ----------
@@ -78,39 +80,101 @@ try {
   check('day describe names the plaza in Day',
     dayCheck.describe.includes(dayCheck.expect) && /in Day\./.test(dayCheck.expect), dayCheck);
 
-  // --- 3. Dusk: the lane lanterns are lit, so the sentence names them ------
-  await page.evaluate(() => window.amazingAdventure.setClock(87));
-  await sleep(300);
-  const duskCheck = await page.evaluate(() => {
+  // --- 3. Dusk, lane dark: a fresh save has not lit the lane, so the
+  // sentence must name the phase and never claim burning lanterns --------
+  await page.evaluate(() => {
     const a = window.amazingAdventure;
-    const { timeSentence, lanternsLit } = window.__r217;
+    const state = a.getState();
+    if (state && state.flags) state.flags.laneLanternsLit = false;
+    a.setClock(87);
+  });
+  await sleep(300);
+  const duskDark = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { timeSentence } = window.__r217;
     const clock = a.getClock().seconds;
     return {
       describe: a.describe(),
-      expect: timeSentence(clock, { laneLit: lanternsLit(clock) }),
-      clock
+      expect: timeSentence(clock, { laneLit: false }),
+      clock,
+      shouldGlow: a.laneLanternsShouldGlow()
     };
   });
-  check('dusk describe names the burning lanterns, not the phase',
-    duskCheck.describe.includes(duskCheck.expect) && !/in Dusk/.test(duskCheck.describe), duskCheck);
+  check('dusk with a dark lane names the phase, never burning lanterns',
+    duskDark.describe.includes(duskDark.expect) && /in Dusk\./.test(duskDark.expect)
+      && !/lanterns are burning/.test(duskDark.describe) && duskDark.shouldGlow === false,
+    duskDark);
 
-  // --- 4. Night: the lanterns are still burning ----------------------------
+  // --- 4. Dusk, lane lit: with the world's own flag set, the lane lamps are
+  // on and the describe key says they are burning instead of the phase ----
+  await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const state = a.getState();
+    state.flags.laneLanternsLit = true;
+    a.setClock(87);
+  });
+  await sleep(300);
+  const duskLit = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { timeSentence } = window.__r217;
+    const clock = a.getClock().seconds;
+    return {
+      describe: a.describe(),
+      expect: timeSentence(clock, { laneLit: true }),
+      clock,
+      shouldGlow: a.laneLanternsShouldGlow()
+    };
+  });
+  check('dusk with the lane lit names the burning lanterns, not the phase',
+    duskLit.describe.includes(duskLit.expect) && /lanterns are burning\./.test(duskLit.expect)
+      && !/in Dusk/.test(duskLit.describe) && duskLit.shouldGlow === true,
+    duskLit);
+
+  // --- 5. Night, lane lit: the lanterns are still burning ------------------
   await page.evaluate(() => window.amazingAdventure.setClock(142));
   await sleep(300);
-  const nightCheck = await page.evaluate(() => {
+  const nightLit = await page.evaluate(() => {
     const a = window.amazingAdventure;
-    const { timeSentence, lanternsLit } = window.__r217;
+    const { timeSentence } = window.__r217;
     const clock = a.getClock().seconds;
     return {
       describe: a.describe(),
-      expect: timeSentence(clock, { laneLit: lanternsLit(clock) }),
-      clock
+      expect: timeSentence(clock, { laneLit: true }),
+      clock,
+      shouldGlow: a.laneLanternsShouldGlow()
     };
   });
-  check('night describe names the burning lanterns',
-    nightCheck.describe.includes(nightCheck.expect), nightCheck);
+  check('night with the lane lit names the burning lanterns',
+    nightLit.describe.includes(nightLit.expect) && /lanterns are burning\./.test(nightLit.expect)
+      && !/in Night/.test(nightLit.describe) && nightLit.shouldGlow === true,
+    nightLit);
 
-  // --- 5. KeyC speaks the describe through the real alert region -----------
+  // --- 6. Night, lane dark again: the flag cleared, the sentence returns to
+  // the phase so the describe key never outlives the world's own state ----
+  await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const state = a.getState();
+    state.flags.laneLanternsLit = false;
+    a.setClock(142);
+  });
+  await sleep(300);
+  const nightDark = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { timeSentence } = window.__r217;
+    const clock = a.getClock().seconds;
+    return {
+      describe: a.describe(),
+      expect: timeSentence(clock, { laneLit: false }),
+      clock,
+      shouldGlow: a.laneLanternsShouldGlow()
+    };
+  });
+  check('night with a dark lane names the phase, never burning lanterns',
+    nightDark.describe.includes(nightDark.expect) && /in Night\./.test(nightDark.expect)
+      && !/lanterns are burning/.test(nightDark.describe) && nightDark.shouldGlow === false,
+    nightDark);
+
+  // --- 7. KeyC speaks the describe through the real alert region -----------
   // The urgent path writes sr-alert, not sr-live, and the game's keydown
   // handler listens on document, so dispatch there. The handler reads the
   // clock synchronously during dispatch, so the clock recorded just before
@@ -119,21 +183,21 @@ try {
   await sleep(300);
   const keyC = await page.evaluate(async () => {
     const a = window.amazingAdventure;
-    const { timeSentence, lanternsLit } = window.__r217;
+    const { timeSentence } = window.__r217;
     const clock = a.getClock().seconds;
     document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', cancelable: true }));
     // announce() clears the region and sets it on the next animation frame.
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return {
       alert: a.srAlertText(),
-      expect: timeSentence(clock, { laneLit: lanternsLit(clock) }),
+      expect: timeSentence(clock, { laneLit: false }),
       clock
     };
   });
   check('KeyC announces the describe time to the alert region',
     keyC.alert.includes(keyC.expect), keyC);
 
-  // --- 6. A junk clock reads as day, never as NaN or undefined -------------
+  // --- 8. A junk clock reads as day, never as NaN or undefined -------------
   // setClock sanitizes through wrapClock, so NaN lands on day at 07:00; the
   // module's own guard is checked directly through the API.
   const junkTime = await page.evaluate(() => window.amazingAdventure.timeSentence(NaN));

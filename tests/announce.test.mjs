@@ -190,23 +190,56 @@ test('the favour sentence is spoken after what you carry', () => {
   );
 });
 
-test('describing the state reports the dusk time when a clock is passed', () => {
+test('describing the state reports the dusk phase when the clock is passed and the lane is dark', () => {
   // Round 217: the describe key names the hour and the phase, so a blind player
-  // hears that the day is moving on. 87 is dusk, and at dusk the world has the
-  // lane lanterns lit, so the sentence names the lanterns burning rather than
-  // the phase; the Dusk wording for an unlit lane is the timeannounce contract.
+  // hears that the day is moving on. 87 is dusk, and on a fresh save the lane
+  // lanterns are NOT lit: the lane only lights once the player walks Oswin's
+  // lamp round (`laneLanternsShouldGlow` in areas.js). The sentence must say the
+  // phase the world is actually in, not claim lanterns the player never lit.
   const text = describeState(createInitialState(), 'plaza', null, 87);
-  assert.match(text, /It is 18:27 and the lane lanterns are burning\./);
+  assert.match(text, /It is 18:27 and the plaza is in Dusk\./);
+  assert.equal(text.includes('lanterns are burning'), false, 'a dark lane is never called burning');
   assert.match(text, /It is/, 'the time sentence is spoken');
-  // The lantern sentence replaces the phase sentence at dusk, so the word
-  // "Dusk" is deliberately absent; the phase wording for an unlit lane is
-  // covered by the timeannounce contract tests.
+});
+
+test('describing the state names the lane lanterns burning only once they are lit', () => {
+  // With the lane's own flag set the world glows the lane (`applyPhase` gets
+  // laneLanternsShouldGlow === true), so the describe key says the lanterns
+  // burn; the hour comes from the same world clock.
+  const state = createInitialState();
+  state.flags.laneLanternsLit = true;
+  assert.match(describeState(state, 'plaza', null, 87), /It is 18:27 and the lane lanterns are burning\./);
+  assert.match(describeState(state, 'plaza', null, 142), /It is 01:25 and the lane lanterns are burning\./);
+  // The lantern sentence replaces the phase sentence at dusk and night, so the
+  // phase word is deliberately absent there.
+  assert.equal(describeState(state, 'plaza', null, 87).includes('in Dusk'), false);
+});
+
+test('a lit lane flag in day still names the Day phase, never burning lanterns', () => {
+  // The world rule returns false in day regardless of the flag, so a stale flag
+  // carried into morning must not produce a sentence the world cannot back.
+  const state = createInitialState();
+  state.flags.laneLanternsLit = true;
+  const text = describeState(state, 'plaza', null, 10);
+  assert.match(text, /It is 08:25 and the plaza is in Day\./);
+  assert.equal(text.includes('lanterns are burning'), false);
 });
 
 test('describing the state reports a daytime clock as Day', () => {
   // 10 is morning, when the lane lanterns are out and the plaza is simply in Day.
   const text = describeState(createInitialState(), 'plaza', null, 10);
   assert.match(text, /It is 08:25 and the plaza is in Day\./);
+});
+
+test('a state without a flags table still describes the time without throwing', () => {
+  // describeState reads most fields through guards; the lane-lit rule reads
+  // state.flags, so a hand-built state with no flags must degrade to the unlit
+  // sentence rather than throw out of the keypress.
+  const bare = { quests: {}, inventory: [], reputation: {} };
+  const text = describeState(bare, 'plaza', null, 87);
+  assert.match(text, /It is 18:27 and the plaza is in Dusk\./);
+  assert.equal(text.includes('lanterns are burning'), false);
+  assert.equal(/NaN|undefined/.test(text), false, 'no NaN or undefined leaks');
 });
 
 test('an undefined clock appends no time sentence and keeps the old contract', () => {
