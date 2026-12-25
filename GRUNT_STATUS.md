@@ -1,6 +1,6 @@
 ## Current task
 
-**Round 216 RELEASED (PR #84); round 217 committed, browser check green — desktop/mobile suites next.**
+**Round 216 RELEASED (PR #84); round 217 committed, suites green, release filing.**
 Round 216 (Oswin's six standing greetings) is filed: verification
 receipts completed exit 0, unchanged, against clean HEAD 12cb8c7 —
 tests 6c34cf21-0bdd-41e2-8802-952b012edee7,
@@ -11,26 +11,36 @@ unit 2940/2940, desktop 468/468, mobile 192/192, round-216 browser
 check 7/7. Release body
 /worker/state/outbox/round216-release.md; review summary
 /worker/state/outbox/round216-review-summary.txt.
-**Round 217 committed (7ad876f sources, f0b957d dist).** The C /
+**Round 217 committed (7ad876f sources, f0b957d dist, 7e27f83
+sync check, bc5b53e lane-lit fix, 6c26f86 dist rebuild).** The C /
 touch-Describe summary reports area, gate, interactable, coins, pack,
 favours and standing and now the hour and phase. New pure module
-src/timeannounce.js exporting timeSentence(seconds, { laneLit }) —
-"It is 18:40 and the plaza is in Dusk." / laneLit at dusk/night:
-"It is 18:40 and the lane lanterns are burning." / day plain — total
+src/timeannounce.js exporting timeSentence(seconds, options) —
+"It is 18:27 and the plaza is in Dusk." / laneLit true at dusk/night:
+"It is 18:27 and the lane lanterns are burning." / day plain — total
 on junk; describeState(state, areaId, interactable, clockSeconds?)
-appends it before standingSummary; the three main.js call sites
-pass clockSeconds and api.timeSentence() is added for the browser
-check. Full unit suite 2959/2959 pass. Round-217 browser check
-rewritten to read the clock and call describe() in one synchronous turn
-(modules loaded once into window.__r217) and to dispatch KeyC on
-document, reading srAlertText(): PASS 9/9 (log /tmp/browser-round217d.log).
-Sources unchanged since f0b957d and dist/src verified byte-identical;
-dist/preview.json is committed-clean (workingTreeClean true). Next:
-commit the fixed check + checkpoint, run desktop + mobile suites once
-each, then file the release. Rejected: Sable/Wren refusal rule
-(all-or-nothing refusalNode would strand quest-critical NPCs); ledger
-clues (already wired via ledgerclues.js recoverViaDeduction).
-
+appends it before standingSummary, passing laneLit from the world's
+own rule laneLanternsShouldGlow(state, phaseAt(seconds).id) in
+src/areas.js, guarded so a state without a flags table degrades to
+the unlit sentence.
+**Truthfulness finding fixed in review (bc5b53e):** the first wiring
+drove laneLit from lanternsLit in daynight.js — true for all
+dusk/night — so the describe key always claimed burning lanterns,
+false on a fresh save where the lane is dark until the lamp round is
+walked. Now a fresh dusk hears the phase, and the burning sentence is
+spoken only once laneLanternsLit is set. Unit: timeannounce 14/14,
+announce 29/29, full suite 2962/2962. Round-217 browser check
+11/11: dark lane names the phase (shouldGlow false), lit lane names
+the burning lanterns (shouldGlow true) at dusk and night, day never
+burns, KeyC end-to-end to the alert region, junk clock reads as day.
+Desktop 468/468, mobile 192/192. Next: queue grunt-release verify
+release tests/browser/mobile on clean HEAD 6c26f86, poll receipts,
+prepare with the three ids (body
+/worker/state/outbox/round217-release.md, review summary
+/worker/state/outbox/round217-review-summary.txt), review, advance.
+Rejected: Sable/Wren refusal rule (all-or-nothing refusalNode would
+strand quest-critical NPCs); ledger clues (already wired via
+ledgerclues.js recoverViaDeduction).
 
 ## Round 216 (committed, suites green, release filing)
 
@@ -141,16 +151,13 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 217 (in flight): time-aware describe key. Sources (7ad876f),
-   dist (f0b957d), unit 2959/2959 and round-217 browser check 9/9 are
-   green; commit the fixed scripts/test-round217.mjs + this checkpoint,
-   then run desktop (`npm run test:browser`, ~5-10 min) and mobile
-   (`npm run test:mobile`, ~15-20 min) once each with a long timeout,
-   one at a time. Then queue `grunt-release verify release
-   tests/browser/mobile` on the clean HEAD, poll receipts, prepare
-   with the three ids (body /worker/state/outbox/round217-release.md,
-   review summary /worker/state/outbox/round217-review-summary.txt),
-   review, advance.
+1. Round 217 (release filing): time-aware describe key, committed
+   (HEAD 6c26f86), unit 2962/2962, round-217 browser check 11/11,
+   desktop 468/468, mobile 192/192. Queue `grunt-release verify
+   release tests/browser/mobile` on the clean HEAD, poll receipts,
+   prepare with the three ids (body
+   /worker/state/outbox/round217-release.md, review summary
+   /worker/state/outbox/round217-review-summary.txt), review, advance.
 2. Poll the open pull_request records — round-216 17e97761
    (PR #84), round-212 9f55f3ad, round-215 1d9409c6, round-211
    0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) —
@@ -158,6 +165,3 @@ phase `pull_request` (PR #84, shared with round 211).
    records (0435c38f, 408c88c6, 71d1c840). After each merge run
    `node scripts/check-pages.mjs` — report deployed only on
    matches:true for the exact served build.
-3. needs-supervision.json is stale (2026-12-15): Pages deployment
-   is the host's item; the local side is to keep filing clean,
-   fully-verified releases so the host has something mergeable.
