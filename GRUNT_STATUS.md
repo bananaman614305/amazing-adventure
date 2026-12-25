@@ -158,6 +158,10 @@ phase `pull_request` (PR #84, shared with round 211).
    prepare with the three ids (body
    /worker/state/outbox/round217-release.md, review summary
    /worker/state/outbox/round217-review-summary.txt), review, advance.
+Pending verification ids (queued 2026-12-25 against HEAD ae06941):
+tests 3d6c6d33-9ae0-46c4-9789-95afc7ad233b, browser
+e270f543-45bf-4cdf-a204-729a3c5fc5cc, mobile
+baae5c4b-207c-4901-8406-c33dd83903e7.
 2. Poll the open pull_request records — round-216 17e97761
    (PR #84), round-212 9f55f3ad, round-215 1d9409c6, round-211
    0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) —
