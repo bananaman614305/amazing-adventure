@@ -10,7 +10,7 @@
 // The rule this module follows: only announce things the game actually knows to
 // be true. No invented descriptions of scenery we do not track.
 
-import { AREAS, areaAt } from './areas.js';
+import { AREAS, areaAt, laneLanternsShouldGlow } from './areas.js';
 import { questStatus } from './state.js';
 import { carriedItems, standingSummary } from './statechanges.js';
 // The same favour sentence the journal panel shows, so the two cannot disagree.
@@ -18,7 +18,9 @@ import { owedPerks } from './perks.js';
 // The time sentence names the hour and the day phase, and the lane lanterns
 // burning when the world has them lit; round 217 wires it into the describe key.
 import { timeSentence } from './timeannounce.js';
-import { lanternsLit } from './daynight.js';
+// Which phase the clock is in, so the lane-lit flag is read against the same
+// phase the world paints from, rather than trusting a bare "it is dark" test.
+import { phaseAt } from './daynight.js';
 
 /** The spoken name of an area, or a neutral phrase for being outside them. */
 export function areaName(areaId) {
@@ -119,8 +121,23 @@ export function describeState(state, areaId, interactable, clockSeconds) {
   // player stands stays last. A missing or junk clock appends nothing rather
   // than a broken sentence, and a finite clock always yields a real sentence,
   // so nothing empty or NaN can leak into the join.
+  //
+  // Whether the lane lanterns are burning is the world's own answer, not "it is
+  // after dusk": the lane stays dark at dusk and night until the player walks
+  // the lamp round (`laneLanternsShouldGlow` in areas.js, the same rule that
+  // lights the lamps and picks the dusk toast). Claiming they burn on a fresh
+  // save would tell a blind player the lane is lit when it is not.
   if (Number.isFinite(clockSeconds)) {
-    parts.push(timeSentence(clockSeconds, { laneLit: lanternsLit(clockSeconds) }));
+    // A hand-built state with no flags table makes the world rule throw inside
+    // getFlag; an unreadable state reads as an unlit lane rather than breaking
+    // the describe key.
+    let laneLit = false;
+    try {
+      laneLit = laneLanternsShouldGlow(state, phaseAt(clockSeconds).id);
+    } catch (e) {
+      laneLit = false;
+    }
+    parts.push(timeSentence(clockSeconds, { laneLit }));
   }
   parts.push(standingSummary(state));
   return parts.join(' ');
