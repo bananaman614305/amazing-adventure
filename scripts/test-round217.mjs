@@ -3,11 +3,15 @@
 // Round 217 adds a pure time sentence (src/timeannounce.js) to the describe
 // paragraph, so a blind player hears the hour and the phase instead of only
 // the fading toast. This script boots the real game, drives the clock with
-// api.setClock, and checks the describe key through both the exposed
-// api.describe() and the KeyC keypress: at dusk the lane lanterns are lit so
-// the sentence names them burning, at day it names the phase, and a junk clock
-// appends nothing rather than a broken sentence. api.timeSentence() is checked
-// against the same words at the same clocks.
+// api.setClock, and checks the describe key through the exposed api.describe()
+// and through the KeyC keypress itself. The game's clock ticks every frame, so
+// each assertion is matched against the pure module at the API's own clock at
+// the moment of reading, not a hard-coded label; the pure modules are loaded
+// once up front so no await yields to the game loop between the clock read and
+// the describe call. At dusk the lane lanterns are lit so the sentence names
+// them burning, at day it names the phase, and a junk clock reads as day
+// rather than NaN. api.timeSentence() is checked against the same words at the
+// same clocks.
 // Run: node scripts/test-round217.mjs
 import { resolve } from 'node:path';
 import { mkdirSync, statSync } from 'node:fs';
@@ -35,16 +39,24 @@ try {
   await page.click('#play').catch(() => {});
   await sleep(600);
 
+  // Load the pure modules once and keep them on window, so the checks below
+  // can read the clock and call describe() in one synchronous turn.
+  await page.evaluate(async () => {
+    const time = await import('./src/timeannounce.js');
+    const day = await import('./src/daynight.js');
+    window.__r217 = { timeSentence: time.timeSentence, lanternsLit: day.lanternsLit };
+  });
+
   // --- 1. api.timeSentence matches the pure module at known clocks ----------
-  const modTimes = await page.evaluate(async () => {
+  const modTimes = await page.evaluate(() => {
     const a = window.amazingAdventure;
-    const mod = await import('./src/timeannounce.js');
+    const { timeSentence } = window.__r217;
     const clocks = [0, 35, 70, 87, 105, 142];
     return clocks.map((s) => ({
       clock: s,
       api: a.timeSentence(s),
-      mod: mod.timeSentence(s),
-      modLane: mod.timeSentence(s, { laneLit: true })
+      mod: timeSentence(s),
+      modLane: timeSentence(s, { laneLit: true })
     }));
   });
   check('api.timeSentence agrees with the pure module',
@@ -52,37 +64,76 @@ try {
     modTimes);
 
   // --- 2. Day: the describe key names the phase ---------------------------
+  // The game's clock ticks from boot, so a fixed label drifts a minute or
+  // two across the sleeps. Compare against the pure module at the API's own
+  // current clock, read and used in the same synchronous turn.
   await page.evaluate(() => window.amazingAdventure.setClock(10));
   await sleep(300);
-  const dayDescribe = await page.evaluate(() => window.amazingAdventure.describe());
+  const dayCheck = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { timeSentence } = window.__r217;
+    const clock = a.getClock().seconds;
+    return { describe: a.describe(), expect: timeSentence(clock), clock };
+  });
   check('day describe names the plaza in Day',
-    /It is 08:25 and the plaza is in Day\./.test(dayDescribe), dayDescribe);
-  await page.keyboard.press('c');
-  await sleep(600);
-  const dayLive = await page.evaluate(() => window.amazingAdventure.srLiveText());
-  check('KeyC announces the day time to the live region',
-    /It is 08:25 and the plaza is in Day\./.test(dayLive), dayLive);
+    dayCheck.describe.includes(dayCheck.expect) && /in Day\./.test(dayCheck.expect), dayCheck);
 
   // --- 3. Dusk: the lane lanterns are lit, so the sentence names them ------
   await page.evaluate(() => window.amazingAdventure.setClock(87));
   await sleep(300);
-  const duskDescribe = await page.evaluate(() => window.amazingAdventure.describe());
+  const duskCheck = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { timeSentence, lanternsLit } = window.__r217;
+    const clock = a.getClock().seconds;
+    return {
+      describe: a.describe(),
+      expect: timeSentence(clock, { laneLit: lanternsLit(clock) }),
+      clock
+    };
+  });
   check('dusk describe names the burning lanterns, not the phase',
-    /It is 18:27 and the lane lanterns are burning\./.test(duskDescribe) && !/in Dusk/.test(duskDescribe), duskDescribe);
-  await page.keyboard.press('c');
-  await sleep(600);
-  const duskLive = await page.evaluate(() => window.amazingAdventure.srLiveText());
-  check('KeyC announces the dusk lantern time to the live region',
-    /It is 18:27 and the lane lanterns are burning\./.test(duskLive), duskLive);
+    duskCheck.describe.includes(duskCheck.expect) && !/in Dusk/.test(duskCheck.describe), duskCheck);
 
   // --- 4. Night: the lanterns are still burning ----------------------------
   await page.evaluate(() => window.amazingAdventure.setClock(142));
   await sleep(300);
-  const nightDescribe = await page.evaluate(() => window.amazingAdventure.describe());
+  const nightCheck = await page.evaluate(() => {
+    const a = window.amazingAdventure;
+    const { timeSentence, lanternsLit } = window.__r217;
+    const clock = a.getClock().seconds;
+    return {
+      describe: a.describe(),
+      expect: timeSentence(clock, { laneLit: lanternsLit(clock) }),
+      clock
+    };
+  });
   check('night describe names the burning lanterns',
-    /It is 01:25 and the lane lanterns are burning\./.test(nightDescribe), nightDescribe);
+    nightCheck.describe.includes(nightCheck.expect), nightCheck);
 
-  // --- 5. A junk clock reads as day, never as NaN or undefined -------------
+  // --- 5. KeyC speaks the describe through the real alert region -----------
+  // The urgent path writes sr-alert, not sr-live, and the game's keydown
+  // handler listens on document, so dispatch there. The handler reads the
+  // clock synchronously during dispatch, so the clock recorded just before
+  // the dispatch is exactly the one the sentence is built from.
+  await page.evaluate(() => window.amazingAdventure.setClock(35));
+  await sleep(300);
+  const keyC = await page.evaluate(async () => {
+    const a = window.amazingAdventure;
+    const { timeSentence, lanternsLit } = window.__r217;
+    const clock = a.getClock().seconds;
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC', cancelable: true }));
+    // announce() clears the region and sets it on the next animation frame.
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return {
+      alert: a.srAlertText(),
+      expect: timeSentence(clock, { laneLit: lanternsLit(clock) }),
+      clock
+    };
+  });
+  check('KeyC announces the describe time to the alert region',
+    keyC.alert.includes(keyC.expect), keyC);
+
+  // --- 6. A junk clock reads as day, never as NaN or undefined -------------
   // setClock sanitizes through wrapClock, so NaN lands on day at 07:00; the
   // module's own guard is checked directly through the API.
   const junkTime = await page.evaluate(() => window.amazingAdventure.timeSentence(NaN));

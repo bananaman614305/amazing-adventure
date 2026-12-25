@@ -1,8 +1,9 @@
 ## Current task
 
-**Round 216 RELEASED; round 217 in flight.** Round 216 (Oswin's six
-standing greetings) is filed: verification receipts completed exit 0,
-unchanged, against clean HEAD 12cb8c7 — tests 6c34cf21-0bdd-41e2-8802-952b012edee7,
+**Round 216 RELEASED (PR #84); round 217 committed, browser check green — desktop/mobile suites next.**
+Round 216 (Oswin's six standing greetings) is filed: verification
+receipts completed exit 0, unchanged, against clean HEAD 12cb8c7 —
+tests 6c34cf21-0bdd-41e2-8802-952b012edee7,
 browser b9e2fc57-64cd-498b-9c16-7d2543afe8f1, mobile
 e883aef4-f6da-4031-9b07-9084bc4b628d. Release 17e97761-2acd-4755-8633-2072ef0a7c7c
 approved, phase pull_request (PR #84, unmerged). Local evidence:
@@ -10,19 +11,25 @@ unit 2940/2940, desktop 468/468, mobile 192/192, round-216 browser
 check 7/7. Release body
 /worker/state/outbox/round216-release.md; review summary
 /worker/state/outbox/round216-review-summary.txt.
-**Round 217 (in flight): the describe key learns the time.** The C /
+**Round 217 committed (7ad876f sources, f0b957d dist).** The C /
 touch-Describe summary reports area, gate, interactable, coins, pack,
-favours and standing but never the hour or phase, so a blind player
-crossing dusk hears only the fading toast. Design: new pure module
+favours and standing and now the hour and phase. New pure module
 src/timeannounce.js exporting timeSentence(seconds, { laneLit }) —
 "It is 18:40 and the plaza is in Dusk." / laneLit at dusk/night:
 "It is 18:40 and the lane lanterns are burning." / day plain — total
 on junk; describeState(state, areaId, interactable, clockSeconds?)
 appends it before standingSummary; the three main.js call sites
-(~2160, ~2235, ~3103) pass clockSeconds and api.timeSentence() is
-added for the browser check. Rejected: Sable/Wren refusal rule
-(all-or-nothing refusalNode would strand quest-critical NPCs);
-ledger clues (already wired via ledgerclues.js recoverViaDeduction).
+pass clockSeconds and api.timeSentence() is added for the browser
+check. Full unit suite 2959/2959 pass. Round-217 browser check
+rewritten to read the clock and call describe() in one synchronous turn
+(modules loaded once into window.__r217) and to dispatch KeyC on
+document, reading srAlertText(): PASS 9/9 (log /tmp/browser-round217d.log).
+Sources unchanged since f0b957d and dist/src verified byte-identical;
+dist/preview.json is committed-clean (workingTreeClean true). Next:
+commit the fixed check + checkpoint, run desktop + mobile suites once
+each, then file the release. Rejected: Sable/Wren refusal rule
+(all-or-nothing refusalNode would strand quest-critical NPCs); ledger
+clues (already wired via ledgerclues.js recoverViaDeduction).
 
 
 ## Round 216 (committed, suites green, release filing)
@@ -134,17 +141,16 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 217 (in flight): time-aware describe key. Subagents are
-   writing src/timeannounce.js + tests/timeannounce.test.mjs +
-   notes/round217-design.md (agent 1) and wiring src/announce.js +
-   src/main.js + tests/announce.test.mjs additions (agent 2).
-   When both report green: write scripts/test-round217.mjs, run the
-   focused suites, then the full unit suite `node --test
-   tests/*.test.mjs`, commit sources, `node scripts/build-preview.mjs`,
-   commit dist/, run the round-217 browser check, then desktop and
-   mobile suites once each. Then queue `grunt-release verify release
+1. Round 217 (in flight): time-aware describe key. Sources (7ad876f),
+   dist (f0b957d), unit 2959/2959 and round-217 browser check 9/9 are
+   green; commit the fixed scripts/test-round217.mjs + this checkpoint,
+   then run desktop (`npm run test:browser`, ~5-10 min) and mobile
+   (`npm run test:mobile`, ~15-20 min) once each with a long timeout,
+   one at a time. Then queue `grunt-release verify release
    tests/browser/mobile` on the clean HEAD, poll receipts, prepare
-   with the three ids, review (<=2000-char summary), advance.
+   with the three ids (body /worker/state/outbox/round217-release.md,
+   review summary /worker/state/outbox/round217-review-summary.txt),
+   review, advance.
 2. Poll the open pull_request records — round-216 17e97761
    (PR #84), round-212 9f55f3ad, round-215 1d9409c6, round-211
    0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) —
