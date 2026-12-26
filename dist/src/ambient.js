@@ -110,6 +110,17 @@ const SCRIPTS = {
     ['b', 'Then go and light them, or stop complaining about the dark.'],
     ['a', 'Somebody has to be first.']
   ],
+  // The wick round (round 221): the plaza lanterns Wren's wick route tends are
+  // trimmed and burn steady through dusk and night. These lines are about the
+  // PLAZA lamps only. They must never mention the lane as lit, because this
+  // script is chosen only when the lane flag is clear, and the lamp glow the
+  // dialogue describes is the same `wickGlow` effect the player actually sees
+  // on the plaza lamps at night.
+  wicks_trimmed: [
+    ['a', 'The plaza lamps are burning steady tonight.'],
+    ['b', 'Somebody trimmed the wicks and checked every flame.'],
+    ['a', 'The square looks better for it. It was gloomy without.']
+  ],
   // The lane hand-over, for the pair that actually works the lane (round 206 —
   // Wren and Cob). A toll clerk and a porter talk gate and lanterns because
   // those are the two things their shift is made of.
@@ -156,6 +167,20 @@ export function scriptKeyFor(state, phase) {
   if (questStatus(state, 'toll') === 'done') return 'toll_done';
   if (state.perks?.oswin_debt) return 'oswin_debt';
   if (state.perks?.oswin_favour) return 'oswin_favour';
+  // The trimmed plaza lamps (round 221) are noticed at dusk and night, the only
+  // phases where the trim visibly glows (`wickGlow` in src/lamps.js scales the
+  // lamp light only then; by day the trim is invisible and the day lines fall
+  // through to the default). This sits ABOVE the lane lines so a trimmed plaza
+  // is heard, but only when the lane flag is clear: `lane_lit` and `lane_dark`
+  // must never be shadowed, because the lane is the player's own round and the
+  // wicks_trimmed lines are about the plaza lamps, not the lane. A lit lane
+  // therefore still gets lane_lit; an unlit lane still gets lane_dark at dusk
+  // and the quiet-night lines at night.
+  if ((phase === 'dusk' || phase === 'night')
+    && state.flags?.wicksTrimmed === true
+    && !state.flags?.laneLanternsLit) {
+    return 'wicks_trimmed';
+  }
   // Once there is actually something to see in the lane, the cast talks about
   // that instead of the generic sky. Dusk is when the round is walked, so a lit
   // lane is remarked on then; by full night an unlit lane has stopped being news

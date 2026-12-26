@@ -132,12 +132,21 @@ export function describeState(state, areaId, interactable, clockSeconds) {
     // getFlag; an unreadable state reads as an unlit lane rather than breaking
     // the describe key.
     let laneLit = false;
+    let plazaTrimmed = false;
     try {
       laneLit = laneLanternsShouldGlow(state, phaseAt(clockSeconds).id);
     } catch (e) {
       laneLit = false;
     }
-    parts.push(timeSentence(clockSeconds, { laneLit }));
+    // The same guarded read the lamps' own glow uses (src/lamps.js wickGlow):
+    // only the literal true counts, so a hand-built or hostile state reads as
+    // an untrimmed plaza.
+    try {
+      plazaTrimmed = state?.flags?.wicksTrimmed === true;
+    } catch (e) {
+      plazaTrimmed = false;
+    }
+    parts.push(timeSentence(clockSeconds, { laneLit, plazaTrimmed }));
   }
   parts.push(standingSummary(state));
   return parts.join(' ');
