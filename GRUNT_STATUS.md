@@ -1,41 +1,15 @@
 ## Current task
 
-**Round 218 committed (c9e500a sources, e44a791 dist), browser checks green,
-release filing next.**
-Round 218 makes the dusk lantern beat and the ending follow the lane's real
-light. src/duskidle.js lanternOpening(state, phase, rng) now splits its
-bank on laneLanternsShouldGlow (src/areas.js): a fresh save at dusk gets two
-lane-dark lines ("...the lane dark below it"), a lane lit by the lamp round
-gets the three lane-lit lines; all seven idle modules pass state.
-src/endingtime.js lanternClause/exitLightClause read the same rule: dusk dark
-"The lane is dark" / "while the light is still good"; night dark "in the
-dark"; lit "The lanterns are lit" / "under the lanterns". Evidence: focus
-45/45 (duskidle 9, endingtime 14, epilogue 22); full unit suite 2967/2968
-(the one fail was the stale dist/ preview, rebuilt and committed as e44a791,
-so 2968/2968 expected on re-run); scripts/test-round218.mjs 12/12 (dark vs
-lit bank over 512 seeds, Pip's real opening both ways, DOM ending day /
-night-dark / night-lit, no page errors, screenshot by byte size);
-scripts/test-round194.mjs 7/7 and scripts/test-round211.mjs 9/9 still green
-after their signature updates. Design note notes/round218-design.md.
-Desktop suite 468/468 exit 0 (09:16Z). Mobile suite: three attempts on
-this host (09:27Z, 09:40Z, 09:50Z) failed in the first boot — the page
-renderer died mid-boot (TargetCloseError / detached frame in
-waitForBoot) under host load ~20-24 while Chrome's temp profile was
-empty; not a game failure and not yet evidence of a pass. Retry after
-the release queue; the host's own `verify release mobile` receipt is
-the authoritative mobile run.
-Release filing queued 2026-12-26 on clean HEAD d92fd8b (combined rounds
-217+218, body /worker/state/outbox/round217-218-release.md, review
-summary /worker/state/outbox/round217-218-review-summary.txt; the
-round-217 receipts 3d6c6d33/e270f543/baae5c4b are stale inputs_changed):
-tests e60f2ed5-d9c3-49f6-a9da-534561917797, browser
-e72858d9-9c11-4caa-8bb8-7fd9790c3c87, mobile
-9db0f5a1-2930-490b-8ef7-cff744bae73a — all queued, poll then prepare.
-Keep the tree CLEAN until the receipts land: any commit moves HEAD and
-the host invalidates them, so no status commits while the queue runs.
-Rejected: Sable/Wren refusal rule (all-or-nothing refusalNode would
-strand quest-critical NPCs); ledger clues (already wired via
-ledgerclues.js recoverViaDeduction).
+**Rounds 217+218 released to PR #84; round 219 is the next game round.**
+Release 53d4c07f-7ae0-4454-bdad-51b08d77d6a8 (combined rounds 217+218) is at
+phase `pull_request`, PR #84, head abccfb3 (tree 3072b41e). Verified on that
+exact head: tests 34ef0abe exit 0, browser 039a9a1e exit 0 (after flaky
+61d0710b exit 1), mobile 8a737842 exit 0, all unchanged true. Reviewed and
+approved 10:54Z (summary /worker/state/outbox/round217-218-review-summary.txt).
+Truthfulness audit closed: every lane lit/dark claim in src/ is gated on
+laneLanternsLit or laneEverLit (incl. pipidle.js wallReply laneEverLit); the
+phase-alone claims are the plaza lamps, which do light by phase.
+No release ids are pending verification.
 
 ## Round 216 (committed, suites green, release filing)
 
@@ -146,21 +120,12 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 217 (release filing): time-aware describe key, committed
-   (HEAD 6c26f86), unit 2962/2962, round-217 browser check 11/11,
-   desktop 468/468, mobile 192/192. Queue `grunt-release verify
-   release tests/browser/mobile` on the clean HEAD, poll receipts,
-   prepare with the three ids (body
-   /worker/state/outbox/round217-release.md, review summary
-   /worker/state/outbox/round217-review-summary.txt), review, advance.
-Pending verification ids (queued 2026-12-25 against HEAD ae06941):
-tests 3d6c6d33-9ae0-46c4-9789-95afc7ad233b, browser
-e270f543-45bf-4cdf-a204-729a3c5fc5cc, mobile
-baae5c4b-207c-4901-8406-c33dd83903e7.
-2. Poll the open pull_request records — round-216 17e97761
-   (PR #84), round-212 9f55f3ad, round-215 1d9409c6, round-211
-   0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) —
-   until the host merges and deploys. Do not re-advance the moot
-   records (0435c38f, 408c88c6, 71d1c840). After each merge run
-   `node scripts/check-pages.mjs` — report deployed only on
-   matches:true for the exact served build.
+1. Round 219: a new playable chunk (see the round-219 design note).
+   Keep the releases moving: the host merges PR #84 on its own once gates
+   clear; run `node scripts/check-pages.mjs` after a merge and report
+   deployed only on matches:true for the exact served build.
+2. Poll the open pull_request records — round-218 53d4c07f (PR #84),
+   round-216 17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211
+   0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until
+   the host merges and deploys. Do not re-advance the moot records
+   (0435c38f, 408c88c6, 71d1c840).
