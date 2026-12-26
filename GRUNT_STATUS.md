@@ -14,6 +14,13 @@ build dist, commit dist, checkpoint, then file the round-219 release.
 Earlier: rounds 217+218 release 53d4c07f is at phase `pull_request`, PR #84,
 head abccfb3. Truthfulness audit closed. No release ids pending verification.
 
+UPDATE 13:20Z: round 219 committed — sources 97f5f06, dist b950625 (clean tree).
+Unit suite: only failure was the expected stale-dist check before the rebuild;
+preview/manifest/fountain/touch re-run 43/43 pass after it. Verifications queued
+on head b950625: tests c1abd460-595b-4ec8-b801-e317439ece75, browser
+f56df573-4988-4610-910d-6469debf426c, mobile a04d97ac-9173-403f-a968-8ffc6436931e.
+Do not commit until their receipts land; then prepare/review/advance.
+
 ## Round 216 (committed, suites green, release filing)
 
 Round 216 closes the last standing-greeting gap on Oswin's talk: six
