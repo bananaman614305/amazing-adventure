@@ -12,10 +12,12 @@ Host receipts on head 891487b, all exit 0 and unchanged: tests 087a7a4a,
 browser 85ecaabf, mobile 6e88a8e6 (a first queue on b950625 failed closed with
 inputs_changed because the checkpoint commit moved the head; re-queued clean).
 Release ee84420b-5c30-4605-8e01-305f468c6786: prepared with all three ids,
-approved with /worker/state/outbox/round219-review-summary.txt, advance
-requested — polling its phase (a monitor runs). Body:
-/worker/state/outbox/round219-release.md.
-Earlier: rounds 217+218 release 53d4c07f is at phase `pull_request`, PR #84,
+approved with /worker/state/outbox/round219-review-summary.txt, advanced to
+phase `pull_request`, PR #84 (shared with the earlier rounds-217+218 record,
+which the host will supersede). Body: /worker/state/outbox/round219-release.md.
+Checkpoint commit 6cd372d (tree clean; the receipts pinned head 891487b, which
+is the released content — the checkpoint only touches this file).
+Earlier: rounds 217+218 release 53d4c07f is also at phase `pull_request`, PR #84,
 head abccfb3. Truthfulness audit closed.
 
 ## Round 216 (committed, suites green, release filing)
@@ -127,7 +129,10 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 219: a new playable chunk (see the round-219 design note).
+1. Round 220: pick the next playable chunk from the notes/ survey — candidates
+   seen while scoping 219: the fountain's line could become a real landmark
+   beat in an NPC's dialogue; the compass could learn the NPC-facing phrase
+   for the job/work board distinction; or a new sound cue for the fountain.
    Keep the releases moving: the host merges PR #84 on its own once gates
    clear; run `node scripts/check-pages.mjs` after a merge and report
    deployed only on matches:true for the exact served build.
