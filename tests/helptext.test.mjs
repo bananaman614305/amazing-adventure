@@ -93,9 +93,16 @@ test('touch help names left thumb walk and right side look', () => {
 
 test('touch help names the on-screen buttons', () => {
   const joined = touchHelpLines().join('\n');
-  for (const label of ['Talk', 'Journal', 'Pause', 'Where am I', 'Nearby', 'Take me']) {
+  for (const label of ['Talk', 'Journal', 'Pause', 'Where am I', 'Nearby', 'Take me', 'Read', 'Trim']) {
     assert.ok(joined.includes(label), `missing touch button: ${label}`);
   }
+});
+
+test('the action-button example list names every verb the button can say, in kind-table order', () => {
+  // The list is what `interactLabel` can print (src/touch.js): npc Talk, key
+  // Pick up, bench Rest, notice/jobboard Read, wicks Trim. A verb added to the
+  // kind table without naming it here leaves the sheet advertising a stale set.
+  assert.match(touchHelpLines()[2], /Talk, Pick up, Rest, Read, Trim/);
 });
 
 test('touch help no longer claims the action button says Talk before it says Use', () => {
