@@ -1423,6 +1423,9 @@ function interactables() {
       distance: fountainDistance,
       label: fountainHint(state, phaseAt(clockSeconds).id),
       run: () => {
+        // Every other interactable speaks a cue; the look gets its own low
+        // figure so the fountain is not the one silent interaction.
+        cue('look');
         const line = fountainLook(state, phaseAt(clockSeconds).id).line;
         toast(line);
         announce(line);

@@ -76,7 +76,11 @@ export const CUES = {
   pickup: { degree: 4, length: 0.30, gain: 0.11, partials: [[1, 1], [2, 0.45], [3, 0.2]] },
   quest: { degree: 5, length: 0.55, gain: 0.10, partials: [[1, 1], [2, 0.5], [4, 0.25]] },
   refuse: { degree: -3, length: 0.22, gain: 0.08, partials: [[1, 1], [1.5, 0.2]] },
-  work: { degree: 1, length: 0.26, gain: 0.09, partials: [[1, 1], [2, 0.25]] }
+  work: { degree: 1, length: 0.26, gain: 0.09, partials: [[1, 1], [2, 0.25]] },
+  // Round 220: the fountain's look interaction (round 219) was the only
+  // interactable without a cue. A low, soft, slower figure for standing still
+  // and looking, distinct from every act cue above.
+  look: { degree: -5, length: 0.20, gain: 0.08, partials: [[1, 1], [2, 0.3], [3, 0.12]] }
 };
 
 /**

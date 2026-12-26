@@ -123,9 +123,29 @@ const WICKS_STARTED_REPLY = 'Walk the wicks when the lanterns are lit. Every fla
 const WICKS_TRIMMED_REPLY = 'You have walked them. Come to me and it is logged, and paid.';
 const WICKS_DONE_REPLY = 'Walked, logged, paid. The square burns steady and I am not checking twice.';
 
-// The fountain is the one fixed line: it was here before the lanterns, and it
-// does not change with anybody's errand.
+// The fountain does not change with anybody's errand -- no quest outcome moves
+// this line. But the wick trim is not an errand outcome; it is the plaza's
+// nightly care, and round 219 made the water show it. So the reply reads one
+// flag, the same wicksTrimmed the lamps' own glow reads, and says what the
+// basin actually shows: the fixed line until the wicks are trimmed, and the
+// reflection line after. It never mentions the lane.
 const FOUNTAIN_REPLY = 'The fountain was here before the lanterns, and the lanterns before me. I keep the peace between them.';
+const FOUNTAIN_TRIMMED_REPLY = 'The fountain was here before the lanterns, and the lanterns before me. Since you trimmed the wicks, the four lamps float in its water all night, burning steady.';
+
+/** True when the plaza's wicks are trimmed tonight; hostile state reads as no. */
+function wicksTrimmed(state) {
+  try {
+    return isObject(state) && isObject(state.flags) && state.flags.wicksTrimmed === true;
+  } catch {
+    // A hostile flags table cannot claim a trimmed wick.
+    return false;
+  }
+}
+
+/** Mara's fountain reply: the fixed line, or the reflection once trimmed. */
+function fountainReply(state) {
+  return wicksTrimmed(state) ? FOUNTAIN_TRIMMED_REPLY : FOUNTAIN_REPLY;
+}
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
@@ -328,7 +348,7 @@ export function maraIdle(state, rng, phase) {
         choice('The lanterns', 'lanterns', lanternsReply(state)),
         choice('The arrears', 'arrears', arrearsReply(state)),
         choice('The wicks', 'wicks', wicksReply(state)),
-        choice('The fountain', 'fountain', FOUNTAIN_REPLY)
+        choice('The fountain', 'fountain', fountainReply(state))
       ]
     }
   };
