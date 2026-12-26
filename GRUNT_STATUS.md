@@ -1,43 +1,35 @@
 ## Current task
 
-**Round 216 RELEASED (PR #84); round 217 committed, suites green, release filing.**
-Round 216 (Oswin's six standing greetings) is filed: verification
-receipts completed exit 0, unchanged, against clean HEAD 12cb8c7 —
-tests 6c34cf21-0bdd-41e2-8802-952b012edee7,
-browser b9e2fc57-64cd-498b-9c16-7d2543afe8f1, mobile
-e883aef4-f6da-4031-9b07-9084bc4b628d. Release 17e97761-2acd-4755-8633-2072ef0a7c7c
-approved, phase pull_request (PR #84, unmerged). Local evidence:
-unit 2940/2940, desktop 468/468, mobile 192/192, round-216 browser
-check 7/7. Release body
-/worker/state/outbox/round216-release.md; review summary
-/worker/state/outbox/round216-review-summary.txt.
-**Round 217 committed (7ad876f sources, f0b957d dist, 7e27f83
-sync check, bc5b53e lane-lit fix, 6c26f86 dist rebuild).** The C /
-touch-Describe summary reports area, gate, interactable, coins, pack,
-favours and standing and now the hour and phase. New pure module
-src/timeannounce.js exporting timeSentence(seconds, options) —
-"It is 18:27 and the plaza is in Dusk." / laneLit true at dusk/night:
-"It is 18:27 and the lane lanterns are burning." / day plain — total
-on junk; describeState(state, areaId, interactable, clockSeconds?)
-appends it before standingSummary, passing laneLit from the world's
-own rule laneLanternsShouldGlow(state, phaseAt(seconds).id) in
-src/areas.js, guarded so a state without a flags table degrades to
-the unlit sentence.
-**Truthfulness finding fixed in review (bc5b53e):** the first wiring
-drove laneLit from lanternsLit in daynight.js — true for all
-dusk/night — so the describe key always claimed burning lanterns,
-false on a fresh save where the lane is dark until the lamp round is
-walked. Now a fresh dusk hears the phase, and the burning sentence is
-spoken only once laneLanternsLit is set. Unit: timeannounce 14/14,
-announce 29/29, full suite 2962/2962. Round-217 browser check
-11/11: dark lane names the phase (shouldGlow false), lit lane names
-the burning lanterns (shouldGlow true) at dusk and night, day never
-burns, KeyC end-to-end to the alert region, junk clock reads as day.
-Desktop 468/468, mobile 192/192. Next: queue grunt-release verify
-release tests/browser/mobile on clean HEAD 6c26f86, poll receipts,
-prepare with the three ids (body
-/worker/state/outbox/round217-release.md, review summary
-/worker/state/outbox/round217-review-summary.txt), review, advance.
+**Round 218 committed (c9e500a sources, e44a791 dist), browser checks green,
+release filing next.**
+Round 218 makes the dusk lantern beat and the ending follow the lane's real
+light. src/duskidle.js lanternOpening(state, phase, rng) now splits its
+bank on laneLanternsShouldGlow (src/areas.js): a fresh save at dusk gets two
+lane-dark lines ("...the lane dark below it"), a lane lit by the lamp round
+gets the three lane-lit lines; all seven idle modules pass state.
+src/endingtime.js lanternClause/exitLightClause read the same rule: dusk dark
+"The lane is dark" / "while the light is still good"; night dark "in the
+dark"; lit "The lanterns are lit" / "under the lanterns". Evidence: focus
+45/45 (duskidle 9, endingtime 14, epilogue 22); full unit suite 2967/2968
+(the one fail was the stale dist/ preview, rebuilt and committed as e44a791,
+so 2968/2968 expected on re-run); scripts/test-round218.mjs 12/12 (dark vs
+lit bank over 512 seeds, Pip's real opening both ways, DOM ending day /
+night-dark / night-lit, no page errors, screenshot by byte size);
+scripts/test-round194.mjs 7/7 and scripts/test-round211.mjs 9/9 still green
+after their signature updates. Design note notes/round218-design.md.
+Desktop suite 468/468 exit 0 (09:16Z). Mobile suite: three attempts on
+this host (09:27Z, 09:40Z, 09:50Z) failed in the first boot — the page
+renderer died mid-boot (TargetCloseError / detached frame in
+waitForBoot) under host load ~20-24 while Chrome's temp profile was
+empty; not a game failure and not yet evidence of a pass. Retry after
+the release queue; the host's own `verify release mobile` receipt is
+the authoritative mobile run.
+Next: commit this checkpoint, queue grunt-release verify release
+tests/browser/mobile on the clean committed head (one combined release
+covering rounds 217 and 218 — the round-217 receipts
+3d6c6d33/e270f543/baae5c4b are stale inputs_changed and the outbox
+body/summary still name 6c26f86, so rewrite them against the new head),
+poll, prepare, review, advance.
 Rejected: Sable/Wren refusal rule (all-or-nothing refusalNode would
 strand quest-critical NPCs); ledger clues (already wired via
 ledgerclues.js recoverViaDeduction).
