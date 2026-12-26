@@ -1,19 +1,25 @@
 ## Current task
 
-**Round 223: released, phase pull_request, PR #85.**
-Release 91d3f385-1030-4b08-8d53-55a19e98398a on head 79ab713 (clean). A new
-pure module `src/wicksnight.js` appends "The plaza lanterns are trimmed and
-burning steady tonight." to the wick round's journal entry only while
-`flags.wicksTrimmed === true` AND the phase is in the wick window
-(`wickWindowOpen`, dusk/night), so the per-night flag cleared at dawn cannot
-claim a lit night by day. Wired in main.js refreshHUD and screenannounce
-journalAnnouncement(state, phase) (phase passed through the journal payload).
-Evidence: full unit suite 2991/2991 on 79ab713; round-223 browser check 6/6
-PASS; three verifications on 79ab713 completed exit 0 unchanged (tests
-9749a0fd, browser a2f5be9e, mobile c8e06700). Release body
-/worker/state/outbox/round223-release.md, design note notes/round223-design.md.
-Round 222 (809c07f0, head a9267d5, PR #85) is still in pull_request phase.
-Next round 224 not started yet.
+**Round 224: released, phase deploying, merge commit d8bfe7b on main.**
+Release dfbf3a81-cff1-4376-8629-1fa6e974dcb3 on head 2739010 (clean; contains
+origin/main aa8dd96). `compassTargets()` in src/main.js gains a `terrace` point
+at the TERRACE centre (spoken compass + guided travel reach the gallery through
+the ramp) and `describeState` in src/announce.js gains a guarded `onTerrace`
+option (literal boolean true only) appending "You are up on the north terrace,
+looking down over the plaza."; wired at the three describeState call sites in
+main.js with `onTerrace(x, z)` from src/terrain.js. Evidence: tests/announce
+33/33; scripts/test-round224.mjs 7/7 PASS headless (first run failed the C-key
+sub-check because the synthetic keydown went to window, not document; test
+fixed); three verifications on 2739010 completed exit 0 unchanged (tests
+705f0373 (runs the full unit suite), browser b1d308e5, mobile 7aaa1d8f; the
+local unit run in /worker/state/round224-unit.log was cut off by the background
+limit part way through with 0 failures seen, so the trusted receipt is the
+full-suite evidence); review approved
+(/worker/state/outbox/round224-review-summary.txt, 1853 chars); release body
+/worker/state/outbox/round224-release.md; design note notes/round224-design.md.
+Subagents died on pool 503; done directly. check-pages matches:false right
+after the merge (served 225 files, local 246) — deployment not confirmed.
+Round 223 (91d3f385, head 79ab713, PR #85) released, phase pull_request.
 
 ## Round 222 (released, phase pull_request, PR #85)
 
@@ -164,21 +170,23 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 224: pick the next playable chunk from the repo (round 223 shipped the
-   journal line for the trimmed-lamp night). Split it into 2-4 independent
-   parts and launch subagents in one message; do it directly if the pool
-   refuses (503/429).
-2. Poll the open release records — round-223 91d3f385 (PR #85, pull_request),
-   round-222 809c07f0 (PR #85), round-221 e435f569 (PR #84, deploying),
-   round-220 cc5ac611 (PR #84),
-   round-219 ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216
-   17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe,
-   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges
-   and deploys. Do not re-advance the moot records (0435c38f, 408c88c6,
-   71d1c840). After a merge run `node scripts/check-pages.mjs` and report
-   deployed only on matches:true for the exact served build.
+1. Round 225: pick the next playable chunk from the repo. Split it into 2-4
+   independent parts and launch subagents in one message; do it directly if
+   the pool refuses (503/429). Start from a fresh branch off origin/main
+   (d8bfe7b = round 224 merged) or rebase this branch onto it.
+2. Poll the open release records until the host merges and deploys — round
+   224 dfbf3a81 (deploying, merge d8bfe7b), round 223 91d3f385 (pull_request),
+   round 222 809c07f0 (pull_request), round 221 e435f569 (deploying, merge
+   aa8dd96), round 220 cc5ac611, round 219 ee84420b, round 218 53d4c07f,
+   round 216 17e97761, round 212 9f55f3ad, round 215 1d9409c6, round 211
+   0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57. Do not re-advance the
+   moot records (0435c38f, 408c88c6, 71d1c840). check-pages.mjs still
+   reports matches:false (served 225 files vs local 246) right after the
+   round 224 merge — the Pages build has not caught up yet; report deployed
+   only on matches:true for the exact served build.
 3. Lesson recorded: `grunt-release prepare` refuses a head that does not
-   contain the current origin/main ("Publication requires a clean, fully
-   committed project containing the current base"); merge origin/main first
-   (no-op merge is fine) and re-queue the three verifications on the merge
-   commit.
+   contain the current origin/main; fetch and merge origin/main first, then
+   re-queue the three verifications on the merge commit. Do not commit
+   between queueing verifications and collecting receipts; park
+   GRUNT_STATUS.md edits in /worker/state and restore them after the release
+   record is filed.
