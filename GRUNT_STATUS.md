@@ -1,17 +1,17 @@
 ## Current task
 
-**Round 222: committed, suites green, release filing.**
-Head 0582438 (clean). The thumb button names the work: `src/touch.js`
-`interactLabel` gains `jobboard`→Read and `wicks`→Trim, so the phone button and
-the desktop hint strip cannot disagree; `src/helptext.js` TOUCH_LINES[2] example
-list names them too (Talk, Pick up, Rest, Read, Trim); release-manifest.json
-regenerated for the wording. Evidence: focused suites 138/138 pass; round-222
-browser check 5/5 PASS in real headless Chrome (work board Read, wick lamp Trim,
-in-page module agrees with DOM, screenshot 686488 B by size only, no page
-errors). Full unit suite green. Release body
-/worker/state/outbox/round222-release.md, review summary
-notes/round222-review-summary.txt. Pool note: the Part-A agent died on a 503
-after launch; Part A was done directly, Part B's agent completed fine.
+**Round 222: released, phase pull_request, PR #85.**
+Release 809c07f0-9881-4372-b199-4aed60071a24 on head a9267d5 (clean; a merge of
+origin/main into the branch, tree identical to c0e00f6). The thumb button names
+the work: `src/touch.js` `interactLabel` gains `jobboard`→Read and
+`wicks`→Trim; `src/helptext.js` TOUCH_LINES[2] names them too;
+index.html's hand-copied touch overlay brought in line (helptext.sync caught
+it); release-manifest.json regenerated. Evidence: full unit suite 2984/2984 on
+c0e00f6; round-222 browser check 5/5 PASS; three verifications on a9267d5
+completed exit 0 unchanged (tests 49a864fb, browser 6745e10e, mobile 51feb9b8).
+The earlier c0e00f6 verifications (b9afacd0/4390cc1e/d67e07e3) were made
+moot by the base merge. Pool note: both design agents died on 503/429.
+Now starting round 223.
 
 ## Round 221 (released, phase deploying, PR #84)
 
@@ -149,24 +149,25 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 223: start the next playable chunk. Candidates: a journal line for
-   the trimmed lamp night (must respect that wicksTrimmed is per-night and
-   cleared at dawn — the line belongs behind a phase guard or a doneText
-   variant); the lane_dark dusk line in src/ambient.js could gain a
-   trimmed-plaza night variant but must not claim the lane; statechanges
-   flagChanges (round 187) deliberately excludes wicksTrimmed — adding it is
-   optional and should be justified in the design note. Split into
-   two-to-four independent parts and launch the Agent calls in one message;
-   the free pool rejected agents with 503/429 last two rounds, so if they
-   fail do the parts directly.
-2. Poll the open pull_request records — round-222 (new this round), round-221
-   e435f569 (PR #84, deploying), round-220 cc5ac611 (PR #84), round-219
-   ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216 17e97761,
-   round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe, rounds
-   208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges and
-   deploys. Do not re-advance the moot records (0435c38f, 408c88c6, 71d1c840).
-   After a merge run `node scripts/check-pages.mjs` and report deployed only
-   on matches:true for the exact served build.
-3. When round 222 is verified: queue the three verifications on a clean
-   committed head, do not commit until receipts land (the checkpoint commit
-   moves the head and fails them with inputs_changed).
+1. Round 223 (started): Part A — a journal line for the trimmed-lamp night via
+   a new pure module `src/wicksnight.js` (wicksNightLine(state, phase) +
+   appendWicksNight(entries, state, phase), phase-guarded to dusk/night with
+   wickWindowOpen, total). Design note at /worker/state/grunt-notes/round223-design.md
+   (Parts B/C rejected there with reasons). A clean-tree problem: the release
+   channel needs a clean committed tree per round, so round 223 sources must
+   not be left uncommitted while round 222 is still awaiting merge under
+   PR #85 — commit round 223 sources and dist on the same grunt/round211
+   branch.
+2. Poll the open pull_request records — round-222 809c07f0 (PR #85),
+   round-221 e435f569 (PR #84, deploying), round-220 cc5ac611 (PR #84),
+   round-219 ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216
+   17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe,
+   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges
+   and deploys. Do not re-advance the moot records (0435c38f, 408c88c6,
+   71d1c840). After a merge run `node scripts/check-pages.mjs` and report
+   deployed only on matches:true for the exact served build.
+3. Lesson recorded: `grunt-release prepare` refuses a head that does not
+   contain the current origin/main ("Publication requires a clean, fully
+   committed project containing the current base"); merge origin/main first
+   (no-op merge is fine) and re-queue the three verifications on the merge
+   commit.
