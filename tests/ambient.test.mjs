@@ -8,7 +8,9 @@ import {
 } from '../src/ambient.js';
 import {
   createInitialState, startLanterns, buyOilWithCoins, deliverOil,
-  startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll
+  startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll,
+  startLedger, hearLedgerRumour, recoverLedger, returnLedger,
+  startArrears, deliverArrears, startWicks, trimWicks
 } from '../src/state.js';
 
 /** A tidy NPC list with controllable positions. */
@@ -146,6 +148,52 @@ test('the lane lamps are what the cast talks about at dusk', () => {
   assert.equal(scriptKeyFor(state, 'dusk'), 'toll_collected');
 });
 
+// The trimmed plaza lamps (round 221) are a second world change the cast
+// should notice: wicks_trimmed is chosen at dusk and night when the trim flag is
+// set, but the lane flag stays in charge whenever it is set (a lit lane is
+// never shadowed), and day ignores the trim because the glow only shows at
+// dusk and night (wickGlow scales nothing in day).
+test('the trimmed plaza lamps are noticed at dusk and night, but never over the lane', () => {
+  // Fresh save: unchanged from before — lane_dark at dusk, quiet night at night.
+  const fresh = createInitialState();
+  assert.equal(scriptKeyFor(fresh, 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(fresh, 'night'), 'night');
+
+  const trimmed = createInitialState();
+  trimmed.flags.wicksTrimmed = true;
+  assert.equal(scriptKeyFor(trimmed, 'dusk'), 'wicks_trimmed');
+  assert.equal(scriptKeyFor(trimmed, 'night'), 'wicks_trimmed',
+    'the trim glows through the night too, so the cast remark on it then');
+
+  // Day ignores the trim flag entirely: the trim does not glow by day.
+  assert.equal(scriptKeyFor(trimmed, 'day'), 'default', 'daylight ignores the trim flag');
+
+  // Truthfulness: a lit lane must still be the topic. The wicks_trimmed lines
+  // speak only of the plaza lamps, so they must never shadow lane_lit.
+  const both = createInitialState();
+  both.flags.wicksTrimmed = true;
+  both.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(both, 'dusk'), 'lane_lit', 'the lit lane outranks the trimmed plaza');
+  assert.equal(scriptKeyFor(both, 'night'), 'lane_lit');
+
+  // Higher-priority business still wins: a collected toll is not drowned out.
+  const busy = createInitialState();
+  busy.flags.wicksTrimmed = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'dusk'), 'toll_collected');
+
+  // The trimmed lines have to be different text from the untrimmed dusk lines,
+  // not the same lines under a new key.
+  const untrimmed = buildExchange({ state: createInitialState(), phase: 'dusk', a: { id: 'mara' }, b: { id: 'halden' } });
+  const trimmedLines = buildExchange({ state: trimmed, phase: 'dusk', a: { id: 'mara' }, b: { id: 'halden' } });
+  assert.notDeepEqual(untrimmed, trimmedLines);
+  assert.ok(trimmedLines.some((l) => l.text.toLowerCase().includes('plaza')),
+    'the trimmed lines name the plaza lamps');
+  for (const line of trimmedLines) {
+    assert.ok(!/\blane\b/i.test(line.text), `trimmed line must not claim the lane: ${line.text}`);
+  }
+});
+
 // A script that scriptKeyFor() can never return is dead content: it reads as
 // working dialogue in review and in the unit tests, but no player ever sees it.
 // This round deleted exactly one of those, so it is checked from now on by
@@ -164,6 +212,10 @@ test('every script is reachable from some clock phase and state', () => {
   // is returned, so a walk that skips it is not a state the game can reach and
   // would have made this guard pass on impossible states.
   const keyDone = (s) => { startKey(s); pickUpKey(s); returnKey(s); };
+  // The ledger needs a tier that passes ledgerUnlocked — 'warm' is the minimum,
+  // and startArrears refuses until the ledger is returned, so each arrears
+  // walk carries its own ledger walk with it.
+  const ledgerDone = (s, choice) => { startLedger(s, 'warm'); hearLedgerRumour(s); recoverLedger(s); returnLedger(s, choice); };
   const questWalks = [
     (s) => { startLanterns(s); },
     (s) => { startLanterns(s); buyOilWithCoins(s); },
@@ -177,13 +229,45 @@ test('every script is reachable from some clock phase and state', () => {
     (s) => { keyDone(s); startToll(s); waiveToll(s, 'trusted'); },
     (s) => { keyDone(s); startToll(s); waiveToll(s, 'trusted'); finishToll(s); },
     (s) => { s.perks.oswin_debt = true; },
-    (s) => { s.perks.oswin_favour = true; }
+    (s) => { s.perks.oswin_favour = true; },
+    (s) => { ledgerDone(s, 'name'); },
+    (s) => { ledgerDone(s, 'cover'); },
+    (s) => { startLedger(s, 'trusted'); hearLedgerRumour(s); recoverLedger(s); },
+    (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'pay'); },
+    (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'forgive'); }
   ];
   for (const walk of questWalks) {
     const s = createInitialState();
     walk(s);
     for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(s, phase));
   }
+
+  // Reach wicks_trimmed through the real action rather than by setting the flag
+  // by hand: startWicks needs the north lantern quest done, and trimWicks only
+  // accepts the lit window (dusk or night), so the walk carries both.
+  const wickState = createInitialState();
+  startLanterns(wickState);
+  buyOilWithCoins(wickState);
+  deliverOil(wickState);
+  const wickStarted = startWicks(wickState);
+  assert.equal(wickStarted.changed, true, wickStarted.message);
+  const trimmed = trimWicks(wickState, 'dusk');
+  assert.equal(trimmed.changed, true, trimmed.message);
+  assert.equal(wickState.flags.wicksTrimmed, true);
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wickState, phase));
+
+  // The round-206 lane pair has its own script, so it is reachable via the
+  // wren/cob proximity rather than from any quest outcome.
+  const laneNpcs = [
+    { id: 'wren', name: 'Wren', position: { x: 0, z: 0 } },
+    { id: 'cob', name: 'Cob', position: { x: 1, z: 0 } }
+  ];
+  const lanePair = chooseAmbientPair({
+    npcs: laneNpcs, state: createInitialState(), phase: 'day', playerPosition: { x: 0, z: -10 }
+  });
+  assert.ok(lanePair, 'wren and cob can form a pair');
+  assert.equal(lanePair.key, 'shift_change');
+  reachable.add('shift_change');
 
   // Prove the walks themselves are real: a walk whose action was silently
   // refused tests nothing, because the state it inspects is the initial one.
@@ -196,6 +280,24 @@ test('every script is reachable from some clock phase and state', () => {
   const paid = collectToll(collected);
   assert.equal(paid.changed, true, paid.message);
   assert.equal(collected.quests.toll, 'collected');
+
+  // The ledger walks must land the quests too: an unreachable ledger step
+  // would silently make the recovered script impossible to reach.
+  const ledgerRecovered = createInitialState();
+  startLedger(ledgerRecovered, 'warm');
+  hearLedgerRumour(ledgerRecovered);
+  recoverLedger(ledgerRecovered);
+  assert.equal(ledgerRecovered.quests.ledger, 'recovered');
+  const ledgerNamed = createInitialState();
+  ledgerDone(ledgerNamed, 'cover');
+  assert.equal(ledgerNamed.quests.ledger, 'done');
+  assert.equal(ledgerNamed.outcomes.ledger, 'cover');
+  const arrearsPaid = createInitialState();
+  ledgerDone(arrearsPaid, 'name');
+  startArrears(arrearsPaid);
+  deliverArrears(arrearsPaid, 'pay');
+  assert.equal(arrearsPaid.outcomes.arrears, 'pay');
+  assert.ok(arrearsPaid.inventory.includes('keeper_receipt'));
 
   for (const key of Object.keys(SCRIPTS)) {
     assert.ok(reachable.has(key), `script '${key}' is unreachable from any phase or state`);
@@ -214,6 +316,23 @@ test('every script key has lines and a distinct opening', () => {
     assert.ok(!openings.has(opening), `${key} shares its opening line with ${openings.get(opening)}`);
     openings.set(opening, key);
   }
+});
+
+test('a pair with its own key builds its own script', () => {
+  // The round-206 lane pair (wren/cob) has a dedicated script (shift_change)
+  // that the shared outcome ladder would never pick, so buildExchange must
+  // honour the key the pair selector chose.
+  const args = {
+    state: createInitialState(), phase: 'day',
+    a: { id: 'wren' }, b: { id: 'cob' },
+    key: 'shift_change'
+  };
+  const lines = buildExchange(args);
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0].speakerId, 'wren');
+  assert.ok(lines[0].text.includes('gate torch'));
+  assert.ok(lines.every((l) => l.text.includes('Watch changes at midnight') || l.text.includes('ledger') || l.text.includes('torch') || l.text.includes('nodding')),
+    'shift_change lines, not the shared-ladder default lines');
 });
 
 test('the exchange is deterministic for the same inputs', () => {
@@ -271,6 +390,106 @@ test('an unpaid debt is what the plaza whispers about', () => {
   assert.equal(scriptKeyFor(state, 'day'), 'oswin_favour');
 });
 
+// The ledger and arrears are the game's conscience quests: whether the player
+// named or covered for the trader, and paid or forgave the lane's debt, is the
+// choice the world has to visibly remember. If the cast gossiped about the
+// toll, a perk or the lane lamps first, that choice would read as unremarked
+// and the exchange — whose job is to tell the player what their choice meant —
+// would fail at exactly the moment it matters. The covered-ledger ending is
+// the sharp case: covering grants oswin_favour, the same perk the toll waiver
+// grants, so keying that gossip off the perk (as the ladder below the outcomes
+// does) would conflate the two endings and leave the covered lines reachable
+// only through the wrong walk. The outcomes therefore sit at the top of the
+// ladder, checked off state.outcomes rather than off any perk.
+test('the ledger and arrears outcomes are the first thing the cast hears about', () => {
+  // Walk a real ledger quest up to the moment the book is in hand, asserting
+  // each step actually changed state: a silently refused step would leave the
+  // state at 'none' and the gossip assertions below would test nothing.
+  const walkToRecovered = (s) => {
+    const started = startLedger(s, 'warm');
+    assert.equal(started.changed, true, started.message);
+    assert.equal(s.quests.ledger, 'started');
+    const heard = hearLedgerRumour(s);
+    assert.equal(heard.changed, true, heard.message);
+    assert.equal(s.quests.ledger, 'booked');
+    const recovered = recoverLedger(s);
+    assert.equal(recovered.changed, true, recovered.message);
+    assert.equal(s.quests.ledger, 'recovered');
+    assert.ok(s.inventory.includes('toll_ledger'), 'the found ledger is in hand before it is returned');
+  };
+
+  // Recovered but not yet returned: the in-hand drama is the talk of the
+  // plaza, even at dusk where an unlit lane would otherwise be the topic.
+  const named = createInitialState();
+  walkToRecovered(named);
+  assert.equal(scriptKeyFor(named, 'day'), 'ledger_recovered');
+  assert.equal(scriptKeyFor(named, 'dusk'), 'ledger_recovered',
+    'the recovered ledger outranks the lane_dark phase line');
+
+  // Naming the trader settles the ledger quest and is what gets talked about.
+  const namedReturn = returnLedger(named, 'name');
+  assert.equal(namedReturn.changed, true, namedReturn.message);
+  assert.equal(named.outcomes.ledger, 'name');
+  assert.equal(named.quests.ledger, 'done');
+  assert.equal(scriptKeyFor(named, 'day'), 'ledger_named');
+
+  // Covering grants oswin_favour — the perk a toll waiver also grants — so
+  // hearing the covered lines here, rather than the generic favour gossip,
+  // proves the outcome, not the shared perk, is what drives the topic.
+  const covered = createInitialState();
+  walkToRecovered(covered);
+  const coverReturn = returnLedger(covered, 'cover');
+  assert.equal(coverReturn.changed, true, coverReturn.message);
+  assert.equal(covered.outcomes.ledger, 'cover');
+  assert.equal(covered.quests.ledger, 'done');
+  assert.equal(covered.perks.oswin_favour, true,
+    'covering grants the favour perk, which alone would yield oswin_favour gossip');
+  assert.equal(scriptKeyFor(covered, 'day'), 'ledger_covered');
+
+  // The arrears are the later conscience choice, so their outcome outranks
+  // even the settled ledger outcome on a continuing named-ledger walk.
+  const arrearsStarted = startArrears(named);
+  assert.equal(arrearsStarted.changed, true, arrearsStarted.message);
+  assert.equal(named.quests.arrears, 'started');
+  assert.ok(named.inventory.includes('arrears_pouch'));
+  const paid = deliverArrears(named, 'pay');
+  assert.equal(paid.changed, true, paid.message);
+  assert.equal(named.outcomes.arrears, 'pay');
+  assert.equal(named.quests.arrears, 'delivered');
+  assert.ok(named.inventory.includes('keeper_receipt'));
+  assert.equal(scriptKeyFor(named, 'day'), 'arrears_paid',
+    'the arrears outcome outranks ledger_named on the same walk');
+
+  // Forgiving walks its own fresh ledger-and-arrears path to the other gossip.
+  const forgiven = createInitialState();
+  walkToRecovered(forgiven);
+  const forgivenLedgerReturn = returnLedger(forgiven, 'name');
+  assert.equal(forgivenLedgerReturn.changed, true, forgivenLedgerReturn.message);
+  assert.equal(forgiven.outcomes.ledger, 'name');
+  assert.equal(forgiven.quests.ledger, 'done');
+  const forgivenArrearsStarted = startArrears(forgiven);
+  assert.equal(forgivenArrearsStarted.changed, true, forgivenArrearsStarted.message);
+  assert.equal(forgiven.quests.arrears, 'started');
+  const forgivenDeliver = deliverArrears(forgiven, 'forgive');
+  assert.equal(forgivenDeliver.changed, true, forgivenDeliver.message);
+  assert.equal(forgiven.outcomes.arrears, 'forgive');
+  assert.equal(forgiven.quests.arrears, 'delivered');
+  assert.ok(forgiven.inventory.includes('keeper_note'));
+  assert.equal(scriptKeyFor(forgiven, 'day'), 'arrears_forgiven');
+
+  // Saves and hand-built states may lack outcomes entirely; the checks at the
+  // top of the ladder must fall through silently rather than throw.
+  const noOutcomes = createInitialState();
+  delete noOutcomes.outcomes;
+  assert.doesNotThrow(() => scriptKeyFor(noOutcomes, 'day'));
+  assert.equal(scriptKeyFor(noOutcomes, 'day'), 'default');
+
+  const emptyOutcomes = createInitialState();
+  emptyOutcomes.outcomes = {};
+  assert.doesNotThrow(() => scriptKeyFor(emptyOutcomes, 'day'));
+  assert.equal(scriptKeyFor(emptyOutcomes, 'day'), 'default');
+});
+
 test('overhearing requires proximity', () => {
   assert.equal(canOverhear({ x: 0, z: 0 }, { x: 2, z: 0 }), true);
   assert.equal(canOverhear({ x: 0, z: 0 }, { x: 10, z: 0 }), false);
@@ -288,7 +507,7 @@ test('exchanges are counted per pair, in either order', () => {
 });
 
 test('every scripted pair is a real pair of known NPCs', () => {
-  const ids = new Set(['mara', 'oswin', 'pip', 'halden', 'sable']);
+  const ids = new Set(['mara', 'oswin', 'pip', 'halden', 'sable', 'wren', 'cob']);
   for (const [a, b] of PAIRS) {
     assert.ok(ids.has(a) && ids.has(b), `${a}/${b} are known NPCs`);
     assert.notEqual(a, b);

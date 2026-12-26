@@ -243,3 +243,46 @@ test('inherited object keys are not mistaken for remembered topics', () => {
     assert.equal(node.text, wrenIdle(fresh(), rng()).node.text, `${topic} reads as nothing remembered`);
   }
 });
+
+// --- Round 211: the dusk light speaks (src/duskidle.js)
+test('at dusk with no live fact and no recall, Wren opens on the lanterns', () => {
+  const state = fresh();
+  for (const phase of ['dusk', 'night']) {
+    const text = wrenIdle(state, rng(), phase).node.text;
+    assert.notEqual(text, wrenIdle(state, rng(), 'day').node.text, `phase ${phase} remarks on the lit lanterns instead of the default`);
+  }
+});
+
+test('at day or with no phase, Wren keeps the generic default line', () => {
+  const state = fresh();
+  assert.doesNotMatch(wrenIdle(state, rng(), 'day').node.text, /lantern/i);
+  assert.equal(wrenIdle(state, rng(), undefined).node.text, wrenIdle(state, rng()).node.text);
+});
+
+test('a junk phase degrades to the generic default, never a throw', () => {
+  const state = fresh();
+  for (const junk of [null, undefined, 7, NaN, {}, ['dusk']]) {
+    assert.doesNotThrow(() => wrenIdle(state, rng(), junk));
+    assert.doesNotMatch(wrenIdle(state, rng(), junk).node.text, /lantern/i);
+  }
+});
+
+test('a live fact and a recall still outrank the dusk light', () => {
+  const promise = fresh();
+  promise.inventory.push('keeper_promise');
+  assert.match(wrenIdle(promise, rng(), 'dusk').node.text, /lane|lantern/i,
+    'the kept promise is a live fact and wins over the dusk line');
+  const recalled = fresh();
+  recalled.memory.wren = { talks: 1, lastTopic: 'trader_short', opinion: 0 };
+  assert.match(wrenIdle(recalled, rng(), 'dusk').node.text, /You were asking after Oswin/,
+    'the recall outranks the dusk light');
+});
+
+test('the dusk-light opening is total on a hostile rng', () => {
+  const state = fresh();
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = wrenIdle(state, bad, 'dusk');
+    assert.equal(typeof node.node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});

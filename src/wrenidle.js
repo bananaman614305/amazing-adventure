@@ -50,10 +50,12 @@
 // are never `deepEqual`), which is exactly the determinism the tests pin. So the
 // node carries `{ speaker, text, choices }` where each choice is
 // `{ label, topic, reply }`; Part C wraps those into dialogue choices. That keeps
-// this module import-free and safe to import back into dialogue.js when the idle
+// this module free of dialogue.js imports so it can be imported back into dialogue.js when the idle
 // block is wired in, with no import cycle to untangle.
 
 const WREN = 'Wren the Toll Clerk';
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
 
 // Held promises are visible in the pack, so Wren can see Mara's word is kept —
 // but the promise is from the plaza quest, not the lane errand, so the opener
@@ -191,7 +193,7 @@ function choice(label, topic, reply) {
  *
  * The module never calls `remember`; it only labels what should be remembered.
  */
-export function wrenIdle(state, rng) {
+export function wrenIdle(state, rng, phase) {
   const usable = isObject(state);
 
   // The live opening is the primary hint of what she notices now. The topic
@@ -225,6 +227,14 @@ export function wrenIdle(state, rng) {
   const recalled = usable ? lastIdleTopic(state) : null;
   if (recalled && recalled !== liveTopic) {
     opening = RECALL[recalled];
+  }
+
+  // The dusk light is the plaza's one nightly event. When the phase says the
+  // lanterns are lit and nothing above has won the opening, Wren remarks on the
+  // light instead of the generic line. It is not a memory topic: the recall can
+  // repeat it honestly, and it sets no liveTopic.
+  if (usable && !liveTopic && !recalled && lanternsAlight(phase)) {
+    opening = lanternOpening(state, phase, rng);
   }
 
   const laneReply = flagOn(state, 'laneEverLit') ? LANE_LIT_REPLY : LANE_DARK_REPLY;

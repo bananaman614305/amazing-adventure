@@ -20,7 +20,8 @@ export const ITEMS = {
   keeper_note: { name: 'Keeper’s Note', description: 'Mara’s writing, forgiving the lane’s arrears this quarter. Wren will not like the reason.' },
   night_order: { name: 'Night Order', description: 'Oswin’s paper chit for two lanterns before the moon is up, signed in his own hand.' },
   rope: { name: 'Coil of Rope', description: 'Oswin’s good hemp rope, bought straight off the stall. Sturdy enough for anything you might haul.' },
-  lane_favour: { name: 'Lane Favour', description: 'A knot of dyed cord from the market lane. Someone there owes you a small kindness.' }
+  lane_favour: { name: 'Lane Favour', description: 'A knot of dyed cord from the market lane. Someone there owes you a small kindness.' },
+  pip_note: { name: 'Pip’s Note', description: 'A folded square of paper in Pip’s round hand. Mara asked for it by name.' }
 };
 
 export const QUEST_ORDER = ['lanterns', 'key', 'cheer', 'toll', 'ledger', 'arrears', 'nightlight'];
@@ -131,6 +132,21 @@ export const QUESTS = {
       { id: 'drawn', journal: 'You watched the plaza through all four readings. Sable’s table is in the plaza, by the map she keeps redrawing.' }
     ],
     done: 'You watched the plaza through all four readings and brought them back to Sable. The fourth map is drawn from your eyes. Two coins and the Keepers’ thanks is not a lot of money, but it is a promise kept.'
+  },
+  // --- Pip's note: the cheer-quest follow-up (round 205) --------------------
+  // The small favour the dusk errand never got: Pip is a runner, so the note
+  // back to Mara is the honest "what happened next" to handing her the ribbon.
+  // It lives with the chores, not the spine, because it is the same shape of
+  // errand as wicks and tally: a gated one-time walk between two people, paid
+  // once, with no dawn reset.
+  pipnote: {
+    title: 'Pip’s Note', giver: 'pip',
+    steps: [
+      { id: 'started', journal: 'Pip has a folded note for Mara by the fountain. Carry it south and hand it over.' },
+      { id: 'note_carried', journal: 'The note is folded in your pack. Mara is by the fountain.' },
+      { id: 'delivered', journal: 'Mara has the note. Pip will want to hear how Mara took it.' }
+    ],
+    done: 'You carried Pip’s note to Mara, and it made her laugh. Two coins for the walk, and Pip’s secrets no longer need keeping.'
   }
 };
 
@@ -138,12 +154,12 @@ export const PHASES = ['day', 'dusk', 'night'];
 
 /**
  * The late chores, kept apart from QUEST_ORDER on purpose. The spine is the
- * seven main quests; these two are the small end-of-game errands that make the
+ * seven main quests; these are the small end-of-game errands that make the
  * Keepers and the Watch matter in the final third. They still need to be
  * persisted, journalled and counted, so every place that walks quest state
  * walks this list too.
  */
-export const CHORE_ORDER = ['wicks', 'tally', 'maps'];
+export const CHORE_ORDER = ['wicks', 'tally', 'maps', 'pipnote'];
 
 /** Every quest-shaped id the game tracks: the spine first, then the chores. */
 const ALL_QUEST_IDS = [...QUEST_ORDER, ...CHORE_ORDER];
@@ -272,7 +288,7 @@ export function wicksAtDawn(state, phase) {
 export function createInitialState() {
   return {
     version: 2,
-    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none', maps: 'none' },
+    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none', maps: 'none', pipnote: 'none' },
     inventory: [],
     perks: {},
     flags: { coins: 6 },

@@ -401,3 +401,45 @@ test('the idle menu never duplicates a label on Sable’s standing node', () => 
     assert.ok(!standing.includes(label), `idle label duplicates a standing choice: ${label}`);
   }
 });
+// --- Round 211: the dusk light speaks (src/duskidle.js)
+test('at dusk with no live fact and no recall, Sable opens on the lanterns', () => {
+  const state = fresh();
+  for (const phase of ['dusk', 'night']) {
+    const text = sableIdle(state, rng(), phase).node.text;
+    assert.notEqual(text, sableIdle(state, rng(), 'day').node.text, `phase ${phase} remarks on the lit lanterns instead of the default`);
+  }
+});
+
+test('at day or with no phase, Sable keeps the generic default line', () => {
+  const state = fresh();
+  assert.doesNotMatch(sableIdle(state, rng(), 'day').node.text, /lantern/i);
+  assert.equal(sableIdle(state, rng(), undefined).node.text, sableIdle(state, rng()).node.text);
+});
+
+test('a junk phase degrades to the generic default, never a throw', () => {
+  const state = fresh();
+  for (const junk of [null, undefined, 7, NaN, {}, ['dusk']]) {
+    assert.doesNotThrow(() => sableIdle(state, rng(), junk));
+    assert.doesNotMatch(sableIdle(state, rng(), junk).node.text, /lantern/i);
+  }
+});
+
+test('a live fact and a recall still outrank the dusk light', () => {
+  const seen = fresh();
+  seen.flags.seen_terrace = true;
+  assert.notEqual(sableIdle(seen, rng(), 'dusk').node.text, sableIdle(fresh(), rng(), 'dusk').node.text,
+    'seeing the terrace is a live fact and wins over the dusk line');
+  const recalled = fresh();
+  recalled.memory.sable = { lastTopic: 'hours' };
+  assert.match(sableIdle(recalled, rng(), 'dusk').node.text, /You asked about the four hours/,
+    'the recall outranks the dusk light');
+});
+
+test('the dusk-light opening is total on a hostile rng', () => {
+  const state = fresh();
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = sableIdle(state, bad, 'dusk');
+    assert.equal(typeof node.node.text, 'string');
+    assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});

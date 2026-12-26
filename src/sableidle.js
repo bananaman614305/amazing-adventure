@@ -8,7 +8,7 @@
 // and its state moves four times — offered, started, drawn, paid — before it
 // settles. This module gives her the block in the one place it can be tested
 // without a browser. It knows Sable's lines and nothing else: no Three.js, no
-// DOM, no clock, no Math.random, and no imports. `dialogue.js` decides when to
+// DOM, no clock, no Math.random. `dialogue.js` decides when to
 // offer the node, and `applyChoice` remains the only code that writes NPC
 // memory -- this module only labels each choice with the topic that should be
 // remembered.
@@ -27,7 +27,7 @@
 // in hand are re-derived defensively from `state.flags` (`mapSeenDay`,
 // `mapSeenDusk`, `mapSeenNight`, `mapSeenDawn`), and the quest status from
 // `state.quests.maps`, rather than importing `missingReadings` or `mapsStatus`,
-// because the module stays import-free so it can be imported back into
+// because the module stays free of dialogue.js imports so it can be imported back into
 // dialogue.js with no cycle to untangle. The consequence is that this module
 // carries its own copy of the sheet order and the flag names; the unit tests
 // pin them against fourthmap.js's exports so the two can never drift apart in
@@ -71,8 +71,10 @@
 
 const SABLE = 'Sable the Cartographer';
 
+import { lanternsAlight, lanternOpening } from './duskidle.js';
+
 // The sheet order is fourthmap.js's MAP_PHASES, copied here only because this
-// module must stay import-free. tests/sableidle.test.mjs imports both and pins
+// module must stay free of dialogue.js imports. tests/sableidle.test.mjs imports both and pins
 // the two lists equal, so a renamed reading fails a test instead of quietly
 // printing a reading Sable never draws.
 export const SHEET_ORDER = ['day', 'dusk', 'night', 'dawn'];
@@ -323,7 +325,7 @@ function errandReply(state) {
  * than the errand and the terrace, then the generic cartographer line. One rng
  * draw picks the opening variant, so the draw order the tests pin is fixed.
  */
-export function sableIdle(state, rng) {
+export function sableIdle(state, rng, phase) {
   const usable = isObject(state);
   const mapStatus = safeQuestStatus(state, 'maps');
   const seenTerrace = hasSeenTerrace(state);
@@ -350,10 +352,16 @@ export function sableIdle(state, rng) {
     opening = pick(TERRACE_LINES, rng);
   } else {
     const recalled = lastIdleTopic(state);
-    opening =
-      recalled && recalled !== 'errand' && recalled !== 'terrace'
-        ? `You asked about ${TOPIC_LABELS[recalled]} the other day.`
-        : pick(GENERIC_LINES, rng);
+    if (recalled && recalled !== 'errand' && recalled !== 'terrace') {
+      opening = `You asked about ${TOPIC_LABELS[recalled]} the other day.`;
+    } else if (lanternsAlight(phase)) {
+      // The dusk light is the plaza's one nightly event. When the phase says
+      // the lanterns are lit and no live fact and no recall has won the
+      // opening, Sable remarks on the light instead of the generic line.
+      opening = lanternOpening(state, phase, rng);
+    } else {
+      opening = pick(GENERIC_LINES, rng);
+    }
   }
 
   return {

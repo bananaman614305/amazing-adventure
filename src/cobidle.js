@@ -1,0 +1,220 @@
+// Cob the Lane Porter's idle small talk, kept as pure data.
+//
+// Why this exists: round 206 gave Wren a neighbour at the ledger so the ambient
+// system could stage her an overheard exchange; the survey's other finding about
+// Wren stood too — the lane's second resident had no idle block at all, so
+// talking to Wren at the gate would never surface a porter's side of the lane.
+// This module gives Cob the small-talk block the rest of the cast has, in the
+// one place it can be tested without a browser. It knows Cob's lines and nothing
+// else: no Three.js, no DOM, no clock, no Math.random. `dialogue.js` decides
+// when to offer the node, and `applyChoice` remains the only code that writes
+// NPC memory -- this module only labels each choice with the topic that should
+// be remembered.
+//
+// Two decisions are load-bearing.
+//
+// The opening line reads live state first, then a remembered topic. Round 187
+// made the game stop claiming spent rewards were still held, and idle chatter has
+// to obey the same rule: a lane the porter has seen lit is remarked on, and a
+// lane still dark is not claimed as burning. The live checks are deliberately
+// narrow -- laneEverLit in flags -- because that is the one fact the porter's
+// rounds would actually make him notice. The gate lanterns are a choice rather
+// than the opening, since a player can ask about them from any state; its reply
+// is the thing that reads the flag.
+//
+// If no live fact outranks the generic line, and he remembers the idle topic the
+// player asked about last (memory.cob.lastTopic), he opens on that instead. This
+// is the memory read the survey found missing: an idle block that consults no
+// remembered field would open on the same generic line forever. The recall is
+// suppressed when the live opening is already about that topic, so he never says
+// the same thing twice in one breath.
+//
+// Everything is total. Dialogue runs on the frame the player clicks, so a
+// hand-edited save with a malformed quest table, a missing perks object or a
+// null state must still produce a node rather than throw and wedge the
+// conversation. Every field is read defensively and every guard falls back to a
+// plain, deterministic line. A null rng is not an error either: it just picks the
+// first variant, so a caller without a seed still gets a stable answer.
+//
+// The node is plain data, not a closure tree. The local `node(...)` helper in
+// dialogue.js is not exported, and embedding per-choice `do`/`next` functions
+// would make two identical runs compare unequal (separately created functions
+// are never `deepEqual`), which is exactly the determinism the tests pin. So the
+// node carries `{ speaker, text, choices }` where each choice is
+// `{ label, topic, reply }`; Part C wraps those into dialogue choices. That keeps
+// this module free of dialogue.js imports so it can be imported back into dialogue.js when the idle
+// block is wired in, with no import cycle to untangle.
+
+const COB = 'Cob the Lane Porter';
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
+
+// The lane the porter walks is the lane he lights: the bunting lanterns are
+// his rounds, so the flag that says they have burned once is the only live
+// fact he opens on. Only the lit bank may claim a burning light.
+const LANE_LIT_LINES = [
+  'The lane lanterns are burning steady tonight. I walked the round myself — both flames, both wicks trimmed.',
+  'Steady light in the lane again. Somebody walked the round, and it was not the traders — they never carry a ladder.'
+];
+
+// A lane never lit is the porter's short book: he carried the ladder and nobody
+// paid the oil. Both lines must avoid burning/steady/lit-again wording, because
+// the scene behind him has none of it.
+const LANE_DARK_LINES = [
+  'The lane lanterns are still dark. I have carried the ladder twice and the oil has not moved — somebody owes a walk.',
+  'A dark lane is a short book, and I carry the short end of it. Light them and I will count it in the book.'
+];
+
+const DEFAULT_LINES = [
+  'Toll’s toll and porter’s work — somebody has to move what the traders will not.',
+  'Mind the crates by the east wall. They are stacked for the Watch, not for you.',
+  'Another face through the gate. Wren will want a name for the book.'
+];
+
+// What he says when you come back to the one idle question you asked last. The
+// recall is keyed off `memory.cob.lastTopic`, which applyChoice writes when an
+// idle choice is taken, so the topic travels through the same single `remember`
+// site as the rest of the cast's memory. The recall is suppressed when the live
+// opening is already about the same topic, so he never says the lane is lit
+// twice in one breath.
+const RECALL = {
+  lane_lanterns: 'You asked me about the lane lanterns. I still count every flame I light.',
+  gate_toll: 'You asked what the toll pays for. The gate, still — and the porter who carries the ladder.',
+  crates: 'You asked after the crates. Still stacked for the Watch.',
+  wren: 'You asked about Wren. The book balances, and she will not say it twice.'
+};
+
+// The gate-lanterns reply is the only line that has to change with a flag, so
+// the two readings live as constants rather than a bank. A lane that has been
+// lit once is a fact the porter keeps; a dark lane is the short book he
+// complains about.
+const LANE_LIT_REPLY = 'Not since the last walk. Every flame is in the book and every flame is accounted for — I keep the count.';
+const LANE_DARK_REPLY = 'Every night, until somebody walks the round. A dark lane is a short book, and a short book is a trader’s excuse.';
+
+const GATE_REPLY = 'The gate, the oil, the ladder. The toll is how the lane stays lit, and a lit lane is how the porter keeps his rounds.';
+const CRATES_REPLY = 'Stacked for the Watch and stacked to stay. Touch one and Wren will have your name for more than the book.';
+const WREN_REPLY = 'She keeps the book straight, even when the traders will not. The ledger balances on her watch, or it does not balance.';
+
+/** True for a plain object, rejecting null and arrays (both `typeof object`). */
+function isObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Whether a flag is truthy, without trusting the flags’ shape. */
+function flagOn(state, flag) {
+  return isObject(state) && isObject(state.flags) && Boolean(state.flags[flag]);
+}
+
+/** Whether a quest is done, treating any malformed table as not-done. */
+function questIsDone(state, questId) {
+  return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+}
+
+/**
+ * The idle topic Cob remembers from last time, or null. Read through guards so a
+ * malformed memory table on a hand-edited save simply reads as "nothing
+ * remembered" rather than throwing inside the frame the player clicked.
+ */
+function lastIdleTopic(state) {
+  if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.cob)) return null;
+  const topic = state.memory.cob.lastTopic;
+  // `topic in RECALL` would also accept inherited keys ('constructor',
+  // 'toString', '__proto__'), and then RECALL[recalled] would be a function or an
+  // object instead of a line -- a save with a hand-edited lastTopic could hand
+  // the dialogue a non-string. Only an own key is a real remembered topic.
+  return typeof topic === 'string' && Object.hasOwn(RECALL, topic) ? topic : null;
+}
+
+/**
+ * A single random draw in [0, 1). A missing or throwing rng yields 0.5, which is
+ * deterministic and never out of range; a non-finite draw does the same. The
+ * module does not own the generator -- the caller seeds it -- so this is the only
+ * place randomness is touched.
+ */
+function roll(rng) {
+  if (typeof rng !== 'function') return 0.5;
+  let value;
+  try {
+    value = rng();
+  } catch {
+    return 0.5;
+  }
+  return Number.isFinite(value) ? value : 0.5;
+}
+
+/** Picks a bank entry from one draw, clamped so a bad rng cannot index out. */
+function pick(bank, rng) {
+  const index = Math.floor(roll(rng) * bank.length);
+  return bank[Math.min(bank.length - 1, Math.max(0, index))];
+}
+
+/** One idle choice: the memory key and Cob's answer, as plain data. */
+function choice(label, topic, reply) {
+  return { label, topic, reply };
+}
+
+/**
+ * Builds Cob's idle node for the current world. Returns `{ node, changed }`:
+ * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
+ * carry a `topic` for `remember`, and `changed` says whether this is a real
+ * exchange (a usable state object) rather than the hostile-input fallback.
+ *
+ * The module never calls `remember`; it only labels what should be remembered.
+ */
+export function cobIdle(state, rng, phase) {
+  const usable = isObject(state);
+
+  // The live opening is the primary hint of what he notices now. The lane is
+  // the only live fact the porter's rounds would make him remark on; the topic
+  // is tracked so the recall line below can avoid repeating it.
+  let opening;
+  let liveTopic = null;
+  if (!usable) {
+    // A null or non-object state is not an exchange: fall back to one fixed
+    // line, ignore the rng, and report changed: false so nothing is remembered.
+    opening = DEFAULT_LINES[0];
+  } else if (flagOn(state, 'laneEverLit')) {
+    // A lane lit once is a fact he keeps: the rounds he walked are in the book.
+    opening = pick(LANE_LIT_LINES, rng);
+    liveTopic = 'lane_lanterns';
+  } else if (questIsDone(state, 'lanterns')) {
+    // The lantern errand done but laneEverLit not set is the one contradictory
+    // save a hand-edit could make; the porter reports what the book says.
+    opening = pick(LANE_DARK_LINES, rng);
+    liveTopic = 'lane_lanterns';
+  } else {
+    opening = pick(DEFAULT_LINES, rng);
+  }
+
+  // If he remembers what the player last asked about, and the live opening is
+  // not already about it, open on the recall instead of the generic line. This
+  // is the one place Cob reads a remembered field, closing the survey's gap.
+  const recalled = usable ? lastIdleTopic(state) : null;
+  if (recalled && recalled !== liveTopic) {
+    opening = RECALL[recalled];
+  }
+
+  // The dusk light is the plaza's one nightly event. When the phase says the
+  // lanterns are lit and no live fact and no recall has won the opening, Cob
+  // remarks on the light instead of the generic line. It is not a memory
+  // topic: the recall can repeat it honestly, and it sets no liveTopic.
+  if (usable && !liveTopic && !recalled && lanternsAlight(phase)) {
+    opening = lanternOpening(state, phase, rng);
+  }
+
+  const laneReply = flagOn(state, 'laneEverLit') ? LANE_LIT_REPLY : LANE_DARK_REPLY;
+
+  return {
+    changed: usable,
+    node: {
+      speaker: COB,
+      text: opening,
+      choices: [
+        choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
+        choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
+        choice('Are the crates for the Watch really?', 'crates', CRATES_REPLY),
+        choice('How is Wren’s book?', 'wren', WREN_REPLY)
+      ]
+    }
+  };
+}

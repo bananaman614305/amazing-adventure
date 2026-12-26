@@ -11,10 +11,11 @@ import {
   setQuestStep, hasPerk, addPerk, redeemOswinFavour, OSWIN_FAVOUR_REWARD,
   startNightLight, walkNightLight, finishNightLight, setFlag, removeItem
 } from '../src/state.js';
-import { reputation } from '../src/factions.js';
+import { reputation, changeReputation } from '../src/factions.js';
 import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
 import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
+import { startPipnote, deliverPipnote } from '../src/pipnote.js';
 import { visitTerrace } from '../src/terrace.js';
 import { TERRACE } from '../src/terrain.js';
 
@@ -35,10 +36,11 @@ test('every NPC opens with a node that has at least one labelled choice', () => 
   assert.equal(startConversation(createInitialState(), 'nobody'), null);
 });
 
-test('the cast includes six distinct NPCs with unique ids', () => {
-  assert.equal(npcIds.length, 6);
+test('the cast includes all distinct NPCs with unique ids', () => {
+  assert.ok(npcIds.length >= 6);
+  assert.equal(new Set(npcIds).size, npcIds.length, 'ids are unique');
   const speakers = new Set(npcIds.map((id) => DIALOGUE[id].name));
-  assert.equal(speakers.size, 6);
+  assert.equal(speakers.size, npcIds.length, 'names are unique');
 });
 
 test('Wren refuses her quest until the Market trusts you', () => {
@@ -389,6 +391,14 @@ const STATES = [
     startKey(s); pickUpKey(s); returnKey(s);
     startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
     startToll(s); waiveToll(s, 'warm'); finishToll(s);
+  }],
+  ['note carried', (s) => {
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    startPipnote(s);
+  }],
+  ['note delivered', (s) => {
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    startPipnote(s); deliverPipnote(s);
   }]
 ];
 
@@ -434,7 +444,7 @@ test('applying every choice in every state never throws or corrupts state', () =
         assert.ok(parsed.quests, `${label}/${npcId}#${index} keeps quests`);
         for (const value of Object.values(state.quests)) {
           assert.ok(['none', 'done', 'started', 'oil_bought', 'found', 'watched',
-            'collected', 'waived', 'delivered', 'walked'].includes(value),
+            'collected', 'waived', 'delivered', 'walked', 'note_carried', 'trimmed', 'drawn', 'booked', 'recovered'].includes(value),
             `${label}/${npcId}#${index} keeps valid quest steps (saw ${value})`);
         }
       }
@@ -745,7 +755,7 @@ test('every fourth-map owed list uses the same wording', () => {
 // --- Pip's idle block (round 189) ----------------------------------------
 //
 // src/pipidle.js is pure and tested on its own, but the wiring that decides
-// *when* its four idle questions are offered lives in dialogue.js. These tests
+// *when* its five idle questions are offered lives in dialogue.js. These tests
 // pin that seam: the questions must reach the player on the nodes where Pip has
 // nothing left to push (fresh and done), and must stay out of the two nodes
 // where Pip is mid-errand and should be steering the player forward.
@@ -754,10 +764,11 @@ const PIP_IDLE_LABELS = [
   'Do you still have my ribbon?',
   'What do you see from the wall?',
   'What is beyond the gate?',
-  'Does Oswin ever pay you for messages?'
+  'Does Oswin ever pay you for messages?',
+  'What do you do around here?'
 ];
 
-test('Pip\'s fresh node offers the four idle questions alongside the quest hook and Leave', () => {
+test('Pip\'s fresh node offers the five idle questions alongside the quest hook and Leave', () => {
   // Before round 189 Pip was the thinnest NPC: a fresh player could start the
   // dusk errand or ask what Pip does, and nothing else. The idle block now sits
   // on the same default node, and the original quest-start choice must survive
@@ -848,6 +859,30 @@ test('taking Pip\'s ribbon idle choice remembers the topic and answers from the 
   const reply = ribbon.next();
   assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
   assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle\'s ribbon answer');
+});
+
+test('asking Pip the around-here question remembers the topic and answers from the pure module', () => {
+  // The around-here hook is state-aware like the other idle questions: applyChoice
+  // is the single remember site and the wired reply must match the pure module
+  // for the same state, so the two cannot drift.
+  const state = createInitialState();
+  const open = startConversation(state, 'pip');
+  const around = open.choices.find((c) => c.label === 'What do you do around here?');
+  assert.ok(around, 'the around-here question is offered');
+
+  // The pure module's own answer for this exact state, taken by matching topic.
+  const expected = pipIdle(state, () => 0.5).node.choices.find((c) => c.topic === 'aroundHere');
+
+  const result = applyChoice(state, 'pip', around);
+  assert.equal(result.changed, false, 'idle small talk changes no quest or item');
+  assert.equal(state.memory.pip.lastTopic, 'aroundHere', 'the topic is remembered');
+
+  const reply = around.next();
+  assert.equal(reply.speaker, 'Pip', 'Pip speaks the answer');
+  assert.equal(reply.text, expected.reply, 'the wired reply matches pipIdle aroundHere answer');
+
+  // The answer reads the live facts: no quests done, the plain default line.
+  assert.match(reply.text, /nobody tells me the important ones/i, 'unseen and locked: ' + reply.text);
 });
 
 // --- Halden's idle block (round 200) -------------------------------------
@@ -942,6 +977,112 @@ test('Halden\'s post-waive reply is honest about whether the favour is still owe
   assert.ok(spentChoice, 'Halden still offers the settled-toll line with no favour owed');
   assert.match(spentChoice.next().text, /collected a favour/,
     'with the favour spent Halden uses the past tense: ' + spentChoice.next().text);
+});
+
+// Halden's key answer names no second holder and offers the redemption choices
+// the player actually holds (the marker item, or the waived favour perk). The
+// old fabricated line -- "Mara, the captain, and me" -- invented a second key
+// holder after the gate had already stood open, which the honest sentence must
+// not do.
+const haldenKeyAnswer = (state) =>
+  startConversation(state, 'halden').choices.find((c) => c.label === 'Who else has a key?');
+
+const keyReturnedState = () => {
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  return state;
+};
+
+test('Halden\'s key answer after the return names no fabricated second holder', () => {
+  const state = keyReturnedState();
+  const ask = haldenKeyAnswer(state);
+  assert.ok(ask, 'the key question is offered once the quest is done');
+  const node = ask.next();
+  assert.match(node.text, /no one/i, 'the honest sentence admits no other holder: ' + node.text);
+  assert.doesNotMatch(node.text, /captain/i, 'no captain is named: ' + node.text);
+  assert.doesNotMatch(node.text, /Mara/i, 'no Mara is named: ' + node.text);
+  assert.match(node.text, /brought it back/, 'the truth credits the return: ' + node.text);
+});
+
+test('Halden\'s key answer offers the marker when the player holds it', () => {
+  // Returning the key grants Oswin's marker, so this is the natural path: the
+  // marker redemption has to be reachable from Halden's answer, not only from
+  // Oswin's own menu.
+  const state = keyReturnedState();
+  assert.equal(hasItem(state, 'oswin_marker'), true, 'the return grants the marker');
+  const ask = haldenKeyAnswer(state);
+  const node = ask.next();
+  const marker = node.choices.find((c) => /marker/.test(c.label));
+  assert.ok(marker, 'the marker call-in is offered from the key answer: ' +
+    node.choices.map((c) => c.label).join(' | '));
+  assert.match(marker.label, /2 coins/, 'the marker redeems for two coins: ' + marker.label);
+
+  const before = coins(state);
+  const result = applyChoice(state, 'halden', marker);
+  assert.equal(result.changed, true, 'spending the marker changes state');
+  assert.equal(hasItem(state, 'oswin_marker'), false, 'the marker is consumed');
+  assert.equal(coins(state) - before, 2, 'the marker pays out its two coins');
+});
+
+test('Halden\'s key answer offers the favour when the perk is held', () => {
+  // The waived toll leaves the oswin_favour perk behind; a player who walks to
+  // Halden with it must see the call-in here too. addPerk is handed the state
+  // directly because the toll quest itself is not part of this path.
+  const state = keyReturnedState();
+  addPerk(state, 'oswin_favour');
+  assert.equal(hasPerk(state, 'oswin_favour'), true, 'sanity: the favour perk is held');
+  const ask = haldenKeyAnswer(state);
+  const node = ask.next();
+  const favour = node.choices.find((c) => /favour/.test(c.label));
+  assert.ok(favour, 'the favour call-in is offered from the key answer: ' +
+    node.choices.map((c) => c.label).join(' | '));
+  assert.match(favour.label, /3 coins/, 'the favour redeems for three coins: ' + favour.label);
+});
+
+test('Halden\'s key answer offers no redemption when nothing is owed', () => {
+  // A fresh key return actually holds the marker (returnKey grants it), so the
+  // "nothing owed" state is built by taking the token back. The answer must
+  // then name no call-in the player cannot take.
+  const state = keyReturnedState();
+  assert.equal(removeItem(state, 'oswin_marker'), true, 'the marker is taken back');
+  assert.equal(hasItem(state, 'oswin_marker'), false, 'sanity: nothing is held');
+  assert.equal(hasPerk(state, 'oswin_favour'), false, 'sanity: no perk is held');
+  const ask = haldenKeyAnswer(state);
+  const node = ask.next();
+  assert.equal(node.choices.some((c) => /marker|favour/i.test(c.label)), false,
+    'no redemption is offered when nothing is owed: ' +
+    node.choices.map((c) => c.label).join(' | '));
+});
+
+test('the key answer is not offered before the key is returned', () => {
+  // The honest sentence presupposes the return ("you found my key and brought
+  // it back"), so it cannot be offered mid-errand. Sanity: the label only lives
+  // in the done branch of Halden's talk function.
+  const state = createInitialState();
+  startKey(state); pickUpKey(state);
+  const labels = startConversation(state, 'halden').choices.map((c) => c.label);
+  assert.equal(labels.some((l) => /Who else has a key/.test(l)), false,
+    'the key answer waits for the done branch: ' + labels.join(' | '));
+});
+
+test('the key answer\'s marker is spent once', () => {
+  const state = keyReturnedState();
+  const before = coins(state);
+
+  const first = haldenKeyAnswer(state);
+  const marker = first.next().choices.find((c) => /marker/.test(c.label));
+  assert.ok(marker, 'the marker is offered on the first pass');
+  const result = applyChoice(state, 'halden', marker);
+  assert.equal(result.changed, true, 'the first spend takes the marker');
+  assert.equal(hasItem(state, 'oswin_marker'), false, 'the marker is gone after one spend');
+
+  // Re-opening the same conversation must not offer the call-in again: the
+  // choice list is built from the live item set, so a consumed token cannot be
+  // farmed.
+  const second = haldenKeyAnswer(state);
+  assert.equal(second.next().choices.some((c) => /marker/.test(c.label)), false,
+    'the marker is not offered a second time');
+  assert.equal(coins(state) - before, 2, 'the total payout is exactly two coins');
 });
 
 test('the refusal path hands its work menu the real clock', () => {
@@ -1071,7 +1212,7 @@ test('Mara\'s default node speaks the pure module\'s opening, not a generic gree
 // favour and the night round all run through his stall -- so the block has to
 // survive on every terminal node, not only the fresh one.
 
-const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'What do you sell?'];
+const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
 
 test('Oswin\'s fresh node offers the idle small talk beside the standing choices', () => {
   const state = createInitialState();
@@ -1082,6 +1223,14 @@ test('Oswin\'s fresh node offers the idle small talk beside the standing choices
   assert.ok(labels.includes('Do you have lantern oil?'),
     'the oil question survives: ' + labels.join(' | '));
   assert.ok(labels.includes('Ask about Halden.'), 'the Halden line survives: ' + labels.join(' | '));
+  // The standing Halden question must now read the key quest: on a fresh
+  // game the key is lost, so its reply keeps the old lost-key words; with
+  // the quest found or done the reply changes with it.
+  const freshNode = startConversation(state, 'oswin');
+  const halden = freshNode.choices.find((c) => /Ask about Halden/.test(c.label));
+  const reply = halden && halden.next && halden.next();
+  assert.ok(reply, 'the Halden question has a next node');
+  assert.match(reply.text, /Lost his gate key/i, 'a fresh game still reports the lost key: ' + reply.text);
   assert.ok(labels.includes('Leave'), 'the fresh node still offers Leave: ' + labels.join(' | '));
   // The standing sell choice and the idle block's "What do you sell?" share a
   // label, so the wiring offers it once; the goods reply lives behind the
@@ -1223,4 +1372,175 @@ test('the live errand stage speaks when the errand question is taken', () => {
   const again = later.choices.find((c) => c.label === 'How stands the fourth map?');
   assert.match(again.next().text, /You still owe me the dusk, night and dawn readings/,
     'the live stage updates with the sheet in hand: ' + again.next().text);
+});
+
+test('the lane nodes open on the idle text and append the Market standing greeting', () => {
+  // Wren's tail node (ledger and arrears both done) and Cob's whole node
+  // open on the pure idle modules' text, and that text must carry the
+  // faction standing the pure module cannot know. Neutral standing appends
+  // nothing; warm/cold/trusted/hostile each append their own sentence. The
+  // check is structural, not a pinned wording: the neutral text must be a
+  // strict prefix and the warm text must add exactly one suffix sentence,
+  // so the greeting can never arrive detached from the idle opening.
+  const tiers = [
+    ['warm', 30, 'The Market are saying good things about you.'],
+    ['cold', -40, 'Word travels, and the market have been careful around you since.'],
+    ['trusted', 70, 'You have done enough for the market that nobody questions you now.'],
+    ['hostile', -90, 'Every trader in this plaza has heard of you, and none of it is kind.']
+  ];
+
+  // Cob's node: reachable from any state, and his idle text varies with
+  // the seeded rng, so the greeting must append after whatever the block
+  // produced rather than replace it.
+  for (const [tier, delta, suffix] of tiers) {
+    const neutral = createInitialState();
+    const warm = createInitialState();
+    changeReputation(warm, 'trade', delta);
+    const neutralText = startConversation(neutral, 'cob').text;
+    const warmText = startConversation(warm, 'cob').text;
+    assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+      `cob at neutral (${tier}) keeps the plain idle line: ` + neutralText);
+    assert.equal(warmText.startsWith(neutralText), true,
+      `cob at ${tier} keeps the idle line in front of the greeting: ${warmText}`);
+    assert.equal(warmText.endsWith(suffix), true,
+      `cob at ${tier} appends the Market greeting: ${warmText}`);
+  }
+
+  // Wren's tail node: reached when the ledger is done and the arrears are
+  // done, so the player has been everywhere; the greeting rides on the
+  // idle opening the same way.
+  for (const [tier, delta, suffix] of tiers) {
+    const neutral = createInitialState();
+    neutral.quests.ledger = 'done';
+    neutral.quests.arrears = 'done';
+    const warm = createInitialState();
+    warm.quests.ledger = 'done';
+    warm.quests.arrears = 'done';
+    changeReputation(warm, 'trade', delta);
+    const neutralText = startConversation(neutral, 'wren').text;
+    const warmText = startConversation(warm, 'wren').text;
+    assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+      `wren tail at neutral (${tier}) keeps the plain idle line: ` + neutralText);
+    assert.equal(warmText.startsWith(neutralText), true,
+      `wren tail at ${tier} keeps the idle line in front of the greeting: ${warmText}`);
+    assert.equal(warmText.endsWith(suffix), true,
+      `wren tail at ${tier} appends the Market greeting: ${warmText}`);
+  }
+});
+
+test('Pip’s done node keeps the idle opening and appends the Market greeting', () => {
+  // Pip's cheer errand is done, so her node opens on the pure idle block.
+  // The standing greeting belongs on the opening the way it does for every
+  // other idle-driven node; at warm the suffix sentence arrives after the
+  // idle text, not in place of it.
+  const fresh = createInitialState();
+  fresh.quests.cheer = 'done';
+  const neutralText = startConversation(fresh, 'pip').text;
+  assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+    'pip at neutral keeps the plain idle line: ' + neutralText);
+
+  const warm = createInitialState();
+  warm.quests.cheer = 'done';
+  changeReputation(warm, 'trade', 30);
+  const warmText = startConversation(warm, 'pip').text;
+  assert.equal(warmText.startsWith(neutralText), true,
+    'pip at warm keeps the idle line in front of the greeting: ' + warmText);
+  assert.equal(warmText.endsWith('The Market are saying good things about you.'), true,
+    'pip at warm appends the Market greeting: ' + warmText);
+});
+
+test('Sable’s pre-terrace opening appends the Keepers standing greeting', () => {
+  // Round 214: the pre-terrace opening (a lantern or key quest started,
+  // terrace not yet seen) kept its note without the greeting. Neutral
+  // standing appends nothing; warm/cold/trusted/hostile each append the
+  // keepers one, and the neutral note stays a strict prefix.
+  const neutral = createInitialState();
+  startLanterns(neutral);
+  const neutralText = startConversation(neutral, 'sable').text;
+  assert.ok(neutralText.startsWith('You have been busy. '), 'the pre-terrace opening keeps its note: ' + neutralText);
+  assert.equal(/saying good things|have been careful|have heard of you|nobody questions/.test(neutralText), false,
+    'neutral keeps the plain pre-terrace line: ' + neutralText);
+
+  for (const [delta, suffix] of [[30, 'The Keepers are saying good things about you.'], [-40, 'Word travels, and the keepers have been careful around you since.'], [70, 'You have done enough for the keepers that nobody questions you now.'], [-90, 'Every Keeper in this plaza has heard of you, and none of it is kind.']]) {
+    const warm = createInitialState();
+    startLanterns(warm);
+    changeReputation(warm, 'keepers', delta);
+    const warmText = startConversation(warm, 'sable').text;
+    assert.ok(warmText.startsWith(neutralText), `the pre-terrace note stays a prefix at delta ${delta}: ${warmText}`);
+    assert.ok(warmText.endsWith(suffix), `the warm text ends with the keepers greeting: ${warmText}`);
+  }
+});
+
+test('Mara’s lantern-done opening appends the Keepers standing greeting', () => {
+  // Round 215: the done node (oil delivered) opened on the plain line
+  // "The north lantern burns steady now. You did that." while offering the
+  // idle block — the last Mara opening without the greeting. Neutral
+  // standing appends nothing; warm/cold/trusted/hostile each append the
+  // keepers one, and the neutral line stays a strict prefix.
+  const neutral = createInitialState();
+  startLanterns(neutral);
+  buyOilWithCoins(neutral);
+  deliverOil(neutral);
+  const neutralText = startConversation(neutral, 'mara').text;
+  assert.ok(neutralText.startsWith('The north lantern burns steady now. You did that.'), 'the done opening keeps its line: ' + neutralText);
+  assert.equal(/saying good things|have been careful|have heard of you|nobody questions/.test(neutralText), false,
+    'neutral keeps the plain done line: ' + neutralText);
+
+  // deliverOil itself grants +20 keepers standing, so the deltas are offset
+  // to land on the intended tier after that grant: warm 30→50, cold -60→-40,
+  // trusted 70→90, hostile -90→-70.
+  for (const [delta, suffix] of [[30, 'The Keepers are saying good things about you.'], [-60, 'Word travels, and the keepers have been careful around you since.'], [70, 'You have done enough for the keepers that nobody questions you now.'], [-90, 'Every Keeper in this plaza has heard of you, and none of it is kind.']]) {
+    const warm = createInitialState();
+    startLanterns(warm);
+    buyOilWithCoins(warm);
+    deliverOil(warm);
+    changeReputation(warm, 'keepers', delta);
+    const warmText = startConversation(warm, 'mara').text;
+    assert.ok(warmText.startsWith(neutralText), `the done line stays a prefix at delta ${delta}: ${warmText}`);
+    assert.ok(warmText.endsWith(suffix), `the warm text ends with the keepers greeting: ${warmText}`);
+  }
+});
+
+test('Oswin’s six hand-built openings append the Market standing greeting', () => {
+  // Round 216: Oswin's talk has six hand-built openings that appended no
+  // greeting while the fresh, nightlight-done and sell nodes already did. Each
+  // now appends standingGreeting(state, 'oswin') after its opening text, which
+  // stays a strict prefix; at neutral standing the suffix is '', so a fresh
+  // player sees no change. The done branch is reached by paying coins (no
+  // debt arm, no market grant) so +30 lands cleanly at warm. Oswin refuses
+  // below neutral (refusal.js) except while the lantern quest is open, so
+  // the night and done branches only append at warm/trusted (above neutral);
+  // the oil branches append at all four tiers.
+  const allTiers = [
+    ['warm', 30, 'The Market are saying good things about you.'],
+    ['cold', -40, 'Word travels, and the market have been careful around you since.'],
+    ['trusted', 70, 'You have done enough for the market that nobody questions you now.'],
+    ['hostile', -90, 'Every trader in this plaza has heard of you, and none of it is kind.']
+  ];
+  const servedTiers = allTiers.filter(([tier]) => tier === 'warm' || tier === 'trusted');
+  const setups = [
+    ['oil trade', (st) => { startLanterns(st); }, allTiers],
+    ['oil carried', (st) => { startLanterns(st); buyOilWithCoins(st); }, allTiers],
+    ['night lit', (st) => { setFlag(st, 'laneEverLit', true); setFlag(st, 'laneLanternsLit', true); startNightLight(st); }, servedTiers],
+    ['night dark', (st) => { setFlag(st, 'laneEverLit', true); startNightLight(st); }, servedTiers],
+    ['walked', (st) => { setFlag(st, 'laneEverLit', true); setFlag(st, 'laneLanternsLit', true); startNightLight(st); walkNightLight(st); }, servedTiers],
+    ['done', (st) => { startLanterns(st); buyOilWithCoins(st); deliverOil(st); }, servedTiers]
+  ];
+  for (const [name, setup, tiers] of setups) {
+    const neutralText = startConversation((() => { const st = createInitialState(); setup(st); return st; })(), 'oswin').text;
+    assert.equal(/saying good things|careful around you|heard of you|nobody questions/.test(neutralText), false,
+      `oswin ${name} at neutral keeps the plain line: ` + neutralText);
+    for (const [tier, delta, suffix] of tiers) {
+      const moved = createInitialState();
+      setup(moved);
+      changeReputation(moved, 'trade', delta);
+      const movedText = startConversation(moved, 'oswin').text;
+      if (tier === 'warm') {
+        assert.equal(movedText.startsWith(neutralText), true,
+          `oswin ${name} at warm keeps the line in front of the greeting: ${movedText}`);
+      }
+      assert.equal(movedText.endsWith(suffix), true,
+        `oswin ${name} at ${tier} appends the Market greeting: ${movedText}`);
+    }
+  }
 });

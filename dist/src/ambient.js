@@ -4,6 +4,12 @@
 // This is deliberately deterministic: the same (state, pair, topic index)
 // always yields the same lines. That keeps it testable without a browser and
 // makes saves reproducible, instead of sprinkling Math.random through the sim.
+//
+// Outcomes are checked before quest progress in scriptKeyFor: the ledger and
+// arrears quests are the game's conscience quests, and a choice the world
+// never mentions reads as unremembered, so the cast speaks of the result
+// (which the exchange's job is to tell the player what their choice MEANS)
+// before the in-progress stages that lead up to it.
 
 import { questStatus } from './state.js';
 
@@ -16,7 +22,10 @@ const PAIRS = [
   ['oswin', 'pip'],
   ['mara', 'sable'],
   ['halden', 'oswin'],
-  ['pip', 'sable']
+  ['pip', 'sable'],
+  // The lane pair (round 206): Wren kept no company before Cob moved to the
+  // ledger, so she was in no pair and could never be overheard.
+  ['wren', 'cob']
 ];
 
 /**
@@ -24,6 +33,31 @@ const PAIRS = [
  * supplied by the caller, so the same script works for any two NPCs.
  */
 const SCRIPTS = {
+  arrears_paid: [
+    ['a', 'The pouch reached Mara. The lane’s books balance at last.'],
+    ['b', 'Every coin of it. Not a copper short, they say.'],
+    ['a', 'Then the shortfall the Watch was asking about is closed.']
+  ],
+  arrears_forgiven: [
+    ['a', 'Mara wrote the debt off. A keeper’s note changed hands, did you hear?'],
+    ['b', 'I heard. The Watch will have their own question about that shortfall.'],
+    ['a', 'Some debts are paid in ink, not coin.']
+  ],
+  ledger_named: [
+    ['a', 'The newcomer named the trader to Wren. The Watch is pleased.'],
+    ['b', 'Pleased, and the Market side is poorer for it.'],
+    ['a', 'Honesty and good standing rarely share a purse.']
+  ],
+  ledger_covered: [
+    ['a', 'The newcomer covered for the trader. Oswin’s favour was earned by it, they say.'],
+    ['b', 'A dear word, that. The Watch’s book is one line thinner for it.'],
+    ['a', 'Some covers cost more than the debt they hide.']
+  ],
+  ledger_recovered: [
+    ['a', 'The ledger was found behind the barrel, then. A name is on a page of it.'],
+    ['b', 'The quarter is being asked about. Somebody will have to answer for it.'],
+    ['a', 'Somebody always does.']
+  ],
   toll_collected: [
     ['a', 'Halden says the toll is paid at last.'],
     ['b', 'Paid by someone. Not by the man who owed it, I hear.'],
@@ -76,6 +110,25 @@ const SCRIPTS = {
     ['b', 'Then go and light them, or stop complaining about the dark.'],
     ['a', 'Somebody has to be first.']
   ],
+  // The wick round (round 221): the plaza lanterns Wren's wick route tends are
+  // trimmed and burn steady through dusk and night. These lines are about the
+  // PLAZA lamps only. They must never mention the lane as lit, because this
+  // script is chosen only when the lane flag is clear, and the lamp glow the
+  // dialogue describes is the same `wickGlow` effect the player actually sees
+  // on the plaza lamps at night.
+  wicks_trimmed: [
+    ['a', 'The plaza lamps are burning steady tonight.'],
+    ['b', 'Somebody trimmed the wicks and checked every flame.'],
+    ['a', 'The square looks better for it. It was gloomy without.']
+  ],
+  // The lane hand-over, for the pair that actually works the lane (round 206 —
+  // Wren and Cob). A toll clerk and a porter talk gate and lanterns because
+  // those are the two things their shift is made of.
+  shift_change: [
+    ['a', 'I will take the gate torch; you mind the ledger.'],
+    ['b', 'The Watch changes at midnight. Do not let them catch you nodding.'],
+    ['a', 'The Watch changes at midnight is why I nod.']
+  ],
   night: [
     ['a', 'Quiet tonight.'],
     ['b', 'Quiet is good. Quiet means the gate is holding.'],
@@ -90,11 +143,44 @@ const SCRIPTS = {
 
 /** Picks which script a pair should use, from world state and phase. */
 export function scriptKeyFor(state, phase) {
+  // Outcomes outrank quest progress and the toll ladder: the ledger and
+  // arrears are the conscience quests, and what the cast says about the
+  // player's choice is the exchange's job. Ordering inside them: arrears is
+  // the later quest and its outcome (the lane's debt to Mara) is the
+  // freshest talk, so it sits highest; within ledger, the settled outcome
+  // (named/covered) outranks the in-hand drama (recovered).
+  //
+  // Note: both the toll waiver and covering the ledger grant oswin_favour,
+  // and the ladder below returns oswin_favour before reaching the toll
+  // keys. That is correct for the waiver path, but the covered-ledger lines
+  // must be keyed off state.outcomes.ledger === 'cover' ONLY — never off
+  // the perk — or the waiver walk would be the only way to hear them. With
+  // an outcome set, these checks sit above the toll checks, so after cover
+  // the cast tells the ledger story instead of waiver gossip.
+  if (state.outcomes?.arrears === 'pay') return 'arrears_paid';
+  if (state.outcomes?.arrears === 'forgive') return 'arrears_forgiven';
+  if (state.outcomes?.ledger === 'name') return 'ledger_named';
+  if (state.outcomes?.ledger === 'cover') return 'ledger_covered';
+  if (questStatus(state, 'ledger') === 'recovered') return 'ledger_recovered';
   if (questStatus(state, 'toll') === 'collected') return 'toll_collected';
   if (questStatus(state, 'toll') === 'waived') return 'toll_waived';
   if (questStatus(state, 'toll') === 'done') return 'toll_done';
   if (state.perks?.oswin_debt) return 'oswin_debt';
   if (state.perks?.oswin_favour) return 'oswin_favour';
+  // The trimmed plaza lamps (round 221) are noticed at dusk and night, the only
+  // phases where the trim visibly glows (`wickGlow` in src/lamps.js scales the
+  // lamp light only then; by day the trim is invisible and the day lines fall
+  // through to the default). This sits ABOVE the lane lines so a trimmed plaza
+  // is heard, but only when the lane flag is clear: `lane_lit` and `lane_dark`
+  // must never be shadowed, because the lane is the player's own round and the
+  // wicks_trimmed lines are about the plaza lamps, not the lane. A lit lane
+  // therefore still gets lane_lit; an unlit lane still gets lane_dark at dusk
+  // and the quiet-night lines at night.
+  if ((phase === 'dusk' || phase === 'night')
+    && state.flags?.wicksTrimmed === true
+    && !state.flags?.laneLanternsLit) {
+    return 'wicks_trimmed';
+  }
   // Once there is actually something to see in the lane, the cast talks about
   // that instead of the generic sky. Dusk is when the round is walked, so a lit
   // lane is remarked on then; by full night an unlit lane has stopped being news
@@ -111,8 +197,10 @@ export function scriptKeyFor(state, phase) {
  * Builds a whole ambient exchange for a pair as a list of
  * { speakerId, speakerName, text } lines. Pure: no timing, no randomness.
  */
-export function buildExchange({ state, phase, a, b, names }) {
-  const key = scriptKeyFor(state, phase);
+export function buildExchange({ state, phase, a, b, names, key: keyOverride }) {
+  // A pair with its own script (the round-206 lane pair) passes its key; the
+  // others fall back to the shared outcome ladder.
+  const key = keyOverride || scriptKeyFor(state, phase);
   const script = SCRIPTS[key] || SCRIPTS.default;
   return script.map(([who, text]) => {
     const speakerId = who === 'a' ? a.id : b.id;
@@ -151,7 +239,12 @@ export function chooseAmbientPair({ npcs, state, phase, playerPosition, busyIds 
     if (!a || !b) continue;
     if (distance(a.position, b.position) > AMBIENT_RANGE) continue;
     if (playerPosition && distance(a.position, playerPosition) > playerDistanceLimit) continue;
-    return { a, b, key: scriptKeyFor(state, phase) };
+    // A pair with its own script (the round-206 lane pair) uses that script,
+    // regardless of quest outcomes; the shared ladder belongs to the rest.
+    const key = aId === 'wren' && bId === 'cob'
+      ? 'shift_change'
+      : scriptKeyFor(state, phase);
+    return { a, b, key };
   }
   return null;
 }

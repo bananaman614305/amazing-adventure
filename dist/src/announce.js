@@ -10,11 +10,17 @@
 // The rule this module follows: only announce things the game actually knows to
 // be true. No invented descriptions of scenery we do not track.
 
-import { AREAS, areaAt } from './areas.js';
+import { AREAS, areaAt, laneLanternsShouldGlow } from './areas.js';
 import { questStatus } from './state.js';
 import { carriedItems, standingSummary } from './statechanges.js';
 // The same favour sentence the journal panel shows, so the two cannot disagree.
 import { owedPerks } from './perks.js';
+// The time sentence names the hour and the day phase, and the lane lanterns
+// burning when the world has them lit; round 217 wires it into the describe key.
+import { timeSentence } from './timeannounce.js';
+// Which phase the clock is in, so the lane-lit flag is read against the same
+// phase the world paints from, rather than trusting a bare "it is dark" test.
+import { phaseAt } from './daynight.js';
 
 /** The spoken name of an area, or a neutral phrase for being outside them. */
 export function areaName(areaId) {
@@ -90,9 +96,11 @@ export function coinAnnouncement(before, after) {
 
 /**
  * A single summary of a whole state, for pressing a "describe where I am" key.
- * Deliberately plain: it reports state, not atmosphere.
+ * Deliberately plain: it reports state, not atmosphere. When the caller passes
+ * a clock it also reports the hour, the day phase and the lane lanterns, which
+ * are facts about the state rather than atmosphere.
  */
-export function describeState(state, areaId, interactable) {
+export function describeState(state, areaId, interactable, clockSeconds) {
   const parts = [areaAnnouncement(state, areaId)];
   const open = questStatus(state, 'key') === 'done';
   parts.push(open ? 'The north gate is open.' : 'The north gate is locked.');
@@ -109,6 +117,37 @@ export function describeState(state, areaId, interactable) {
   // so a state with no favours leaves no double space.
   const favours = owedPerks(state);
   if (favours) parts.push(favours);
+  // The time goes before the standing summary, so the sentence about where the
+  // player stands stays last. A missing or junk clock appends nothing rather
+  // than a broken sentence, and a finite clock always yields a real sentence,
+  // so nothing empty or NaN can leak into the join.
+  //
+  // Whether the lane lanterns are burning is the world's own answer, not "it is
+  // after dusk": the lane stays dark at dusk and night until the player walks
+  // the lamp round (`laneLanternsShouldGlow` in areas.js, the same rule that
+  // lights the lamps and picks the dusk toast). Claiming they burn on a fresh
+  // save would tell a blind player the lane is lit when it is not.
+  if (Number.isFinite(clockSeconds)) {
+    // A hand-built state with no flags table makes the world rule throw inside
+    // getFlag; an unreadable state reads as an unlit lane rather than breaking
+    // the describe key.
+    let laneLit = false;
+    let plazaTrimmed = false;
+    try {
+      laneLit = laneLanternsShouldGlow(state, phaseAt(clockSeconds).id);
+    } catch (e) {
+      laneLit = false;
+    }
+    // The same guarded read the lamps' own glow uses (src/lamps.js wickGlow):
+    // only the literal true counts, so a hand-built or hostile state reads as
+    // an untrimmed plaza.
+    try {
+      plazaTrimmed = state?.flags?.wicksTrimmed === true;
+    } catch (e) {
+      plazaTrimmed = false;
+    }
+    parts.push(timeSentence(clockSeconds, { laneLit, plazaTrimmed }));
+  }
   parts.push(standingSummary(state));
   return parts.join(' ');
 }

@@ -7,7 +7,7 @@
 // no line of dialogue ever mentions again. This module gives Pip the same
 // small-talk block the rest of the cast has, in the one place it can be tested
 // without a browser. It knows Pip's lines and nothing else: no Three.js, no DOM,
-// no clock, no Math.random, and no imports. `dialogue.js` decides when to offer
+// no clock, no Math.random. `dialogue.js` decides when to offer
 // the node, and `applyChoice` remains the only code that writes NPC memory --
 // this module only labels each choice with the topic that should be remembered.
 //
@@ -44,8 +44,12 @@
 // are never `deepEqual`), which is exactly the determinism the tests pin. So the
 // node carries `{ speaker, text, choices }` where each choice is
 // `{ label, topic, reply }`; dialogue.js wraps those into dialogue choices. That
-// keeps this module import-free and safe to import back into dialogue.js when the
-// idle block is wired in, with no import cycle to untangle.
+// keeps this module free of dialogue.js imports so it can be imported back into
+// dialogue.js when the idle block is wired in, with no import cycle to untangle.
+// The one import, duskidle.js, owns the phase-aware beat shared by all seven
+// idle modules -- one event, one observation, seven NPCs.
+
+import { lanternsAlight, lanternOpening } from './duskidle.js';
 
 const PIP = 'Pip';
 
@@ -97,7 +101,13 @@ const RECALL = {
   ribbon: 'You asked about my ribbon. It is still yours — I gave it to you and I do not take things back.',
   wall: 'You asked what I see from the wall. All four lanterns, when they light. I still count them, every dusk.',
   gate: 'You asked what is beyond the gate. The lane, and more lane, and Oswin’s cart coming back late with his lamp still lit.',
-  trader: 'You asked whether Oswin pays me. He pays in coppers and in news, and the news is worth more than the coppers.'
+  trader: 'You asked whether Oswin pays me. He pays in coppers and in news, and the news is worth more than the coppers.',
+  aroundHere: 'You asked what I do around here. Messages between the fountain and the stall, and watching. I am very good at watching.',
+  // The note errand is Pip's own errand — they asked for the errand, so its
+  // reminder has to sound like them and not like another favour you owe Mara.
+  'pip_note_carried': 'You asked about the note for Mara. It is still in your hands, folded square. Do not open it — that part is not for you.',
+  'pip_note_delivered': 'You asked about the note for Mara. It reached her by the fountain, and she smiled reading it. Tell Pip exactly how she took it.',
+  'pip_note_done': 'You asked about the note for Mara. It made her laugh, which means Pip is insufferable, which means the plan worked exactly.'
 };
 
 // The wall answer is the one that reads two facts at once: whether the player
@@ -113,6 +123,30 @@ const WALL_UNSEEN_DARK_REPLY = 'Dark roofs and a dark lane. From the wall you ca
 const GATE_OPEN_REPLY = 'Open. You can walk out and back and nobody asks why. Halden pretends he is still guarding it, which is funny.';
 const GATE_LOCKED_REPLY = 'A locked gate and a very serious guard. Halden says the key is somewhere and will not say where.';
 
+// The stairs answer reads the same two live facts the around-here reply reads:
+// whether the player watched the lanterns from the wall (the cheer quest) and
+// whether the gate stands open (the key quest). A player who never went up is
+// still a child on those stairs, so they get Halden's rule; a player who
+// stood at the top gets the acknowledgement, and the open gate adds they can
+// go again whenever they like.
+const STAIR_RULE_REPLY = 'The stairs to the north wall are not for children. Halden says so, and Halden is very serious.';
+const STAIR_GONE_REPLY = 'The stairs to the north wall are for people who have been up them once. You have. Halden knows, and he says nothing — that is his way of smiling.';
+const STAIR_GONE_GATE_REPLY = 'You already went up once and the sky turned and the gate stands open behind you. The stairs are yours to walk whenever you like, and Halden says nothing at all.';
+
+/**
+ * Pip's "why not go up and look" answer: the north-wall stairs as Pip sees
+ * them. Exported so the done node in dialogue.js can offer the same state
+ * read instead of a fixed line that denies the climb the node itself
+ * celebrated. Mirrors aroundHereReply's two-fact read.
+ */
+export function whyNotGoUpReply(state) {
+  const seen = questIsDone(state, 'cheer');
+  const open = questIsDone(state, 'key');
+  if (seen && open) return STAIR_GONE_GATE_REPLY;
+  if (seen) return STAIR_GONE_REPLY;
+  return STAIR_RULE_REPLY;
+}
+
 // The trader answer reads both halves of Oswin's ledger: the debt the player owes
 // him and the favour he owes the player. They can be true together, so the four
 // combinations are spelled out.
@@ -125,6 +159,21 @@ const TRADER_NEITHER_REPLY = 'He pays in coppers, and in news. The news is usual
 // different conversation from having given it away or lost it.
 const RIBBON_HELD_REPLY = 'You have it on you now. I can see the green. That means you kept your word about the lanterns, and I was right to give it.';
 const RIBBON_SPENT_REPLY = 'I gave it away once and I would give it again. A ribbon is no use sitting in a drawer — did you keep it, or did you lose it?';
+
+// What Pip actually does around the plaza: runs messages between the fountain
+// and the stall, hangs near the lanterns, watches the gate. This topic exists
+// because dialogue.js had a dead "What do you do around here?" hook that read no
+// state at all -- a fixed line claiming Pip "notices things nobody asks about",
+// which the round-189 survey flagged as unused. A fixed answer would also be a
+// lie the moment it described a gate that is locked or lanterns nobody has
+// watched, so the reply reads the two live facts Pip keeps score of: whether the
+// player watched the lanterns with Pip (the cheer quest) and whether the gate
+// stands open (the key quest). All four combinations get their own line, the
+// same way wallReply reads cheer and laneEverLit together.
+const AROUND_HERE_SEEN_OPEN_REPLY = 'I run messages between the fountain and the stall, and I watch the gate, which stands open because of you. And I watch the lanterns with you — you went up and saw them, so they are real and nobody can say I made them up.';
+const AROUND_HERE_SEEN_LOCKED_REPLY = 'I run messages between the fountain and the stall, and I watch the lanterns from the stair. You went up and saw them, which means they are real; the gate is still locked, but Halden is very serious about that and I am very good at watching.';
+const AROUND_HERE_UNSEEN_OPEN_REPLY = 'I run messages between the fountain and the stall, and I watch the gate, which stands open now — you can walk straight out, and so can I, though I try not to make a game of it. The lanterns still wait for somebody to watch them properly.';
+const AROUND_HERE_UNSEEN_LOCKED_REPLY = 'I run messages between the fountain and the stall, and nobody tells me the important ones, but I hear them anyway. I also watch the gate and the lanterns, which is most of my day.';
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
@@ -155,7 +204,12 @@ function hasTalked(state) {
 
 /** Whether a quest is done, treating any malformed table as not-done. */
 function questIsDone(state, questId) {
-  return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  try {
+    return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  } catch {
+    // A hostile quests table reads as no quest at all.
+  }
+  return false;
 }
 
 /**
@@ -232,6 +286,25 @@ function ribbonReply(state) {
 }
 
 /**
+ * The "what do you do around here" answer, reading two live facts in combination:
+ * whether the player watched the lanterns with Pip (the cheer quest) and whether
+ * the gate stands open (the key quest). Mirrors wallReply, which reads
+ * `cheer`+`laneEverLit` the same way, and it is honest by construction: a
+ * watched lantern is never claimed for a player who has not gone up, and an open
+ * gate is never claimed while Halden still lacks his key. Malformed state reads
+ * as seen:false/locked:false and lands on the plain default line, never a throw
+ * and never a NaN or null in the string.
+ */
+export function aroundHereReply(state) {
+  const seen = questIsDone(state, 'cheer');
+  const open = questIsDone(state, 'key');
+  if (seen && open) return AROUND_HERE_SEEN_OPEN_REPLY;
+  if (seen) return AROUND_HERE_SEEN_LOCKED_REPLY;
+  if (open) return AROUND_HERE_UNSEEN_OPEN_REPLY;
+  return AROUND_HERE_UNSEEN_LOCKED_REPLY;
+}
+
+/**
  * Builds Pip's idle node for the current world. Returns `{ node, changed }`:
  * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
  * carry a `topic` for `remember`, and `changed` says whether this is a real
@@ -239,7 +312,7 @@ function ribbonReply(state) {
  *
  * The module never calls `remember`; it only labels what should be remembered.
  */
-export function pipIdle(state, rng) {
+export function pipIdle(state, rng, phase) {
   const usable = isObject(state);
 
   // The live opening is the primary hint of what Pip notices now. The topic
@@ -278,6 +351,15 @@ export function pipIdle(state, rng) {
     opening = RECALL[recalled];
   }
 
+  // The dusk light is the plaza's one nightly event. When the phase says the
+  // lanterns are lit and no live fact and no recall has won the opening, Pip
+  // remarks on the light instead of the generic line. It is not a memory
+  // topic: the recall can repeat it honestly, and it sets no liveTopic.
+  const liveFired = liveTopic !== null || hasTalked(state);
+  if (usable && !liveFired && !recalled && lanternsAlight(phase)) {
+    opening = lanternOpening(state, phase, rng);
+  }
+
   return {
     changed: usable,
     node: {
@@ -287,7 +369,8 @@ export function pipIdle(state, rng) {
         choice('Do you still have my ribbon?', 'ribbon', ribbonReply(state)),
         choice('What do you see from the wall?', 'wall', wallReply(state)),
         choice('What is beyond the gate?', 'gate', gateReply(state)),
-        choice('Does Oswin ever pay you for messages?', 'trader', traderReply(state))
+        choice('Does Oswin ever pay you for messages?', 'trader', traderReply(state)),
+        choice('What do you do around here?', 'aroundHere', aroundHereReply(state))
       ]
     }
   };
