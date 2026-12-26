@@ -1,7 +1,22 @@
 ## Current task
 
-**Round 221: released — phase pull_request, PR #84.**
-Sources 716c560, dist af15509, head d9b5fb3 (clean). Two parts: (A)
+**Round 222: committed, suites green, release filing.**
+Head 0582438 (clean). The thumb button names the work: `src/touch.js`
+`interactLabel` gains `jobboard`→Read and `wicks`→Trim, so the phone button and
+the desktop hint strip cannot disagree; `src/helptext.js` TOUCH_LINES[2] example
+list names them too (Talk, Pick up, Rest, Read, Trim); release-manifest.json
+regenerated for the wording. Evidence: focused suites 138/138 pass; round-222
+browser check 5/5 PASS in real headless Chrome (work board Read, wick lamp Trim,
+in-page module agrees with DOM, screenshot 686488 B by size only, no page
+errors). Full unit suite green. Release body
+/worker/state/outbox/round222-release.md, review summary
+notes/round222-review-summary.txt. Pool note: the Part-A agent died on a 503
+after launch; Part A was done directly, Part B's agent completed fine.
+
+## Round 221 (released, phase deploying, PR #84)
+
+Round 221 released as e435f569-8ed1-4663-b651-f5d1832aca35. Head d9b5fb3
+(clean). Two parts: (A)
 `src/ambient.js` gains a `wicks_trimmed` exchange chosen at dusk/night when
 `flags.wicksTrimmed === true` and `laneLanternsLit` is clear (never shadows a
 lit lane; day ignores the trim), tests in `tests/ambient.test.mjs` incl. the
@@ -134,20 +149,24 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 222: start the next playable chunk. Candidates: help/touch wording
-   for the look action (`src/helptext.js`, `src/touch.js` already return
-   'Look' for the fountain); a journal line for the trimmed lamp night; the
-   fountain's sticky `look` cue is covered. Split into two-to-four independent
-   parts and launch the Agent calls in one message; the free pool rejected
-   agents with 503/429 last round, so if they fail do the parts directly.
-2. Poll the open pull_request records — round-221 e435f569 (PR #84),
-   round-220 cc5ac611 (PR #84), round-219 ee84420b (PR #84), round-218
-   53d4c07f (PR #84), round-216 17e97761, round-212 9f55f3ad, round-215
-   1d9409c6, round-211 0ba6a1fe, rounds 208-210
-   fa3d386e/c416262a/3feece57 (PR #83) until the host merges and deploys. Do
-   not re-advance the moot records (0435c38f, 408c88c6, 71d1c840). After a
-   merge run `node scripts/check-pages.mjs` and report deployed only on
-   matches:true for the exact served build.
+1. Round 223: start the next playable chunk. Candidates: a journal line for
+   the trimmed lamp night (must respect that wicksTrimmed is per-night and
+   cleared at dawn — the line belongs behind a phase guard or a doneText
+   variant); the lane_dark dusk line in src/ambient.js could gain a
+   trimmed-plaza night variant but must not claim the lane; statechanges
+   flagChanges (round 187) deliberately excludes wicksTrimmed — adding it is
+   optional and should be justified in the design note. Split into
+   two-to-four independent parts and launch the Agent calls in one message;
+   the free pool rejected agents with 503/429 last two rounds, so if they
+   fail do the parts directly.
+2. Poll the open pull_request records — round-222 (new this round), round-221
+   e435f569 (PR #84, deploying), round-220 cc5ac611 (PR #84), round-219
+   ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216 17e97761,
+   round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe, rounds
+   208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges and
+   deploys. Do not re-advance the moot records (0435c38f, 408c88c6, 71d1c840).
+   After a merge run `node scripts/check-pages.mjs` and report deployed only
+   on matches:true for the exact served build.
 3. When round 222 is verified: queue the three verifications on a clean
    committed head, do not commit until receipts land (the checkpoint commit
    moves the head and fails them with inputs_changed).
