@@ -1,15 +1,18 @@
 ## Current task
 
-**Rounds 217+218 released to PR #84; round 219 is the next game round.**
-Release 53d4c07f-7ae0-4454-bdad-51b08d77d6a8 (combined rounds 217+218) is at
-phase `pull_request`, PR #84, head abccfb3 (tree 3072b41e). Verified on that
-exact head: tests 34ef0abe exit 0, browser 039a9a1e exit 0 (after flaky
-61d0710b exit 1), mobile 8a737842 exit 0, all unchanged true. Reviewed and
-approved 10:54Z (summary /worker/state/outbox/round217-218-review-summary.txt).
-Truthfulness audit closed: every lane lit/dark claim in src/ is gated on
-laneLanternsLit or laneEverLit (incl. pipidle.js wallReply laneEverLit); the
-phase-alone claims are the plaza lamps, which do light by phase.
-No release ids are pending verification.
+**Round 219: the fountain answers and the compass names the chore hotspots.**
+Implemented (uncommitted, tree dirty on purpose): `src/fountain.js` (pure:
+FOUNTAIN_LOOK, fountainHint, fountainLook — day/dusk/night, trimmed-wick wording
+from wickGlow, never mentions the lane) + `tests/fountain.test.mjs` (8 pass);
+`main.js` interactables() gains kind `fountain` (toast + announce same line) and
+compassTargets() gains `lamppost` always and `wicks` only while wicksActive;
+touch.js `interactLabel('fountain')` -> 'Look'; manifest updated with
+src/fountain.js; `scripts/test-round219.mjs` 10/10 PASS (real browser). Design:
+notes/round219-design.md. Both subagents died on pool 429/503, did it myself.
+Next: full unit suite (running, log at $HOME/unit219.log), then commit sources,
+build dist, commit dist, checkpoint, then file the round-219 release.
+Earlier: rounds 217+218 release 53d4c07f is at phase `pull_request`, PR #84,
+head abccfb3. Truthfulness audit closed. No release ids pending verification.
 
 ## Round 216 (committed, suites green, release filing)
 

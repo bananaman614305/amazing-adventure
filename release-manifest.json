@@ -34,6 +34,7 @@
     "src/lanternpool.js",
     "src/crowd-murmur.js",
     "src/fountain-water.js",
+    "src/fountain.js",
     "src/occlusion.js",
     "src/npcs.js",
     "src/skin.js",
