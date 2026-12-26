@@ -159,7 +159,7 @@ export function buildEpilogue(state, phase = null) {
   const closers = factionClosers(state);
   return {
     title: 'The plaza at closing',
-    opening: `Seven errands, and none of them were only errands. ${lanternClause(phase)}, the gate is open, and the lane’s books are as straight as they have been in a month.`,
+    opening: `Seven errands, and none of them were only errands. ${lanternClause(state, phase)}, the gate is open, and the lane’s books are as straight as they have been in a month.`,
     branches,
     // A save finished before branches were recorded (or a hand-edited one) has no
     // outcomes. Saying nothing about what the player chose would be a quiet lie,
@@ -168,6 +168,6 @@ export function buildEpilogue(state, phase = null) {
     sidework: sideWorkLines(state),
     closers,
     standing,
-    closing: `The plaza does not need you any more. It is a strange thing to be given. You could stay, and the market would keep, and someone would find you a crate to sit on. Or you could walk out through the north gate ${exitLightClause(phase)}.`
+    closing: `The plaza does not need you any more. It is a strange thing to be given. You could stay, and the market would keep, and someone would find you a crate to sit on. Or you could walk out through the north gate ${exitLightClause(state, phase)}.`
   };
 }

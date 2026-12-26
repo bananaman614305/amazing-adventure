@@ -234,7 +234,7 @@ export function wrenIdle(state, rng, phase) {
   // light instead of the generic line. It is not a memory topic: the recall can
   // repeat it honestly, and it sets no liveTopic.
   if (usable && !liveTopic && !recalled && lanternsAlight(phase)) {
-    opening = lanternOpening(rng);
+    opening = lanternOpening(state, phase, rng);
   }
 
   const laneReply = flagOn(state, 'laneEverLit') ? LANE_LIT_REPLY : LANE_DARK_REPLY;

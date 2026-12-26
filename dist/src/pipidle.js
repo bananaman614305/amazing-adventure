@@ -357,7 +357,7 @@ export function pipIdle(state, rng, phase) {
   // topic: the recall can repeat it honestly, and it sets no liveTopic.
   const liveFired = liveTopic !== null || hasTalked(state);
   if (usable && !liveFired && !recalled && lanternsAlight(phase)) {
-    opening = lanternOpening(rng);
+    opening = lanternOpening(state, phase, rng);
   }
 
   return {
