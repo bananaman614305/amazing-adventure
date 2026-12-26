@@ -44,7 +44,8 @@ export const NPC_FACTION = {
   oswin: 'trade',
   pip: 'trade',
   halden: 'watch',
-  wren: 'trade'
+  wren: 'trade',
+  cob: 'trade'
 };
 
 export const REPUTATION_MIN = -100;

@@ -6,6 +6,7 @@
 // Halden's key unlocks the lane and the door is open on every later load.
 
 import { questStatus, getFlag, setFlag, addCoins, applyStanding, walkNightLight } from './state.js';
+import { wickWindowOpen } from './wickwindow.js';
 
 export const PLAZA = { id: 'plaza', name: 'The Plaza', minX: -17, maxX: 17, minZ: -17.5, maxZ: 17 };
 export const LANE = { id: 'lane', name: 'The Market Lane', minX: 6, maxX: 14, minZ: -26, maxZ: -17.5 };
@@ -412,7 +413,9 @@ export function wicksActive(state) {
 export function wicksHint(state, phase) {
   const trimmed = getFlag(state, 'wicksTrimmed');
   if (trimmed) return 'the plaza lanterns';
-  return (phase === 'dusk' || phase === 'night') ? 'trim the plaza lanterns' : 'the plaza lanterns';
+  // The window is the module's to decide, not this function's: the hint must
+  // offer the trim exactly when trimWicks would accept it.
+  return wickWindowOpen(phase) ? 'trim the plaza lanterns' : 'the plaza lanterns';
 }
 
 /**
@@ -473,10 +476,16 @@ export const NOTICE_BOARD = { x: 13.3, z: -23.2, range: 1.9, height: 1.9 };
 /**
  * A short read for the notice board. Its text reflects faction standing, so the
  * new area is not just scenery: it reports on the systems built last round.
+ *
+ * The cold-standing line keeps the dusk rule but drops the claim the Watch
+ * enforces it: the gate opens when Halden's key is returned, not at any hour,
+ * so a notice quoting a rule the world does not apply would read as a lie.
+ * The pencil note ("Ask first.") already framed the rule as negotiable, so the
+ * honest line simply stops pretending it is enforced.
  */
 export function noticeText(state, standing) {
   if (standing === 'hostile') return 'A watch notice: “Certain visitors are to be escorted.” Your name is underlined twice.';
-  if (standing === 'cold') return 'A watch notice: “The gate closes at dusk.” Someone has added, in pencil, “Ask first.”';
+  if (standing === 'cold') return 'A watch notice: “The gate closes at dusk — Halden says.” Someone has added, in pencil, “Ask first.”';
   if (standing === 'trusted') return 'A watch notice: “The gate stays open for friends of the Watch.” Someone has written your name in the margin.';
   if (questStatus(state, 'toll') === 'waived') return 'A trader’s notice: “Toll waived by the Watch. Thank you.” It is unsigned, and looks freshly pinned.';
   if (questStatus(state, 'toll') === 'collected') return 'A watch notice: “Market toll collected in full.” Someone has drawn a small, unflattering face beside it.';

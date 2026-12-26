@@ -21,6 +21,10 @@ export const REQUIRED_FILES = [
   // The four plaza lamp posts and what a trimmed wick does to their glow, pure
   // so world.js builds the posts and main.js derives the night from one list.
   'src/lamps.js',
+  // The wick round's time window: the open phases, the predicate and the one
+  // shared phrase the dialogue, journal, objective, terrace and epilogue quote,
+  // so the guard and the prose cannot drift apart again.
+  'src/wickwindow.js',
   'src/terrain.js',
   'src/terrace.js',
   // Sable's four-reading terrace errand: the dawn rule, the per-reading flags
@@ -29,6 +33,16 @@ export const REQUIRED_FILES = [
   // The journal's counter for that errand: the same four readings as a written
   // sentence, appended to the open map entry so the player need not ask Sable.
   'src/mapjournal.js',
+  // The trimmed-lamp night's journal sentence: kept behind the wick window's
+  // own owner so the per-night flag cannot claim a lit night by day.
+  'src/wicksnight.js',
+  // The ledger deduction's letters: each clue records under its own flag, the
+  // first letter opens the deduction, and the whole-set line is shared by the
+  // toast and Wren's reaction.
+  'src/ledgerclues.js',
+  // Pip's note errand: the lantern favour's follow-up, paying at the act and
+  // closing at the report, pure so the dialogue only wires the choices.
+  'src/pipnote.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the
@@ -42,6 +56,9 @@ export const REQUIRED_FILES = [
   'src/lanternpool.js',
   'src/crowd-murmur.js',
   'src/fountain-water.js',
+  // The plaza fountain's answer: the hint and the phase-aware, truthful line
+  // it speaks, so the plaza's centre is no longer mute to the use key.
+  'src/fountain.js',
   'src/occlusion.js',
   'src/npcs.js',
   'src/skin.js',
@@ -52,11 +69,40 @@ export const REQUIRED_FILES = [
   'src/paper.js',
   'src/idle.js',
   'src/dialogue.js',
+  // Wren's idle small talk as pure data, so her lines key off live world state
+  // and stay testable without a browser; dialogue.js owns when it is offered.
+  'src/wrenidle.js',
+  // Cob the Lane Porter's idle small talk, mirroring the Wren block (round 206).
+  'src/cobidle.js',
+  // Pip's idle small talk, mirroring the Wren block (round 189).
+  'src/pipidle.js',
+  // Halden's idle small talk, mirroring the Wren/Pip block (round 200).
+  'src/haldenidle.js',
+  // Mara's idle small talk, the plaza's own keeper (round 201).
+  'src/maraidle.js',
+  // Oswin's idle small talk, the trader every errand runs through (round 202).
+  'src/oswinidle.js',
+  // Sable's idle small talk, the last cast member to get one, and the one whose
+  // four-stage terrace errand makes a guessed line likeliest to lie (round 203).
+  'src/sableidle.js',
+  // The dusk light's phase predicate and its one shared lantern-opening bank,
+  // so all seven idle blocks remark on the plaza's one nightly event (round 211).
+  'src/duskidle.js',
   'src/state.js',
   'src/refusal.js',
   'src/repair.js',
   'src/workboard.js',
+  // The sentences priced-choice actions quote, derived from the same clamps the
+  // actions apply so a label can never promise what the action cannot pay.
+  'src/choicelabel.js',
+  // The single classifier that turns every choice result into the cue it
+  // deserves, so the refusal sound can never drift from the dialogue texts.
+  'src/choicerefusal.js',
+  'src/endingtime.js',
   'src/statechanges.js',
+  // The favours the pack holds and the sentences for granting or spending one,
+  // pure so the panel and the live region cannot drift.
+  'src/perks.js',
   'src/choreannounce.js',
   'src/phaseannounce.js',
   'src/interactannounce.js',
@@ -78,9 +124,15 @@ export const REQUIRED_FILES = [
   'src/audio.js',
   'src/epilogue.js',
   'src/announce.js',
+  // Round 217: the pure time sentence the describe key speaks.
+  'src/timeannounce.js',
   'src/compass.js',
   'src/pathfind.js',
   'src/guidedsteer.js',
+  // The guard for the per-frame world update: a frame a conversation or the
+  // pause sheet owns renders but does not advance the clock, sky, NPCs or
+  // adaptive controllers (round 199).
+  'src/loopfreeze.js',
   'src/factions.js',
   'src/ambient.js',
   'src/daynight.js',
@@ -142,6 +194,8 @@ export const REQUIRED_FILES = [
   'src/lanedress.js',
   'src/noticeface.js',
   'src/onboard.js',
+  'src/objective.js',
+  'src/controlwording.js',
   'src/glb.js',
   'src/glass.js',
   'src/glasshalo.js',

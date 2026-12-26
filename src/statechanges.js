@@ -148,3 +148,42 @@ export function stateChanges(before, after) {
 
   return changes;
 }
+
+/**
+ * World flags that speak the moment they flip true, and the single sentence each
+ * one speaks. These three flags gate content (Wren's ledger, Oswin's night work,
+ * Sable's fourth-map errand) and previously flipped with no player-facing line;
+ * the text lives here so the toast, the journal and the live region can never
+ * disagree about what the flag means.
+ */
+const ANNOUNCED_FLAGS = Object.freeze([
+  { id: 'dues_paid', text: `Oswin's dues are on Wren's book now; her ledger opens to you.` },
+  { id: 'laneEverLit', text: `The lane has seen you light it; Oswin will have work for you now.` },
+  { id: 'seen_terrace', text: `Sable's map errand is open — you have seen the plaza from the terrace.` }
+]);
+
+/** Flag snapshots are plain objects; arrays and primitives are malformed input. */
+function isFlagSnapshot(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Named flags that went false (or absent) to true between two flags snapshots.
+ *
+ * A gain is reported only for a false→true crossing: a flag that was already
+ * true announces nothing, so a reload or a second lighting of the lane stays
+ * quiet. Each read is guarded because a saved or hand-built snapshot can carry
+ * a throwing getter, and an unreadable flag is simply unknown on that side.
+ */
+export function flagChanges(before, after) {
+  if (!isFlagSnapshot(before) || !isFlagSnapshot(after)) return [];
+  const changes = [];
+  for (const { id, text } of ANNOUNCED_FLAGS) {
+    let from = false;
+    let to = false;
+    try { from = before[id] === true; } catch { /* unreadable: the flag was not true before */ }
+    try { to = after[id] === true; } catch { /* unreadable: the flag is not true now */ }
+    if (!from && to) changes.push({ kind: 'gain', text });
+  }
+  return changes;
+}
