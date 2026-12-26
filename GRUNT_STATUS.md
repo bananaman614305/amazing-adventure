@@ -1,28 +1,28 @@
 ## Current task
 
-**Round 220: released — phase pull_request, PR #84.**
-Sources 0d95633, dist c056a38, checkpoint head c12d610 (clean). Two parts:
-(A) a `look` cue in the CUES table (`src/audio.js`) now played by the fountain
-interactable in `src/main.js` — round 219's look was the only silent
-interactable — and 'look' added to the cue names in `scripts/test-round2.mjs`;
-(B) `src/maraidle.js` gains guarded `wicksTrimmed(state)` +
-`fountainReply(state)` so Mara's 'The fountain' reply reads
-`flags.wicksTrimmed` and says the four lamps float in the basin all night only
-after the trim, never mentioning the lane. Both subagents died on pool 503,
-so both parts were done directly. Evidence: maraidle+audio 106 pass, focused
-fountain/touch/preview/manifest pass after the dist rebuild,
-scripts/test-round220.mjs 7/7 PASS in real headless Chrome (cue log, fountain
-interact, Mara fixed then trimmed reply via real dialogue, screenshot 671726 B
-by size only, no page errors); no new src/ file so no manifest change.
-Verifications on the clean head c12d610, all exit 0 unchanged: tests dc776ce2,
-browser 01267068, mobile c3e501a1. Release
-cc5ac611-876c-4df8-86a0-a165e63281fb: prepared with all three ids, approved
-with /worker/state/outbox/round220-review-summary.txt, advanced to phase
-`pull_request`, PR #84. Body: /worker/state/outbox/round220-release.md.
-The full local unit run was stopped at the background time limit with zero
-failures and all dots; the host `tests` verification is the authoritative full
-run. check-pages still reports matches:false (deployment stale until the host
-merges).
+**Round 221: sources + dist committed at af15509; three verifications queued, awaiting receipts (do not commit until they land).**
+Two parts: (A) `src/ambient.js` gains a `wicks_trimmed` exchange chosen at
+dusk/night when `flags.wicksTrimmed === true` and `laneLanternsLit` is clear
+(never shadows a lit lane; day ignores the trim), tests in
+`tests/ambient.test.mjs` incl. the real `trimWicks` reachability walk;
+(B) `src/timeannounce.js` `timeSentence` gains guarded `plazaTrimmed`
+('It is <clock> and the trimmed plaza lamps are burning steady.', combined
+sentence when laneLit too) and `src/announce.js` `describeState` reads
+`flags.wicksTrimmed === true` under try/catch; tests in
+`tests/timeannounce.test.mjs` + `tests/announce.test.mjs`. Source commit
+716c560, dist af15509. Evidence: focused suites 78 pass; preview+manifest pass;
+`scripts/test-round221.mjs` 8/8 PASS in real headless Chrome (describe before/after
+real performWicksTrim, in-page ambient key, day ignores, screenshot 706652 B by
+size only, no page errors). No new src/ file, manifest unchanged.
+Verifications queued on clean head af15509: tests 3b60aa03-024e-4bfb-a003-e86be463d186,
+browser ed1f3ade-80f1-4e86-b218-ed7ec408d350, mobile 1b8646ab-fc88-487f-bf68-5e137ef19f56.
+Next: poll them; when all completed exit 0, `grunt-release prepare --head af15509
+--branch grunt/round211 --title ... --body-file /worker/state/outbox/round221-release.md
+--verification-id ID...`, review approve, advance, checkpoint. Check-pages still
+matches:false until the host merges PR #84.
+Both round-221 subagents died on pool errors (503, 429); the ambient agent's
+edit was complete and tested before dying (reviewed and kept); the describe part
+was done directly.
 
 ## Round 216 (committed, suites green, release filing)
 
@@ -133,17 +133,18 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 221: start the next playable chunk. Candidates from the survey:
-   the fountain is a compass target and describe line already; look at the
-   touch/help wording of the new actions and the ambient exchange topics
-   (a fountain/trim overheard line is still absent from src/ambient.js's
-   scriptKeyFor). Split into two-to-four independent parts and launch the
-   Agent calls in one message; the free pool rejected agents with 503 for the
-   last two rounds, so if they fail again do the parts directly.
+1. Round 221: collect verify-status/verify-result for tests 3b60aa03, browser
+   ed1f3ade, mobile 1b8646ab (queued on clean head af15509), then prepare the
+   release with /worker/state/outbox/round221-release.md, record an approve
+   review summary, advance, and checkpoint. Do not commit until the receipts are
+   collected (jobs pin expectedHead and fail closed on a moved tree).
 2. Poll the open pull_request records — round-220 cc5ac611 (PR #84),
    round-219 ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216
    17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe,
-   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges
-   and deploys. Do not re-advance the moot records (0435c38f, 408c88c6,
-   71d1c840). After a merge run `node scripts/check-pages.mjs` and report
-   deployed only on matches:true for the exact served build.
+   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83), round-221 (after prepare)
+   until the host merges and deploys. Do not re-advance the moot records
+   (0435c38f, 408c88c6, 71d1c840). After a merge run `node scripts/check-pages.mjs`
+   and report deployed only on matches:true for the exact served build.
+3. Round 222 candidates after round 221: the touched/help wording for the look
+   action; a founder's-ledger/journal line for the trimmed lamp night; the
+   fountain water look already names the reflection (round 219).
