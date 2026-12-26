@@ -75,7 +75,13 @@ export function wantsTouchControls({ maxTouchPoints = 0, coarsePointer = false, 
   return maxTouchPoints > 0 && coarsePointer;
 }
 
-/** Short label for the interact button, so it never says "E" on a phone. */
+/** Short label for the interact button, so it never says "E" on a phone.
+ *
+ * The verbs are the ones the interactables' own labels use in src/main.js
+ * ("read the work board", the wick round's trim hint), so the button and the
+ * hint strip cannot disagree. A kind added to `interactables()` needs its verb
+ * added here in the same round, or the button falls back to Use for it.
+ */
 export function interactLabel(kind) {
   switch (kind) {
     case 'npc': return 'Talk';
@@ -84,8 +90,10 @@ export function interactLabel(kind) {
     case 'bench': return 'Rest';
     case 'gate': return 'Gate';
     case 'notice': return 'Read';
+    case 'jobboard': return 'Read';
     case 'lanterns': return 'Light';
     case 'lend': return 'Help';
+    case 'wicks': return 'Trim';
     case 'fountain': return 'Look';
     default: return 'Use';
   }

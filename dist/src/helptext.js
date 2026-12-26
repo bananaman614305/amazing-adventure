@@ -52,11 +52,15 @@ const DESKTOP_LINES = [
   'At a bench, E rests to the start of the next phase'
 ];
 
-/** Touch line 1: the left thumb stick. */
+/**
+ * The example list names the verbs `interactLabel` in src/touch.js can put on
+ * the action button; the order follows the interactable kind table, not how
+ * often each verb comes up.
+ */
 const TOUCH_LINES = [
   'Left thumb to walk',
   'Drag the right side to look',
-  'The button at the bottom right names the action: Talk, Pick up, Rest',
+  'The button at the bottom right names the action: Talk, Pick up, Rest, Read, Trim',
   'Journal and Pause sit under it · Where am I, Nearby and Take me below them · ♪ at the top right mutes sound'
 ];
 
