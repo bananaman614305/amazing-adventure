@@ -1,24 +1,30 @@
 ## Current task
 
-**Round 219: implemented, verified, reviewed and filed; the release is advancing.**
-Sources 97f5f06, dist b950625, checkpoint head 891487b (clean). `src/fountain.js`
-(pure: FOUNTAIN_LOOK, fountainHint, fountainLook — day/dusk/night, trimmed-wick
-wording from wickGlow, never mentions the lane), kind `fountain` interactable
-(toast + announce one line), compassTargets() gains `lamppost` always and
-`wicks` only while wicksActive, touch label 'Look', manifest regenerated.
-Evidence: tests/fountain.test.mjs 8/8, touch test, preview/manifest 43/43,
-scripts/test-round219.mjs 10/10 PASS in real headless Chrome, no page errors.
-Host receipts on head 891487b, all exit 0 and unchanged: tests 087a7a4a,
-browser 85ecaabf, mobile 6e88a8e6 (a first queue on b950625 failed closed with
-inputs_changed because the checkpoint commit moved the head; re-queued clean).
-Release ee84420b-5c30-4605-8e01-305f468c6786: prepared with all three ids,
-approved with /worker/state/outbox/round219-review-summary.txt, advanced to
-phase `pull_request`, PR #84 (shared with the earlier rounds-217+218 record,
-which the host will supersede). Body: /worker/state/outbox/round219-release.md.
-Checkpoint commit 6cd372d (tree clean; the receipts pinned head 891487b, which
-is the released content — the checkpoint only touches this file).
-Earlier: rounds 217+218 release 53d4c07f is also at phase `pull_request`, PR #84,
-head abccfb3. Truthfulness audit closed.
+## Current task
+
+**Round 220: implemented, browser-checked and committed; verifications queued.**
+Sources 0d95633, dist c056a38 (clean). Two parts: (A) a `look` cue in the
+CUES table (`src/audio.js`: degree -5, length 0.20, gain 0.08, partials
+[[1,1],[2,0.3],[3,0.12]]) now played by the fountain interactable in
+`src/main.js` (round 219's look was the only silent interactable), and 'look'
+added to the cue names in `scripts/test-round2.mjs`; (B) `src/maraidle.js`
+gains `wicksTrimmed(state)` + `fountainReply(state)` so Mara's 'The fountain'
+reply reads `flags.wicksTrimmed` through the same guarded read as the lamps'
+glow: the fixed line until trimmed, the reflection line ("Since you trimmed
+the wicks, the four lamps float in its water all night, burning steady.")
+after, never mentioning the lane. Both subagents died on pool 503 again, so
+both parts were done directly. Evidence: tests/maraidle.test.mjs +
+audio + fountain + touch + preview + manifest pass; focused preview/manifest
+re-run pass on the rebuilt dist; the full unit suite run was stopped at the
+background time limit by the supervisor (it was all dots, 0 failures, and the
+host `tests` verification is the authoritative full run);
+scripts/test-round220.mjs 7/7 PASS in real headless Chrome (look cue in the
+cue log, fountain interaction requests it, Mara's fixed then trimmed reply
+through the real dialogue, screenshot 671726 bytes saved by size, no page
+errors). No new src/ file, so no manifest change. Design:
+notes/round220-design.md. Release ee84420b is still at phase `pull_request`,
+PR #84; check-pages reports matches:false (deployment stale).
+
 
 ## Round 216 (committed, suites green, release filing)
 
@@ -129,15 +135,18 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 220: pick the next playable chunk from the notes/ survey — candidates
-   seen while scoping 219: the fountain's line could become a real landmark
-   beat in an NPC's dialogue; the compass could learn the NPC-facing phrase
-   for the job/work board distinction; or a new sound cue for the fountain.
-   Keep the releases moving: the host merges PR #84 on its own once gates
-   clear; run `node scripts/check-pages.mjs` after a merge and report
-   deployed only on matches:true for the exact served build.
-2. Poll the open pull_request records — round-218 53d4c07f (PR #84),
-   round-216 17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211
-   0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until
-   the host merges and deploys. Do not re-advance the moot records
-   (0435c38f, 408c88c6, 71d1c840).
+1. Round 220: queue `grunt-release verify release tests`, `browser` and
+   `mobile` on the clean head (after this checkpoint commit) and do NOT commit
+   until all three receipts land; then `grunt-release prepare --head SHA
+   --branch grunt/round211` with the three verification ids, review approve,
+   advance, and record the ids here.
+2. Poll the open pull_request records — round-219 ee84420b (PR #84),
+   round-218 53d4c07f (PR #84), round-216 17e97761, round-212 9f55f3ad,
+   round-215 1d9409c6, round-211 0ba6a1fe, rounds 208-210
+   fa3d386e/c416262a/3feece57 (PR #83) until the host merges and deploys.
+   Do not re-advance the moot records (0435c38f, 408c88c6, 71d1c840).
+   After a merge run `node scripts/check-pages.mjs` and report deployed only on
+   matches:true for the exact served build.
+3. Round 221: pick the next playable chunk from the notes/ survey; keep trying
+   the two-to-four parallel subagent split in one message (the free pool
+   rejected both agents with 503 for two rounds running).
