@@ -24,12 +24,15 @@ waitForBoot) under host load ~20-24 while Chrome's temp profile was
 empty; not a game failure and not yet evidence of a pass. Retry after
 the release queue; the host's own `verify release mobile` receipt is
 the authoritative mobile run.
-Next: commit this checkpoint, queue grunt-release verify release
-tests/browser/mobile on the clean committed head (one combined release
-covering rounds 217 and 218 — the round-217 receipts
-3d6c6d33/e270f543/baae5c4b are stale inputs_changed and the outbox
-body/summary still name 6c26f86, so rewrite them against the new head),
-poll, prepare, review, advance.
+Release filing queued 2026-12-26 on clean HEAD d92fd8b (combined rounds
+217+218, body /worker/state/outbox/round217-218-release.md, review
+summary /worker/state/outbox/round217-218-review-summary.txt; the
+round-217 receipts 3d6c6d33/e270f543/baae5c4b are stale inputs_changed):
+tests e60f2ed5-d9c3-49f6-a9da-534561917797, browser
+e72858d9-9c11-4caa-8bb8-7fd9790c3c87, mobile
+9db0f5a1-2930-490b-8ef7-cff744bae73a — all queued, poll then prepare.
+Keep the tree CLEAN until the receipts land: any commit moves HEAD and
+the host invalidates them, so no status commits while the queue runs.
 Rejected: Sable/Wren refusal rule (all-or-nothing refusalNode would
 strand quest-critical NPCs); ledger clues (already wired via
 ledgerclues.js recoverViaDeduction).
