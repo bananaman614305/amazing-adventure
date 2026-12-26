@@ -254,7 +254,15 @@ function compassTargets() {
     // able to name them. The lamp post always exists (its interactable answers
     // at any hour); the wick spot is only listed while the wick round is open,
     // because before that there is no chore at that lamp to walk to.
-    { id: 'lamppost', label: 'the lane lamp post', x: LANE_LIGHTING_POST.x, z: LANE_LIGHTING_POST.z }
+    { id: 'lamppost', label: 'the lane lamp post', x: LANE_LIGHTING_POST.x, z: LANE_LIGHTING_POST.z },
+    // The north terrace is the one landmark Sable's map errand sends the player
+    // to ("Watch the plaza from the north terrace") and the one spot where the
+    // whole ring of lamps is visible, yet it has no interactable or NPC to
+    // stumble onto. Its point is the gallery's own centre, derived from the
+    // TERRACE box so it cannot drift off the slab; the parapet colliders sit on
+    // the box edges and the ramp meets the lip south of this point, so a route
+    // there climbs the ramp naturally through the pathfinder's step-height rule.
+    { id: 'terrace', label: 'the north terrace', x: (TERRACE.minX + TERRACE.maxX) / 2, z: (TERRACE.minZ + TERRACE.maxZ) / 2 }
   ];
   if (wicksActive(state)) {
     targets.push({ id: 'wicks', label: 'the plaza wick lamp', x: WICKS_SPOT.x, z: WICKS_SPOT.z });
@@ -2190,7 +2198,7 @@ touchInteract.addEventListener('click', (event) => {
 touchDescribe.addEventListener('click', (event) => {
   event.preventDefault();
   if (!started) return;
-  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds), { urgent: true });
+  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }), { urgent: true });
 });
 
 touchNearby.addEventListener('click', (event) => {
@@ -2265,7 +2273,7 @@ document.addEventListener('keydown', (event) => {
     // nearest thing to use, their money, and the hour and day phase.
     // Silent before the game starts, when there is genuinely nowhere to be.
     if (!started) return;
-    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds), { urgent: true });
+    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }), { urgent: true });
     event.preventDefault();
     return;
   }
@@ -3136,7 +3144,7 @@ window.amazingAdventure = {
   WICKS_SPOT,
   TERRACE,
   areaAt: () => areaAt(player.position.x, player.position.z),
-  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds),
+  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }),
   compassTargets,
   announceNearby,
   announceRouteTo,
