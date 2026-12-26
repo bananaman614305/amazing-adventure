@@ -96,6 +96,7 @@ import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
+import { FOUNTAIN_LOOK, fountainHint, fountainLook } from './fountain.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
 import { frameMode } from './loopfreeze.js';
@@ -246,8 +247,17 @@ function compassTargets() {
     { id: 'ledger', label: 'the ledger spot', x: LEDGER_SPOT.x, z: LEDGER_SPOT.z },
     { id: 'jobboard', label: 'the job board', x: JOB_BOARD.x, z: JOB_BOARD.z },
     { id: 'noticeboard', label: 'the notice board', x: NOTICE_BOARD.x, z: NOTICE_BOARD.z },
-    { id: 'key', label: 'the place the key was lost', x: KEY_SPOT.x, z: KEY_SPOT.z }
+    { id: 'key', label: 'the place the key was lost', x: KEY_SPOT.x, z: KEY_SPOT.z },
+    // The two phase-gated chore hotspots. Neither is a landmark a player can
+    // stumble onto by sight alone, and a blind player needs the compass to be
+    // able to name them. The lamp post always exists (its interactable answers
+    // at any hour); the wick spot is only listed while the wick round is open,
+    // because before that there is no chore at that lamp to walk to.
+    { id: 'lamppost', label: 'the lane lamp post', x: LANE_LIGHTING_POST.x, z: LANE_LIGHTING_POST.z }
   ];
+  if (wicksActive(state)) {
+    targets.push({ id: 'wicks', label: 'the plaza wick lamp', x: WICKS_SPOT.x, z: WICKS_SPOT.z });
+  }
   for (const npc of npcs) {
     targets.push({
       id: npc.id,
@@ -1396,6 +1406,24 @@ function interactables() {
       label: 'read the notice board',
       run: () => {
         const line = noticeAnnouncement(state, npcTier(state, 'halden').id);
+        toast(line);
+        announce(line);
+      }
+    });
+  }
+
+  // The plaza fountain: the centre of the map, with no interaction until round
+  // 219. It answers at any hour; the line the module returns is the toast and
+  // the announcement at once, so the two cannot drift. No draw call, light or
+  // loop is involved, so no quality-tier gating.
+  const fountainDistance = Math.hypot(FOUNTAIN_LOOK.x - player.position.x, FOUNTAIN_LOOK.z - player.position.z);
+  if (fountainDistance < FOUNTAIN_LOOK.range) {
+    list.push({
+      kind: 'fountain',
+      distance: fountainDistance,
+      label: fountainHint(state, phaseAt(clockSeconds).id),
+      run: () => {
+        const line = fountainLook(state, phaseAt(clockSeconds).id).line;
         toast(line);
         announce(line);
       }

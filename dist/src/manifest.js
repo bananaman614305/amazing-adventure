@@ -53,6 +53,9 @@ export const REQUIRED_FILES = [
   'src/lanternpool.js',
   'src/crowd-murmur.js',
   'src/fountain-water.js',
+  // The plaza fountain's answer: the hint and the phase-aware, truthful line
+  // it speaks, so the plaza's centre is no longer mute to the use key.
+  'src/fountain.js',
   'src/occlusion.js',
   'src/npcs.js',
   'src/skin.js',
