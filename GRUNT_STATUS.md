@@ -1,28 +1,59 @@
 ## Current task
 
-**Round 221: sources + dist committed at af15509; three verifications queued, awaiting receipts (do not commit until they land).**
-Two parts: (A) `src/ambient.js` gains a `wicks_trimmed` exchange chosen at
-dusk/night when `flags.wicksTrimmed === true` and `laneLanternsLit` is clear
-(never shadows a lit lane; day ignores the trim), tests in
-`tests/ambient.test.mjs` incl. the real `trimWicks` reachability walk;
-(B) `src/timeannounce.js` `timeSentence` gains guarded `plazaTrimmed`
-('It is <clock> and the trimmed plaza lamps are burning steady.', combined
-sentence when laneLit too) and `src/announce.js` `describeState` reads
-`flags.wicksTrimmed === true` under try/catch; tests in
-`tests/timeannounce.test.mjs` + `tests/announce.test.mjs`. Source commit
-716c560, dist af15509. Evidence: focused suites 78 pass; preview+manifest pass;
-`scripts/test-round221.mjs` 8/8 PASS in real headless Chrome (describe before/after
-real performWicksTrim, in-page ambient key, day ignores, screenshot 706652 B by
-size only, no page errors). No new src/ file, manifest unchanged.
-Verifications queued on clean head af15509: tests 3b60aa03-024e-4bfb-a003-e86be463d186,
-browser ed1f3ade-80f1-4e86-b218-ed7ec408d350, mobile 1b8646ab-fc88-487f-bf68-5e137ef19f56.
-Next: poll them; when all completed exit 0, `grunt-release prepare --head af15509
---branch grunt/round211 --title ... --body-file /worker/state/outbox/round221-release.md
---verification-id ID...`, review approve, advance, checkpoint. Check-pages still
-matches:false until the host merges PR #84.
+**Round 223: released, phase pull_request, PR #85.**
+Release 91d3f385-1030-4b08-8d53-55a19e98398a on head 79ab713 (clean). A new
+pure module `src/wicksnight.js` appends "The plaza lanterns are trimmed and
+burning steady tonight." to the wick round's journal entry only while
+`flags.wicksTrimmed === true` AND the phase is in the wick window
+(`wickWindowOpen`, dusk/night), so the per-night flag cleared at dawn cannot
+claim a lit night by day. Wired in main.js refreshHUD and screenannounce
+journalAnnouncement(state, phase) (phase passed through the journal payload).
+Evidence: full unit suite 2991/2991 on 79ab713; round-223 browser check 6/6
+PASS; three verifications on 79ab713 completed exit 0 unchanged (tests
+9749a0fd, browser a2f5be9e, mobile c8e06700). Release body
+/worker/state/outbox/round223-release.md, design note notes/round223-design.md.
+Round 222 (809c07f0, head a9267d5, PR #85) is still in pull_request phase.
+Next round 224 not started yet.
+
+## Round 222 (released, phase pull_request, PR #85)
+
+Release 809c07f0-9881-4372-b199-4aed60071a24 on head a9267d5 (clean; a merge of
+origin/main into the branch, tree identical to c0e00f6). The thumb button names
+the work: `src/touch.js` `interactLabel` gains `jobboard`→Read and
+`wicks`→Trim; `src/helptext.js` TOUCH_LINES[2] names them too;
+index.html's hand-copied touch overlay brought in line (helptext.sync caught
+it); release-manifest.json regenerated. Evidence: full unit suite 2984/2984 on
+c0e00f6; round-222 browser check 5/5 PASS; three verifications on a9267d5
+completed exit 0 unchanged (tests 49a864fb, browser 6745e10e, mobile 51feb9b8).
+The earlier c0e00f6 verifications (b9afacd0/4390cc1e/d67e07e3) were made
+moot by the base merge.
+
+## Round 221 (released, phase deploying, PR #84)
+
+Round 221 released as e435f569-8ed1-4663-b651-f5d1832aca35. Head d9b5fb3
+(clean). Two parts: (A)
+`src/ambient.js` gains a `wicks_trimmed` exchange chosen at dusk/night when
+`flags.wicksTrimmed === true` and `laneLanternsLit` is clear (never shadows a
+lit lane; day ignores the trim), tests in `tests/ambient.test.mjs` incl. the
+real `trimWicks` reachability walk; (B) `src/timeannounce.js` `timeSentence`
+gains guarded `plazaTrimmed` ('It is <clock> and the trimmed plaza lamps are
+burning steady.', combined sentence when laneLit too) and `src/announce.js`
+`describeState` reads `flags.wicksTrimmed === true` under try/catch; tests in
+`tests/timeannounce.test.mjs` + `tests/announce.test.mjs`. Evidence: focused
+suites 78 pass; preview+manifest pass; `scripts/test-round221.mjs` 8/8 PASS in
+real headless Chrome (describe before/after real performWicksTrim, in-page
+ambient key, day ignores, screenshot 706652 B by size only, no page errors).
+No new src/ file, manifest unchanged. First verification ids
+(3b60aa03/ed1f3ade/1b8646ab) failed `inputs_changed` because the checkpoint
+commit d9b5fb3 moved the head after queueing; re-queued on d9b5fb3 and all
+three completed exit 0 unchanged: tests 17888554, browser d52784c3, mobile
+9efd4c0c. Release e435f569-8ed1-4663-b651-f5d1832aca35: prepared, approved with
+/worker/state/outbox/round221-review-summary.txt (1638 chars), advanced to
+phase `pull_request`, PR #84. Body: /worker/state/outbox/round221-release.md.
 Both round-221 subagents died on pool errors (503, 429); the ambient agent's
-edit was complete and tested before dying (reviewed and kept); the describe part
-was done directly.
+edit was complete and tested before dying (reviewed and kept); the describe
+part was done directly. check-pages still matches:false (deployment stale until
+the host merges).
 
 ## Round 216 (committed, suites green, release filing)
 
@@ -133,18 +164,21 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 221: collect verify-status/verify-result for tests 3b60aa03, browser
-   ed1f3ade, mobile 1b8646ab (queued on clean head af15509), then prepare the
-   release with /worker/state/outbox/round221-release.md, record an approve
-   review summary, advance, and checkpoint. Do not commit until the receipts are
-   collected (jobs pin expectedHead and fail closed on a moved tree).
-2. Poll the open pull_request records — round-220 cc5ac611 (PR #84),
+1. Round 224: pick the next playable chunk from the repo (round 223 shipped the
+   journal line for the trimmed-lamp night). Split it into 2-4 independent
+   parts and launch subagents in one message; do it directly if the pool
+   refuses (503/429).
+2. Poll the open release records — round-223 91d3f385 (PR #85, pull_request),
+   round-222 809c07f0 (PR #85), round-221 e435f569 (PR #84, deploying),
+   round-220 cc5ac611 (PR #84),
    round-219 ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216
    17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe,
-   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83), round-221 (after prepare)
-   until the host merges and deploys. Do not re-advance the moot records
-   (0435c38f, 408c88c6, 71d1c840). After a merge run `node scripts/check-pages.mjs`
-   and report deployed only on matches:true for the exact served build.
-3. Round 222 candidates after round 221: the touched/help wording for the look
-   action; a founder's-ledger/journal line for the trimmed lamp night; the
-   fountain water look already names the reflection (round 219).
+   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges
+   and deploys. Do not re-advance the moot records (0435c38f, 408c88c6,
+   71d1c840). After a merge run `node scripts/check-pages.mjs` and report
+   deployed only on matches:true for the exact served build.
+3. Lesson recorded: `grunt-release prepare` refuses a head that does not
+   contain the current origin/main ("Publication requires a clean, fully
+   committed project containing the current base"); merge origin/main first
+   (no-op merge is fine) and re-queue the three verifications on the merge
+   commit.

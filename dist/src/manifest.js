@@ -33,6 +33,9 @@ export const REQUIRED_FILES = [
   // The journal's counter for that errand: the same four readings as a written
   // sentence, appended to the open map entry so the player need not ask Sable.
   'src/mapjournal.js',
+  // The trimmed-lamp night's journal sentence: kept behind the wick window's
+  // own owner so the per-night flag cannot claim a lit night by day.
+  'src/wicksnight.js',
   // The ledger deduction's letters: each clue records under its own flag, the
   // first letter opens the deduction, and the whole-set line is shared by the
   // toast and Wren's reaction.

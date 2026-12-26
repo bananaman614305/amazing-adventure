@@ -99,9 +99,23 @@ export function coinAnnouncement(before, after) {
  * Deliberately plain: it reports state, not atmosphere. When the caller passes
  * a clock it also reports the hour, the day phase and the lane lanterns, which
  * are facts about the state rather than atmosphere.
+ *
+ * `options.onTerrace` adds the one thing the area name cannot say: the north
+ * gallery sits inside the plaza's rectangle, so `areaAt` calls the terrace
+ * "plaza" and a blind player standing up there would hear only the courtyard
+ * description. Only the literal boolean true counts, read through a guard like
+ * the other reads here, so a missing or hostile options object simply leaves
+ * the sentence out and every existing describe string stays byte-identical.
  */
-export function describeState(state, areaId, interactable, clockSeconds) {
+export function describeState(state, areaId, interactable, clockSeconds, options = {}) {
   const parts = [areaAnnouncement(state, areaId)];
+  let onTerrace = false;
+  try {
+    onTerrace = Boolean(options) && options.onTerrace === true;
+  } catch (e) {
+    onTerrace = false;
+  }
+  if (onTerrace) parts.push('You are up on the north terrace, looking down over the plaza.');
   const open = questStatus(state, 'key') === 'done';
   parts.push(open ? 'The north gate is open.' : 'The north gate is locked.');
   if (interactable) parts.push(interactableAnnouncement(interactable));

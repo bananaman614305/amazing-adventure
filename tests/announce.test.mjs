@@ -282,3 +282,32 @@ test('a NaN clock appends nothing rather than a broken sentence', () => {
   assert.equal(/NaN|undefined/.test(text), false, 'no NaN or undefined leaks');
   assert.match(text, /\.$/, 'still ends cleanly');
 });
+
+test('describeState names the north terrace when the caller says the player stands on it', () => {
+  // The terrace sits inside the plaza rectangle, so areaAt alone cannot tell a
+  // blind player they are up on the gallery. The caller passes onTerrace from
+  // terrain.js; the sentence lands right after the area name and everything
+  // else stays in the same order.
+  const base = describeState(createInitialState(), 'plaza', null, 10);
+  const up = describeState(createInitialState(), 'plaza', null, 10, { onTerrace: true });
+  const sentence = 'You are up on the north terrace, looking down over the plaza.';
+  assert.ok(up.includes(sentence), up);
+  assert.equal(up.replace(`${sentence} `, ''), base, 'every other sentence is unchanged and in order');
+  assert.equal(base.includes('north terrace'), false, 'absent without the option');
+  assert.equal(describeState(createInitialState(), 'plaza', null, 10, {}).includes(sentence), false);
+  assert.equal(describeState(createInitialState(), 'plaza', null, 10, { onTerrace: false }).includes(sentence), false);
+});
+
+test('only the literal boolean true counts for onTerrace, and junk options never throw', () => {
+  const sentence = 'You are up on the north terrace, looking down over the plaza.';
+  for (const value of [1, 'true', {}, [], 'yes']) {
+    const text = describeState(createInitialState(), 'plaza', null, 10, { onTerrace: value });
+    assert.equal(text.includes(sentence), false, `onTerrace ${JSON.stringify(value)} is not true`);
+  }
+  for (const options of [null, 'yes', 42, { get onTerrace() { throw new Error('boom'); } }]) {
+    assert.doesNotThrow(() => describeState(createInitialState(), 'plaza', null, 10, options));
+    const text = describeState(createInitialState(), 'plaza', null, 10, options);
+    assert.equal(text.includes(sentence), false);
+    assert.equal(/NaN|undefined/.test(text), false);
+  }
+});

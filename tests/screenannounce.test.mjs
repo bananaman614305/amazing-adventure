@@ -353,3 +353,25 @@ test('a step whose objective is unknown leaves the journal readable', () => {
   assert.ok(text.includes('The Failing Lantern:'), text);
   assert.equal(text.includes('Next:'), false, text);
 });
+
+test('the spoken journal carries the trimmed-lamp night only in the lit window', () => {
+  // Round 223: the written panel appends the trimmed-night sentence to the wick
+  // entry through appendWicksNight; the spoken journal takes the same path and
+  // the phase from its payload, so the two views cannot disagree.
+  // The wick round is open at the 'trimmed' step when the trim is burning; a
+  // done entry is shortened to 'done.' by the spoken journal, as for any quest.
+  const state = createInitialState();
+  state.quests.wicks = 'trimmed';
+  state.flags.wicksTrimmed = true;
+  const atDusk = journalAnnouncement(state, 'dusk');
+  assert.ok(atDusk.includes('The plaza lanterns are trimmed and burning steady tonight.'), atDusk);
+  assert.equal(journalAnnouncement(state, 'day').includes('trimmed and burning'),
+    false, 'a stale flag by day speaks no night claim');
+  assert.equal(journalAnnouncement(state).includes('trimmed and burning'),
+    false, 'no phase means no claim');
+  // The payload path the toggle uses carries the phase through.
+  const viaPayload = screenAnnouncement('journal', { state, phase: 'night' });
+  assert.ok(viaPayload.includes('trimmed and burning steady tonight.'), viaPayload);
+  // Junk phase in the payload degrades, never throws.
+  assert.doesNotThrow(() => screenAnnouncement('journal', { state, phase: null }));
+});
