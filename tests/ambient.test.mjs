@@ -10,7 +10,7 @@ import {
   createInitialState, startLanterns, buyOilWithCoins, deliverOil,
   startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll,
   startLedger, hearLedgerRumour, recoverLedger, returnLedger,
-  startArrears, deliverArrears
+  startArrears, deliverArrears, startWicks, trimWicks
 } from '../src/state.js';
 
 /** A tidy NPC list with controllable positions. */
@@ -148,6 +148,52 @@ test('the lane lamps are what the cast talks about at dusk', () => {
   assert.equal(scriptKeyFor(state, 'dusk'), 'toll_collected');
 });
 
+// The trimmed plaza lamps (round 221) are a second world change the cast
+// should notice: wicks_trimmed is chosen at dusk and night when the trim flag is
+// set, but the lane flag stays in charge whenever it is set (a lit lane is
+// never shadowed), and day ignores the trim because the glow only shows at
+// dusk and night (wickGlow scales nothing in day).
+test('the trimmed plaza lamps are noticed at dusk and night, but never over the lane', () => {
+  // Fresh save: unchanged from before — lane_dark at dusk, quiet night at night.
+  const fresh = createInitialState();
+  assert.equal(scriptKeyFor(fresh, 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(fresh, 'night'), 'night');
+
+  const trimmed = createInitialState();
+  trimmed.flags.wicksTrimmed = true;
+  assert.equal(scriptKeyFor(trimmed, 'dusk'), 'wicks_trimmed');
+  assert.equal(scriptKeyFor(trimmed, 'night'), 'wicks_trimmed',
+    'the trim glows through the night too, so the cast remark on it then');
+
+  // Day ignores the trim flag entirely: the trim does not glow by day.
+  assert.equal(scriptKeyFor(trimmed, 'day'), 'default', 'daylight ignores the trim flag');
+
+  // Truthfulness: a lit lane must still be the topic. The wicks_trimmed lines
+  // speak only of the plaza lamps, so they must never shadow lane_lit.
+  const both = createInitialState();
+  both.flags.wicksTrimmed = true;
+  both.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(both, 'dusk'), 'lane_lit', 'the lit lane outranks the trimmed plaza');
+  assert.equal(scriptKeyFor(both, 'night'), 'lane_lit');
+
+  // Higher-priority business still wins: a collected toll is not drowned out.
+  const busy = createInitialState();
+  busy.flags.wicksTrimmed = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'dusk'), 'toll_collected');
+
+  // The trimmed lines have to be different text from the untrimmed dusk lines,
+  // not the same lines under a new key.
+  const untrimmed = buildExchange({ state: createInitialState(), phase: 'dusk', a: { id: 'mara' }, b: { id: 'halden' } });
+  const trimmedLines = buildExchange({ state: trimmed, phase: 'dusk', a: { id: 'mara' }, b: { id: 'halden' } });
+  assert.notDeepEqual(untrimmed, trimmedLines);
+  assert.ok(trimmedLines.some((l) => l.text.toLowerCase().includes('plaza')),
+    'the trimmed lines name the plaza lamps');
+  for (const line of trimmedLines) {
+    assert.ok(!/\blane\b/i.test(line.text), `trimmed line must not claim the lane: ${line.text}`);
+  }
+});
+
 // A script that scriptKeyFor() can never return is dead content: it reads as
 // working dialogue in review and in the unit tests, but no player ever sees it.
 // This round deleted exactly one of those, so it is checked from now on by
@@ -195,6 +241,20 @@ test('every script is reachable from some clock phase and state', () => {
     walk(s);
     for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(s, phase));
   }
+
+  // Reach wicks_trimmed through the real action rather than by setting the flag
+  // by hand: startWicks needs the north lantern quest done, and trimWicks only
+  // accepts the lit window (dusk or night), so the walk carries both.
+  const wickState = createInitialState();
+  startLanterns(wickState);
+  buyOilWithCoins(wickState);
+  deliverOil(wickState);
+  const wickStarted = startWicks(wickState);
+  assert.equal(wickStarted.changed, true, wickStarted.message);
+  const trimmed = trimWicks(wickState, 'dusk');
+  assert.equal(trimmed.changed, true, trimmed.message);
+  assert.equal(wickState.flags.wicksTrimmed, true);
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wickState, phase));
 
   // The round-206 lane pair has its own script, so it is reachable via the
   // wren/cob proximity rather than from any quest outcome.

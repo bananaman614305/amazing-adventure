@@ -242,6 +242,30 @@ test('a state without a flags table still describes the time without throwing', 
   assert.equal(/NaN|undefined/.test(text), false, 'no NaN or undefined leaks');
 });
 
+test('describeState names the trimmed plaza lamps only while wicksTrimmed is set', () => {
+  const trimmed = createInitialState();
+  trimmed.flags.wicksTrimmed = true;
+  const text = describeState(trimmed, 'plaza', null, 87);
+  assert.match(text, /It is 18:27 and the trimmed plaza lamps are burning steady\./);
+  assert.equal(/lane lanterns are burning/.test(text), false, 'the lane is not claimed');
+  // By day the same flag changes nothing.
+  const day = describeState(trimmed, 'plaza', null, 10);
+  assert.match(day, /It is 08:25 and the plaza is in Day\./);
+  // Without the flag the sentence is the plain phase sentence.
+  const plain = describeState(createInitialState(), 'plaza', null, 87);
+  assert.match(plain, /It is 18:27 and the plaza is in Dusk\./);
+});
+
+test('a hostile wicksTrimmed getter does not break describeState', () => {
+  // The trim read is guarded on its own: a flags table whose wicksTrimmed
+  // getter throws reads as an untrimmed plaza rather than escaping the keypress.
+  const bare = { quests: {}, inventory: [], reputation: {},
+    flags: { coins: 6, get wicksTrimmed() { throw new Error('hostile'); } } };
+  const text = describeState(bare, 'plaza', null, 87);
+  assert.match(text, /It is 18:27 and the plaza is in Dusk\./);
+  assert.equal(/NaN|undefined/.test(text), false);
+});
+
 test('an undefined clock appends no time sentence and keeps the old contract', () => {
   // Callers that pass no clock (the old contract) hear nothing about the time,
   // and the sentence still reads as one clean paragraph.

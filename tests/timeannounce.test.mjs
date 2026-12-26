@@ -42,6 +42,33 @@ test('laneLit at day changes nothing, because day has no lit lanterns', () => {
   assert.equal(timeSentence(35, { laneLit: true }), 'It is 12:00 and the plaza is in Day.');
 });
 
+test('plazaTrimmed at dusk and night names the trimmed plaza lamps', () => {
+  assert.equal(timeSentence(70, { plazaTrimmed: true }), 'It is 17:00 and the trimmed plaza lamps are burning steady.');
+  assert.equal(timeSentence(142, { plazaTrimmed: true }), 'It is 01:25 and the trimmed plaza lamps are burning steady.');
+  // The lane sentence is untouched when only the lane is lit.
+  assert.equal(timeSentence(87, { laneLit: true }), 'It is 18:27 and the lane lanterns are burning.');
+});
+
+test('both laneLit and plazaTrimmed name both sets of lamps in one sentence', () => {
+  assert.equal(
+    timeSentence(87, { laneLit: true, plazaTrimmed: true }),
+    'It is 18:27 and the lane lanterns and the trimmed plaza lamps are burning.'
+  );
+});
+
+test('plazaTrimmed at day changes nothing, because the trim only glows at night', () => {
+  assert.equal(timeSentence(35, { plazaTrimmed: true }), 'It is 12:00 and the plaza is in Day.');
+});
+
+test('non-boolean plazaTrimmed is treated as false', () => {
+  for (const junk of ['yes', 1, null, undefined, {}, 0]) {
+    const text = timeSentence(87, { plazaTrimmed: junk });
+    assert.equal(text, 'It is 18:27 and the plaza is in Dusk.', `${JSON.stringify(junk)} is not true`);
+  }
+  const hostile = { get plazaTrimmed() { throw new Error('nope'); } };
+  assert.equal(timeSentence(87, hostile), 'It is 18:27 and the plaza is in Dusk.');
+});
+
 test('a negative clock wraps exactly like the world does', () => {
   // -5 wraps to 175: five quarters through the 75-second night, 06:15.
   assert.equal(timeSentence(-5), 'It is 06:15 and the plaza is in Night.');
