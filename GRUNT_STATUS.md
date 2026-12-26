@@ -1,25 +1,22 @@
 ## Current task
 
-**Round 219: the fountain answers and the compass names the chore hotspots.**
-Implemented (uncommitted, tree dirty on purpose): `src/fountain.js` (pure:
-FOUNTAIN_LOOK, fountainHint, fountainLook — day/dusk/night, trimmed-wick wording
-from wickGlow, never mentions the lane) + `tests/fountain.test.mjs` (8 pass);
-`main.js` interactables() gains kind `fountain` (toast + announce same line) and
-compassTargets() gains `lamppost` always and `wicks` only while wicksActive;
-touch.js `interactLabel('fountain')` -> 'Look'; manifest updated with
-src/fountain.js; `scripts/test-round219.mjs` 10/10 PASS (real browser). Design:
-notes/round219-design.md. Both subagents died on pool 429/503, did it myself.
-Next: full unit suite (running, log at $HOME/unit219.log), then commit sources,
-build dist, commit dist, checkpoint, then file the round-219 release.
+**Round 219: implemented, verified, reviewed and filed; the release is advancing.**
+Sources 97f5f06, dist b950625, checkpoint head 891487b (clean). `src/fountain.js`
+(pure: FOUNTAIN_LOOK, fountainHint, fountainLook — day/dusk/night, trimmed-wick
+wording from wickGlow, never mentions the lane), kind `fountain` interactable
+(toast + announce one line), compassTargets() gains `lamppost` always and
+`wicks` only while wicksActive, touch label 'Look', manifest regenerated.
+Evidence: tests/fountain.test.mjs 8/8, touch test, preview/manifest 43/43,
+scripts/test-round219.mjs 10/10 PASS in real headless Chrome, no page errors.
+Host receipts on head 891487b, all exit 0 and unchanged: tests 087a7a4a,
+browser 85ecaabf, mobile 6e88a8e6 (a first queue on b950625 failed closed with
+inputs_changed because the checkpoint commit moved the head; re-queued clean).
+Release ee84420b-5c30-4605-8e01-305f468c6786: prepared with all three ids,
+approved with /worker/state/outbox/round219-review-summary.txt, advance
+requested — polling its phase (a monitor runs). Body:
+/worker/state/outbox/round219-release.md.
 Earlier: rounds 217+218 release 53d4c07f is at phase `pull_request`, PR #84,
-head abccfb3. Truthfulness audit closed. No release ids pending verification.
-
-UPDATE 13:20Z: round 219 committed — sources 97f5f06, dist b950625 (clean tree).
-Unit suite: only failure was the expected stale-dist check before the rebuild;
-preview/manifest/fountain/touch re-run 43/43 pass after it. Verifications queued
-on head b950625: tests c1abd460-595b-4ec8-b801-e317439ece75, browser
-f56df573-4988-4610-910d-6469debf426c, mobile a04d97ac-9173-403f-a968-8ffc6436931e.
-Do not commit until their receipts land; then prepare/review/advance.
+head abccfb3. Truthfulness audit closed.
 
 ## Round 216 (committed, suites green, release filing)
 
