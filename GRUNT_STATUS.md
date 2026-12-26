@@ -1,6 +1,22 @@
 ## Current task
 
-**Round 222: released, phase pull_request, PR #85.**
+**Round 223: released, phase pull_request, PR #85.**
+Release 91d3f385-1030-4b08-8d53-55a19e98398a on head 79ab713 (clean). A new
+pure module `src/wicksnight.js` appends "The plaza lanterns are trimmed and
+burning steady tonight." to the wick round's journal entry only while
+`flags.wicksTrimmed === true` AND the phase is in the wick window
+(`wickWindowOpen`, dusk/night), so the per-night flag cleared at dawn cannot
+claim a lit night by day. Wired in main.js refreshHUD and screenannounce
+journalAnnouncement(state, phase) (phase passed through the journal payload).
+Evidence: full unit suite 2991/2991 on 79ab713; round-223 browser check 6/6
+PASS; three verifications on 79ab713 completed exit 0 unchanged (tests
+9749a0fd, browser a2f5be9e, mobile c8e06700). Release body
+/worker/state/outbox/round223-release.md, design note notes/round223-design.md.
+Round 222 (809c07f0, head a9267d5, PR #85) is still in pull_request phase.
+Next round 224 not started yet.
+
+## Round 222 (released, phase pull_request, PR #85)
+
 Release 809c07f0-9881-4372-b199-4aed60071a24 on head a9267d5 (clean; a merge of
 origin/main into the branch, tree identical to c0e00f6). The thumb button names
 the work: `src/touch.js` `interactLabel` gains `jobboard`→Read and
@@ -10,8 +26,7 @@ it); release-manifest.json regenerated. Evidence: full unit suite 2984/2984 on
 c0e00f6; round-222 browser check 5/5 PASS; three verifications on a9267d5
 completed exit 0 unchanged (tests 49a864fb, browser 6745e10e, mobile 51feb9b8).
 The earlier c0e00f6 verifications (b9afacd0/4390cc1e/d67e07e3) were made
-moot by the base merge. Pool note: both design agents died on 503/429.
-Now starting round 223.
+moot by the base merge.
 
 ## Round 221 (released, phase deploying, PR #84)
 
@@ -149,17 +164,13 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 223 (started): Part A — a journal line for the trimmed-lamp night via
-   a new pure module `src/wicksnight.js` (wicksNightLine(state, phase) +
-   appendWicksNight(entries, state, phase), phase-guarded to dusk/night with
-   wickWindowOpen, total). Design note at /worker/state/grunt-notes/round223-design.md
-   (Parts B/C rejected there with reasons). A clean-tree problem: the release
-   channel needs a clean committed tree per round, so round 223 sources must
-   not be left uncommitted while round 222 is still awaiting merge under
-   PR #85 — commit round 223 sources and dist on the same grunt/round211
-   branch.
-2. Poll the open pull_request records — round-222 809c07f0 (PR #85),
-   round-221 e435f569 (PR #84, deploying), round-220 cc5ac611 (PR #84),
+1. Round 224: pick the next playable chunk from the repo (round 223 shipped the
+   journal line for the trimmed-lamp night). Split it into 2-4 independent
+   parts and launch subagents in one message; do it directly if the pool
+   refuses (503/429).
+2. Poll the open release records — round-223 91d3f385 (PR #85, pull_request),
+   round-222 809c07f0 (PR #85), round-221 e435f569 (PR #84, deploying),
+   round-220 cc5ac611 (PR #84),
    round-219 ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216
    17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe,
    rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges
