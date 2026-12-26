@@ -26,6 +26,7 @@ import {
 // The journal's Fourth Map counter, pure so the HUD and the screen reader both
 // append the same sentence to the same entry.
 import { appendMapsProgress } from './mapjournal.js';
+import { appendWicksNight } from './wicksnight.js';
 import { startConversation, applyChoice, JOB_BOARD_SPEAKER } from './dialogue.js';
 import { reputationView, npcTier } from './factions.js';
 import { classifyChoiceResult } from './choicerefusal.js';
@@ -916,7 +917,7 @@ function refreshHUD() {
   // setGateOpen is idempotent, which keeps this safe to call often.
   syncGate();
 
-  const entries = appendMapsProgress(journalEntries(state), state);
+  const entries = appendWicksNight(appendMapsProgress(journalEntries(state), state), state, phaseAt(clockSeconds).id);
   const counts = questCounts(state);
   const device = touchState.active || touchEnabled() ? 'touch' : 'keyboard';
   if (entries.length === 0) {
@@ -1023,7 +1024,7 @@ let endingSeen = false;
 // finished story and open the epilogue, whose own announcement should win.
 function toggleJournal() {
   panel.hidden = !panel.hidden;
-  announce(screenAnnouncement(panel.hidden ? 'journal-closed' : 'journal', { state }), { urgent: true });
+  announce(screenAnnouncement(panel.hidden ? 'journal-closed' : 'journal', { state, phase: phaseAt(clockSeconds).id }), { urgent: true });
   refreshHUD();
 }
 

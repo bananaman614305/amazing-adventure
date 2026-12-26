@@ -19,6 +19,7 @@
 
 import { journalEntries, questCounts } from './state.js';
 import { appendMapsProgress } from './mapjournal.js';
+import { appendWicksNight } from './wicksnight.js';
 import { stepObjective } from './objective.js';
 // The written journal now names the favours the player holds, so the spoken one
 // must name them with the same sentence.
@@ -84,7 +85,7 @@ function listLines(value) {
  * state, and half a summary would be worse than the neutral fallback. Non-finite
  * counts and unusable entries take the same fallback rather than leaking 'NaN'.
  */
-export function journalAnnouncement(state) {
+export function journalAnnouncement(state, phase = '') {
   try {
     // Both calls stay inside the guard on purpose: `journalEntries` throws on a
     // junk state and that throw is the unreadable-fallback contract. Appending
@@ -92,7 +93,10 @@ export function journalAnnouncement(state) {
     // saying the same sentence. An entry whose getters throw is passed through
     // by `appendMapsProgress` unchanged, so it still contributes its own title
     // and text (or none if they are unreadable) rather than this summary.
-    const entries = appendMapsProgress(journalEntries(state), state);
+    // The trimmed-lamp night (round 223) appends its sentence to the wick
+    // round's entry only while the trim is burning: the phase comes from the
+    // caller, and wicksnight re-checks the window and the flag itself.
+    const entries = appendWicksNight(appendMapsProgress(journalEntries(state), state), state, phase);
     if (!Array.isArray(entries) || entries.length === 0) return JOURNAL_EMPTY;
     const counts = questCounts(state);
     if (!counts || !Number.isInteger(counts.active) || counts.active < 0
@@ -178,7 +182,7 @@ export function epilogueClosedAnnouncement() {
  */
 export function screenAnnouncement(kind, payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
-  if (kind === 'journal') return journalAnnouncement(read(p, 'state'));
+  if (kind === 'journal') return journalAnnouncement(read(p, 'state'), read(p, 'phase'));
   if (kind === 'journal-closed') return journalClosedAnnouncement();
   if (kind === 'epilogue') return epilogueAnnouncement(read(p, 'epilogue'));
   if (kind === 'epilogue-closed') return epilogueClosedAnnouncement();
