@@ -308,14 +308,35 @@ test('the wicks reply reads every step of the wick quest', () => {
   }
 });
 
-test('the fountain reply is fixed and reads no quest', () => {
+test('the fountain reply ignores errands and only follows the wick trim', () => {
+  const fixedLine = 'The fountain was here before the lanterns, and the lanterns before me. I keep the peace between them.';
   const freshReply = choiceFor(maraIdle(fresh(), rng()), 'fountain').reply;
-  assert.equal(freshReply, 'The fountain was here before the lanterns, and the lanterns before me. I keep the peace between them.');
+  assert.equal(freshReply, fixedLine);
 
+  // No quest outcome moves the line: a finished lanterns and wicks quest
+  // still reads as the fixed line unless tonight's trim flag is set.
   const done = createInitialState();
   done.quests.lanterns = 'done';
   done.quests.wicks = 'done';
-  assert.equal(choiceFor(maraIdle(done, rng()), 'fountain').reply, freshReply);
+  assert.equal(choiceFor(maraIdle(done, rng()), 'fountain').reply, fixedLine);
+
+  // The trim flag is the one thing that changes the reply, and it matches
+  // what the basin actually shows (round 219's fountain look).
+  done.flags.wicksTrimmed = true;
+  const trimmedReply = choiceFor(maraIdle(done, rng()), 'fountain').reply;
+  assert.match(trimmedReply, /four lamps float in its water/);
+  assert.match(trimmedReply, /burning steady/);
+  assert.doesNotMatch(trimmedReply, /lane/i);
+
+  // The flag cleared goes back to the fixed line.
+  done.flags.wicksTrimmed = false;
+  assert.equal(choiceFor(maraIdle(done, rng()), 'fountain').reply, fixedLine);
+
+  // A hostile state cannot claim a trim and must not throw.
+  const hostile = new Proxy({}, { get() { throw new Error('boom'); } });
+  const hostileReply = choiceFor(maraIdle(hostile, rng()), 'fountain').reply;
+  assert.equal(typeof hostileReply, 'string');
+  assert.ok(hostileReply.length > 0);
 });
 
 test('the promise line is only used while the promise is in the pack', () => {

@@ -1522,7 +1522,7 @@ try {
     JSON.stringify(audioState));
 
   const cueResults = await page.evaluate(() => {
-    const names = ['talk', 'choose', 'close', 'pickup', 'quest', 'refuse', 'work'];
+    const names = ['talk', 'choose', 'close', 'pickup', 'quest', 'refuse', 'work', 'look'];
     return names.map((n) => {
       try { return { name: n, ok: window.amazingAdventure.audio.play(n) !== false }; }
       catch (e) { return { name: n, ok: false, error: String(e) }; }
