@@ -1,30 +1,28 @@
 ## Current task
 
-## Current task
-
-**Round 220: implemented, browser-checked and committed; verifications queued.**
-Sources 0d95633, dist c056a38 (clean). Two parts: (A) a `look` cue in the
-CUES table (`src/audio.js`: degree -5, length 0.20, gain 0.08, partials
-[[1,1],[2,0.3],[3,0.12]]) now played by the fountain interactable in
-`src/main.js` (round 219's look was the only silent interactable), and 'look'
-added to the cue names in `scripts/test-round2.mjs`; (B) `src/maraidle.js`
-gains `wicksTrimmed(state)` + `fountainReply(state)` so Mara's 'The fountain'
-reply reads `flags.wicksTrimmed` through the same guarded read as the lamps'
-glow: the fixed line until trimmed, the reflection line ("Since you trimmed
-the wicks, the four lamps float in its water all night, burning steady.")
-after, never mentioning the lane. Both subagents died on pool 503 again, so
-both parts were done directly. Evidence: tests/maraidle.test.mjs +
-audio + fountain + touch + preview + manifest pass; focused preview/manifest
-re-run pass on the rebuilt dist; the full unit suite run was stopped at the
-background time limit by the supervisor (it was all dots, 0 failures, and the
-host `tests` verification is the authoritative full run);
-scripts/test-round220.mjs 7/7 PASS in real headless Chrome (look cue in the
-cue log, fountain interaction requests it, Mara's fixed then trimmed reply
-through the real dialogue, screenshot 671726 bytes saved by size, no page
-errors). No new src/ file, so no manifest change. Design:
-notes/round220-design.md. Release ee84420b is still at phase `pull_request`,
-PR #84; check-pages reports matches:false (deployment stale).
-
+**Round 220: released — phase pull_request, PR #84.**
+Sources 0d95633, dist c056a38, checkpoint head c12d610 (clean). Two parts:
+(A) a `look` cue in the CUES table (`src/audio.js`) now played by the fountain
+interactable in `src/main.js` — round 219's look was the only silent
+interactable — and 'look' added to the cue names in `scripts/test-round2.mjs`;
+(B) `src/maraidle.js` gains guarded `wicksTrimmed(state)` +
+`fountainReply(state)` so Mara's 'The fountain' reply reads
+`flags.wicksTrimmed` and says the four lamps float in the basin all night only
+after the trim, never mentioning the lane. Both subagents died on pool 503,
+so both parts were done directly. Evidence: maraidle+audio 106 pass, focused
+fountain/touch/preview/manifest pass after the dist rebuild,
+scripts/test-round220.mjs 7/7 PASS in real headless Chrome (cue log, fountain
+interact, Mara fixed then trimmed reply via real dialogue, screenshot 671726 B
+by size only, no page errors); no new src/ file so no manifest change.
+Verifications on the clean head c12d610, all exit 0 unchanged: tests dc776ce2,
+browser 01267068, mobile c3e501a1. Release
+cc5ac611-876c-4df8-86a0-a165e63281fb: prepared with all three ids, approved
+with /worker/state/outbox/round220-review-summary.txt, advanced to phase
+`pull_request`, PR #84. Body: /worker/state/outbox/round220-release.md.
+The full local unit run was stopped at the background time limit with zero
+failures and all dots; the host `tests` verification is the authoritative full
+run. check-pages still reports matches:false (deployment stale until the host
+merges).
 
 ## Round 216 (committed, suites green, release filing)
 
@@ -135,18 +133,17 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 220: queue `grunt-release verify release tests`, `browser` and
-   `mobile` on the clean head (after this checkpoint commit) and do NOT commit
-   until all three receipts land; then `grunt-release prepare --head SHA
-   --branch grunt/round211` with the three verification ids, review approve,
-   advance, and record the ids here.
-2. Poll the open pull_request records — round-219 ee84420b (PR #84),
-   round-218 53d4c07f (PR #84), round-216 17e97761, round-212 9f55f3ad,
-   round-215 1d9409c6, round-211 0ba6a1fe, rounds 208-210
-   fa3d386e/c416262a/3feece57 (PR #83) until the host merges and deploys.
-   Do not re-advance the moot records (0435c38f, 408c88c6, 71d1c840).
-   After a merge run `node scripts/check-pages.mjs` and report deployed only on
-   matches:true for the exact served build.
-3. Round 221: pick the next playable chunk from the notes/ survey; keep trying
-   the two-to-four parallel subagent split in one message (the free pool
-   rejected both agents with 503 for two rounds running).
+1. Round 221: start the next playable chunk. Candidates from the survey:
+   the fountain is a compass target and describe line already; look at the
+   touch/help wording of the new actions and the ambient exchange topics
+   (a fountain/trim overheard line is still absent from src/ambient.js's
+   scriptKeyFor). Split into two-to-four independent parts and launch the
+   Agent calls in one message; the free pool rejected agents with 503 for the
+   last two rounds, so if they fail again do the parts directly.
+2. Poll the open pull_request records — round-220 cc5ac611 (PR #84),
+   round-219 ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216
+   17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe,
+   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges
+   and deploys. Do not re-advance the moot records (0435c38f, 408c88c6,
+   71d1c840). After a merge run `node scripts/check-pages.mjs` and report
+   deployed only on matches:true for the exact served build.
