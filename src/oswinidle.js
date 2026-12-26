@@ -307,7 +307,7 @@ export function oswinIdle(state, rng, phase) {
       // The dusk light is the plaza's one nightly event. When the phase says
       // the lanterns are lit and no live fact and no recall has won the
       // opening, Oswin remarks on the light instead of the generic line.
-      opening = lanternOpening(rng);
+      opening = lanternOpening(state, phase, rng);
     } else {
       opening = pick(GENERIC_LINES, rng);
     }

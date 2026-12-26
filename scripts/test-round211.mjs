@@ -61,7 +61,7 @@ try {
       night: lanternsAlight('night'),
       day: lanternsAlight('day'),
       junk: lanternsAlight(null),
-      line: lanternOpening(() => 0.5)
+      line: lanternOpening({}, 'dusk', () => 0.5)
     };
   });
   check('lanternsAlight is true at dusk and night, false at day and on junk',

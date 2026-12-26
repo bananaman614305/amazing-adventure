@@ -95,10 +95,13 @@ try {
   await page.evaluate(() => document.getElementById('ending-open').click());
   await sleep(250);
   const night = await readEnding(page);
-  check('a night finish says the lanterns are lit',
-    night.hidden === false && /lanterns are lit/i.test(squash(night.opening)), night.opening);
-  check('a night finish offers the walk under the lanterns, not good light',
-    /under the lanterns/i.test(squash(night.closing))
+  // The finished story has not walked Oswin's lamp round, so the lane is dark:
+  // the ending must say so rather than claim the lanterns are lit.
+  check('a night finish on a dark lane says the lane is dark, not lit',
+    night.hidden === false && /The lane is dark/i.test(squash(night.opening))
+      && !/lanterns are lit/i.test(squash(night.opening)), night.opening);
+  check('a night finish on a dark lane walks out in the dark, not under the lanterns',
+    /in the dark/i.test(squash(night.closing))
       && !/still good/i.test(squash(night.closing)), night.closing);
 
   // 3. Only the time claims changed: the ending is otherwise the same ending.
@@ -113,12 +116,13 @@ try {
     const ending = await import('./src/endingtime.js');
     const a = window.amazingAdventure;
     const phase = a.environment.phase;
+    const state = a.getState();
     return {
       phase,
-      lantern: ending.lanternClause(phase),
-      exit: ending.exitLightClause(phase),
-      openingHasLantern: document.getElementById('epilogue-opening').textContent.includes(ending.lanternClause(phase)),
-      closingHasExit: document.getElementById('epilogue-closing').textContent.includes(ending.exitLightClause(phase))
+      lantern: ending.lanternClause(state, phase),
+      exit: ending.exitLightClause(state, phase),
+      openingHasLantern: document.getElementById('epilogue-opening').textContent.includes(ending.lanternClause(state, phase)),
+      closingHasExit: document.getElementById('epilogue-closing').textContent.includes(ending.exitLightClause(state, phase))
     };
   });
   check('the pure module\'s clauses are the sentences the ending actually shows',
