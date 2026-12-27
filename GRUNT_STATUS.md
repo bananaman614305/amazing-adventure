@@ -1,21 +1,18 @@
 ## Current task
 
-**Round 229: released, phase pull_request, PR #86 (release 96bdbc51-cc8b-4e09-8d98-691bd29b09af on head b561087).**
-Halden's idle block (src/haldenidle.js) gains two outcome-aware choices,
-`The ledger` (outcomes.ledger: name/cover) and `The arrears` (outcomes.arrears:
-pay/forgive), placed after the toll and before the walls; neutral lines when
-nothing is recorded; junk and throwing outcomes never throw; both topics in
-TOPIC_LABELS so the recall names them. Evidence: tests/haldenidle 35/35,
-tests/dialogue 73/73 (six labels), preview 11/11 (dist digest 877f32c1, 246
-files); scripts/test-round229.mjs 10/10 PASS (screenshot round229-halden-idle.png,
-size only); scripts/test-round200.mjs 9/9 PASS after widening its label pin;
-note notes/round229-design.md; body /worker/state/outbox/round229-release.md;
-review /worker/state/outbox/round229-review-summary.txt. Verifications on
-b561087 all completed exit 0 unchanged (tests 61313d40, browser 4bb33a94,
-mobile 9801ac87). Approved and advanced; now pull_request PR #86. Also this
-cycle: repaired the orphaned `## Round 222` heading (commit 197a8cc). Both
-subagents for the split died on pool 429/503; the round was done directly
-(recorded in the design note).
+**Round 230: in-flight errand chatter committed (sources 33cb1f2, dist 4c60b22); verifications queued next.**
+Halden's idle ledger/arrears replies (src/haldenidle.js) now read the in-flight
+quest steps (ledger started/booked/recovered; arrears started/delivered) below
+the recorded outcome, via the existing safeQuestStatus guard; the notice board
+(src/areas.js noticeText) posts in-flight arrears lines after the settled
+pay/forgive lines and before the ledger lines, with quest reads guarded by a
+local questStep helper so a null quests table still yields the default notice.
+Evidence: tests 125/125 across haldenidle+areas+dialogue; preview 11/11 (dist
+digest 0500a46e, 246 files); scripts/test-round230.mjs 11/11 PASS (screenshot
+round230-inflight-errands.png, size only); note notes/round230-design.md. Next:
+queue the three trusted verifications on this clean head, then prepare the
+release. Both subagents for the split died on pool 503; the round was done
+directly (recorded in the design note).
 
 ## Next steps
 
