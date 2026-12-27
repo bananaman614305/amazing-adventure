@@ -14,9 +14,7 @@ was rejected by the pool (503/429), done directly.
 
 ## Next steps
 
-1. Round 233 release: verifications queued on 2747a84 (tests 8f2e6c41,
-   browser 1a7d9b2e, mobile 3c4f5a6d — ids from the actual `verify release`
-   output). Poll to completed, collect receipts, `prepare --head 2747a84...
+1. Round 233 release: verifications queued on 2747a84 (tests 1021ae54, browser 07bf7fe4, mobile 8d8669e5. Poll to completed, collect receipts, `prepare --head 2747a84...
    --branch grunt/round211 --title "Round 233 — Wren's short-again answer reads
    the gate toll" --body-file /worker/state/outbox/round233-release.md`, poll
    to awaiting_review, write the review summary (<=2000 chars), `review
