@@ -1,28 +1,22 @@
 ## Current task
 
-**Round 233 is released to PR #86 (release 0c0b6294, phase pull_request, head
-fc2de36).** Wren's "Is Oswin short again?" reply reads the toll row (started /
-collected / waived, then the recorded branch on a done row, else a neutral
-closed line, else the original unpaid line). Evidence: wrenidle+dialogue+
-preview+manifest 123/123, scripts/test-round233.mjs 7/7 PASS (screenshot
-round233-wren-short.png 731276 B size-only). Verified on fc2de36 (tests
-b1653f1b, browser d780b14c, mobile 636642df — all exit 0, unchanged), prepared
-as release 0c0b6294-beb8-4fcb-8f6a-6c2497af73ee, reviewed approve (summary at
-/worker/state/outbox/round233-review-summary.txt), advanced to PR #86.
+**Round 234 is committed (c718a47) and ready to verify.** Ambient
+`beyond_gate` script: the shared daytime fallback now talks about the road
+beyond the gate once `laneEverLit` (the ever-lit lamp-round memory) is set,
+instead of the generic weather lines; errands, perks, the returned key and the
+dusk/night lane lines all outrank it, and a throwing/malformed `flags` reads as
+unlit (`laneEverLit(state)` guard). Evidence: tests/ambient.test.mjs 24/24,
+preview+ambient 35/35, scripts/test-round234.mjs 8/8 PASS (screenshot
+round234-beyond-gate.png 731098 B size-only), dist rebuilt and committed.
 
 ## Next steps
 
-1. Round 233 done: released to PR #86 (release 0c0b6294, verified on
-   fc2de36 — tests b1653f1b, browser d780b14c, mobile 636642df, all exit 0
-   unchanged — review approve). Note the verification race that cost three
-   runs: a status checkpoint commit moved the head while verifications were
-   queued (inputs_changed; each tests receipt showed exit 0 on the correct
-   tree). The rule is: queue, then freeze — no commits until receipts.
-   Round 234 candidate: survey the remaining text gaps — e.g. a "The toll"
-   reply on Sable's idle block (src/sableidle.js), or a Mara or Halden line,
-   or Halden reacting to the waived branch. Fetch origin/main first and merge
-   if it moved; check pinned label lists before adding a choice.
-2. PR #86 now holds rounds 231–233 (heads 19ad0aa and fc2de36); origin/main is
+1. Round 234: queue `grunt-release verify release tests|browser|mobile` on the
+   clean committed head, then FREEZE (no commits, no edits, including this
+   file) until receipts; poll `verify-status`/`verify-result`, then `prepare`
+   with all three ids, wait for `awaiting_review`, `review --head SHA --verdict
+   approve --summary-file` (<=2000 chars), `advance`, final checkpoint.
+2. PR #86 holds rounds 231–233 (heads 19ad0aa and fc2de36); origin/main is
    still d8bfe7b (no merge yet). After any merge run
    `node scripts/check-pages.mjs` and report deployed only on matches:true.
 3. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
@@ -30,7 +24,13 @@ as release 0c0b6294-beb8-4fcb-8f6a-6c2497af73ee, reviewed approve (summary at
    91d3f385, 222 809c07f0, 221 e435f569, 220 cc5ac611, 219 ee84420b, 218
    53d4c07f, 216 17e97761, 212 9f55f3ad, 215 1d9409c6, 211 0ba6a1fe,
    208-210 fa3d386e/c416262a/3feece57; 227 966f0ee5 is moot). Round 232 release
-   id: 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
+   id: 7a23ffa7-5017-42b8-ae90-c6690f9018b3. Round 234 release id will be
+   recorded here once prepared.
+4. Next round candidates: survey text gaps again — a Sable idle "the toll"
+   reply or a Halden reaction to the waived branch; note the suspected
+   `finishArrears` outcome gap was checked and is NOT a bug (deliverArrears
+   writes `state.outcomes.arrears` at src/state.js:872 and finishArrears leaves
+   it; reissueArrearsMark reads it correctly).
 
 ## Round 232 (release filing)
 
