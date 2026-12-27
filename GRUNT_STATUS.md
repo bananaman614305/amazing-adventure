@@ -11,17 +11,19 @@ slow suites (playthrough, reachability) were cut short by the background
 limit on this host and are covered by the queued tests verification.
 scripts/test-round228.mjs 6/6 PASS (screenshot round228-notice-ending.png
 1077593 B, size only); note notes/round228-design.md (Agent split failed with
-503 twice; parts done directly). Verifications on 3182e2e: tests
-b64129de-a22d-4fb2-a5b2-df3d09197f80 completed exit 0; browser
-3de02b32-956e-4dae-a19b-9250d8a357b3 queued; mobile
-2db16d25-5c28-490f-9caf-7fe4050fa714 queued.
+503 twice; parts done directly). HEAD is 541f85d (checkpoint). The first browser/mobile verifications on 3182e2e
+failed code inputs_changed because the GRUNT_STATUS checkpoint commit moved
+HEAD; all three re-queued on clean 541f85d: tests
+8ae30588-b95d-4bbb-ba0c-f383055a17b1, browser
+5ac2da9c-5056-4b74-9d64-64ffe176d315, mobile
+5d2d0a16-cc5b-4f2f-b4cd-40d50ff40bac.
 
 ## Next steps
 
-1. Finish round 228: confirm unit suite green, commit sources, rebuild dist
-   and commit it, fetch origin/main and merge if it moved, queue
-   `grunt-release verify release tests|browser|mobile` on the exact head,
-   prepare, approve review and advance with the three ids.
+1. Finish round 228 on 541f85d: poll the three re-queued verifications
+   (8ae30588 tests, 5ac2da9c browser, 5d2d0a16 mobile), prepare with the
+   three ids, approve review and advance. Do not touch tracked files while
+   they run.
 2. Poll open releases with full UUIDs — round 227 966f0ee5 (pull_request,
    PR #86), round 226 519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round
    223 91d3f385, round 222 809c07f0, round 221 e435f569, round 220 cc5ac611,
