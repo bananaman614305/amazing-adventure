@@ -1,48 +1,38 @@
 ## Current task
 
-**Round 226: released, phase pull_request, PR #86 (release 519fe945-9c01-47ea-b458-ce5b953f3ddd on head eb3bc3a).**
-Release 519fe945 on head eb3bc3a (sources 75f6774, dist eb3bc3a) reached
-pull_request: PR #86 (updated with the round-226 commits). src/ambient.js gains
-four done-state gossip scripts (pipnote_done, cheer_done, tally_done,
-nightlight_done) chosen at day below the map block and above the lantern ladder,
-lane lines still winning at dusk/night; src/terrace.js gains cheer and pipnote
-reactions plus short labels. Evidence: tests/ambient 21/21, tests/terrace 9/9,
-tests/dialogue 102/102, tests/manifest 10/10, tests/preview 11/11 (after dist
-rebuild), full unit suite run file-by-file: 154 files exit 0 in the first pass,
-playthrough 14/14 and reachability 12/12 passed on rerun past the 90 s cap;
-scripts/test-round226.mjs 5/5 PASS headless (screenshot
-round226-gossip-terrace.png 711214 B, size only); no page errors. Design note
-notes/round226-design.md; body /worker/state/outbox/round226-release.md; review
-approved /worker/state/outbox/round226-review-summary.txt (1673 chars).
-Verifications on eb3bc3a: tests 0f5b758f-f727-4e62-b046-b92f9fb3eee6 (exit 0,
-unchanged), browser 33d0e39d-2ad4-4827-84b5-fa1bcff38b8a (exit 0, unchanged),
-mobile 5a9e7abc-8ba1-461d-8995-94817b1ee318 (exit 0, unchanged). Earlier browser
-ceb88f07 / mobile 2d8d83ba failed with inputs_changed because I edited
-GRUNT_STATUS.md while they were queued; lesson: keep the tree untouched between
-queueing verifications and collecting all receipts.
+**Round 227: released, phase pull_request, PR #86 (release 966f0ee5-be7f-4450-a8e5-2c7f4a3209d6 on head 62e6af9).**
+The night round, Pip's note and the arrears reach the keepers' idle small talk:
+src/oswinidle.js gains "The night round" (topic night, reads the nightlight
+row), src/maraidle.js gains "Pip’s note" (topic note, reads pipnote),
+src/wrenidle.js gains "The arrears" (topic arrears, reads the row and the
+pay/forgive outcome; questIsDone now guards a throwing quests getter). No new
+module; dist rebuilt (246 files, digest 46d64277…). Evidence: oswinidle 40/40,
+maraidle 37/37, wrenidle 22/22, dialogue 73/73, cobidle 18/18, idle 10/10,
+ambient 21/21, terrace 9/9, manifest 10/10, preview 11/11;
+scripts/test-round227.mjs 6/6 PASS (screenshot round227-idle-errands.png
+727497 B, size only); no page errors. Design note notes/round227-design.md;
+body /worker/state/outbox/round227-release.md; review approved
+/worker/state/outbox/round227-review-summary.txt. Verifications on 62e6af9:
+tests 91a0d8c8-6713-4597-9293-237ceada1038, browser
+aeeadb37-10b9-46c3-8d4a-882d1e6da1be, mobile
+4f9b84de-3c5e-4822-88a9-a9321c596e63, all exit 0 unchanged. Approved and
+advanced; now pull_request PR #86.
 
 ## Next steps
 
-
-1. Round 226: pick the next playable chunk. Split into 2-4 independent parts
+1. Round 228: pick the next playable chunk. Split into 2-4 independent parts
    and launch subagents in one message; do it directly if the pool refuses
-   (503/429). Start from origin/main once round 225 (PR #86) merges, or
-   continue on grunt/round211 and merge origin/main before preparing.
-2. Poll the open release records — round 225 3e7c43d0 (pull_request, PR #86),
-   round 224 dfbf3a81 (deploying, merge d8bfe7b; deployment verified via
-   check-pages matches:true on 246 files digest 4419e142), round 223 91d3f385,
-   round 222 809c07f0, round 221 e435f569 (deploying, merge aa8dd96), round 220
-   cc5ac611, round 219 ee84420b, round 218 53d4c07f, round 216 17e97761, round
-   212 9f55f3ad, round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
-   fa3d386e/c416262a/3feece57. Do not re-advance the moot records (0435c38f,
-   408c88c6, 71d1c840). After each merge or new release, run
-   `node scripts/check-pages.mjs` and report deployed only on matches:true for
-   the exact served build.
-3. Lesson recorded again this round: `grunt-release prepare` refuses a head
-   that does not contain the current origin/main (release_not_advanced);
-   merge origin/main first (git fetch origin; git merge origin/main), then
-   re-queue the three verifications on the merge commit. Do not commit
-   between queueing verifications and collecting receipts.
+   (503/429). Fetch origin/main first and merge it if it moved; rebuild dist
+   and re-queue the three verifications on the merge commit.
+2. Poll open releases with full UUIDs — round 227 966f0ee5 (pull_request,
+   PR #86), round 226 519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round
+   223 91d3f385, round 222 809c07f0, round 221 e435f569, round 220 cc5ac611,
+   round 219 ee84420b, round 218 53d4c07f, round 216 17e97761, round 212
+   9f55f3ad, round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
+   fa3d386e/c416262a/3feece57. Do not re-advance the moot records.
+3. After each merge run `node scripts/check-pages.mjs` and report deployed only
+   on matches:true for the exact served build (last check: matches:false,
+   served build stale from round 224, origin/main d8bfe7b).
 ## Round 222 (released, phase pull_request, PR #85)
 
 Release 809c07f0-9881-4372-b199-4aed60071a24 on head a9267d5 (clean; a merge of
