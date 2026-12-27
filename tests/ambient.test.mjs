@@ -10,8 +10,13 @@ import {
   createInitialState, startLanterns, buyOilWithCoins, deliverOil,
   startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll,
   startLedger, hearLedgerRumour, recoverLedger, returnLedger,
-  startArrears, deliverArrears, startWicks, trimWicks
+  startArrears, deliverArrears, startWicks, trimWicks,
+  startCheer, watchLanterns, tellPipAboutLanterns,
+  startTally, walkTally, finishTally,
+  startNightLight, walkNightLight, finishNightLight
 } from '../src/state.js';
+import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
+import { lightLaneLanterns } from '../src/areas.js';
 import {
   startMaps, recordMapReading, drawMaps, finishMaps, drawnCount, allReadingsSeen
 } from '../src/fourthmap.js';
@@ -302,6 +307,55 @@ test('every script is reachable from some clock phase and state', () => {
   reachable.add(scriptKeyFor(doneState, 'dusk'));
   reachable.add(scriptKeyFor(doneState, 'night'));
 
+  // The last four done outcomes (round 226), each walked through the real
+  // errand functions so a silently refused step cannot make this pass.
+  const cheerDone = () => {
+    const s = createInitialState();
+    assert.equal(startCheer(s).changed, true);
+    assert.equal(watchLanterns(s, 'dusk').changed, true);
+    assert.equal(tellPipAboutLanterns(s).changed, true);
+    assert.equal(s.quests.cheer, 'done');
+    return s;
+  };
+  const pipnoteDone = () => {
+    const s = cheerDone();
+    assert.equal(startPipnote(s).changed, true);
+    assert.equal(deliverPipnote(s).changed, true);
+    assert.equal(finishPipnote(s).changed, true);
+    assert.equal(s.quests.pipnote, 'done');
+    return s;
+  };
+  const tallyDone = () => {
+    const s = createInitialState();
+    keyDone(s);
+    assert.equal(startTally(s).changed, true);
+    assert.equal(walkTally(s).changed, true);
+    assert.equal(finishTally(s).changed, true);
+    assert.equal(s.quests.tally, 'done');
+    return s;
+  };
+  const nightlightDone = () => {
+    const s = createInitialState();
+    // The lane must have been lit before Oswin offers the night trade; the
+    // real lamp round sets `laneEverLit`.
+    assert.equal(lightLaneLanterns(s, 'dusk').changed, true);
+    assert.equal(startNightLight(s).changed, true);
+    assert.equal(walkNightLight(s).changed, true);
+    assert.equal(finishNightLight(s).changed, true);
+    assert.equal(s.quests.nightlight, 'done');
+    return s;
+  };
+  for (const [walk, expected] of [
+    [cheerDone, 'cheer_done'],
+    [pipnoteDone, 'pipnote_done'],
+    [tallyDone, 'tally_done'],
+    [nightlightDone, 'nightlight_done']
+  ]) {
+    const s = walk();
+    assert.equal(scriptKeyFor(s, 'day'), expected);
+    reachable.add(scriptKeyFor(s, 'day'));
+  }
+
   // The round-206 lane pair has its own script, so it is reachable via the
   // wren/cob proximity rather than from any quest outcome.
   const laneNpcs = [
@@ -589,6 +643,69 @@ test('the fourth-map gossip is chosen by day and never over the night lane', () 
   done.flags.laneLanternsLit = true;
   assert.equal(scriptKeyFor(done, 'night'), 'lane_lit');
   assert.equal(scriptKeyFor(done, 'dusk'), 'lane_lit');
+});
+
+// Round 226: the four errands that had no gossip at all — Pip's note and the
+// lantern favour that opens it, Halden's gate tally and Oswin's night order —
+// are day-time talk below the lane lines, heard only once done, in the order
+// the story runs them.
+test('the last four done errands are gossiped about by day and never over the night lane', () => {
+  const cheer = () => {
+    const s = createInitialState();
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    return s;
+  };
+  const note = () => {
+    const s = cheer();
+    startPipnote(s); deliverPipnote(s); finishPipnote(s);
+    return s;
+  };
+  const tally = () => {
+    const s = createInitialState();
+    startKey(s); pickUpKey(s); returnKey(s);
+    startTally(s); walkTally(s); finishTally(s);
+    return s;
+  };
+  const nightlight = () => {
+    const s = createInitialState();
+    lightLaneLanterns(s, 'dusk');
+    startNightLight(s); walkNightLight(s); finishNightLight(s);
+    return s;
+  };
+
+  const text = (key) => SCRIPTS[key].map(([, line]) => line).join(' ');
+  assert.notEqual(text('cheer_done'), text('default'));
+  assert.notEqual(text('cheer_done'), text('pipnote_done'));
+  assert.equal(scriptKeyFor(cheer(), 'day'), 'cheer_done');
+  assert.equal(scriptKeyFor(note(), 'day'), 'pipnote_done');
+  assert.equal(scriptKeyFor(tally(), 'day'), 'tally_done');
+  assert.equal(scriptKeyFor(nightlight(), 'day'), 'nightlight_done');
+  // Nothing is said about them while they are still under way.
+  const cheerStarted = createInitialState();
+  startCheer(cheerStarted);
+  assert.equal(scriptKeyFor(cheerStarted, 'day'), 'default');
+  const tallyWalking = createInitialState();
+  startKey(tallyWalking); pickUpKey(tallyWalking); returnKey(tallyWalking); startTally(tallyWalking);
+  assert.equal(scriptKeyFor(tallyWalking, 'day'), 'key_done');
+
+  // Story order: the later errand outranks its predecessor.
+  const both = note(); // note implies cheer done too
+  assert.equal(both.quests.cheer, 'done');
+  assert.equal(scriptKeyFor(both, 'day'), 'pipnote_done');
+  const cheerAndTally = tally();
+  startCheer(cheerAndTally); watchLanterns(cheerAndTally, 'dusk'); tellPipAboutLanterns(cheerAndTally);
+  assert.equal(scriptKeyFor(cheerAndTally, 'day'), 'cheer_done');
+
+  // Higher-priority business still wins, and the lane keeps dusk and night.
+  const busy = nightlight();
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+  assert.equal(scriptKeyFor(note(), 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(note(), 'night'), 'night');
+  const lit = note();
+  lit.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(lit, 'dusk'), 'lane_lit');
+  assert.equal(scriptKeyFor(lit, 'night'), 'lane_lit');
 });
 
 test('overhearing requires proximity', () => {

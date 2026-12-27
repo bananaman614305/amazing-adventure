@@ -150,6 +150,33 @@ const SCRIPTS = {
     ['b', 'Four readings, one sheet. I did not think she would finish it.'],
     ['a', 'She finished it the day somebody looked for her.']
   ],
+  // The last four quests the cast had never gossiped about (round 226): Pip's
+  // note, the lantern favour that opens it, Halden's gate tally and Oswin's
+  // night order. Like the map scripts they are day-time talk, chosen below the
+  // dusk and night lane lines. Only the done state is scripted: each is the
+  // closing line of a small errand, and an in-progress script for a chore with
+  // no visible world change (a walk the watch only counts) would be guessing
+  // at what the pair could see.
+  pipnote_done: [
+    ['a', 'The note reached Mara by the fountain. She read it twice, laughing.'],
+    ['b', 'And the newcomer carried her laughter back to Pip, I hear.'],
+    ['a', 'Pip has not stopped smiling since. Two coins well spent.']
+  ],
+  cheer_done: [
+    ['a', 'Pip’s favour is done. The newcomer watched the lanterns light from the north wall.'],
+    ['b', 'At dusk, when the ring comes on. That is the minute Pip wanted told.'],
+    ['a', 'The green ribbon was on their sleeve after. Pip gives nothing lightly.']
+  ],
+  tally_done: [
+    ['a', 'Halden has his gate count. The newcomer walked out and back.'],
+    ['b', 'A walk the watch can point to is worth more than a promise.'],
+    ['a', 'Halden counted two coins into their hand without a grumble. Almost.']
+  ],
+  nightlight_done: [
+    ['a', 'Oswin’s lamp round is walked. The lane lanterns burn over the market.'],
+    ['b', 'He paid for the light, then. That is rarer than a dry night.'],
+    ['a', 'Rare enough he will remember who walked it.']
+  ],
   night: [
     ['a', 'Quiet tonight.'],
     ['b', 'Quiet is good. Quiet means the gate is holding.'],
@@ -219,6 +246,16 @@ export function scriptKeyFor(state, phase) {
     if (allReadingsSeen(state)) return 'maps_hand';
     if (drawnCount(state) >= 1) return 'maps_owed';
   }
+  // The last four done outcomes (round 226). They sit directly below the map
+  // block so the errand the player just finished is still the freshest talk
+  // while the map errand is closed, and above the lantern ladder so a player
+  // who has moved on to the late chores hears about them by day. Pip's note
+  // outranks the cheer favour it follows, because it is the later errand and
+  // its lines already name the ribbon.
+  if (questStatus(state, 'pipnote') === 'done') return 'pipnote_done';
+  if (questStatus(state, 'cheer') === 'done') return 'cheer_done';
+  if (questStatus(state, 'tally') === 'done') return 'tally_done';
+  if (questStatus(state, 'nightlight') === 'done') return 'nightlight_done';
   if (questStatus(state, 'lanterns') === 'done') return 'lanterns_done';
   if (questStatus(state, 'lanterns') === 'started' || questStatus(state, 'lanterns') === 'oil_bought') return 'lanterns_pending';
   if (questStatus(state, 'key') === 'done') return 'key_done';
