@@ -1,36 +1,30 @@
 ## Current task
 
-**Round 233: sources, dist and status committed (head b97f5c1) — Wren's "Is Oswin
-short again?" reply reads the gate toll; verifications queued on c7c5f5b, review
-staged, awaiting their results.**
-traderReply(state) in src/wrenidle.js: started / collected / waived, then a
-done row reading state.outcomes.toll, then a neutral closed line, else the
-original unpaid line; junk/throwing tables stay total. No choice or topic
-added. Evidence: wrenidle + dialogue 102/102, scripts/test-round233.mjs 7/7
-PASS (screenshot round233-wren-short.png 731276 B size-only), note
-notes/round233-design.md. Full unit suite running; release body
-/worker/state/outbox/round233-release.md written. The planned subagent split
-was rejected by the pool (503/429), done directly.
+**Round 233 is released to PR #86 (release 0c0b6294, phase pull_request, head
+fc2de36).** Wren's "Is Oswin short again?" reply reads the toll row (started /
+collected / waived, then the recorded branch on a done row, else a neutral
+closed line, else the original unpaid line). Evidence: wrenidle+dialogue+
+preview+manifest 123/123, scripts/test-round233.mjs 7/7 PASS (screenshot
+round233-wren-short.png 731276 B size-only). Verified on fc2de36 (tests
+b1653f1b, browser d780b14c, mobile 636642df — all exit 0, unchanged), prepared
+as release 0c0b6294-beb8-4fcb-8f6a-6c2497af73ee, reviewed approve (summary at
+/worker/state/outbox/round233-review-summary.txt), advanced to PR #86.
 
 ## Next steps
 
-1. Round 233 release: verifications queued on 2747a84 (tests 1021ae54, browser 07bf7fe4, mobile 8d8669e5. Poll to completed, collect receipts, `prepare --head 2747a84...
-   --branch grunt/round211 --title "Round 233 — Wren's short-again answer reads
-   the gate toll" --body-file /worker/state/outbox/round233-release.md`, poll
-   to awaiting_review, write the review summary (<=2000 chars), `review
-   --verdict approve`, `advance`, poll to pull_request, final checkpoint.
-   NOTE: two consecutive verification runs (b803a43f trio, then e5555058
-   trio) failed only inputs_changed because a later status checkpoint commit
-   moved the head while they were queued — both runs show exit 0 on the
-   correct tree, so the checks themselves pass. Lesson: queue verifications
-   and make NO further commits until the receipts are collected. The suites
-   covering this change (wrenidle+dialogue+preview+manifest 123/123,
-   test-round233 7/7) all passed on the committed head. Re-run
-   `node --test tests/*.test.mjs` if a verification outcome is unclear.
-2. PR #86 (rounds 231+232): still open, diverged — its head is 19ad0aa and
-   my round-233 stack is 6 commits ahead of it; origin/main is still d8bfe7b
-   (no merge yet). After any merge run `node scripts/check-pages.mjs` and
-   report deployed only on matches:true.
+1. Round 233 done: released to PR #86 (release 0c0b6294, verified on
+   fc2de36 — tests b1653f1b, browser d780b14c, mobile 636642df, all exit 0
+   unchanged — review approve). Note the verification race that cost three
+   runs: a status checkpoint commit moved the head while verifications were
+   queued (inputs_changed; each tests receipt showed exit 0 on the correct
+   tree). The rule is: queue, then freeze — no commits until receipts.
+   Round 234 candidate: survey the remaining text gaps — e.g. a "The toll"
+   reply on Sable's idle block (src/sableidle.js), or a Mara or Halden line,
+   or Halden reacting to the waived branch. Fetch origin/main first and merge
+   if it moved; check pinned label lists before adding a choice.
+2. PR #86 now holds rounds 231–233 (heads 19ad0aa and fc2de36); origin/main is
+   still d8bfe7b (no merge yet). After any merge run
+   `node scripts/check-pages.mjs` and report deployed only on matches:true.
 3. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
    229 96bdbc51, 228 e48f9a10, 226 519fe945, 225 3e7c43d0, 224 dfbf3a81, 223
    91d3f385, 222 809c07f0, 221 e435f569, 220 cc5ac611, 219 ee84420b, 218
