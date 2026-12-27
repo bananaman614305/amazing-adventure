@@ -1,47 +1,29 @@
 ## Current task
 
-**Round 232: sources, dist and status committed on eebf881 — ready to queue the
-three release verifications.**
-Oswin's idle block offers a seventh choice, "The toll" (between The lane and The
-guard), whose reply reads the toll quest row like Halden's does: started /
-collected / waived, then the recorded outcome in state.outcomes.toll for a done
-row, then the unpaid line; junk or throwing tables stay unpaid. The ambient
-gossip gains toll_started (three-line a/b/a, claims no outcome) with scriptKeyFor
-picking it below the settled toll branches and above the perks. Pins updated
-deliberately: tests/oswinidle.test.mjs (7 choices), tests/dialogue.test.mjs
-OSWIN_IDLE_LABELS, scripts/test-round202.mjs IDLE_LABELS. Evidence: oswinidle +
-dialogue + ambient 139/139, preview 11/11 (dist digest 18a0f45f, 246 files, on
-eebf881), scripts/test-round232.mjs 9/9 PASS (screenshot
-round232-oswin-toll-talk.png, size only), note notes/round232-design.md.
-Pending: verifications on eebf881 (not yet queued), release body
-/worker/state/outbox/round232-release.md, review summary, prepare, review,
-advance. Done directly (no subagent split; chunk was two small paired edits,
-recorded in the design note).
+**Round 232 is released to PR #86 (release 7a23ffa7, phase pull_request, head
+19ad0aa); starting round 233: Wren's "Is Oswin short?" answer reads the toll.**
+Round 232 shipped Oswin's seventh choice "The toll" and the ambient
+toll_started gossip. It was verified on 19ad0aa (tests 8b7c41f4, browser
+892dcbc5, mobile 7db32875, all exit 0 unchanged), prepared as release
+7a23ffa7-5017-42b8-ae90-c6690f9018b3, reviewed approve (summary at
+/worker/state/outbox/round232-review-summary.txt) and advanced to PR #86.
 
 ## Next steps
 
-1. Round 232 release: write /worker/state/outbox/round232-release.md, queue
-   `grunt-release verify release tests|browser|mobile` on eebf881 (model: plain
-   checksum, see "Round 232 (release filing)" below), poll to completed, collect
-   receipts, `prepare --head eebf881... --branch grunt/round211`, poll to
-   awaiting_review, write /worker/state/outbox/round232-review-summary.txt (<=2000
-   chars), `review --verdict approve`, `advance`, poll to pull_request, final
-   checkpoint. Do not modify tracked files between queueing and receipts.
-2. Round 233 candidate: survey the next text gap opening at the stall — e.g. an
-   outcome-aware Sable or Wren toll line, or a "The toll" reply on Wren's block
-   (toll clerk). Fetch origin/main first and merge if it moved; check pinned
-   label lists before adding a choice.
-3. Poll open releases with full UUIDs — round 231 94365523 (pull_request,
-   PR #86) and round 230 cc37f538 (same PR, earlier head), round 229 96bdbc51,
-   round 228 e48f9a10, round 227 966f0ee5 (superseded, moot), round 226
-   519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round 223 91d3f385,
-   round 222 809c07f0, round 221 e435f569, round 220 cc5ac611, round 219
-   ee84420b, round 218 53d4c07f, round 216 17e97761, round 212 9f55f3ad,
-   round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
-   fa3d386e/c416262a/3feece57. Do not re-advance the moot records.
-   After each merge run `node scripts/check-pages.mjs` and report deployed only
-   on matches:true for the exact served build (last check: matches:false,
-   served build stale from round 224, origin/main d8bfe7b).
+1. Round 233: make Wren's trader_short reply (src/wrenidle.js:126
+   TRADER_REPLY) read the toll row — owed / in flight / collected / waived —
+   with unit tests in tests/wrenidle.test.mjs, a browser check
+   scripts/test-round233.mjs, a design note, dist rebuild, checkpoint. No
+   choice is added, so the pinned topics arrays stay unchanged.
+2. Check whether PR #86 merged after the round 232 filing (origin/main still
+   d8bfe7b at 19:13Z); after any merge run `node scripts/check-pages.mjs` and
+   report deployed only on matches:true.
+3. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
+   229 96bdbc51, 228 e48f9a10, 226 519fe945, 225 3e7c43d0, 224 dfbf3a81, 223
+   91d3f385, 222 809c07f0, 221 e435f569, 220 cc5ac611, 219 ee84420b, 218
+   53d4c07f, 216 17e97761, 212 9f55f3ad, 215 1d9409c6, 211 0ba6a1fe,
+   208-210 fa3d386e/c416262a/3feece57; 227 966f0ee5 is moot). Round 232 release
+   id: 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
 
 ## Round 232 (release filing)
 
@@ -49,7 +31,12 @@ Branch grunt/round211, origin/main d8bfe7b (ancestor of HEAD, no merge needed).
 Commits: 2497c99 sources, eebf881 dist (246 files, digest 18a0f45f...).
 Checks run this round: node --test tests/oswinidle.test.mjs tests/dialogue.test.mjs
 tests/ambient.test.mjs → 139/139 pass; node --test tests/preview.test.mjs → 11/11;
-node scripts/test-round232.mjs → 9/9 PASS. Verification ids: (to fill).
+node scripts/test-round232.mjs → 9/9 PASS.
+Verification ids on 19ad0aa: tests 8b7c41f4-14b9-4806-8ab6-c5b8318cc946, browser
+892dcbc5-4f08-45a2-be29-500f48536c4e, mobile 7db32875-e7be-414b-a1ad-7045483208bf
+(all exit 0, unchanged). Release id 7a23ffa7-5017-42b8-ae90-c6690f9018b3: reviewed
+approve, advanced, phase pull_request (PR #86, same PR as round 231 — the host
+groups the stacked branch).
 
 ## Round 231 (released, phase pull_request, PR #86)
 
