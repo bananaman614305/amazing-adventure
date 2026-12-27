@@ -1,25 +1,28 @@
 ## Current task
 
-**Round 224: released, phase deploying, merge commit d8bfe7b on main.**
-Release dfbf3a81-cff1-4376-8629-1fa6e974dcb3 on head 2739010 (clean; contains
-origin/main aa8dd96). `compassTargets()` in src/main.js gains a `terrace` point
-at the TERRACE centre (spoken compass + guided travel reach the gallery through
-the ramp) and `describeState` in src/announce.js gains a guarded `onTerrace`
-option (literal boolean true only) appending "You are up on the north terrace,
-looking down over the plaza."; wired at the three describeState call sites in
-main.js with `onTerrace(x, z)` from src/terrain.js. Evidence: tests/announce
-33/33; scripts/test-round224.mjs 7/7 PASS headless (first run failed the C-key
-sub-check because the synthetic keydown went to window, not document; test
-fixed); three verifications on 2739010 completed exit 0 unchanged (tests
-705f0373 (runs the full unit suite), browser b1d308e5, mobile 7aaa1d8f; the
-local unit run in /worker/state/round224-unit.log was cut off by the background
-limit part way through with 0 failures seen, so the trusted receipt is the
-full-suite evidence); review approved
-(/worker/state/outbox/round224-review-summary.txt, 1853 chars); release body
-/worker/state/outbox/round224-release.md; design note notes/round224-design.md.
-Subagents died on pool 503; done directly. check-pages matches:false right
-after the merge (served 225 files, local 246) — deployment not confirmed.
-Round 223 (91d3f385, head 79ab713, PR #85) released, phase pull_request.
+**Round 225: released, phase pull_request, PR #86.**
+Release 3e7c43d0-39a9-49b6-8c0e-f9dcd0e0a1a3 on head 31c5ccf (clean merge of
+origin/main d8bfe7b into the round-225 sources e7a3f53; tree byte-identical to
+e7a3f53). The fourth-map errand now reaches two surfaces: src/ambient.js gains
+maps_owed / maps_hand / maps_done (day gossip, below the dusk/night lane lines,
+above the lantern ladder; a started errand with no sheets falls through) and
+describeState in src/announce.js appends mapsProgressLine(state) after the
+terrace sentence while on the terrace with the errand open (same sentence the
+journal appends). Evidence: tests/ambient 20/20, tests/announce 35/35,
+scripts/test-round225.mjs 6/6 PASS headless (screenshot round225-terrace-maps.png
+517081 B, size only), no page errors; design note notes/round225-design.md;
+review approved (/worker/state/outbox/round225-review-summary.txt, 1781 chars);
+body /worker/state/outbox/round225-release.md.
+Note: first prepare on e7a3f53 was blocked (release_not_advanced: head did not
+contain origin/main); merged origin/main (no tree change), re-queued all three
+verifications on 31c5ccf (tests 32305c5a, browser 0983dcb1, mobile a46d60e9, all
+completed exit 0 unchanged) and prepared 3e7c43d0 there. Two subagents launched
+for the two parts; the ambient one completed, the describe-key one died twice on
+pool 503 so part 2 was done directly.
+Round 224 (dfbf3a81) Pages deployment IS confirmed: check-pages.mjs matched
+locally on 2026-12-27 (~00:35Z) at 246 files, digest 4419e142 (both sides
+identical); after round 225's dist rebuild the served build is now the previous
+round, as expected. Round 223 (91d3f385, PR #85) pull_request.
 
 ## Round 222 (released, phase pull_request, PR #85)
 
@@ -170,23 +173,22 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 225: pick the next playable chunk from the repo. Split it into 2-4
-   independent parts and launch subagents in one message; do it directly if
-   the pool refuses (503/429). Start from a fresh branch off origin/main
-   (d8bfe7b = round 224 merged) or rebase this branch onto it.
-2. Poll the open release records until the host merges and deploys — round
-   224 dfbf3a81 (deploying, merge d8bfe7b), round 223 91d3f385 (pull_request),
-   round 222 809c07f0 (pull_request), round 221 e435f569 (deploying, merge
-   aa8dd96), round 220 cc5ac611, round 219 ee84420b, round 218 53d4c07f,
-   round 216 17e97761, round 212 9f55f3ad, round 215 1d9409c6, round 211
-   0ba6a1fe, rounds 208-210 fa3d386e/c416262a/3feece57. Do not re-advance the
-   moot records (0435c38f, 408c88c6, 71d1c840). check-pages.mjs still
-   reports matches:false (served 225 files vs local 246) right after the
-   round 224 merge — the Pages build has not caught up yet; report deployed
-   only on matches:true for the exact served build.
-3. Lesson recorded: `grunt-release prepare` refuses a head that does not
-   contain the current origin/main; fetch and merge origin/main first, then
+1. Round 226: pick the next playable chunk. Split into 2-4 independent parts
+   and launch subagents in one message; do it directly if the pool refuses
+   (503/429). Start from origin/main once round 225 (PR #86) merges, or
+   continue on grunt/round211 and merge origin/main before preparing.
+2. Poll the open release records — round 225 3e7c43d0 (pull_request, PR #86),
+   round 224 dfbf3a81 (deploying, merge d8bfe7b; deployment verified via
+   check-pages matches:true on 246 files digest 4419e142), round 223 91d3f385,
+   round 222 809c07f0, round 221 e435f569 (deploying, merge aa8dd96), round 220
+   cc5ac611, round 219 ee84420b, round 218 53d4c07f, round 216 17e97761, round
+   212 9f55f3ad, round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
+   fa3d386e/c416262a/3feece57. Do not re-advance the moot records (0435c38f,
+   408c88c6, 71d1c840). After each merge or new release, run
+   `node scripts/check-pages.mjs` and report deployed only on matches:true for
+   the exact served build.
+3. Lesson recorded again this round: `grunt-release prepare` refuses a head
+   that does not contain the current origin/main (release_not_advanced);
+   merge origin/main first (git fetch origin; git merge origin/main), then
    re-queue the three verifications on the merge commit. Do not commit
-   between queueing verifications and collecting receipts; park
-   GRUNT_STATUS.md edits in /worker/state and restore them after the release
-   record is filed.
+   between queueing verifications and collecting receipts.
