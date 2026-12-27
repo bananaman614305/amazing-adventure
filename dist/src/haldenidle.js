@@ -32,7 +32,12 @@
 // their quest rows the same way -- the toll reply also reads the settled
 // branch out of state.outcomes, because finishToll collapses the status to
 // 'done' and a settled account must not be described as unpaid; the ledger
-// and arrears replies read state.outcomes for the same reason. A reply always
+// and arrears replies read state.outcomes for the same reason. Round 230 adds
+// the in-flight steps: while the errand is open the quest row carries the step
+// (started/booked/recovered for the ledger, started/delivered for the arrears),
+// and Halden reads it so the guard speaks to what the player is holding rather
+// than the neutral line. The settled outcome stays first in the order, so a
+// recorded branch is never demoted back to "you are carrying it". A reply always
 // matches the status the world is actually in, never the status Halden might
 // wish for.
 //
@@ -129,12 +134,24 @@ const LEDGER_NAMED_REPLY = 'The ledger is back and the trader is named in it. Th
 const LEDGER_COVERED_REPLY = 'The ledger is back and no names were sold. I am not sure the Watch can say the same.';
 const LEDGER_NEUTRAL_REPLY = 'The ledger belongs to the Watch’s books. If it is back in the lane, the Watch will know before I do.';
 
+// Round 230: while the errands are still in flight the quest row carries the
+// step, and Halden should speak to the step he can see -- the player is
+// carrying the ledger, or walking the pouch south -- rather than repeat the
+// neutral line as if nothing had happened. A recorded outcome still outranks
+// the step: once the trader is named, the answer does not go back to "you are
+// carrying it".
+const LEDGER_RECOVERED_REPLY = 'You have the toll ledger. Carry it to Wren; she has been waiting on that page.';
+const LEDGER_BOOKED_REPLY = 'You promised Wren a name. Look where she said: the barrels. The lane hides nothing better than that.';
+const LEDGER_STARTED_REPLY = 'The toll ledger is missing from Wren’s stall and nobody owns up. She has the story; I only have the gate.';
+
 // The arrears answer reads the lane's debt to the Watch. The quest row
 // collapses to 'done' once settled, so the paid/forgiven distinction comes
 // from state.outcomes.arrears. A forgiving shortfall is the Watch's to
 // question, and Halden is the Watch's voice at the gate.
 const ARREARS_PAID_REPLY = 'The lane’s arrears are paid. The column balances and the Watch has nothing to ask.';
 const ARREARS_FORGIVEN_REPLY = 'The lane’s arrears were written off. The Watch will have questions about that shortfall, and I will not enjoy the answers.';
+const ARREARS_DELIVERED_REPLY = 'Mara has signed for the arrears. You carry her mark; Wren is waiting to close the column.';
+const ARREARS_STARTED_REPLY = 'The lane’s pouch is on you and Mara is south by the fountain. That is the whole of it until the mark comes back north.';
 const ARREARS_NEUTRAL_REPLY = 'The lane keeps its accounts with the Watch. I keep the gate and do not read the columns.';
 
 // The walls answer is the one fixed line: a wall is a wall, whatever the
@@ -275,7 +292,7 @@ function tollReply(state) {
   return TOLL_NONE_REPLY;
 }
 
-/** The ledger answer, reading the recovered ledger's recorded outcome. */
+/** The ledger answer, reading the settled outcome first, then the in-flight step. */
 function ledgerReply(state) {
   try {
     if (isObject(state) && isObject(state.outcomes) && typeof state.outcomes.ledger === 'string') {
@@ -286,10 +303,14 @@ function ledgerReply(state) {
   } catch {
     // A malformed outcomes table reads as neutral.
   }
+  const status = safeQuestStatus(state, 'ledger');
+  if (status === 'recovered') return LEDGER_RECOVERED_REPLY;
+  if (status === 'booked') return LEDGER_BOOKED_REPLY;
+  if (status === 'started') return LEDGER_STARTED_REPLY;
   return LEDGER_NEUTRAL_REPLY;
 }
 
-/** The arrears answer, reading the lane's debt and its recorded outcome. */
+/** The arrears answer, reading the settled outcome first, then the in-flight step. */
 function arrearsReply(state) {
   try {
     if (isObject(state) && isObject(state.outcomes) && typeof state.outcomes.arrears === 'string') {
@@ -300,6 +321,9 @@ function arrearsReply(state) {
   } catch {
     // A malformed outcomes table reads as unsettled.
   }
+  const status = safeQuestStatus(state, 'arrears');
+  if (status === 'delivered') return ARREARS_DELIVERED_REPLY;
+  if (status === 'started') return ARREARS_STARTED_REPLY;
   return ARREARS_NEUTRAL_REPLY;
 }
 
