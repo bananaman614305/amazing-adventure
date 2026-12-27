@@ -142,6 +142,54 @@ test('the notice board updates once the late errands are closed', () => {
   }
 });
 
+test('the notice board reads the in-flight arrears steps', () => {
+  // Round 230: while the arrears pouch is on its way south, or the keeper's
+  // mark is on its way back north, the board says so; a recorded outcome still
+  // outranks the step, and the line claims no outcome of its own.
+  const late = (patch) => {
+    const state = createInitialState();
+    state.outcomes = { ...(patch.outcomes || {}) };
+    Object.assign(state.quests, patch.quests || {});
+    return state;
+  };
+  const started = noticeText(late({ quests: { arrears: 'started' } }), 'warm');
+  const delivered = noticeText(late({ quests: { arrears: 'delivered' } }), 'warm');
+  const neutral = noticeText(late({}), 'warm');
+  assert.match(started, /arrears/i);
+  assert.match(started, /pouch|fountain/i);
+  assert.doesNotMatch(started, /paid in full|written off|forgiven|\bpaid\b/i);
+  assert.match(delivered, /mark/i);
+  assert.match(delivered, /Wren|column/i);
+  assert.doesNotMatch(delivered, /paid in full|written off|forgiven|\bpaid\b/i);
+  assert.notEqual(started, delivered);
+  assert.notEqual(started, neutral);
+  assert.notEqual(delivered, neutral);
+  assert.ok(started.length > 20 && delivered.length > 20);
+  assert.match(started, /[.!”]$/);
+  assert.match(delivered, /[.!”]$/);
+
+  // A recorded outcome outranks an in-flight step.
+  const paidWins = noticeText(late({ outcomes: { arrears: 'pay' }, quests: { arrears: 'started' } }), 'warm');
+  assert.match(paidWins, /paid in full/i);
+  assert.doesNotMatch(paidWins, /pouch/i);
+  const forgivenWins = noticeText(late({ outcomes: { arrears: 'forgive' }, quests: { arrears: 'delivered' } }), 'warm');
+  assert.match(forgivenWins, /written off/i);
+  assert.doesNotMatch(forgivenWins, /mark/i);
+
+  // A delivered arrears quest with no recorded outcome reads the delivered line.
+  assert.equal(noticeText(late({ quests: { arrears: 'delivered' } }), 'warm'), delivered);
+
+  // Junk quest tables never throw and fall through to the default.
+  for (const patch of [{ quests: null }, { quests: { arrears: 7 } }]) {
+    const state = late({});
+    if (patch.quests === null) state.quests = null; else state.quests.arrears = 7;
+    assert.equal(noticeText(state, 'warm'), neutral);
+  }
+  const hostile = late({});
+  Object.defineProperty(hostile, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(noticeText(hostile, 'warm'), neutral);
+});
+
 test('every notice text is a complete sentence', () => {
   const state = createInitialState();
   for (const tier of ['hostile', 'cold', 'neutral', 'warm', 'trusted']) {
