@@ -1,20 +1,25 @@
 ## Current task
 
-**Round 232 is released to PR #86 (release 7a23ffa7, phase pull_request, head
-19ad0aa); starting round 233: Wren's "Is Oswin short?" answer reads the toll.**
-Round 232 shipped Oswin's seventh choice "The toll" and the ambient
-toll_started gossip. It was verified on 19ad0aa (tests 8b7c41f4, browser
-892dcbc5, mobile 7db32875, all exit 0 unchanged), prepared as release
-7a23ffa7-5017-42b8-ae90-c6690f9018b3, reviewed approve (summary at
-/worker/state/outbox/round232-review-summary.txt) and advanced to PR #86.
+**Round 233: sources and dist committed on 6f64158 (sources 7e57c11, dist
+6f64158) — Wren's "Is Oswin short again?" reply now reads the gate toll.**
+traderReply(state) in src/wrenidle.js: started / collected / waived, then a
+done row reading state.outcomes.toll, then a neutral closed line, else the
+original unpaid line; junk/throwing tables stay total. No choice or topic
+added. Evidence: wrenidle + dialogue 102/102, scripts/test-round233.mjs 7/7
+PASS (screenshot round233-wren-short.png 731276 B size-only), note
+notes/round233-design.md. Full unit suite running; release body
+/worker/state/outbox/round233-release.md written. The planned subagent split
+was rejected by the pool (503/429), done directly.
 
 ## Next steps
 
-1. Round 233: make Wren's trader_short reply (src/wrenidle.js:126
-   TRADER_REPLY) read the toll row — owed / in flight / collected / waived —
-   with unit tests in tests/wrenidle.test.mjs, a browser check
-   scripts/test-round233.mjs, a design note, dist rebuild, checkpoint. No
-   choice is added, so the pinned topics arrays stay unchanged.
+1. Round 233 release: confirm the full unit suite passes on 6f64158, queue
+   `grunt-release verify release tests|browser|mobile` on the clean head, poll
+   to completed, collect receipts, `prepare --head 6f64158... --branch
+   grunt/round211 --title "Round 233 — Wren's short-again answer reads the
+   gate toll" --body-file /worker/state/outbox/round233-release.md`, poll to
+   awaiting_review, write the review summary (<=2000 chars), `review --verdict
+   approve`, `advance`, poll to pull_request, final checkpoint.
 2. Check whether PR #86 merged after the round 232 filing (origin/main still
    d8bfe7b at 19:13Z); after any merge run `node scripts/check-pages.mjs` and
    report deployed only on matches:true.
