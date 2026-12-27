@@ -12,6 +12,10 @@ import {
   startLedger, hearLedgerRumour, recoverLedger, returnLedger,
   startArrears, deliverArrears, startWicks, trimWicks
 } from '../src/state.js';
+import {
+  startMaps, recordMapReading, drawMaps, finishMaps, drawnCount, allReadingsSeen
+} from '../src/fourthmap.js';
+import { visitTerrace } from '../src/terrace.js';
 
 /** A tidy NPC list with controllable positions. */
 function cast(overrides = {}) {
@@ -256,6 +260,48 @@ test('every script is reachable from some clock phase and state', () => {
   assert.equal(wickState.flags.wicksTrimmed, true);
   for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wickState, phase));
 
+  // Reach the fourth-map gossip through the real errand: the terrace must be
+  // seen before Sable hands over the map, and dawn only records after a night.
+  // One reading of the day sheet gives maps_owed; all four give maps_hand;
+  // drawing and finishing give maps_done.
+  const mapsWalk = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    assert.equal(startMaps(s).changed, true, 'the maps walk must actually start the errand');
+    assert.equal(s.quests.maps, 'started');
+    return s;
+  };
+  const owedState = mapsWalk();
+  const firstReading = recordMapReading(owedState, 'day');
+  assert.equal(firstReading.changed, true, firstReading.message);
+  assert.ok(drawnCount(owedState) >= 1 && !allReadingsSeen(owedState), 'owed state is partial');
+  assert.equal(scriptKeyFor(owedState, 'day'), 'maps_owed');
+  reachable.add(scriptKeyFor(owedState, 'day'));
+  reachable.add(scriptKeyFor(owedState, 'dusk'));
+  reachable.add(scriptKeyFor(owedState, 'night'));
+
+  const handState = mapsWalk();
+  assert.equal(recordMapReading(handState, 'day').changed, true);
+  assert.equal(recordMapReading(handState, 'dusk').changed, true);
+  assert.equal(recordMapReading(handState, 'night').changed, true);
+  assert.equal(recordMapReading(handState, 'dawn', 'night').changed, true);
+  assert.equal(allReadingsSeen(handState), true);
+  assert.equal(scriptKeyFor(handState, 'day'), 'maps_hand');
+  reachable.add(scriptKeyFor(handState, 'day'));
+  reachable.add(scriptKeyFor(handState, 'dusk'));
+  reachable.add(scriptKeyFor(handState, 'night'));
+
+  const doneState = mapsWalk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(doneState, reading);
+  recordMapReading(doneState, 'dawn', 'night');
+  assert.equal(drawMaps(doneState).changed, true);
+  assert.equal(finishMaps(doneState).changed, true);
+  assert.equal(doneState.quests.maps, 'done');
+  assert.equal(scriptKeyFor(doneState, 'day'), 'maps_done');
+  reachable.add(scriptKeyFor(doneState, 'day'));
+  reachable.add(scriptKeyFor(doneState, 'dusk'));
+  reachable.add(scriptKeyFor(doneState, 'night'));
+
   // The round-206 lane pair has its own script, so it is reachable via the
   // wren/cob proximity rather than from any quest outcome.
   const laneNpcs = [
@@ -488,6 +534,61 @@ test('the ledger and arrears outcomes are the first thing the cast hears about',
   emptyOutcomes.outcomes = {};
   assert.doesNotThrow(() => scriptKeyFor(emptyOutcomes, 'day'));
   assert.equal(scriptKeyFor(emptyOutcomes, 'day'), 'default');
+});
+
+// The fourth-map gossip (round 225): by day the plaza should notice Sable's
+// errand as it moves through its stages, and the done outcome should be heard
+// at day even when other chores are mid-flight. At night the lane keeps the
+// floor, because dusk and night belong to the lamps.
+test('the fourth-map gossip is chosen by day and never over the night lane', () => {
+  const walk = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    assert.equal(startMaps(s).changed, true);
+    return s;
+  };
+
+  const owed = walk();
+  assert.equal(recordMapReading(owed, 'day').changed, true);
+  assert.equal(scriptKeyFor(owed, 'day'), 'maps_owed');
+
+  // A started errand with no sheets yet owes nothing: the ladder falls through.
+  const startedOnly = walk();
+  assert.equal(scriptKeyFor(startedOnly, 'day'), 'default');
+
+  const hand = walk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(hand, reading);
+  recordMapReading(hand, 'dawn', 'night');
+  assert.equal(allReadingsSeen(hand), true);
+  assert.equal(scriptKeyFor(hand, 'day'), 'maps_hand');
+
+  const done = walk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(done, reading);
+  recordMapReading(done, 'dawn', 'night');
+  assert.equal(drawMaps(done).changed, true);
+  assert.equal(finishMaps(done).changed, true);
+  assert.equal(scriptKeyFor(done, 'day'), 'maps_done');
+
+  // Other chores in progress do not drown out the day-time map gossip.
+  const busy = walk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(busy, reading);
+  recordMapReading(busy, 'dawn', 'night');
+  drawMaps(busy);
+  finishMaps(busy);
+  startLanterns(busy);
+  assert.equal(scriptKeyFor(busy, 'day'), 'maps_done');
+  const busyOwed = walk();
+  recordMapReading(busyOwed, 'day');
+  startLanterns(busyOwed);
+  assert.equal(scriptKeyFor(busyOwed, 'day'), 'maps_owed');
+
+  // At night the lane/night lines still win over maps_done (and over the
+  // in-progress map keys).
+  assert.equal(scriptKeyFor(done, 'night'), 'night');
+  assert.equal(scriptKeyFor(done, 'dusk'), 'lane_dark');
+  done.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(done, 'night'), 'lane_lit');
+  assert.equal(scriptKeyFor(done, 'dusk'), 'lane_lit');
 });
 
 test('overhearing requires proximity', () => {

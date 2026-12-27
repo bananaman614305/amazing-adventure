@@ -12,6 +12,7 @@
 // before the in-progress stages that lead up to it.
 
 import { questStatus } from './state.js';
+import { drawnCount, allReadingsSeen } from './fourthmap.js';
 
 export const AMBIENT_RANGE = 4.5;
 export const AMBIENT_CHANCE = 0.35;
@@ -129,6 +130,26 @@ const SCRIPTS = {
     ['b', 'The Watch changes at midnight. Do not let them catch you nodding.'],
     ['a', 'The Watch changes at midnight is why I nod.']
   ],
+  // Sable's fourth-map errand (round 225): the terrace readings are a day-time
+  // topic, because dusk and night are already taken by the lane lines above.
+  // The owed script is shared by every partial state, so it says sheets are
+  // missing without naming one: the missing set changes from player to player
+  // and the line has to stay true for all of them.
+  maps_owed: [
+    ['a', 'The newcomer has been up on the terrace, watching the light.'],
+    ['b', 'Watching, and still short of what Sable asked them to see.'],
+    ['a', 'Some sheets are in hand. Not all of them yet.']
+  ],
+  maps_hand: [
+    ['a', 'All four readings are in hand now, they say.'],
+    ['b', 'Then they are taking them down to Sable at her table.'],
+    ['a', 'She will want to hear what changed between the four.']
+  ],
+  maps_done: [
+    ['a', 'Sable has drawn the fourth map from the newcomer’s eyes.'],
+    ['b', 'Four readings, one sheet. I did not think she would finish it.'],
+    ['a', 'She finished it the day somebody looked for her.']
+  ],
   night: [
     ['a', 'Quiet tonight.'],
     ['b', 'Quiet is good. Quiet means the gate is holding.'],
@@ -187,6 +208,17 @@ export function scriptKeyFor(state, phase) {
   // and the pair fall back to the quiet-night lines.
   if (phase === 'dusk') return state.flags?.laneLanternsLit ? 'lane_lit' : 'lane_dark';
   if (phase === 'night') return state.flags?.laneLanternsLit ? 'lane_lit' : 'night';
+  // Sable's fourth-map errand (round 225) sits below the dusk and night lane
+  // lines so the lane keeps precedence at those hours, and above the lantern
+  // ladder so the errand is heard by day while it is still news. The done
+  // outcome outranks the in-progress sheet states, and the sheet states only
+  // appear once the errand is started: before that a player with no sheets and
+  // no quest is not "owing" anything.
+  if (questStatus(state, 'maps') === 'done') return 'maps_done';
+  if (questStatus(state, 'maps') === 'started') {
+    if (allReadingsSeen(state)) return 'maps_hand';
+    if (drawnCount(state) >= 1) return 'maps_owed';
+  }
   if (questStatus(state, 'lanterns') === 'done') return 'lanterns_done';
   if (questStatus(state, 'lanterns') === 'started' || questStatus(state, 'lanterns') === 'oil_bought') return 'lanterns_pending';
   if (questStatus(state, 'key') === 'done') return 'key_done';
