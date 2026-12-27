@@ -75,9 +75,9 @@ try {
     };
   });
   check('Halden opens on a fresh game', d0.open === true && /[Hh]alden/.test(d0.speaker || ''), d0);
-  // The idle block is in the choices: the four topic labels (The gate / tally /
-  // toll / walls) are the proof the block is wired in.
-  const idleLabels = ['The gate', 'The tally', 'The toll', 'The walls'];
+  // The idle block is in the choices: the six topic labels (gate / tally /
+  // toll / ledger / arrears / walls) are the proof the block is wired in.
+  const idleLabels = ['The gate', 'The tally', 'The toll', 'The ledger', 'The arrears', 'The walls'];
   check('Halden offers the idle small-talk block on a fresh game',
     Array.isArray(d0.dialogue?.choices) && idleLabels.every((l) => d0.dialogue.choices.some((c) => c.includes(l))),
     { choices: d0.dialogue?.choices });
