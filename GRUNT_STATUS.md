@@ -1,22 +1,21 @@
 ## Current task
 
-**Round 228: sources + dist committed at 3182e2e (clean); verifications queued.**
+**Round 228: release e48f9a10-e1e9-4244-b57f-3fdea3a0a16b on head 8908de3, review approved, advanced.**
 The notice board and the ending say what was actually done: src/areas.js
 noticeText gains late lines (arrears pay/forgive, ledger name/cover, night
 round walked) below standing and toll; src/epilogue.js gains booksClause(state)
 so the opening stops claiming straight books on the forgive outcome. Unit
-tests in tests/areas.test.mjs and tests/epilogue.test.mjs; per-file unit loop
-154/157 files green (pass 100%), preview 11/11 after dist rebuild; the two
-slow suites (playthrough, reachability) were cut short by the background
-limit on this host and are covered by the queued tests verification.
-scripts/test-round228.mjs 6/6 PASS (screenshot round228-notice-ending.png
-1077593 B, size only); note notes/round228-design.md (Agent split failed with
-503 twice; parts done directly). HEAD is 541f85d (checkpoint). The first browser/mobile verifications on 3182e2e
-failed code inputs_changed because the GRUNT_STATUS checkpoint commit moved
-HEAD; all three re-queued on clean 541f85d: tests
-8ae30588-b95d-4bbb-ba0c-f383055a17b1, browser
-5ac2da9c-5056-4b74-9d64-64ffe176d315, mobile
-5d2d0a16-cc5b-4f2f-b4cd-40d50ff40bac.
+tests in tests/areas.test.mjs and tests/epilogue.test.mjs (areas 12/12,
+epilogue 24/24, interactannounce 20/20, preview 11/11; per-file unit loop
+154/157 files green before the slow suites were cut by the host limit);
+scripts/test-round228.mjs 6/6 PASS (screenshot round228-notice-ending.png,
+size only); note notes/round228-design.md (Agent split failed with 503 twice;
+parts done directly); body /worker/state/outbox/round228-release.md; review
+summary /worker/state/outbox/round228-review-summary.txt. Verifications on
+8908de3: tests b5dccc34-09e3-490e-8243-62651e0e1d5f, browser
+1fcfd817-f0ff-43cd-8935-1e95b246042d, mobile
+ef95c716-5889-47a7-9e96-7c7390bde3f2, all completed exit 0 unchanged.
+Approved and advanced; awaiting host merge/PR.
 
 ## Next steps
 
