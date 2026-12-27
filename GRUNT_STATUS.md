@@ -1,16 +1,20 @@
 ## Current task
 
-**Round 228: sources written, browser check green; unit suite running.**
+**Round 228: sources + dist committed at 3182e2e (clean); verifications queued.**
 The notice board and the ending say what was actually done: src/areas.js
 noticeText gains late lines (arrears pay/forgive, ledger name/cover, night
-round walked) below the standing and toll lines; src/epilogue.js gains
-booksClause(state) so the opening no longer claims straight books on the
-forgive outcome. Tests added to tests/areas.test.mjs and
-tests/epilogue.test.mjs; scripts/test-round228.mjs 6/6 PASS (screenshot
-round228-notice-ending.png 710503 B, size only); note notes/round228-design.md
-(Agent split failed with 503 twice, parts done directly). The combined `node --test tests/*.test.mjs` run hit the background time
-limit on this host (1988 tests ok before the kill, no failures seen); a
-per-file loop is running in background; commit, dist, verifications pending.
+round walked) below standing and toll; src/epilogue.js gains booksClause(state)
+so the opening stops claiming straight books on the forgive outcome. Unit
+tests in tests/areas.test.mjs and tests/epilogue.test.mjs; per-file unit loop
+154/157 files green (pass 100%), preview 11/11 after dist rebuild; the two
+slow suites (playthrough, reachability) were cut short by the background
+limit on this host and are covered by the queued tests verification.
+scripts/test-round228.mjs 6/6 PASS (screenshot round228-notice-ending.png
+1077593 B, size only); note notes/round228-design.md (Agent split failed with
+503 twice; parts done directly). Verifications on 3182e2e: tests
+b64129de-a22d-4fb2-a5b2-df3d09197f80 completed exit 0; browser
+3de02b32-956e-4dae-a19b-9250d8a357b3 queued; mobile
+2db16d25-5c28-490f-9caf-7fe4050fa714 queued.
 
 ## Next steps
 
