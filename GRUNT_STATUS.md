@@ -1,7 +1,59 @@
 ## Current task
 
-**Round 231: released, phase pull_request, PR #86 (release
-94365523-d6b8-4c2a-a66d-55e848e807f8 on head d41d1c9).**
+**Round 232: sources, dist and status committed on eebf881 — ready to queue the
+three release verifications.**
+Oswin's idle block offers a seventh choice, "The toll" (between The lane and The
+guard), whose reply reads the toll quest row like Halden's does: started /
+collected / waived, then the recorded outcome in state.outcomes.toll for a done
+row, then the unpaid line; junk or throwing tables stay unpaid. The ambient
+gossip gains toll_started (three-line a/b/a, claims no outcome) with scriptKeyFor
+picking it below the settled toll branches and above the perks. Pins updated
+deliberately: tests/oswinidle.test.mjs (7 choices), tests/dialogue.test.mjs
+OSWIN_IDLE_LABELS, scripts/test-round202.mjs IDLE_LABELS. Evidence: oswinidle +
+dialogue + ambient 139/139, preview 11/11 (dist digest 18a0f45f, 246 files, on
+eebf881), scripts/test-round232.mjs 9/9 PASS (screenshot
+round232-oswin-toll-talk.png, size only), note notes/round232-design.md.
+Pending: verifications on eebf881 (not yet queued), release body
+/worker/state/outbox/round232-release.md, review summary, prepare, review,
+advance. Done directly (no subagent split; chunk was two small paired edits,
+recorded in the design note).
+
+## Next steps
+
+1. Round 232 release: write /worker/state/outbox/round232-release.md, queue
+   `grunt-release verify release tests|browser|mobile` on eebf881 (model: plain
+   checksum, see "Round 232 (release filing)" below), poll to completed, collect
+   receipts, `prepare --head eebf881... --branch grunt/round211`, poll to
+   awaiting_review, write /worker/state/outbox/round232-review-summary.txt (<=2000
+   chars), `review --verdict approve`, `advance`, poll to pull_request, final
+   checkpoint. Do not modify tracked files between queueing and receipts.
+2. Round 233 candidate: survey the next text gap opening at the stall — e.g. an
+   outcome-aware Sable or Wren toll line, or a "The toll" reply on Wren's block
+   (toll clerk). Fetch origin/main first and merge if it moved; check pinned
+   label lists before adding a choice.
+3. Poll open releases with full UUIDs — round 231 94365523 (pull_request,
+   PR #86) and round 230 cc37f538 (same PR, earlier head), round 229 96bdbc51,
+   round 228 e48f9a10, round 227 966f0ee5 (superseded, moot), round 226
+   519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round 223 91d3f385,
+   round 222 809c07f0, round 221 e435f569, round 220 cc5ac611, round 219
+   ee84420b, round 218 53d4c07f, round 216 17e97761, round 212 9f55f3ad,
+   round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
+   fa3d386e/c416262a/3feece57. Do not re-advance the moot records.
+   After each merge run `node scripts/check-pages.mjs` and report deployed only
+   on matches:true for the exact served build (last check: matches:false,
+   served build stale from round 224, origin/main d8bfe7b).
+
+## Round 232 (release filing)
+
+Branch grunt/round211, origin/main d8bfe7b (ancestor of HEAD, no merge needed).
+Commits: 2497c99 sources, eebf881 dist (246 files, digest 18a0f45f...).
+Checks run this round: node --test tests/oswinidle.test.mjs tests/dialogue.test.mjs
+tests/ambient.test.mjs → 139/139 pass; node --test tests/preview.test.mjs → 11/11;
+node scripts/test-round232.mjs → 9/9 PASS. Verification ids: (to fill).
+
+## Round 231 (released, phase pull_request, PR #86)
+
+Release 94365523-d6b8-4c2a-a66d-55e848e807f8 on head d41d1c9.
 Wren's "How are the accounts?" idle reply (src/wrenidle.js accountsReply) reads
 the ledger errand: recorded outcome first (named / covered), then the in-flight
 step (started / booked / recovered), then the old "Balanced." line, via
@@ -18,30 +70,6 @@ d41d1c9 all completed exit 0 unchanged (tests fc7a5dda, browser 16947cd0,
 mobile 5c296fdd). Approved and advanced; now pull_request PR #86. Both
 subagents for the split died on pool 429/503; the round was done directly
 (recorded in the design note).
-
-## Next steps
-
-1. Round 232: pick the next playable chunk. Fetch origin/main first and merge
-   it if it moved; then split into 2-4 independent parts and launch subagents
-   in one message, or do it directly if the pool refuses (503/429) and record
-   the deviation in the design note. Candidate from the survey: Oswin's idle
-   block has no toll topic, so the trader who owes the toll says nothing about
-   it (Halden's reply reads it; Oswin's own block reads debt/favour/lane/
-   guard/night/goods only) — check pinned topic lists in tests before adding a
-   choice. Other candidates: Sable outcome-aware text, further text gaps.
-
-2. Poll open releases with full UUIDs — round 231 94365523 (pull_request,
-   PR #86) and round 230 cc37f538 (same PR, earlier head), round 229 96bdbc51,
-   round 228 e48f9a10, round 227 966f0ee5 (superseded, moot), round 226
-   519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round 223 91d3f385,
-   round 222 809c07f0, round 221 e435f569, round 220 cc5ac611, round 219
-   ee84420b, round 218 53d4c07f, round 216 17e97761, round 212 9f55f3ad,
-   round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
-   fa3d386e/c416262a/3feece57. Do not re-advance the moot records.
-
-3. After each merge run `node scripts/check-pages.mjs` and report deployed only
-   on matches:true for the exact served build (last check: matches:false,
-   served build stale from round 224, origin/main d8bfe7b).
 
 ## Round 222 (released, phase pull_request, PR #85)
 
@@ -211,3 +239,4 @@ phase `pull_request` (PR #84, shared with round 211).
    merge origin/main first (git fetch origin; git merge origin/main), then
    re-queue the three verifications on the merge commit. Do not commit
    between queueing verifications and collecting receipts.
+
