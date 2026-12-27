@@ -13,17 +13,21 @@ was rejected by the pool (503/429), done directly.
 
 ## Next steps
 
-1. Round 233 release: verifications queued on 603ac898 (tests
-   b803a43f, browser 007e0a0f, mobile abd747cd — all still queued at 19:34Z);
-   poll to completed, collect receipts, `prepare --head 603ac898... --branch
-   grunt/round211 --title "Round 233 — Wren's short-again answer reads the
-   gate toll" --body-file /worker/state/outbox/round233-release.md`, poll to
-   awaiting_review, write the review summary (<=2000 chars), `review --verdict
-   approve`, `advance`, poll to pull_request, final checkpoint. The full unit
-   suite was interrupted at the background limit; the suites covering this
-   change (wrenidle+dialogue 102/102, preview+manifest 21/21, test-round233
-   7/7) all passed on the committed head. Re-run `node --test tests/*.test.mjs`
-   if a verification outcome is unclear.
+1. Round 233 release: verifications queued on c7c5f5b (tests e5555058,
+   browser 524f0867, mobile f8bc6053). Poll to completed, collect receipts,
+   `prepare --head c7c5f5b... --branch grunt/round211 --title "Round 233 —
+   Wren's short-again answer reads the gate toll" --body-file
+   /worker/state/outbox/round233-release.md`, poll to awaiting_review, write
+   the review summary (<=2000 chars), `review --verdict approve`, `advance`,
+   poll to pull_request, final checkpoint. Note: the first trio (b803a43f /
+   007e0a0f / abd747cd) raced my status checkpoint commit 603ac898 -> c7c5f5b
+   and all three failed inputs_changed with exit 0 and after head c7c5f5b —
+   i.e. they actually ran on the right tree but flagged the head move. Reran
+   on the clean head. The full unit suite was interrupted at the background
+   limit; the suites covering this change (wrenidle+dialogue 102/102,
+   preview+manifest 21/21, test-round233 7/7) all passed on the committed
+   head. Re-run `node --test tests/*.test.mjs` if a verification outcome is
+   unclear.
 2. Check whether PR #86 merged after the round 232 filing (origin/main still
    d8bfe7b at 19:13Z); after any merge run `node scripts/check-pages.mjs` and
    report deployed only on matches:true.
