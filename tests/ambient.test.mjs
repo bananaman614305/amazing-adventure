@@ -242,6 +242,12 @@ test('every script is reachable from some clock phase and state', () => {
     (s) => { ledgerDone(s, 'name'); },
     (s) => { ledgerDone(s, 'cover'); },
     (s) => { startLedger(s, 'trusted'); hearLedgerRumour(s); recoverLedger(s); },
+    // Round 231: the in-flight arrears steps. deliverArrears writes the outcome
+    // at the same moment it sets 'delivered', so the delivered gossip is only
+    // reached by a save that has the step but has lost its outcome record --
+    // the hand-edited shape the delivered rung exists to cover.
+    (s) => { ledgerDone(s, 'name'); startArrears(s); },
+    (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'pay'); delete s.outcomes.arrears; },
     (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'pay'); },
     (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'forgive'); }
   ];
@@ -730,4 +736,65 @@ test('every scripted pair is a real pair of known NPCs', () => {
     assert.ok(ids.has(a) && ids.has(b), `${a}/${b} are known NPCs`);
     assert.notEqual(a, b);
   }
+});
+
+// Round 231: the lane's arrears errand has two in-flight steps the cast should
+// be able to talk about while the player is walking them: the pouch going
+// south (started) and Mara's mark coming back north (delivered). They sit
+// below the settled outcomes and above the ledger keys.
+test('the in-flight arrears steps are talked about before the errand settles', () => {
+  const state = createInitialState();
+  const walkLedger = () => {
+    assert.equal(startLedger(state, 'warm').changed, true);
+    assert.equal(hearLedgerRumour(state).changed, true);
+    assert.equal(recoverLedger(state).changed, true);
+    assert.equal(returnLedger(state, 'name').changed, true);
+    assert.equal(state.outcomes.ledger, 'name');
+    assert.equal(state.quests.ledger, 'done');
+  };
+  walkLedger();
+  assert.equal(startArrears(state).changed, true);
+  assert.equal(state.quests.arrears, 'started');
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_started');
+
+  // Even with the outcome record missing, a delivered step reads as delivered.
+  assert.equal(deliverArrears(state, 'pay').changed, true);
+  assert.equal(state.quests.arrears, 'delivered');
+  delete state.outcomes.arrears;
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_delivered');
+
+  // A recorded outcome outranks the in-flight step.
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_delivered');
+  state.outcomes.arrears = 'pay';
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_paid');
+
+  // The ledger's own in-hand drama is older news than the arrears step.
+  const carried = createInitialState();
+  assert.equal(startLedger(carried, 'warm').changed, true);
+  assert.equal(hearLedgerRumour(carried).changed, true);
+  assert.equal(recoverLedger(carried).changed, true);
+  assert.equal(scriptKeyFor(carried, 'day'), 'ledger_recovered');
+  // startArrears refuses until the ledger is back, so the walk returns it first.
+  assert.equal(returnLedger(carried, 'name').changed, true);
+  assert.equal(startArrears(carried).changed, true);
+  assert.equal(scriptKeyFor(carried, 'day'), 'arrears_started');
+
+  // Wording: each new script is a three-line a/b/a exchange, names the step's
+  // own object, and never borrows the settled words.
+  for (const [key, pattern] of [
+    ['arrears_started', /pouch/i],
+    ['arrears_delivered', /mark/i]
+  ]) {
+    const script = SCRIPTS[key];
+    assert.ok(Array.isArray(script) && script.length === 3, `${key} is a three-line exchange`);
+    assert.deepEqual(script.map((line) => line[0]), ['a', 'b', 'a'], `${key} alternates speakers`);
+    for (const [, text] of script) {
+      assert.ok(typeof text === 'string' && text.length > 10, `${key} line has substance`);
+      assert.doesNotMatch(text, /paid in full|written off|forgiven|\bpaid\b/i, `${key} claims no outcome: ${text}`);
+    }
+    const joined = script.map((line) => line[1]).join(' ');
+    assert.match(joined, pattern, `${key} names its object`);
+  }
+  assert.match(SCRIPTS.arrears_delivered.map((line) => line[1]).join(' '), /Wren|column/i);
+  assert.notDeepEqual(SCRIPTS.arrears_started, SCRIPTS.arrears_delivered);
 });

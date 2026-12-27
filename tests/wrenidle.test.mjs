@@ -348,3 +348,111 @@ test('a remembered arrears topic recalls it, and the topic is a real remembered 
   const text = wrenIdle(state, rng()).node.text;
   assert.match(text, /You asked me about the arrears/);
 });
+
+// --- Round 231: the accounts answer reads the ledger errand -----------------
+//
+// The fixed "Balanced." line was a lie while her own ledger was missing and
+// silent on the settled branch. The reply now reads the outcome first, then
+// the in-flight step, then the old line.
+
+test('the accounts reply reads the ledger errand', () => {
+  const accountsChoice = (result) => result.node.choices.find((c) => c.topic === 'accounts');
+  const at = (mutate) => {
+    const state = fresh();
+    mutate(state);
+    return accountsChoice(wrenIdle(state, rng())).reply;
+  };
+
+  const balanced = at(() => {});
+  assert.match(balanced, /Balanced/i);
+
+  const started = at((st) => { st.quests.ledger = 'started'; });
+  assert.match(started, /walked off|short one book/i);
+  assert.doesNotMatch(started, /balanced|barrels|holding|hand|carry|named|no names/i, 'started is no other branch');
+
+  const booked = at((st) => { st.quests.ledger = 'booked'; });
+  assert.match(booked, /barrels/);
+  assert.match(booked, /name/);
+  assert.doesNotMatch(booked, /balanced|holding|hand|carry|named/i, 'booked borrows no settled wording');
+
+  const recovered = at((st) => { st.quests.ledger = 'recovered'; });
+  assert.match(recovered, /holding|hand|carry/i);
+  assert.doesNotMatch(recovered, /balanced|named|no names|barrels/i, 'recovered is no other branch');
+
+  const named = at((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'name' }; });
+  assert.match(named, /balanced/i);
+  assert.match(named, /named/i);
+
+  const covered = at((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; });
+  assert.match(covered, /balanced/i);
+  assert.match(covered, /no names/i);
+  assert.doesNotMatch(covered, /named/i);
+
+  // A done row with no outcome keeps the neutral line: guessing a branch would lie.
+  const doneNoOutcome = at((st) => { st.quests.ledger = 'done'; });
+  assert.equal(doneNoOutcome, balanced);
+
+  const all = [balanced, started, booked, recovered, named, covered];
+  assert.equal(new Set(all).size, 6, 'each branch is its own line');
+  for (const line of all) {
+    assert.ok(line.length > 20);
+    assert.doesNotMatch(line, /NaN|undefined/);
+  }
+});
+
+test('a recorded ledger outcome outranks the in-flight step in the accounts reply', () => {
+  const accountsChoice = (result) => result.node.choices.find((c) => c.topic === 'accounts');
+  const recoveredNamed = fresh();
+  recoveredNamed.quests.ledger = 'recovered';
+  recoveredNamed.outcomes = { ledger: 'name' };
+  assert.match(accountsChoice(wrenIdle(recoveredNamed, rng())).reply, /named/i);
+  assert.doesNotMatch(accountsChoice(wrenIdle(recoveredNamed, rng())).reply, /holding|hand|carry/i);
+
+  const bookedJunkOutcome = fresh();
+  bookedJunkOutcome.quests.ledger = 'booked';
+  bookedJunkOutcome.outcomes = { ledger: 9 };
+  assert.match(accountsChoice(wrenIdle(bookedJunkOutcome, rng())).reply, /barrels/);
+});
+
+test('the accounts reply is total: junk quests and outcomes never throw', () => {
+  const accountsChoice = (result) => result.node.choices.find((c) => c.topic === 'accounts');
+  const balanced = accountsChoice(wrenIdle(fresh(), rng())).reply;
+  for (const mutate of [
+    (st) => { st.quests = null; },
+    (st) => { st.quests.ledger = 9; },
+    (st) => { st.quests = { ledger: [] }; },
+    (st) => { st.outcomes = null; },
+    (st) => { st.outcomes = { ledger: 'teleported' }; }
+  ]) {
+    const state = fresh();
+    mutate(state);
+    const reply = accountsChoice(wrenIdle(state, rng())).reply;
+    assert.equal(typeof reply, 'string');
+    assert.ok(reply.length > 20);
+    assert.doesNotMatch(reply, /NaN|undefined/);
+  }
+  const throwingQuests = fresh();
+  Object.defineProperty(throwingQuests, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(accountsChoice(wrenIdle(throwingQuests, rng())).reply, balanced);
+  const throwingOutcomes = fresh();
+  Object.defineProperty(throwingOutcomes, 'outcomes', { get() { throw new Error('boom'); } });
+  const booked = fresh();
+  booked.quests.ledger = 'booked';
+  Object.defineProperty(booked, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.match(accountsChoice(wrenIdle(booked, rng())).reply, /barrels/, 'a throwing outcomes table reads as no branch');
+  assert.doesNotThrow(() => accountsChoice(wrenIdle(throwingOutcomes, rng())));
+  assert.equal(accountsChoice(wrenIdle(throwingOutcomes, rng())).reply, balanced);
+});
+
+test('the accounts reply stays deterministic across the branches', () => {
+  const built = (mutate) => {
+    const state = fresh();
+    mutate(state);
+    return wrenIdle(state, rng());
+  };
+  assert.deepEqual(built((st) => { st.quests.ledger = 'booked'; }), built((st) => { st.quests.ledger = 'booked'; }));
+  assert.deepEqual(
+    built((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; }),
+    built((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; })
+  );
+});
