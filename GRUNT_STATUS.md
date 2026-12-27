@@ -1,6 +1,6 @@
 ## Current task
 
-**Round 230: in-flight errand chatter committed (sources 33cb1f2, dist 4c60b22); verifications queued next.**
+**Round 230: released, phase pull_request, PR #86 (release cc37f538-dc42-4a7c-990b-7fe5e9c2e8c5 on head 772dd7d).**
 Halden's idle ledger/arrears replies (src/haldenidle.js) now read the in-flight
 quest steps (ledger started/booked/recovered; arrears started/delivered) below
 the recorded outcome, via the existing safeQuestStatus guard; the notice board
@@ -9,20 +9,22 @@ pay/forgive lines and before the ledger lines, with quest reads guarded by a
 local questStep helper so a null quests table still yields the default notice.
 Evidence: tests 125/125 across haldenidle+areas+dialogue; preview 11/11 (dist
 digest 0500a46e, 246 files); scripts/test-round230.mjs 11/11 PASS (screenshot
-round230-inflight-errands.png, size only); note notes/round230-design.md. Next:
-queue the three trusted verifications on this clean head, then prepare the
-release. Both subagents for the split died on pool 503; the round was done
-directly (recorded in the design note).
+round230-inflight-errands.png, size only); note notes/round230-design.md; body
+/worker/state/outbox/round230-release.md; review
+/worker/state/outbox/round230-review-summary.txt. Verifications on 772dd7d all
+completed exit 0 unchanged (tests 75ff55be, browser 010c48ab, mobile
+13bff8e9). Approved and advanced; now pull_request PR #86. Both subagents for
+the split died on pool 503; the round was done directly (recorded in the design
+note).
 
 ## Next steps
 
-1. Round 230: pick the next playable chunk. Fetch origin/main first and merge
+1. Round 231: pick the next playable chunk. Fetch origin/main first and merge
    it if it moved; then split into 2-4 independent parts and launch subagents
    in one message, or do it directly if the pool refuses (503/429) and record
-   the deviation in the design note. Candidates seen in survey: the notice
-   board announcements after the late errands (interactannounce), or further
-   outcome-aware text gaps.
-
+   the deviation in the design note. Candidates seen in survey: Wren's idle
+   block has no ledger topic (only arrears), and Sable's idle has no outcome
+   read for the fourth map, or a further outcome-aware text gap.
 
 2. Poll open releases with full UUIDs — round 229 96bdbc51 (pull_request,
    PR #86) and round 228 e48f9a10 (same PR, earlier head), round 227 966f0ee5
