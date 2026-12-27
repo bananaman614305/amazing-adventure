@@ -197,6 +197,19 @@ const SCRIPTS = {
     ['b', 'He paid for the light, then. That is rarer than a dry night.'],
     ['a', 'Rare enough he will remember who walked it.']
   ],
+  // Round 234: what the pair fall back on once the lane has been walked and no
+  // errand is news — the road beyond the gate. It is the shared ladder's own
+  // day-time hum, so it is written for any pair: rumour, a dry answer, and a
+  // shrug that treats the road as weather. Kept loose on purpose — these are
+  // not claims about this plaza and stay true whatever the player has done to
+  // it. Chosen only after the lane has been lit at least once (`laneEverLit`),
+  // because before that there is nothing past the gate the pair could be
+  // talking about, and the generic lines are the honest fallback.
+  beyond_gate: [
+    ['a', 'They say there are more lanes past the gate, if you walk far enough.'],
+    ['b', 'And more gates, past those, each with a guard who thinks his is the only one.'],
+    ['a', 'Let him. We have our own weather to worry about.']
+  ],
   night: [
     ['a', 'Quiet tonight.'],
     ['b', 'Quiet is good. Quiet means the gate is holding.'],
@@ -208,6 +221,20 @@ const SCRIPTS = {
     ['a', 'Everything is warmer than last week.']
   ]
 };
+
+/**
+ * True when the save remembers at least one lamp round. A hand-edited save can
+ * carry a throwing getter for `flags`, and dialogue runs on the frame the
+ * player clicks: a throw here would wedge the conversation, so a bad shape
+ * reads as "never lit" and the ladder falls through to the generic lines.
+ */
+function laneEverLit(state) {
+  try {
+    return state?.flags?.laneEverLit === true;
+  } catch {
+    return false;
+  }
+}
 
 /** Picks which script a pair should use, from world state and phase. */
 export function scriptKeyFor(state, phase) {
@@ -289,6 +316,12 @@ export function scriptKeyFor(state, phase) {
   if (questStatus(state, 'nightlight') === 'done') return 'nightlight_done';
   if (questStatus(state, 'lanterns') === 'done') return 'lanterns_done';
   if (questStatus(state, 'lanterns') === 'started' || questStatus(state, 'lanterns') === 'oil_bought') return 'lanterns_pending';
+  // Round 234: the road beyond the gate is the day-time fallback once the lane
+  // has been walked at least once (`laneEverLit`, set by the lamp round). It
+  // sits above the returned key because a lit lane is fresher news than the
+  // key that opened it, and below every errand rung so a chore still has the
+  // floor. An unlit lane keeps the old fallback, `default`.
+  if (laneEverLit(state)) return 'beyond_gate';
   if (questStatus(state, 'key') === 'done') return 'key_done';
   return 'default';
 }
