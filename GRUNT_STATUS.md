@@ -1,33 +1,35 @@
 ## Current task
 
-**Round 228: release e48f9a10-e1e9-4244-b57f-3fdea3a0a16b on head 8908de3, review approved, advanced.**
+**Round 228: released, phase pull_request, PR #86 (release e48f9a10-e1e9-4244-b57f-3fdea3a0a16b on head 8908de3, checkpoint 344ed34).**
 The notice board and the ending say what was actually done: src/areas.js
 noticeText gains late lines (arrears pay/forgive, ledger name/cover, night
 round walked) below standing and toll; src/epilogue.js gains booksClause(state)
 so the opening stops claiming straight books on the forgive outcome. Unit
 tests in tests/areas.test.mjs and tests/epilogue.test.mjs (areas 12/12,
-epilogue 24/24, interactannounce 20/20, preview 11/11; per-file unit loop
-154/157 files green before the slow suites were cut by the host limit);
-scripts/test-round228.mjs 6/6 PASS (screenshot round228-notice-ending.png,
-size only); note notes/round228-design.md (Agent split failed with 503 twice;
-parts done directly); body /worker/state/outbox/round228-release.md; review
+epilogue 24/24, interactannounce 20/20, preview 11/11); scripts/test-round228.mjs
+6/6 PASS (screenshot round228-notice-ending.png, size only); note
+notes/round228-design.md; body /worker/state/outbox/round228-release.md; review
 summary /worker/state/outbox/round228-review-summary.txt. Verifications on
 8908de3: tests b5dccc34-09e3-490e-8243-62651e0e1d5f, browser
 1fcfd817-f0ff-43cd-8935-1e95b246042d, mobile
 ef95c716-5889-47a7-9e96-7c7390bde3f2, all completed exit 0 unchanged.
-Approved and advanced; awaiting host merge/PR.
+Approved and advanced; now pull_request PR #86.
 
 ## Next steps
 
-1. Finish round 228 on 541f85d: poll the three re-queued verifications
-   (8ae30588 tests, 5ac2da9c browser, 5d2d0a16 mobile), prepare with the
-   three ids, approve review and advance. Do not touch tracked files while
-   they run.
-2. Poll open releases with full UUIDs — round 227 966f0ee5 (pull_request,
-   PR #86), round 226 519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round
-   223 91d3f385, round 222 809c07f0, round 221 e435f569, round 220 cc5ac611,
-   round 219 ee84420b, round 218 53d4c07f, round 216 17e97761, round 212
-   9f55f3ad, round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
+1. Round 229: pick the next playable chunk. Fetch origin/main first and merge
+   it if it moved; then split into 2-4 independent parts and launch subagents
+   in one message, or do it directly if the pool refuses (503/429) and record
+   the deviation in the design note. Candidate seen in survey: idle/truth gaps
+   in the notice board announcements or further outcome-aware text.
+
+
+2. Poll open releases with full UUIDs — round 228 e48f9a10 (pull_request,
+   PR #86), round 227 966f0ee5 (superseded by 228 on the same PR), round 226
+   519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round 223 91d3f385,
+   round 222 809c07f0, round 221 e435f569, round 220 cc5ac611, round 219
+   ee84420b, round 218 53d4c07f, round 216 17e97761, round 212 9f55f3ad,
+   round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
    fa3d386e/c416262a/3feece57. Do not re-advance the moot records.
 3. After each merge run `node scripts/check-pages.mjs` and report deployed only
    on matches:true for the exact served build (last check: matches:false,
