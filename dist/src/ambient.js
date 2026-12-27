@@ -85,6 +85,14 @@ const SCRIPTS = {
     ['a', 'The toll business is settled. Finally.'],
     ['b', 'Settled the way you wanted it settled, you mean.']
   ],
+  // Round 232: while the toll is in flight the lane has something newer to
+  // say than the returned key or the lanterns. The started lines name the
+  // errand and claim no outcome -- who pays is still the player's call.
+  toll_started: [
+    ['a', 'Halden has put the gate toll to the newcomer, I hear.'],
+    ['b', 'Three weeks of it, and Oswin counting the coins twice.'],
+    ['a', 'Somebody pays, and it will not be the man who owes it.']
+  ],
   oswin_debt: [
     ['a', 'Oswin still has that promise in his ledger.'],
     ['b', 'He never lets one go. Somebody should tell the newcomer.'],
@@ -232,6 +240,10 @@ export function scriptKeyFor(state, phase) {
   if (questStatus(state, 'toll') === 'collected') return 'toll_collected';
   if (questStatus(state, 'toll') === 'waived') return 'toll_waived';
   if (questStatus(state, 'toll') === 'done') return 'toll_done';
+  // Round 232: the in-flight step sits below the two settled branches (the
+  // row only carries one at a time) and above the perks: the errand the
+  // newcomer was handed is fresher news than an old promise in Oswin's book.
+  if (questStatus(state, 'toll') === 'started') return 'toll_started';
   if (state.perks?.oswin_debt) return 'oswin_debt';
   if (state.perks?.oswin_favour) return 'oswin_favour';
   // The trimmed plaza lamps (round 221) are noticed at dusk and night, the only
