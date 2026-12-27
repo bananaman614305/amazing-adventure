@@ -1,40 +1,48 @@
 ## Current task
 
-**Round 230: released, phase pull_request, PR #86 (release cc37f538-dc42-4a7c-990b-7fe5e9c2e8c5 on head 772dd7d).**
-Halden's idle ledger/arrears replies (src/haldenidle.js) now read the in-flight
-quest steps (ledger started/booked/recovered; arrears started/delivered) below
-the recorded outcome, via the existing safeQuestStatus guard; the notice board
-(src/areas.js noticeText) posts in-flight arrears lines after the settled
-pay/forgive lines and before the ledger lines, with quest reads guarded by a
-local questStep helper so a null quests table still yields the default notice.
-Evidence: tests 125/125 across haldenidle+areas+dialogue; preview 11/11 (dist
-digest 0500a46e, 246 files); scripts/test-round230.mjs 11/11 PASS (screenshot
-round230-inflight-errands.png, size only); note notes/round230-design.md; body
-/worker/state/outbox/round230-release.md; review
-/worker/state/outbox/round230-review-summary.txt. Verifications on 772dd7d all
-completed exit 0 unchanged (tests 75ff55be, browser 010c48ab, mobile
-13bff8e9). Approved and advanced; now pull_request PR #86. Both subagents for
-the split died on pool 503; the round was done directly (recorded in the design
-note).
+**Round 231: sources, tests and dist committed (head e0c06f1); verifications
+being queued on this clean head.**
+Wren's "How are the accounts?" idle reply (src/wrenidle.js accountsReply) now
+reads the ledger errand: recorded outcome first (named / covered), then the
+in-flight step (started / booked / recovered), then the old "Balanced." line,
+all through safeLedgerStatus/ledgerOutcome guards so junk or throwing tables
+still answer. src/ambient.js gained two SCRIPTS entries (arrears_started,
+arrears_delivered) and two scriptKeyFor rungs between the settled arrears
+outcomes and the ledger keys (delivered above started). Evidence: wrenidle +
+dialogue 99/99, ambient 22/22, preview 11/11 (dist digest 1ec2b7d5, 246
+files); scripts/test-round231.mjs 10/10 PASS (screenshot
+round231-accounts-and-arrears-talk.png, size only); note
+notes/round231-design.md. Both subagents died on pool 429/503; work done
+directly. Next: queue three `grunt-release verify release tests|browser|mobile`
+on e0c06f1, collect receipts, prepare, review, advance.
 
 ## Next steps
 
-1. Round 231: pick the next playable chunk. Fetch origin/main first and merge
+1. Round 231 release: queue `grunt-release verify release tests`,
+   `verify release browser`, `verify release mobile` on head e0c06f1 (clean
+   tree, no edits until all three receipts are in), poll verify-status, collect
+   verify-result, then `grunt-release prepare --head e0c06f1 --branch
+   grunt/round211 --body-file /worker/state/outbox/round231-release.md`
+   (write it first) with the three ids, review approve with a summary file
+   (<=2000 chars), advance, poll to pull_request, final checkpoint.
+
+2. Round 232: pick the next playable chunk. Fetch origin/main first and merge
    it if it moved; then split into 2-4 independent parts and launch subagents
    in one message, or do it directly if the pool refuses (503/429) and record
-   the deviation in the design note. Candidates seen in survey: Wren's idle
-   block has no ledger topic (only arrears), and Sable's idle has no outcome
-   read for the fourth map, or a further outcome-aware text gap.
+   the deviation in the design note. Candidates seen in survey: Sable's idle
+   has no outcome read for the fourth map; further outcome-aware text gaps;
+   a playthrough/readability pass if time allows.
 
-2. Poll open releases with full UUIDs — round 229 96bdbc51 (pull_request,
-   PR #86) and round 228 e48f9a10 (same PR, earlier head), round 227 966f0ee5
-   (superseded, moot), round 226
+3. Poll open releases with full UUIDs — round 230 cc37f538 (pull_request,
+   PR #86) and round 229 96bdbc51 (same PR, earlier head), round 228 e48f9a10
+   (same PR, earlier head), round 227 966f0ee5 (superseded, moot), round 226
    519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round 223 91d3f385,
    round 222 809c07f0, round 221 e435f569, round 220 cc5ac611, round 219
    ee84420b, round 218 53d4c07f, round 216 17e97761, round 212 9f55f3ad,
    round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
    fa3d386e/c416262a/3feece57. Do not re-advance the moot records.
-3. After each merge run `node scripts/check-pages.mjs` and report deployed only
+
+4. After each merge run `node scripts/check-pages.mjs` and report deployed only
    on matches:true for the exact served build (last check: matches:false,
    served build stale from round 224, origin/main d8bfe7b).
 
