@@ -1,27 +1,24 @@
 ## Current task
 
-**Round 228: released, phase pull_request, PR #86 (release e48f9a10-e1e9-4244-b57f-3fdea3a0a16b on head 8908de3, checkpoint 344ed34).**
-The notice board and the ending say what was actually done: src/areas.js
-noticeText gains late lines (arrears pay/forgive, ledger name/cover, night
-round walked) below standing and toll; src/epilogue.js gains booksClause(state)
-so the opening stops claiming straight books on the forgive outcome. Unit
-tests in tests/areas.test.mjs and tests/epilogue.test.mjs (areas 12/12,
-epilogue 24/24, interactannounce 20/20, preview 11/11); scripts/test-round228.mjs
-6/6 PASS (screenshot round228-notice-ending.png, size only); note
-notes/round228-design.md; body /worker/state/outbox/round228-release.md; review
-summary /worker/state/outbox/round228-review-summary.txt. Verifications on
-8908de3: tests b5dccc34-09e3-490e-8243-62651e0e1d5f, browser
-1fcfd817-f0ff-43cd-8935-1e95b246042d, mobile
-ef95c716-5889-47a7-9e96-7c7390bde3f2, all completed exit 0 unchanged.
-Approved and advanced; now pull_request PR #86.
+**Round 229: sources committed, verifications being queued on head 00256ef.**
+Halden's idle block (src/haldenidle.js) gains two outcome-aware choices, `The
+ledger` (reads outcomes.ledger: name/cover) and `The arrears` (reads
+outcomes.arrears: pay/forgive), placed after the toll and before the walls;
+neutral lines when nothing is recorded; both topics in TOPIC_LABELS. Tests
+updated (tests/haldenidle 35/35, tests/dialogue 73/73 with six labels, preview
+11/11); scripts/test-round229.mjs 10/10 PASS; scripts/test-round200.mjs 9/9
+PASS; dist rebuilt 246 files digest 877f32c1; note notes/round229-design.md;
+body /worker/state/outbox/round229-release.md. Also repaired the orphaned
+Round 222 heading in this file (commit 197a8cc). Both subagents for the split
+died on pool 429/503, so the round was done directly (recorded in the note).
 
 ## Next steps
 
-1. Round 229: pick the next playable chunk. Fetch origin/main first and merge
-   it if it moved; then split into 2-4 independent parts and launch subagents
-   in one message, or do it directly if the pool refuses (503/429) and record
-   the deviation in the design note. Candidate seen in survey: idle/truth gaps
-   in the notice board announcements or further outcome-aware text.
+1. Round 229: queue verifications on 00256ef, collect all three receipts,
+   prepare, review, advance (do not commit anything while verifications are
+   queued). Then round 230: fetch origin/main first and merge if moved; split
+   into 2-4 independent parts with subagents or direct on 503/429 with the
+   deviation noted.
 
 
 2. Poll open releases with full UUIDs — round 228 e48f9a10 (pull_request,
