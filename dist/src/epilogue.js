@@ -144,6 +144,27 @@ export function factionClosers(state) {
 }
 
 /**
+ * The closing clause about the lane's books. Round 228: the opening used to
+ * claim the books were "as straight as they have been in a month" whoever
+ * took the arrears south, but the forgive branch says the Watch will have
+ * questions about the shortfall — the two sentences contradicted each other.
+ * The clause now reads the recorded arrears outcome: paid keeps the straight
+ * wording, forgiven admits the shortfall, and a save with no record says only
+ * that the books are closed for the season.
+ */
+export function booksClause(state) {
+  let outcome;
+  try {
+    outcome = state?.outcomes?.arrears;
+  } catch (e) {
+    outcome = undefined;
+  }
+  if (outcome === 'pay') return 'the lane’s books are as straight as they have been in a month';
+  if (outcome === 'forgive') return 'the lane’s books are closed with a shortfall written off and noted for the Watch';
+  return 'the lane’s books are closed for the season';
+}
+
+/**
  * The full epilogue. Returns null until the story is actually complete, so the
  * game cannot show an ending to someone who has not finished it.
  *
@@ -159,7 +180,7 @@ export function buildEpilogue(state, phase = null) {
   const closers = factionClosers(state);
   return {
     title: 'The plaza at closing',
-    opening: `Seven errands, and none of them were only errands. ${lanternClause(state, phase)}, the gate is open, and the lane’s books are as straight as they have been in a month.`,
+    opening: `Seven errands, and none of them were only errands. ${lanternClause(state, phase)}, the gate is open, and ${booksClause(state)}.`,
     branches,
     // A save finished before branches were recorded (or a hand-edited one) has no
     // outcomes. Saying nothing about what the player chose would be a quiet lie,
