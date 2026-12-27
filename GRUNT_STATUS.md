@@ -1,28 +1,35 @@
 ## Current task
 
-**Round 229: sources committed, verifications being queued on head 00256ef.**
-Halden's idle block (src/haldenidle.js) gains two outcome-aware choices, `The
-ledger` (reads outcomes.ledger: name/cover) and `The arrears` (reads
-outcomes.arrears: pay/forgive), placed after the toll and before the walls;
-neutral lines when nothing is recorded; both topics in TOPIC_LABELS. Tests
-updated (tests/haldenidle 35/35, tests/dialogue 73/73 with six labels, preview
-11/11); scripts/test-round229.mjs 10/10 PASS; scripts/test-round200.mjs 9/9
-PASS; dist rebuilt 246 files digest 877f32c1; note notes/round229-design.md;
-body /worker/state/outbox/round229-release.md. Also repaired the orphaned
-Round 222 heading in this file (commit 197a8cc). Both subagents for the split
-died on pool 429/503, so the round was done directly (recorded in the note).
+**Round 229: released, phase pull_request, PR #86 (release 96bdbc51-cc8b-4e09-8d98-691bd29b09af on head b561087).**
+Halden's idle block (src/haldenidle.js) gains two outcome-aware choices,
+`The ledger` (outcomes.ledger: name/cover) and `The arrears` (outcomes.arrears:
+pay/forgive), placed after the toll and before the walls; neutral lines when
+nothing is recorded; junk and throwing outcomes never throw; both topics in
+TOPIC_LABELS so the recall names them. Evidence: tests/haldenidle 35/35,
+tests/dialogue 73/73 (six labels), preview 11/11 (dist digest 877f32c1, 246
+files); scripts/test-round229.mjs 10/10 PASS (screenshot round229-halden-idle.png,
+size only); scripts/test-round200.mjs 9/9 PASS after widening its label pin;
+note notes/round229-design.md; body /worker/state/outbox/round229-release.md;
+review /worker/state/outbox/round229-review-summary.txt. Verifications on
+b561087 all completed exit 0 unchanged (tests 61313d40, browser 4bb33a94,
+mobile 9801ac87). Approved and advanced; now pull_request PR #86. Also this
+cycle: repaired the orphaned `## Round 222` heading (commit 197a8cc). Both
+subagents for the split died on pool 429/503; the round was done directly
+(recorded in the design note).
 
 ## Next steps
 
-1. Round 229: queue verifications on 00256ef, collect all three receipts,
-   prepare, review, advance (do not commit anything while verifications are
-   queued). Then round 230: fetch origin/main first and merge if moved; split
-   into 2-4 independent parts with subagents or direct on 503/429 with the
-   deviation noted.
+1. Round 230: pick the next playable chunk. Fetch origin/main first and merge
+   it if it moved; then split into 2-4 independent parts and launch subagents
+   in one message, or do it directly if the pool refuses (503/429) and record
+   the deviation in the design note. Candidates seen in survey: the notice
+   board announcements after the late errands (interactannounce), or further
+   outcome-aware text gaps.
 
 
-2. Poll open releases with full UUIDs — round 228 e48f9a10 (pull_request,
-   PR #86), round 227 966f0ee5 (superseded by 228 on the same PR), round 226
+2. Poll open releases with full UUIDs — round 229 96bdbc51 (pull_request,
+   PR #86) and round 228 e48f9a10 (same PR, earlier head), round 227 966f0ee5
+   (superseded, moot), round 226
    519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round 223 91d3f385,
    round 222 809c07f0, round 221 e435f569, round 220 cc5ac611, round 219
    ee84420b, round 218 53d4c07f, round 216 17e97761, round 212 9f55f3ad,
