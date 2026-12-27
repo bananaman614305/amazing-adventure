@@ -472,9 +472,12 @@ test('the script reflects quest progress', () => {
 test('toll outcomes change what NPCs gossip about', () => {
   const paid = createInitialState();
   startKey(paid); pickUpKey(paid); returnKey(paid);
-  startToll(paid);
-  // No lantern quest done yet, so the pair gossips about the returned key.
+  // No lantern quest done yet, so the pair gossips about the returned key
+  // until the toll is actually raised (round 232: the in-flight toll step
+  // outranks the returned key).
   assert.equal(scriptKeyFor(paid, 'day'), 'key_done');
+  startToll(paid);
+  assert.equal(scriptKeyFor(paid, 'day'), 'toll_started');
   collectToll(paid);
   assert.equal(scriptKeyFor(paid, 'day'), 'toll_collected');
   finishToll(paid);
@@ -797,4 +800,35 @@ test('the in-flight arrears steps are talked about before the errand settles', (
   }
   assert.match(SCRIPTS.arrears_delivered.map((line) => line[1]).join(' '), /Wren|column/i);
   assert.notDeepEqual(SCRIPTS.arrears_started, SCRIPTS.arrears_delivered);
+});
+
+// Round 232: the in-flight toll step is talked about before the errand settles.
+test('the in-flight toll step is talked about before the errand settles', () => {
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  startToll(state);
+  assert.equal(scriptKeyFor(state, 'day'), 'toll_started');
+
+  // A recorded/settled branch still outranks the step (the row only carries one).
+  collectToll(state);
+  assert.equal(scriptKeyFor(state, 'day'), 'toll_collected');
+
+  // A pending debt from Oswin outranks nothing here: the toll step sits above it.
+  const owed = createInitialState();
+  startKey(owed); pickUpKey(owed); returnKey(owed);
+  startToll(owed);
+  owed.perks.oswin_debt = true;
+  assert.equal(scriptKeyFor(owed, 'day'), 'toll_started');
+
+  const script = SCRIPTS.toll_started;
+  assert.ok(Array.isArray(script) && script.length === 3, 'toll_started is a three-line exchange');
+  assert.deepEqual(script.map(([who]) => who), ['a', 'b', 'a'], 'toll_started is a/b/a');
+  for (const [, line] of script) {
+    assert.ok(line.length > 10, `toll_started line is real text: ${line}`);
+    assert.doesNotMatch(line, /paid in full|written off|forgiven|\bcollected\b|\bwaived\b/i,
+      `toll_started claims no outcome: ${line}`);
+  }
+  const text = script.map(([, line]) => line).join(' ');
+  assert.match(text, /toll/i);
+  assert.match(text, /Halden/i);
 });

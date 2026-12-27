@@ -33,17 +33,17 @@ const fresh = () => createInitialState();
 /** The first choice with a given topic, so tests read one reply by name. */
 const choiceFor = (result, topic) => result.node.choices.find((c) => c.topic === topic);
 
-const EXPECTED_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'The night round', 'What do you sell?'];
-const EXPECTED_TOPICS = ['debt', 'favour', 'lane', 'halden', 'night', 'goods'];
+const EXPECTED_LABELS = ['The debt', 'The favour', 'The lane', 'The toll', 'The guard', 'The night round', 'What do you sell?'];
+const EXPECTED_TOPICS = ['debt', 'favour', 'lane', 'toll', 'halden', 'night', 'goods'];
 
-test('the node has Oswin’s name, real text and exactly six labelled choices', () => {
+test('the node has Oswin’s name, real text and exactly seven labelled choices', () => {
   const { node, changed } = oswinIdle(fresh(), rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Oswin the Trader');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
   assert.ok(Array.isArray(node.choices));
-  assert.equal(node.choices.length, 6);
+  assert.equal(node.choices.length, 7);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -52,7 +52,7 @@ test('the node has Oswin’s name, real text and exactly six labelled choices', 
   }
 });
 
-test('the six choices ship the exact labels and topics in order', () => {
+test('the seven choices ship the exact labels and topics in order', () => {
   const { node } = oswinIdle(fresh(), rng());
   assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
   assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
@@ -64,7 +64,7 @@ test('totality: a null or non-object state yields a node and changed false', () 
     assert.equal(result.changed, false, `state ${String(state)} is not an exchange`);
     assert.equal(result.node.speaker, 'Oswin the Trader');
     assert.ok(result.node.text.length > 0);
-    assert.equal(result.node.choices.length, 6);
+    assert.equal(result.node.choices.length, 7);
   }
 });
 
@@ -83,7 +83,7 @@ test('totality: a malformed perks/flags/inventory table reads as no live facts',
   const { node, changed } = oswinIdle(state, rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Oswin the Trader');
-  assert.equal(node.choices.length, 6);
+  assert.equal(node.choices.length, 7);
   for (const choice of node.choices) assert.equal(typeof choice.reply, 'string');
 });
 
@@ -98,7 +98,7 @@ test('totality: hostile getters never throw out of the module', () => {
   const result = oswinIdle(hostile, rng());
   assert.equal(result.changed, true);
   assert.equal(result.node.speaker, 'Oswin the Trader');
-  assert.equal(result.node.choices.length, 6);
+  assert.equal(result.node.choices.length, 7);
 });
 
 test('a null rng is not an error and picks the first variant', () => {
@@ -211,7 +211,7 @@ test('the recall names the remembered subject for each unsuppressed topic', () =
   // breath, so 'debt' is not in the recall list here. The guard subject is
   // always recallable: its reply reads the key quest, so no live state can
   // outrank it on the same node.
-  for (const [topic, label] of [['favour', 'the favour'], ['lane', 'the lane'], ['goods', 'the goods'], ['halden', 'the guard'], ['night', 'the night round']]) {
+  for (const [topic, label] of [['favour', 'the favour'], ['lane', 'the lane'], ['toll', 'the toll'], ['goods', 'the goods'], ['halden', 'the guard'], ['night', 'the night round']]) {
     const state = createInitialState();
     state.memory.oswin = { lastTopic: topic };
     const { node } = oswinIdle(state, rng());
@@ -427,4 +427,81 @@ test('a remembered night topic recalls the night round by name', () => {
   state.memory.oswin = { lastTopic: 'night' };
   const { node } = oswinIdle(state, rng());
   assert.match(node.text, /You asked about the night round the other day/);
+});
+
+// --- The toll answer (round 232) -------------------------------------------
+//
+// The gate toll is raised by Halden and collected from Oswin's own stall, and
+// until now the trader's idle block said nothing about it. The reply reads the
+// toll quest row in the same settled-branch-first order Halden's toll reply
+// uses, because finishToll collapses the row to 'done' and keeps the branch in
+// state.outcomes.toll.
+
+test('the toll reply reads the toll quest in every state', () => {
+  const fresh = createInitialState();
+  const freshReply = choiceFor(oswinIdle(fresh, rng()), 'toll').reply;
+  assert.match(freshReply, /gate toll|Halden keeps that count/i);
+  assert.doesNotMatch(freshReply, /paid at last|waived/i, 'a fresh game is not settled');
+
+  const started = createInitialState();
+  started.quests.toll = 'started';
+  const startedReply = choiceFor(oswinIdle(started, rng()), 'toll').reply;
+  assert.match(startedReply, /Halden has put the toll in your hands|three weeks/i);
+  assert.doesNotMatch(startedReply, /Paid at last|Waived/i, 'started is not settled');
+
+  const collected = createInitialState();
+  collected.quests.toll = 'collected';
+  assert.match(choiceFor(oswinIdle(collected, rng()), 'toll').reply, /Paid at last|column with the Watch is closed/i);
+
+  const waived = createInitialState();
+  waived.quests.toll = 'waived';
+  assert.match(choiceFor(oswinIdle(waived, rng()), 'toll').reply, /Waived|owe you a favour/i);
+
+  // finishToll collapses the row to 'done' and records the branch in outcomes.
+  const paid = createInitialState();
+  paid.quests.toll = 'done';
+  paid.outcomes = { toll: 'collected' };
+  assert.match(choiceFor(oswinIdle(paid, rng()), 'toll').reply, /Paid at last|column with the Watch is closed/i);
+
+  const let_ = createInitialState();
+  let_.quests.toll = 'done';
+  let_.outcomes = { toll: 'waived' };
+  assert.match(choiceFor(oswinIdle(let_, rng()), 'toll').reply, /Waived|owe you a favour/i);
+
+  // A done row with no recorded outcome must not be described as settled.
+  const ambiguous = createInitialState();
+  ambiguous.quests.toll = 'done';
+  const ambiguousReply = choiceFor(oswinIdle(ambiguous, rng()), 'toll').reply;
+  assert.match(ambiguousReply, /gate toll|Halden keeps that count/i);
+  assert.doesNotMatch(ambiguousReply, /Paid at last|Waived/i);
+});
+
+test('the toll reply is total: malformed quest and outcome tables read as unpaid', () => {
+  const noQuests = createInitialState();
+  noQuests.quests = null;
+  assert.match(choiceFor(oswinIdle(noQuests, rng()), 'toll').reply, /gate toll|Halden keeps that count/i);
+
+  const junk = createInitialState();
+  junk.quests.toll = 42;
+  assert.match(choiceFor(oswinIdle(junk, rng()), 'toll').reply, /gate toll|Halden keeps that count/i);
+
+  const junkOutcome = createInitialState();
+  junkOutcome.quests.toll = 'done';
+  junkOutcome.outcomes = { toll: 'teleported' };
+  assert.match(choiceFor(oswinIdle(junkOutcome, rng()), 'toll').reply, /gate toll|Halden keeps that count/i);
+
+  const hostile = {
+    get quests() { throw new Error('quests'); },
+    get outcomes() { throw new Error('outcomes'); }
+  };
+  const reply = choiceFor(oswinIdle(hostile, rng()), 'toll').reply;
+  assert.equal(typeof reply, 'string');
+  assert.ok(!/NaN|undefined|null/.test(reply));
+});
+
+test('a remembered toll topic recalls the toll by name', () => {
+  const state = createInitialState();
+  state.memory.oswin = { lastTopic: 'toll' };
+  const { node } = oswinIdle(state, rng());
+  assert.match(node.text, /You asked about the toll the other day/);
 });

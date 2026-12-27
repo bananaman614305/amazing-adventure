@@ -1212,7 +1212,7 @@ test('Mara\'s default node speaks the pure module\'s opening, not a generic gree
 // favour and the night round all run through his stall -- so the block has to
 // survive on every terminal node, not only the fresh one.
 
-const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
+const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The toll', 'The guard', 'What do you sell?'];
 
 test('Oswin\'s fresh node offers the idle small talk beside the standing choices', () => {
   const state = createInitialState();
