@@ -58,6 +58,15 @@
 // books were square while her own ledger was missing -- the one lie a toll
 // clerk cannot tell. The settled outcome stays first in the order, so a closed
 // ledger is never demoted back to "you are holding it".
+//
+// Round 233: the "Is Oswin short again?" answer now reads the gate toll row.
+// That was the last fixed line in her block that described a fact the world
+// can change: the toll is Oswin's own debt, the player settles it at his stall
+// and Halden's gate, and Wren as the toll clerk would notice before anyone.
+// The order matches Oswin's and Halden's toll replies: the in-flight step
+// (started), then the settled rows, then a done row reading the branch out of
+// state.outcomes.toll (finishToll collapses the row to 'done'), then the old
+// unpaid line -- which stays the neutral fallback for a fresh game.
 
 const WREN = 'Wren the Toll Clerk';
 
@@ -124,6 +133,14 @@ const LANE_DARK_REPLY = 'Every night, until someone walks the round. A dark lane
 
 const GATE_REPLY = 'The gate, the oil, the wick round. The toll is how the lane stays lit, and a lit lane is how the gate stays worth having.';
 const TRADER_REPLY = 'Oswin is always short of something. Coins, patience, or the truth about a debt. He pays his toll late and his compliments never.';
+// Round 233: the toll readings. Only a settled row (or a recorded outcome)
+// may say the toll is paid or waived; the started line must not settle it, and
+// a done row with no recorded outcome says the column closed without claiming
+// which way. The unpaid line above still never claims a payment.
+const TRADER_STARTED_REPLY = 'Oswin is short of the gate toll, and Halden has put the count in your hands. Three weeks of it — bring it, or talk the guard round.';
+const TRADER_COLLECTED_REPLY = 'Short no longer. The gate toll is paid, and I have entered it beside his name in a hand that is not his.';
+const TRADER_WAIVED_REPLY = 'Waived, not paid. Halden crossed the toll out, and I am not to ask who talked him into it.';
+const TRADER_DONE_REPLY = 'The toll column has closed, one way or another. I do not ask how it was settled; I only enter it.';
 // Round 231: the accounts answer used to be one fixed line -- "Balanced." --
 // which was a lie while her own toll ledger was out of the stall, and silent on
 // the branch once it was back. It reads the ledger errand in the round-230
@@ -159,6 +176,47 @@ function safeLedgerStatus(state) {
     // A hostile quests table reads as no ledger errand at all.
   }
   return 'none';
+}
+
+/** Reads the toll quest row defensively: 'none' | step id | 'done'; anything malformed reads as 'none'. */
+function safeTollStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.toll;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no toll errand at all.
+  }
+  return 'none';
+}
+
+/** The recorded toll branch ('collected' | 'waived') or null, read defensively. */
+function tollOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.toll;
+      return outcome === 'collected' || outcome === 'waived' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** The Oswin-trader answer: the toll row first, then the recorded branch on a done row. */
+function traderReply(state) {
+  const status = safeTollStatus(state);
+  if (status === 'started') return TRADER_STARTED_REPLY;
+  if (status === 'collected') return TRADER_COLLECTED_REPLY;
+  if (status === 'waived') return TRADER_WAIVED_REPLY;
+  if (status === 'done') {
+    const outcome = tollOutcome(state);
+    if (outcome === 'collected') return TRADER_COLLECTED_REPLY;
+    if (outcome === 'waived') return TRADER_WAIVED_REPLY;
+    return TRADER_DONE_REPLY;
+  }
+  return TRADER_REPLY;
 }
 
 /** The recorded ledger branch ('name' | 'cover') or null, read defensively. */
@@ -361,7 +419,7 @@ export function wrenIdle(state, rng, phase) {
       choices: [
         choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
         choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
-        choice('Is Oswin short again?', 'trader_short', TRADER_REPLY),
+        choice('Is Oswin short again?', 'trader_short', traderReply(state)),
         choice('How are the accounts?', 'accounts', accountsReply(state)),
         choice('The arrears', 'arrears', arrearsReply(state))
       ]
