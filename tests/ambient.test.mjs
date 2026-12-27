@@ -271,6 +271,14 @@ test('every script is reachable from some clock phase and state', () => {
   assert.equal(wickState.flags.wicksTrimmed, true);
   for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wickState, phase));
 
+  // Round 234: the beyond-gate fallback needs a lane that has been lit at least
+  // once. lightLaneLanterns is the only action that sets laneEverLit, and it
+  // needs dusk, so the walk carries the phase it is actually allowed in.
+  const walkedLane = createInitialState();
+  assert.equal(lightLaneLanterns(walkedLane, 'dusk').changed, true, 'the lamp round must be walked');
+  assert.equal(walkedLane.flags.laneEverLit, true, 'the round is remembered');
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(walkedLane, phase));
+
   // Reach the fourth-map gossip through the real errand: the terrace must be
   // seen before Sable hands over the map, and dawn only records after a night.
   // One reading of the day sheet gives maps_owed; all four give maps_hand;
@@ -715,6 +723,90 @@ test('the last four done errands are gossiped about by day and never over the ni
   lit.flags.laneLanternsLit = true;
   assert.equal(scriptKeyFor(lit, 'dusk'), 'lane_lit');
   assert.equal(scriptKeyFor(lit, 'night'), 'lane_lit');
+});
+
+// Round 234: once the lane has been walked and no errand is news, the shared
+// ladder falls back to the road beyond the gate instead of the generic sky
+// lines. It is a memory, not a live lamp: the flag that says the lane has been
+// lit at least once (`laneEverLit`) is what chooses it, and it never outranks a
+// real errand or the dusk and night lane lines.
+test('the beyond-gate fallback is chosen only for a lane that has been walked', () => {
+  const fresh = createInitialState();
+  assert.equal(scriptKeyFor(fresh, 'day'), 'default', 'an unwalked lane keeps the generic lines');
+
+  // Only the ever-lit memory counts: a lane lit right now but never remembered
+  // (a hand-edited save) is not something the pair could be talking about.
+  const litOnly = createInitialState();
+  litOnly.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(litOnly, 'day'), 'default', 'a live lamp alone is not the memory');
+
+  const walked = createInitialState();
+  assert.equal(lightLaneLanterns(walked, 'dusk').changed, true);
+  assert.equal(walked.flags.laneEverLit, true);
+  assert.equal(scriptKeyFor(walked, 'day'), 'beyond_gate');
+
+  // The lane still keeps dusk and night: at dusk the lit lane is remarked on,
+  // and at night the quiet lines come back once the lamps are out at dawn.
+  assert.equal(scriptKeyFor(walked, 'dusk'), 'lane_lit');
+  assert.equal(scriptKeyFor(walked, 'night'), 'lane_lit');
+  const dawned = createInitialState();
+  dawned.flags.laneEverLit = true;
+  assert.equal(scriptKeyFor(dawned, 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(dawned, 'night'), 'night');
+
+  // A real errand outranks the fallback: the toll, a perk and a returned key
+  // (which the walked lane used to talk about before this round) all win.
+  const busy = createInitialState();
+  busy.flags.laneEverLit = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+  const perk = createInitialState();
+  perk.flags.laneEverLit = true;
+  perk.perks.oswin_favour = true;
+  assert.equal(scriptKeyFor(perk, 'day'), 'oswin_favour');
+  const keyed = createInitialState();
+  keyed.flags.laneEverLit = true;
+  startKey(keyed); pickUpKey(keyed); returnKey(keyed);
+  assert.equal(scriptKeyFor(keyed, 'day'), 'beyond_gate',
+    'the lit lane is fresher news than the key that opened it');
+
+  // Malformed flags never throw and never choose the fallback.
+  for (const flags of [undefined, null, {}, { laneEverLit: false }, { laneEverLit: 1 }, { laneEverLit: 'yes' }]) {
+    const s = createInitialState();
+    s.flags = flags;
+    assert.doesNotThrow(() => scriptKeyFor(s, 'day'));
+    assert.equal(scriptKeyFor(s, 'day'), 'default');
+  }
+  const noFlags = createInitialState();
+  delete noFlags.flags;
+  assert.equal(scriptKeyFor(noFlags, 'day'), 'default');
+  // A save whose flags getter throws must not wedge the conversation.
+  const throwingFlags = createInitialState();
+  Object.defineProperty(throwingFlags, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(throwingFlags, 'day'));
+  assert.equal(scriptKeyFor(throwingFlags, 'day'), 'default');
+
+  // The lines are a real exchange and not the generic sky lines under a new key.
+  const lines = SCRIPTS.beyond_gate;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const exchanged = buildExchange({ state: walked, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } });
+  assert.equal(exchanged.length, 3);
+  assert.equal(exchanged[0].speakerId, 'mara');
+  assert.equal(exchanged[1].speakerId, 'halden');
+  assert.deepEqual(exchanged, buildExchange({ state: walked, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } }));
+
+  // The pair selector puts the walked-lane day default on the same key.
+  const near = { x: 0, z: -8 };
+  const pick = chooseAmbientPair({ npcs: cast(), state: walked, phase: 'day', playerPosition: near });
+  assert.equal(pick.key, 'beyond_gate');
+  const freshPick = chooseAmbientPair({ npcs: cast(), state: fresh, phase: 'day', playerPosition: near });
+  assert.equal(freshPick.key, 'default');
 });
 
 test('overhearing requires proximity', () => {
