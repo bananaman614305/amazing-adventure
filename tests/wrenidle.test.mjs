@@ -30,6 +30,7 @@ const fresh = () => createInitialState();
 /** The first choice whose reply mentions the lane, so tests read the flag. */
 const laneChoice = (result) => result.node.choices.find((c) => c.topic === 'lane_lanterns');
 const arrearsChoice = (result) => result.node.choices.find((c) => c.topic === 'arrears');
+const traderChoice = (result) => result.node.choices.find((c) => c.topic === 'trader_short');
 
 test('the node has Wren’s name, real text and a small set of labelled choices', () => {
   const { node, changed } = wrenIdle(fresh(), rng());
@@ -455,4 +456,60 @@ test('the accounts reply stays deterministic across the branches', () => {
     built((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; }),
     built((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; })
   );
+});
+
+test('the trader reply reads the toll row in every state', () => {
+  const unpaid = traderChoice(wrenIdle(fresh(), rng())).reply;
+  assert.match(unpaid, /Oswin is always short of something/);
+  const at = (status, outcome) => {
+    const state = fresh();
+    state.quests.toll = status;
+    if (outcome !== undefined) state.outcomes = { toll: outcome };
+    return traderChoice(wrenIdle(state, rng())).reply;
+  };
+  const started = at('started');
+  const collected = at('collected');
+  const waived = at('waived');
+  assert.match(started, /gate toll/);
+  assert.match(started, /Halden/);
+  assert.doesNotMatch(started, /is paid|Short no longer|Waived/);
+  assert.match(collected, /Short no longer|is paid/);
+  assert.match(waived, /Waived, not paid/);
+  assert.doesNotMatch(waived, /Short no longer/);
+  assert.equal(at('done', 'collected'), collected, 'a done row reads its recorded collected branch');
+  assert.equal(at('done', 'waived'), waived, 'a done row reads its recorded waived branch');
+  const done = at('done');
+  assert.match(done, /toll column has closed/);
+  assert.doesNotMatch(done, /Short no longer|Waived, not paid/);
+  assert.equal(new Set([unpaid, started, collected, waived, done]).size, 5, 'every state has its own wording');
+  assert.equal(at('started', 'collected'), started, 'the in-flight row outranks a recorded outcome');
+});
+
+test('the trader reply is total: junk quest and outcome tables read as unpaid, never throw', () => {
+  const unpaid = traderChoice(wrenIdle(fresh(), rng())).reply;
+  const nullQuests = fresh(); nullQuests.quests = null;
+  assert.equal(traderChoice(wrenIdle(nullQuests, rng())).reply, unpaid);
+  const junkQuests = fresh(); junkQuests.quests.toll = 9;
+  assert.equal(traderChoice(wrenIdle(junkQuests, rng())).reply, unpaid);
+  const nullOutcomes = fresh(); nullOutcomes.quests.toll = 'done'; nullOutcomes.outcomes = null;
+  assert.match(traderChoice(wrenIdle(nullOutcomes, rng())).reply, /toll column has closed/);
+  const junkOutcome = fresh(); junkOutcome.quests.toll = 'done'; junkOutcome.outcomes = { toll: 'teleported' };
+  assert.match(traderChoice(wrenIdle(junkOutcome, rng())).reply, /toll column has closed/);
+  const throwingOutcomes = fresh(); throwingOutcomes.quests.toll = 'done';
+  Object.defineProperty(throwingOutcomes, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.match(traderChoice(wrenIdle(throwingOutcomes, rng())).reply, /toll column has closed/);
+  const nullState = wrenIdle(null, rng());
+  assert.equal(typeof traderChoice(nullState).reply, 'string');
+  const throwingQuests = fresh();
+  Object.defineProperty(throwingQuests, 'quests', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => wrenIdle(throwingQuests, rng()));
+  const reply = traderChoice(wrenIdle(throwingQuests, rng())).reply;
+  assert.equal(typeof reply, 'string');
+  assert.ok(!/NaN|undefined/.test(reply));
+});
+
+test('the trader choice keeps its label and the five topics in order', () => {
+  const node = wrenIdle(fresh(), rng()).node;
+  assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
+  assert.equal(traderChoice({ node }).label, 'Is Oswin short again?');
 });
