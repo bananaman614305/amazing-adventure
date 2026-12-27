@@ -1,5 +1,38 @@
 ## Current task
 
+**Round 235 committed and verified-ready (HEAD 4cd529e, dist rebuilt).** Cob the
+Lane Porter's "How is Wren’s book?" answer now reads the missing-ledger errand
+(`wrenReply` in src/cobidle.js: outcome name/cover, then step
+recovered/booked/started, then a neutral closed line, then the old line); the
+Wren recall no longer claims the book balances; `flagOn`/`questIsDone` sit
+behind try/catch. Evidence: cobidle+dialogue+ledgerclues 117/117, preview 34/34,
+scripts/test-round235.mjs 7/7 PASS (screenshot 710694 B, size only).
+
+## Next steps
+
+1. Queue the three release verifications on HEAD 4cd529e (`grunt-release verify
+   release tests|browser|mobile`), then FREEZE until receipts; poll
+   verify-result/status; prepare --head 4cd529e --branch grunt/round211 --title
+   "Round 235: Cob's Wren answer reads the ledger" --body-file
+   /worker/state/outbox/round235-release.md (+3 verification ids); read
+   `awaiting_review`, review approve with a summary file, advance.
+2. PR #86 status: round 234 release d41e0c74-74e5-4dfe-ba5c-632261abd48e and
+   round 232 7a23ffa7-5017-42b8-ae90-c6690f9018b3 are phase pull_request
+   (checked 2026-12-27 23:52Z). origin/main is still d8bfe7b (no merge yet);
+   after any merge run `node scripts/check-pages.mjs` and report deployed only
+   on matches:true. Short 8-hex ids need the full UUID for `grunt-release
+   status`.
+3. Next round candidates: Sable's idle block has four fixed topics and no toll
+   question (adding a fifth choice changes pinned four-label arrays in
+   tests/sableidle.test.mjs and tests/dialogue.test.mjs — update pins
+   deliberately); Cob's "Are the crates for the Watch really?" or "What does the
+   gate toll pay for?" could read the toll row the way his Wren answer now
+   reads the ledger; Mara's fountain reply already reads wicksTrimmed.
+
+## Round 234 (released, phase pull_request, PR #86)
+
+## Current task
+
 **Round 234 is released to PR #86 (release d41e0c74-74e5-4dfe-ba5c-632261abd48e,
 phase pull_request, head 746fd48).** Ambient `beyond_gate` script: the shared
 daytime fallback talks about the road beyond the gate once `laneEverLit` (the
