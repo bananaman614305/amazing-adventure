@@ -29,6 +29,7 @@ const fresh = () => createInitialState();
 
 /** The first choice whose reply mentions the lane, so tests read the flag. */
 const laneChoice = (result) => result.node.choices.find((c) => c.topic === 'lane_lanterns');
+const arrearsChoice = (result) => result.node.choices.find((c) => c.topic === 'arrears');
 
 test('the node has Wren’s name, real text and a small set of labelled choices', () => {
   const { node, changed } = wrenIdle(fresh(), rng());
@@ -36,7 +37,7 @@ test('the node has Wren’s name, real text and a small set of labelled choices'
   assert.equal(node.speaker, 'Wren the Toll Clerk');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
-  assert.ok(Array.isArray(node.choices) && node.choices.length >= 3 && node.choices.length <= 5);
+  assert.ok(Array.isArray(node.choices) && node.choices.length >= 3 && node.choices.length <= 6);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -285,4 +286,65 @@ test('the dusk-light opening is total on a hostile rng', () => {
     assert.equal(typeof node.node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
   }
+});
+
+// --- The arrears answer (round 227) ----------------------------------------
+//
+// Wren sends the arrears pouch south and closes the books when the mark comes
+// back; the idle block had no question about it. The reply reads the arrears
+// row and the recorded outcome, and never calls a forgiven arrears paid.
+
+test('the arrears choice ships with the five topics and its reply reads the chore', () => {
+  const node = wrenIdle(fresh(), rng()).node;
+  assert.equal(node.choices.length, 5);
+  assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
+  assert.equal(arrearsChoice(wrenIdle(fresh(), rng())).label, 'The arrears');
+  assert.match(arrearsChoice(wrenIdle(fresh(), rng())).reply, /three weeks|not sent the pouch/i);
+
+  const started = createInitialState();
+  started.quests.arrears = 'started';
+  assert.match(arrearsChoice(wrenIdle(started, rng())).reply, /pouch is with you|Mara is south/i);
+
+  const delivered = createInitialState();
+  delivered.quests.arrears = 'delivered';
+  assert.match(arrearsChoice(wrenIdle(delivered, rng())).reply, /mark back north|column closes/i);
+
+  const paid = createInitialState();
+  paid.quests.arrears = 'done';
+  paid.outcomes.arrears = 'pay';
+  assert.match(arrearsChoice(wrenIdle(paid, rng())).reply, /Paid in full|balance/i);
+
+  const forgiven = createInitialState();
+  forgiven.quests.arrears = 'done';
+  forgiven.outcomes.arrears = 'forgive';
+  const forgivenReply = arrearsChoice(wrenIdle(forgiven, rng())).reply;
+  assert.match(forgivenReply, /Forgiven, not paid/i);
+  assert.doesNotMatch(forgivenReply, /Paid in full/i, 'forgiven is never paid');
+
+  const neutral = createInitialState();
+  neutral.quests.arrears = 'done';
+  assert.match(arrearsChoice(wrenIdle(neutral, rng())).reply, /Settled, one way or another/i);
+});
+
+test('the arrears reply is total: malformed quests and outcomes read as none, never throw', () => {
+  const noQuests = createInitialState();
+  noQuests.quests = null;
+  assert.match(arrearsChoice(wrenIdle(noQuests, rng())).reply, /not sent the pouch/i);
+
+  const junk = createInitialState();
+  junk.quests.arrears = 9;
+  assert.match(arrearsChoice(wrenIdle(junk, rng())).reply, /not sent the pouch/i);
+
+  const hostile = {
+    get quests() { throw new Error('quests'); },
+    get outcomes() { throw new Error('outcomes'); }
+  };
+  assert.equal(typeof arrearsChoice(wrenIdle(hostile, rng())).reply, 'string');
+});
+
+test('a remembered arrears topic recalls it, and the topic is a real remembered key', () => {
+  const state = fresh();
+  state.memory.wren = { talks: 1, lastTopic: 'arrears', opinion: 0 };
+  const text = wrenIdle(state, rng()).node.text;
+  assert.match(text, /You asked me about the arrears/);
 });

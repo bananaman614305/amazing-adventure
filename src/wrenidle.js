@@ -103,7 +103,10 @@ const RECALL = {
   lane_lanterns: 'You asked me about the lane lanterns. I still count every flame.',
   gate_toll: 'You asked what the toll pays for. The gate, still — and the light over it.',
   trader_short: 'You were asking after Oswin. He is short of something, as ever.',
-  accounts: 'You wanted the accounts. They are as tidy as they were when you asked.'
+  accounts: 'You wanted the accounts. They are as tidy as they were when you asked.',
+  // Round 227: Wren sends the arrears pouch south and closes the books when
+  // the mark comes back; the idle block had no question about the errand.
+  arrears: 'You asked me about the arrears. The pouch and the papers are where they should be.'
 };
 
 // The gate-lanterns reply is the only line that has to change with a flag, so
@@ -116,6 +119,56 @@ const LANE_DARK_REPLY = 'Every night, until someone walks the round. A dark lane
 const GATE_REPLY = 'The gate, the oil, the wick round. The toll is how the lane stays lit, and a lit lane is how the gate stays worth having.';
 const TRADER_REPLY = 'Oswin is always short of something. Coins, patience, or the truth about a debt. He pays his toll late and his compliments never.';
 const ACCOUNTS_REPLY = 'Balanced. Do not tell anyone, they might expect it more often.';
+
+// The arrears answer reads the arrears quest row and the recorded outcome.
+// Only 'done' may say the books balance, and a forgiven arrears is never
+// described as paid: the Watch has questions about the shortfall.
+const ARREARS_NONE_REPLY = 'The lane owes the plaza three weeks. I have not sent the pouch yet — the ledger has to close first.';
+const ARREARS_STARTED_REPLY = 'The pouch is with you and Mara is south by the fountain. She signs for it or she does not.';
+const ARREARS_DELIVERED_REPLY = 'You carry Mara’s mark back north. Put it in my hand and the column closes.';
+const ARREARS_PAID_REPLY = 'Paid in full, and signed. The lane’s books balance for the first time this quarter.';
+const ARREARS_FORGIVEN_REPLY = 'Forgiven, not paid. Mara wrote it off and the Watch will have questions, but the column is closed.';
+const ARREARS_SETTLED_REPLY = 'Settled, one way or another. The books know the rest.';
+
+/** Reads the arrears quest row defensively: 'none' | step id | 'done'. */
+function safeArrearsStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.arrears;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no arrears errand at all.
+  }
+  return 'none';
+}
+
+/** The recorded arrears branch ('pay' | 'forgive') or null, read defensively. */
+function arrearsOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.arrears;
+      return outcome === 'pay' || outcome === 'forgive' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** The arrears answer, reading the arrears quest and its recorded outcome. */
+function arrearsReply(state) {
+  const status = safeArrearsStatus(state);
+  if (status === 'started') return ARREARS_STARTED_REPLY;
+  if (status === 'delivered') return ARREARS_DELIVERED_REPLY;
+  if (status === 'done') {
+    const outcome = arrearsOutcome(state);
+    if (outcome === 'pay') return ARREARS_PAID_REPLY;
+    if (outcome === 'forgive') return ARREARS_FORGIVEN_REPLY;
+    return ARREARS_SETTLED_REPLY;
+  }
+  return ARREARS_NONE_REPLY;
+}
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
@@ -139,7 +192,12 @@ function flagOn(state, flag) {
 
 /** Whether a quest is done, treating any malformed table as not-done. */
 function questIsDone(state, questId) {
-  return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  try {
+    return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  } catch {
+    // A throwing quests getter reads as not-done, never as a throw inside the frame.
+    return false;
+  }
 }
 
 /**
@@ -248,7 +306,8 @@ export function wrenIdle(state, rng, phase) {
         choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
         choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
         choice('Is Oswin short again?', 'trader_short', TRADER_REPLY),
-        choice('How are the accounts?', 'accounts', ACCOUNTS_REPLY)
+        choice('How are the accounts?', 'accounts', ACCOUNTS_REPLY),
+        choice('The arrears', 'arrears', arrearsReply(state))
       ]
     }
   };

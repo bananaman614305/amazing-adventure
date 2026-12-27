@@ -33,17 +33,17 @@ const fresh = () => createInitialState();
 /** The first choice with a given topic, so tests read one reply by name. */
 const choiceFor = (result, topic) => result.node.choices.find((c) => c.topic === topic);
 
-const EXPECTED_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
-const EXPECTED_TOPICS = ['debt', 'favour', 'lane', 'halden', 'goods'];
+const EXPECTED_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'The night round', 'What do you sell?'];
+const EXPECTED_TOPICS = ['debt', 'favour', 'lane', 'halden', 'night', 'goods'];
 
-test('the node has Oswin’s name, real text and exactly five labelled choices', () => {
+test('the node has Oswin’s name, real text and exactly six labelled choices', () => {
   const { node, changed } = oswinIdle(fresh(), rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Oswin the Trader');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
   assert.ok(Array.isArray(node.choices));
-  assert.equal(node.choices.length, 5);
+  assert.equal(node.choices.length, 6);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -52,7 +52,7 @@ test('the node has Oswin’s name, real text and exactly five labelled choices',
   }
 });
 
-test('the five choices ship the exact labels and topics in order', () => {
+test('the six choices ship the exact labels and topics in order', () => {
   const { node } = oswinIdle(fresh(), rng());
   assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
   assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
@@ -64,7 +64,7 @@ test('totality: a null or non-object state yields a node and changed false', () 
     assert.equal(result.changed, false, `state ${String(state)} is not an exchange`);
     assert.equal(result.node.speaker, 'Oswin the Trader');
     assert.ok(result.node.text.length > 0);
-    assert.equal(result.node.choices.length, 5);
+    assert.equal(result.node.choices.length, 6);
   }
 });
 
@@ -83,7 +83,7 @@ test('totality: a malformed perks/flags/inventory table reads as no live facts',
   const { node, changed } = oswinIdle(state, rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Oswin the Trader');
-  assert.equal(node.choices.length, 5);
+  assert.equal(node.choices.length, 6);
   for (const choice of node.choices) assert.equal(typeof choice.reply, 'string');
 });
 
@@ -98,7 +98,7 @@ test('totality: hostile getters never throw out of the module', () => {
   const result = oswinIdle(hostile, rng());
   assert.equal(result.changed, true);
   assert.equal(result.node.speaker, 'Oswin the Trader');
-  assert.equal(result.node.choices.length, 5);
+  assert.equal(result.node.choices.length, 6);
 });
 
 test('a null rng is not an error and picks the first variant', () => {
@@ -211,7 +211,7 @@ test('the recall names the remembered subject for each unsuppressed topic', () =
   // breath, so 'debt' is not in the recall list here. The guard subject is
   // always recallable: its reply reads the key quest, so no live state can
   // outrank it on the same node.
-  for (const [topic, label] of [['favour', 'the favour'], ['lane', 'the lane'], ['goods', 'the goods'], ['halden', 'the guard']]) {
+  for (const [topic, label] of [['favour', 'the favour'], ['lane', 'the lane'], ['goods', 'the goods'], ['halden', 'the guard'], ['night', 'the night round']]) {
     const state = createInitialState();
     state.memory.oswin = { lastTopic: topic };
     const { node } = oswinIdle(state, rng());
@@ -372,4 +372,59 @@ test('the dusk-light opening is total on a hostile rng', () => {
     assert.equal(typeof node.node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
   }
+});
+
+// --- The night round answer (round 227) ------------------------------------
+//
+// Oswin hands out the night order and pays for it; the idle block had no
+// question about it. The reply reads the nightlight quest row and the lane's
+// lit flags, and is only allowed to call the round paid at 'done'.
+
+test('the night round reply reads the nightlight quest in every state', () => {
+  const dark = createInitialState();
+  assert.match(choiceFor(oswinIdle(dark, rng()), 'night').reply, /No night round yet|Light the lane first/i);
+
+  const lit = createInitialState();
+  lit.flags.laneEverLit = true;
+  assert.match(choiceFor(oswinIdle(lit, rng()), 'night').reply, /there for the asking|worth the oil/i,
+    'a lit lane with no order yet is the standing offer');
+
+  const started = createInitialState();
+  started.quests.nightlight = 'started';
+  const startedReply = choiceFor(oswinIdle(started, rng()), 'night').reply;
+  assert.match(startedReply, /unpaid|Walk the lane lanterns/i);
+  assert.doesNotMatch(startedReply, /walked and paid|burn on my oil|settle up/i, 'started is never described as paid');
+
+  const walked = createInitialState();
+  walked.quests.nightlight = 'walked';
+  const walkedReply = choiceFor(oswinIdle(walked, rng()), 'night').reply;
+  assert.match(walkedReply, /owe you|settle up/i);
+  assert.doesNotMatch(walkedReply, /burn on my oil/i, 'walked is still unpaid');
+
+  const done = createInitialState();
+  done.quests.nightlight = 'done';
+  assert.match(choiceFor(oswinIdle(done, rng()), 'night').reply, /walked and paid|burns on my oil/i);
+});
+
+test('the night round reply is total: malformed quests read as none, never throw', () => {
+  const noQuests = createInitialState();
+  noQuests.quests = null;
+  assert.match(choiceFor(oswinIdle(noQuests, rng()), 'night').reply, /No night round yet/i);
+
+  const junk = createInitialState();
+  junk.quests.nightlight = 42;
+  assert.match(choiceFor(oswinIdle(junk, rng()), 'night').reply, /No night round yet/i);
+
+  const hostile = {
+    get quests() { throw new Error('quests'); },
+    get flags() { throw new Error('flags'); }
+  };
+  assert.equal(typeof choiceFor(oswinIdle(hostile, rng()), 'night').reply, 'string');
+});
+
+test('a remembered night topic recalls the night round by name', () => {
+  const state = createInitialState();
+  state.memory.oswin = { lastTopic: 'night' };
+  const { node } = oswinIdle(state, rng());
+  assert.match(node.text, /You asked about the night round the other day/);
 });

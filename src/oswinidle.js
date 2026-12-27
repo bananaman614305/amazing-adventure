@@ -46,7 +46,10 @@
 // price of not offering the same question twice on one node. The guard
 // subject is the opposite case: a standing "Ask about Halden." line used to
 // guess the key quest and always guess wrong, so the pure block owns the
-// subject outright and Halden's key quest is the fifth choice's read.
+// subject outright and Halden's key quest is the fifth choice's read. Round 227
+// added the night round as the sixth choice: his own endgame errand, read from
+// the nightlight quest row, because the lane lines always spoke of the oil and
+// never of the order he hands out.
 //
 // Everything is total. Dialogue runs on the frame the player clicks, so a
 // hand-edited save with a malformed quest table, a missing perks object or a
@@ -105,15 +108,18 @@ const GENERIC_LINES = [
 ];
 
 // Topic key to the wording Oswin uses for the subject. The recall line reads
-// its X from this map so the five remembered subjects read alike, and the
-// choice topics are the same five keys so a remembered topic always matches a
+// its X from this map so the six remembered subjects read alike, and the
+// choice topics are the same six keys so a remembered topic always matches a
 // choice the player could have picked.
 const TOPIC_LABELS = {
   debt: 'the debt',
   favour: 'the favour',
   lane: 'the lane',
   goods: 'the goods',
-  halden: 'the guard'
+  halden: 'the guard',
+  // Round 227: the night round is Oswin's own endgame errand and the player
+  // can now ask about it, so a remembered night turn reads like the rest.
+  night: 'the night round'
 };
 
 const DEBT_OPEN_REPLY = 'Four coins, or the promise. I am in no hurry -- but the Watch is not the only one who keeps a ledger.';
@@ -124,6 +130,17 @@ const LANE_LIT_REPLY = 'Lit tonight and counting every flame. A dark lane is a s
 const LANE_DARK_REPLY = 'Dark, so far. Light it and I will have work for you -- a lit lane is a trading lane.';
 const GOODS_ROPE_REPLY = 'Rope, oil, and the odd thing worth more than it looks. The rope coil is the honest one: it holds, and it does not argue.';
 const GOODS_EMPTY_REPLY = 'Rope, oil, and the odd thing worth more than it looks. Nothing you need tonight, I think.';
+
+// Round 227: the night round answer reads the night-light quest row. While the
+// order has not been given, the lane's own flag decides the words: a dark lane
+// has to be lit first, a lit lane is already the standing offer. 'walked' means
+// the lamps are burning and Oswin still owes the payout; only 'done' may say
+// the round was paid.
+const NIGHT_DARK_REPLY = 'No night round yet. Light the lane first, and then we will talk about the night trade.';
+const NIGHT_OFFER_REPLY = 'The night round is there for the asking. Walk my lamps after sundown and I will make it worth the oil.';
+const NIGHT_STARTED_REPLY = 'The night order is in your pack and unpaid. Walk the lane lanterns after sundown and bring back word of it.';
+const NIGHT_WALKED_REPLY = 'The round is walked and I owe you for it. Come back and we will settle up — six coins, and the Market remembers.';
+const NIGHT_DONE_REPLY = 'The night round is walked and paid. The lane burns on my oil and your feet.';
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
@@ -266,6 +283,28 @@ export function haldenReply(state) {
   return HALDEN_LOST_REPLY;
 }
 
+/** Reads the night-light quest defensively: 'none' | step id | 'done'; anything malformed reads as 'none'. */
+function nightStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests['nightlight'];
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no night order at all.
+  }
+  return 'none';
+}
+
+/** The night round answer, reading how far the night-light order has got. */
+function nightReply(state) {
+  const status = nightStatus(state);
+  if (status === 'started') return NIGHT_STARTED_REPLY;
+  if (status === 'walked') return NIGHT_WALKED_REPLY;
+  if (status === 'done') return NIGHT_DONE_REPLY;
+  return laneIsLit(state) ? NIGHT_OFFER_REPLY : NIGHT_DARK_REPLY;
+}
+
 /** The goods answer, reading whether the rope coil is in the pack. */
 function goodsReply(state) {
   return hasRope(state) ? GOODS_ROPE_REPLY : GOODS_EMPTY_REPLY;
@@ -323,6 +362,7 @@ export function oswinIdle(state, rng, phase) {
         choice('The favour', 'favour', favourReply(state)),
         choice('The lane', 'lane', laneReply(state)),
         choice('The guard', 'halden', haldenReply(state)),
+        choice('The night round', 'night', nightReply(state)),
         choice('What do you sell?', 'goods', goodsReply(state))
       ]
     }
