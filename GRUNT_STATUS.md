@@ -1,7 +1,8 @@
 ## Current task
 
-**Round 233: sources and dist committed on 6f64158 (sources 7e57c11, dist
-6f64158) — Wren's "Is Oswin short again?" reply now reads the gate toll.**
+**Round 233: sources, dist and status committed (head b97f5c1) — Wren's "Is Oswin
+short again?" reply reads the gate toll; verifications queued on c7c5f5b, review
+staged, awaiting their results.**
 traderReply(state) in src/wrenidle.js: started / collected / waived, then a
 done row reading state.outcomes.toll, then a neutral closed line, else the
 original unpaid line; junk/throwing tables stay total. No choice or topic
