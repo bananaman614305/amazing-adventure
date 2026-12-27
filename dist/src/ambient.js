@@ -44,6 +44,18 @@ const SCRIPTS = {
     ['b', 'I heard. The Watch will have their own question about that shortfall.'],
     ['a', 'Some debts are paid in ink, not coin.']
   ],
+  // Round 231: the two in-flight steps, so the passers-by talk about the lane's
+  // own debt while it is being walked rather than after it is old news.
+  arrears_started: [
+    ['a', 'The lane’s arrears pouch went south with the newcomer. Three weeks of it, in one bag.'],
+    ['b', 'Mara signs for it at the fountain, or nobody does.'],
+    ['a', 'Either way, the column will finally have an ending.']
+  ],
+  arrears_delivered: [
+    ['a', 'Mara has signed for the arrears. Her mark is going back north to Wren.'],
+    ['b', 'So the column closes, and the lane owes nobody but itself.'],
+    ['a', 'For a week, maybe. Then the book starts again.']
+  ],
   ledger_named: [
     ['a', 'The newcomer named the trader to Wren. The Watch is pleased.'],
     ['b', 'Pleased, and the Market side is poorer for it.'],
@@ -207,6 +219,13 @@ export function scriptKeyFor(state, phase) {
   // the cast tells the ledger story instead of waiver gossip.
   if (state.outcomes?.arrears === 'pay') return 'arrears_paid';
   if (state.outcomes?.arrears === 'forgive') return 'arrears_forgiven';
+  // Round 231: the in-flight arrears steps sit between the settled outcomes and
+  // the ledger keys -- a recorded outcome still outranks them, and the arrears
+  // errand is the later, fresher news so it stays above the ledger's own
+  // in-hand drama. Delivered outranks started: the mark coming back north is
+  // the newer half of the same errand.
+  if (questStatus(state, 'arrears') === 'delivered') return 'arrears_delivered';
+  if (questStatus(state, 'arrears') === 'started') return 'arrears_started';
   if (state.outcomes?.ledger === 'name') return 'ledger_named';
   if (state.outcomes?.ledger === 'cover') return 'ledger_covered';
   if (questStatus(state, 'ledger') === 'recovered') return 'ledger_recovered';
