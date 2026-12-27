@@ -255,3 +255,90 @@ test('the dusk-light opening is total on a hostile rng', () => {
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
   }
 });
+
+// --- Round 235: "How is Wren’s book?" reads the missing-ledger errand
+const wrenChoice = (result) => result.node.choices.find((c) => c.topic === 'wren');
+const withLedger = (status, outcome) => {
+  const state = fresh();
+  state.quests.ledger = status;
+  if (outcome !== undefined) state.outcomes.ledger = outcome;
+  return state;
+};
+const wrenReplyAt = (status, outcome) => wrenChoice(cobIdle(withLedger(status, outcome), rng())).reply;
+
+test('the Wren answer reads the ledger errand: fresh, steps, branches', () => {
+  assert.equal(wrenReplyAt('none'), 'She keeps the book straight, even when the traders will not. The ledger balances on her watch, or it does not balance.',
+    'a fresh game keeps the original line');
+  const started = wrenReplyAt('started');
+  const booked = wrenReplyAt('booked');
+  const recovered = wrenReplyAt('recovered');
+  const named = wrenReplyAt('done', 'name');
+  const covered = wrenReplyAt('done', 'cover');
+  const closed = wrenReplyAt('done');
+  const all = [started, booked, recovered, named, covered, closed];
+  assert.equal(new Set(all).size, 6, 'each ledger state has its own wording');
+  for (const line of [started, booked, recovered]) {
+    assert.doesNotMatch(line, /balances|terms even|straight again/i, `an open ledger is not claimed closed: ${line}`);
+  }
+  assert.match(started, /short one book|walked off/i);
+  assert.match(booked, /name/i);
+  assert.match(recovered, /holding it/i);
+  assert.match(named, /named/i);
+  assert.match(covered, /no names were sold/i);
+  assert.doesNotMatch(closed, /named in it|no names were sold|balances/i, 'a closed column never claims which way');
+});
+
+test('the recorded ledger branch beats the in-flight step', () => {
+  assert.equal(wrenReplyAt('started', 'name'), wrenReplyAt('done', 'name'));
+  assert.equal(wrenReplyAt('started', 'cover'), wrenReplyAt('done', 'cover'));
+  assert.equal(wrenReplyAt('booked', 'name'), wrenReplyAt('done', 'name'));
+});
+
+test('junk ledger tables never throw and fall back to the neutral wording', () => {
+  const original = wrenReplyAt('none');
+  const junk = [
+    { ...fresh(), quests: null },
+    { ...fresh(), quests: { ledger: 9 } },
+    { ...fresh(), quests: { ledger: ['done'] } },
+    { ...fresh(), quests: { ledger: 'done' }, outcomes: null },
+    { ...fresh(), quests: { ledger: 'done' }, outcomes: { ledger: 'teleported' } },
+    { ...fresh(), quests: { ledger: 'done' }, outcomes: [] }
+  ];
+  for (const state of junk) {
+    assert.doesNotThrow(() => cobIdle(state, rng()));
+    const reply = wrenChoice(cobIdle(state, rng())).reply;
+    assert.equal(typeof reply, 'string');
+    assert.ok(!/NaN|undefined|null/.test(reply), `clean reply: ${reply}`);
+  }
+  assert.equal(wrenChoice(cobIdle(junk[0], rng())).reply, original);
+  assert.equal(wrenChoice(cobIdle(junk[1], rng())).reply, original);
+  assert.equal(wrenChoice(cobIdle(junk[2], rng())).reply, original);
+  assert.equal(wrenChoice(cobIdle(junk[3], rng())).reply, wrenReplyAt('done'));
+  assert.equal(wrenChoice(cobIdle(junk[4], rng())).reply, wrenReplyAt('done'));
+  assert.equal(wrenChoice(cobIdle(junk[5], rng())).reply, wrenReplyAt('done'));
+  const throwingQuests = fresh();
+  Object.defineProperty(throwingQuests, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(wrenChoice(cobIdle(throwingQuests, rng())).reply, original);
+  const throwingOutcomes = withLedger('started', 'name');
+  Object.defineProperty(throwingOutcomes, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.equal(wrenChoice(cobIdle(throwingOutcomes, rng())).reply, wrenReplyAt('started'),
+    'a throwing outcomes table falls back to the in-flight step, not the settled branch');
+  const throwingDone = fresh();
+  throwingDone.quests.ledger = 'done';
+  Object.defineProperty(throwingDone, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.equal(wrenChoice(cobIdle(throwingDone, rng())).reply, wrenReplyAt('done'));
+});
+
+test('the four choices keep their order, labels and topics', () => {
+  const { node } = cobIdle(withLedger('started'), rng());
+  assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'crates', 'wren']);
+  assert.equal(node.choices[3].label, 'How is Wren’s book?');
+});
+
+test('the Wren recall line no longer claims the book balances', () => {
+  const state = fresh();
+  state.memory.cob = { talks: 1, lastTopic: 'wren', opinion: 0 };
+  const text = cobIdle(state, rng()).node.text;
+  assert.match(text, /^You asked about Wren/);
+  assert.doesNotMatch(text, /balanc/i, 'the recall makes no claim the porter cannot know');
+});
