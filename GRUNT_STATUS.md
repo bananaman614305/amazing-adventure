@@ -1,29 +1,23 @@
 ## Current task
 
-**Round 227: released, phase pull_request, PR #86 (release 966f0ee5-be7f-4450-a8e5-2c7f4a3209d6 on head 62e6af9).**
-The night round, Pip's note and the arrears reach the keepers' idle small talk:
-src/oswinidle.js gains "The night round" (topic night, reads the nightlight
-row), src/maraidle.js gains "Pip’s note" (topic note, reads pipnote),
-src/wrenidle.js gains "The arrears" (topic arrears, reads the row and the
-pay/forgive outcome; questIsDone now guards a throwing quests getter). No new
-module; dist rebuilt (246 files, digest 46d64277…). Evidence: oswinidle 40/40,
-maraidle 37/37, wrenidle 22/22, dialogue 73/73, cobidle 18/18, idle 10/10,
-ambient 21/21, terrace 9/9, manifest 10/10, preview 11/11;
-scripts/test-round227.mjs 6/6 PASS (screenshot round227-idle-errands.png
-727497 B, size only); no page errors. Design note notes/round227-design.md;
-body /worker/state/outbox/round227-release.md; review approved
-/worker/state/outbox/round227-review-summary.txt. Verifications on 62e6af9:
-tests 91a0d8c8-6713-4597-9293-237ceada1038, browser
-aeeadb37-10b9-46c3-8d4a-882d1e6da1be, mobile
-4f9b84de-3c5e-4822-88a9-a9321c596e63, all exit 0 unchanged. Approved and
-advanced; now pull_request PR #86.
+**Round 228: sources written, browser check green; unit suite running.**
+The notice board and the ending say what was actually done: src/areas.js
+noticeText gains late lines (arrears pay/forgive, ledger name/cover, night
+round walked) below the standing and toll lines; src/epilogue.js gains
+booksClause(state) so the opening no longer claims straight books on the
+forgive outcome. Tests added to tests/areas.test.mjs and
+tests/epilogue.test.mjs; scripts/test-round228.mjs 6/6 PASS (screenshot
+round228-notice-ending.png 710503 B, size only); note notes/round228-design.md
+(Agent split failed with 503 twice, parts done directly). The combined `node --test tests/*.test.mjs` run hit the background time
+limit on this host (1988 tests ok before the kill, no failures seen); a
+per-file loop is running in background; commit, dist, verifications pending.
 
 ## Next steps
 
-1. Round 228: pick the next playable chunk. Split into 2-4 independent parts
-   and launch subagents in one message; do it directly if the pool refuses
-   (503/429). Fetch origin/main first and merge it if it moved; rebuild dist
-   and re-queue the three verifications on the merge commit.
+1. Finish round 228: confirm unit suite green, commit sources, rebuild dist
+   and commit it, fetch origin/main and merge if it moved, queue
+   `grunt-release verify release tests|browser|mobile` on the exact head,
+   prepare, approve review and advance with the three ids.
 2. Poll open releases with full UUIDs — round 227 966f0ee5 (pull_request,
    PR #86), round 226 519fe945, round 225 3e7c43d0, round 224 dfbf3a81, round
    223 91d3f385, round 222 809c07f0, round 221 e435f569, round 220 cc5ac611,
@@ -33,7 +27,8 @@ advanced; now pull_request PR #86.
 3. After each merge run `node scripts/check-pages.mjs` and report deployed only
    on matches:true for the exact served build (last check: matches:false,
    served build stale from round 224, origin/main d8bfe7b).
-## Round 222 (released, phase pull_request, PR #85)
+
+ (released, phase pull_request, PR #85)
 
 Release 809c07f0-9881-4372-b199-4aed60071a24 on head a9267d5 (clean; a merge of
 origin/main into the branch, tree identical to c0e00f6). The thumb button names

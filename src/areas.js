@@ -487,6 +487,22 @@ export function noticeText(state, standing) {
   if (standing === 'hostile') return 'A watch notice: “Certain visitors are to be escorted.” Your name is underlined twice.';
   if (standing === 'cold') return 'A watch notice: “The gate closes at dusk — Halden says.” Someone has added, in pencil, “Ask first.”';
   if (standing === 'trusted') return 'A watch notice: “The gate stays open for friends of the Watch.” Someone has written your name in the margin.';
+  // Round 228: the lane's notice board stopped updating after the toll, so a
+  // player who closed the ledger, settled the arrears or walked Oswin's lamp
+  // round still read yesterday's notices. These lines come after the standing
+  // notices (a hostile or trusted Watch notice is the loudest thing on the
+  // board) and before the toll lines, because the late errands happen after
+  // the toll and are the newer news. Each reads only a recorded outcome or a
+  // finished quest, so a save that never reached them keeps its old notice.
+  const arrears = state?.outcomes?.arrears;
+  if (arrears === 'pay') return 'A watch notice: “Lane arrears paid in full and signed for.” Someone has drawn a small, approving tick beside it.';
+  if (arrears === 'forgive') return 'A trader’s notice: “The lane arrears were written off. Ask the keeper why.” Someone has let the paper curl in the damp.';
+  const ledger = state?.outcomes?.ledger;
+  if (ledger === 'name') return 'A watch notice: “The missing toll ledger is back in the lane, and the trader is named in it.”';
+  if (ledger === 'cover') return 'A trader’s notice: “The toll ledger is back in the lane. No names were sold.” It is unsigned.';
+  if (questStatus(state, 'nightlight') === 'done' || getFlag(state, 'laneLanternsLit') === true) {
+    return 'A trader’s notice: “The lane lanterns are burning again. Thank Oswin for the oil.”';
+  }
   if (questStatus(state, 'toll') === 'waived') return 'A trader’s notice: “Toll waived by the Watch. Thank you.” It is unsigned, and looks freshly pinned.';
   if (questStatus(state, 'toll') === 'collected') return 'A watch notice: “Market toll collected in full.” Someone has drawn a small, unflattering face beside it.';
   return 'A trader’s notice: “Stalls open at dawn. No credit. Ask Oswin if you disagree.”';

@@ -105,6 +105,43 @@ test('the notice board reports faction standing and toll outcomes', () => {
   assert.match(noticeText(waived, 'warm'), /Toll waived/);
 });
 
+test('the notice board updates once the late errands are closed', () => {
+  // Round 228: the board used to go quiet after the toll, so a lane whose
+  // ledger was back, whose arrears were settled and whose lamps burned still
+  // read as before. Each late outcome gets its own line, and the two branches
+  // of the same errand must not read the same.
+  const late = (patch) => {
+    const state = createInitialState();
+    state.outcomes = { ...(patch.outcomes || {}) };
+    Object.assign(state.quests, patch.quests || {});
+    Object.assign(state.flags, patch.flags || {});
+    return state;
+  };
+  const paid = noticeText(late({ outcomes: { arrears: 'pay' } }), 'warm');
+  const forgiven = noticeText(late({ outcomes: { arrears: 'forgive' } }), 'warm');
+  assert.notEqual(paid, forgiven);
+  assert.match(paid, /paid in full/i);
+  assert.match(forgiven, /written off/i);
+
+  const named = noticeText(late({ outcomes: { ledger: 'name' } }), 'warm');
+  const covered = noticeText(late({ outcomes: { ledger: 'cover' } }), 'warm');
+  assert.notEqual(named, covered);
+  assert.match(named, /named/i);
+  assert.match(covered, /No names were sold/i);
+
+  const night = noticeText(late({ quests: { nightlight: 'done' } }), 'warm');
+  assert.match(night, /lanterns are burning again/i);
+
+  // Standing still outranks the late news: a hostile Watch notice is first.
+  assert.match(noticeText(late({ outcomes: { arrears: 'pay' } }), 'hostile'), /escorted/);
+
+  // Every late line is a complete sentence like the rest of the board.
+  for (const line of [paid, forgiven, named, covered, night]) {
+    assert.ok(line.length > 20);
+    assert.match(line, /[.!”]$/);
+  }
+});
+
 test('every notice text is a complete sentence', () => {
   const state = createInitialState();
   for (const tier of ['hostile', 'cold', 'neutral', 'warm', 'trusted']) {
