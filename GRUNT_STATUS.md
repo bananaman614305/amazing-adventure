@@ -28,8 +28,9 @@ was rejected by the pool (503/429), done directly.
    preview+manifest 21/21, test-round233 7/7) all passed on the committed
    head. Re-run `node --test tests/*.test.mjs` if a verification outcome is
    unclear.
-2. Check whether PR #86 merged after the round 232 filing (origin/main still
-   d8bfe7b at 19:13Z); after any merge run `node scripts/check-pages.mjs` and
+2. PR #86 (rounds 231+232): still open, diverged — its head is 19ad0aa and
+   my round-233 stack is 6 commits ahead of it; origin/main is still d8bfe7b
+   (no merge yet). After any merge run `node scripts/check-pages.mjs` and
    report deployed only on matches:true.
 3. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
    229 96bdbc51, 228 e48f9a10, 226 519fe945, 225 3e7c43d0, 224 dfbf3a81, 223
