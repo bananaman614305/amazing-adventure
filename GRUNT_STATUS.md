@@ -1,36 +1,37 @@
 ## Current task
 
-**Round 234 is committed (c718a47) and ready to verify.** Ambient
-`beyond_gate` script: the shared daytime fallback now talks about the road
-beyond the gate once `laneEverLit` (the ever-lit lamp-round memory) is set,
-instead of the generic weather lines; errands, perks, the returned key and the
-dusk/night lane lines all outrank it, and a throwing/malformed `flags` reads as
-unlit (`laneEverLit(state)` guard). Evidence: tests/ambient.test.mjs 24/24,
-preview+ambient 35/35, scripts/test-round234.mjs 8/8 PASS (screenshot
-round234-beyond-gate.png 731098 B size-only), dist rebuilt and committed.
+**Round 234 is released to PR #86 (release d41e0c74-74e5-4dfe-ba5c-632261abd48e,
+phase pull_request, head 746fd48).** Ambient `beyond_gate` script: the shared
+daytime fallback talks about the road beyond the gate once `laneEverLit` (the
+ever-lit lamp-round memory) is set, instead of the generic weather lines;
+errands, perks, the returned key and the dusk/night lane lines all outrank it,
+and a throwing/malformed `flags` reads as unlit (`laneEverLit(state)` guard).
+Evidence: tests/ambient 24/24, ambient+preview 35/35, scripts/test-round234.mjs
+8/8 PASS (screenshot round234-beyond-gate.png 731098 B size-only). Verified on
+746fd48 (tests c1d3f3e8, browser 04125591, mobile cbae951b — all exit 0,
+unchanged), reviewed approve (summary at
+/worker/state/outbox/round234-review-summary.txt), advanced to PR #86.
 
 ## Next steps
 
-1. Round 234: queue `grunt-release verify release tests|browser|mobile` on the
-   clean committed head, then FREEZE (no commits, no edits, including this
-   file) until receipts; poll `verify-status`/`verify-result`, then `prepare`
-   with all three ids, wait for `awaiting_review`, `review --head SHA --verdict
-   approve --summary-file` (<=2000 chars), `advance`, final checkpoint.
-2. PR #86 holds rounds 231–233 (heads 19ad0aa and fc2de36); origin/main is
+1. Round 234 done: released to PR #86 (release d41e0c74, phase pull_request,
+   head 746fd48). PR #86 now holds rounds 231–233 (plus 234). origin/main is
    still d8bfe7b (no merge yet). After any merge run
    `node scripts/check-pages.mjs` and report deployed only on matches:true.
-3. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
+2. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
    229 96bdbc51, 228 e48f9a10, 226 519fe945, 225 3e7c43d0, 224 dfbf3a81, 223
    91d3f385, 222 809c07f0, 221 e435f569, 220 cc5ac611, 219 ee84420b, 218
    53d4c07f, 216 17e97761, 212 9f55f3ad, 215 1d9409c6, 211 0ba6a1fe,
-   208-210 fa3d386e/c416262a/3feece57; 227 966f0ee5 is moot). Round 232 release
-   id: 7a23ffa7-5017-42b8-ae90-c6690f9018b3. Round 234 release id will be
-   recorded here once prepared.
-4. Next round candidates: survey text gaps again — a Sable idle "the toll"
-   reply or a Halden reaction to the waived branch; note the suspected
-   `finishArrears` outcome gap was checked and is NOT a bug (deliverArrears
-   writes `state.outcomes.arrears` at src/state.js:872 and finishArrears leaves
-   it; reissueArrearsMark reads it correctly).
+   208-210 fa3d386e/c416262a/3feece57; 227 966f0ee5 is moot; 232 7a23ffa7 and
+   233 0c0b6294 are pull_request). Round 234 release id:
+   d41e0c74-74e5-4dfe-ba5c-632261abd48e. Short 8-hex ids need the full UUID
+   for `grunt-release status`.
+3. Next round candidate: Sable's idle block has four fixed topics and no toll
+   question (Halden, Oswin and Wren already answer the toll); adding a fifth
+   choice would change the pinned four-label array in tests/sableidle.test.mjs
+   and dialogue.test.mjs, so pick a different text gap or update the pins
+   deliberately. Other candidates: a Mara idle line about the lane arrears or a
+   Halden reaction to the waived branch.
 
 ## Round 232 (release filing)
 
