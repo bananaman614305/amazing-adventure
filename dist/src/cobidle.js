@@ -40,6 +40,15 @@
 // neutral closed line, then the old GATE_REPLY for a fresh game. Only a settled
 // branch may say the toll was paid or waived.
 //
+// Round 238: the "Are the crates for the Watch really?" answer reads the key
+// errand. The crates by the east wall are where Halden dropped his brass key,
+// and the porter stacks them, so a fixed "stacked to stay" line rang wrong
+// while the key was in the grass beside them or still out of Halden's hand.
+// The reply reads state.quests.key (none / started / found / done — the key
+// errand has no recorded branch, so no outcomes read): started and found name
+// the key without claiming the player's pack, done says the key is back and
+// the gate open, and a fresh game keeps the original CRATES_REPLY.
+//
 // If no live fact outranks the generic line, and he remembers the idle topic the
 // player asked about last (memory.cob.lastTopic), he opens on that instead. This
 // is the memory read the survey found missing: an idle block that consults no
@@ -120,6 +129,14 @@ const GATE_COLLECTED_REPLY = 'Paid at last. Oswin’s three weeks are counted in
 const GATE_WAIVED_REPLY = 'Waived, not paid. Halden crossed the count out, so the gate stays open and the oil comes from somewhere else. I carry the ladder either way — I just do not ask who pays for it.';
 const GATE_DONE_REPLY = 'The toll column has closed, one way or another. The gate and the ladder are still mine to carry; I do not ask how the count was settled.';
 const CRATES_REPLY = 'Stacked for the Watch and stacked to stay. Touch one and Wren will have your name for more than the book.';
+// Round 238: the key errand readings. The crates by the east wall are where
+// Halden dropped his key, so the crates answer is the one place the porter
+// would mention it. No branch is recorded for the key errand, so these are the
+// only lines; done says the key is back (the gate-standing-open fact belongs to
+// the key quest's done text), and the fresh game keeps CRATES_REPLY.
+const CRATES_STARTED_REPLY = 'Stacked for the Watch and stacked to stay — except the grass by the east wall, where Halden dropped his key this morning. Look there before you look in a crate.';
+const CRATES_FOUND_REPLY = 'Stacked for the Watch and stacked to stay. Halden’s key is off the grass by now — get it back to his post and he will stop eyeing every crate on the lane.';
+const CRATES_DONE_REPLY = 'Stacked for the Watch and stacked to stay. Halden has his key back and the gate is open, so the crates are just crates again — touch one and Wren will still have your name.';
 // Round 235: "How is Wren’s book?" used to be one fixed line claiming the
 // ledger balances -- untrue while the missing-ledger errand is open, and
 // silent on which way it was closed once it is. The porter carries the ladder
@@ -213,6 +230,28 @@ function tollOutcome(state) {
     // A malformed outcomes table records no branch.
   }
   return null;
+}
+
+/** Reads the key quest row defensively: 'none' | 'started' | 'found' | 'done'. */
+function safeKeyStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.key;
+      if (status === 'started' || status === 'found' || status === 'done') return status;
+    }
+  } catch {
+    // A hostile quests table reads as no key errand at all.
+  }
+  return 'none';
+}
+
+/** The crates answer: the key row reads the crates' own tale, then the old line. */
+function cratesReply(state) {
+  const status = safeKeyStatus(state);
+  if (status === 'started') return CRATES_STARTED_REPLY;
+  if (status === 'found') return CRATES_FOUND_REPLY;
+  if (status === 'done') return CRATES_DONE_REPLY;
+  return CRATES_REPLY;
 }
 
 /** The gate-toll answer: the settled branch first, then the in-flight step, then the old line. */
@@ -343,7 +382,7 @@ export function cobIdle(state, rng, phase) {
       choices: [
         choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
         choice('What does the gate toll actually pay for?', 'gate_toll', gateReply(state)),
-        choice('Are the crates for the Watch really?', 'crates', CRATES_REPLY),
+        choice('Are the crates for the Watch really?', 'crates', cratesReply(state)),
         choice('How is Wren’s book?', 'wren', wrenReply(state))
       ]
     }
