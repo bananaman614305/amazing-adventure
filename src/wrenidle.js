@@ -67,6 +67,15 @@
 // (started), then the settled rows, then a done row reading the branch out of
 // state.outcomes.toll (finishToll collapses the row to 'done'), then the old
 // unpaid line -- which stays the neutral fallback for a fresh game.
+//
+// Round 237: the "What does the gate toll actually pay for?" answer now reads
+// the toll errand too. The toll clerk should not describe a fixed tariff while
+// the toll is in flight or settled, so the answer follows the order of her own
+// trader answer: the in-flight and settled rows first, then a done row reading
+// the branch out of state.outcomes.toll (finishToll collapses the row to
+// 'done'), then a neutral closed line when the branch was lost, then the old
+// GATE_REPLY for a fresh game. Only a settled branch may say the toll was paid
+// or waived; the started line names Oswin's short count without settling it.
 
 const WREN = 'Wren the Toll Clerk';
 
@@ -132,6 +141,14 @@ const LANE_LIT_REPLY = 'Not since you walked the round. I count every flame in t
 const LANE_DARK_REPLY = 'Every night, until someone walks the round. A dark lane is a short book, and a short book is a trader’s excuse.';
 
 const GATE_REPLY = 'The gate, the oil, the wick round. The toll is how the lane stays lit, and a lit lane is how the gate stays worth having.';
+// Round 237: the toll readings for the gate-toll question. Only a settled
+// branch may say the toll was paid or waived; the started line names Oswin's
+// short count without settling it, and a done row with no recorded outcome
+// says the column closed without saying how.
+const GATE_STARTED_REPLY = 'The gate, the oil, the wick round — and right now Oswin’s three weeks of it are still short. Halden has set the count on you. Until it is in hand, the ledger shows a gap where the toll should be.';
+const GATE_COLLECTED_REPLY = 'Paid at last. Oswin’s three weeks are in the book, and the oil for the wick round is entered against the gate.';
+const GATE_WAIVED_REPLY = 'Waived, not paid. Halden crossed the count out and the book shows the gap he made; I write what the guard signs, not what I would have done.';
+const GATE_DONE_REPLY = 'The toll column has closed, one way or another. I do not ask how the count was settled; I only enter it.';
 const TRADER_REPLY = 'Oswin is always short of something. Coins, patience, or the truth about a debt. He pays his toll late and his compliments never.';
 // Round 233: the toll readings. Only a settled row (or a recorded outcome)
 // may say the toll is paid or waived; the started line must not settle it, and
@@ -202,6 +219,26 @@ function tollOutcome(state) {
     // A malformed outcomes table records no branch.
   }
   return null;
+}
+
+/**
+ * The gate-toll answer: the in-flight and settled rows first, then the recorded
+ * branch on a done row, then the old line. The order matches traderReply in the
+ * same block, so Wren never gives two different accounts of one contradictory
+ * hand-edited save.
+ */
+function gateReply(state) {
+  const status = safeTollStatus(state);
+  if (status === 'started') return GATE_STARTED_REPLY;
+  if (status === 'collected') return GATE_COLLECTED_REPLY;
+  if (status === 'waived') return GATE_WAIVED_REPLY;
+  if (status === 'done') {
+    const outcome = tollOutcome(state);
+    if (outcome === 'collected') return GATE_COLLECTED_REPLY;
+    if (outcome === 'waived') return GATE_WAIVED_REPLY;
+    return GATE_DONE_REPLY;
+  }
+  return GATE_REPLY;
 }
 
 /** The Oswin-trader answer: the toll row first, then the recorded branch on a done row. */
@@ -418,7 +455,7 @@ export function wrenIdle(state, rng, phase) {
       text: opening,
       choices: [
         choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
-        choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
+        choice('What does the gate toll actually pay for?', 'gate_toll', gateReply(state)),
         choice('Is Oswin short again?', 'trader_short', traderReply(state)),
         choice('How are the accounts?', 'accounts', accountsReply(state)),
         choice('The arrears', 'arrears', arrearsReply(state))
