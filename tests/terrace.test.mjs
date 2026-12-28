@@ -10,7 +10,7 @@ import {
 } from '../src/state.js';
 import {
   visitTerrace, seenTerrace, terraceReaction, terraceReactions,
-  REACTIONS, REACTION_LABELS
+  REACTIONS, REACTION_LABELS, KEY_FOUND_LINE, KEY_DONE_LINE
 } from '../src/terrace.js';
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
@@ -113,4 +113,84 @@ test('cheer and pipnote get a terrace reaction once the terrace is seen and they
   visitTerrace(fresh);
   assert.equal(terraceReaction(fresh, 'cheer'), '');
   assert.equal(terraceReaction(fresh, 'pipnote'), '');
+});
+
+// Round 240: Sable's terrace line for the key is the one reaction about a live
+// errand with its own steps. The fresh and started states keep REACTIONS.key
+// (Halden's hint names the crates south-east), while 'found' and 'done' move
+// to lines that no longer send the player back to the grass.
+test('the key reaction follows the key errand through found and done', () => {
+  const lineFor = (status) => {
+    const state = createInitialState();
+    visitTerrace(state);
+    state.quests.key = status;
+    return { state, line: terraceReaction(state, 'key') };
+  };
+  const started = lineFor('started');
+  const found = lineFor('found');
+  const done = lineFor('done');
+
+  assert.equal(started.line, REACTIONS.key);
+  assert.match(started.line, /south-east|crates|grass/);
+
+  assert.equal(found.line, KEY_FOUND_LINE);
+  assert.notEqual(found.line, REACTIONS.key);
+  assert.match(found.line, /grass/);
+  assert.match(found.line, /east wall/);
+  assert.match(found.line, /Halden/);
+  assert.doesNotMatch(found.line, /pack|pocket|carrying/i);
+  assert.doesNotMatch(found.line, /gate (is|stands) open|stands open/i);
+
+  assert.equal(done.line, KEY_DONE_LINE);
+  assert.notEqual(done.line, REACTIONS.key);
+  assert.notEqual(done.line, KEY_FOUND_LINE);
+  assert.match(done.line, /key back|key is back/i);
+  assert.match(done.line, /gate stands open|gate is open/i);
+  assert.doesNotMatch(done.line, /look (down|for)|go looking/i);
+
+  assert.equal(new Set([REACTIONS.key, KEY_FOUND_LINE, KEY_DONE_LINE]).size, 3);
+
+  // terraceReactions picks the same state-aware line and keeps the label.
+  const list = terraceReactions(found.state);
+  const entry = list.find((r) => r.quest === 'key');
+  assert.ok(entry, 'key reaction is offered when active');
+  assert.equal(entry.line, KEY_FOUND_LINE);
+  assert.equal(entry.label, REACTION_LABELS.key);
+  assert.ok(entry.label.length > 0 && entry.label.length <= 40);
+  assert.ok(entry.label.length < entry.line.length);
+
+  const doneList = terraceReactions(done.state).find((r) => r.quest === 'key');
+  assert.equal(doneList.line, KEY_DONE_LINE);
+});
+
+test('the key reaction is total on junk and throwing quest tables', () => {
+  const hostile = [
+    // A junk key value falls back to the original line.
+    { quests: { key: 9 }, expect: REACTIONS.key },
+    { quests: { key: 'DONE' }, expect: REACTIONS.key },
+    { quests: { key: 'exploded' }, expect: REACTIONS.key },
+    // A null or missing row is no key errand at all, so Sable has no line.
+    { quests: { key: null }, expect: '' },
+    { quests: {}, expect: '' },
+    // A throwing getter on the quests table must not throw; the state reads
+    // as having no usable quests table at all, so the reaction is refused.
+    { quests: { get key() { throw new Error('boom'); } }, expect: '' }
+  ];
+  for (const { quests, expect } of hostile) {
+    const base = createInitialState();
+    const state = { ...base, flags: { ...base.flags, seen_terrace: true }, quests };
+    let got;
+    try {
+      got = terraceReaction(state, 'key');
+    } catch (e) {
+      assert.fail(`threw: ${e && e.message}`);
+    }
+    assert.equal(typeof got, 'string');
+    assert.ok(!/NaN|undefined/.test(got));
+    assert.equal(got, expect);
+  }
+  const throwing = createInitialState();
+  visitTerrace(throwing);
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(terraceReaction(throwing, 'key'), '');
 });
