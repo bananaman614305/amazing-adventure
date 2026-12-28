@@ -10,9 +10,12 @@ traderReply in the same file; `safeTollStatus`/`tollOutcome` try/catch
 guarded). Labels, five-topic order and the gate_toll recall unchanged. Evidence:
 wrenidle+dialogue 106/106, wrenidle+dialogue+preview 117/117,
 wrenidle+dialogue+preview+manifest+release 127/127, scripts/test-round237.mjs
-7/7 PASS (screenshot 710622 B, size only, no page errors). The full unit suite
-was started in the background but did not finish before the cycle ended; rerun
-if needed.
+7/7 PASS (screenshot 710622 B, size only, no page errors). Verifications queued
+on head 9b2f6622 (tests 365ed45d-f761-40e4-9bbe-de345c60caf0, browser
+bbb5390a-a986-4bb1-8d3f-9a81fc06bd73, mobile 6d3fc471-59e5-43de-8147-2bad6e815210;
+ids also in /worker/state/outbox/round237-verify-ids.txt). FREEZE: do not touch
+the tree until the receipts are in; the full unit suite was started in the
+background but did not finish before the cycle ended.
 
 ## Next steps
 
