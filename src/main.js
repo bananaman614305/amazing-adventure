@@ -98,6 +98,7 @@ import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { FOUNTAIN_LOOK, fountainHint, fountainLook } from './fountain.js';
+import { TERRACE_LOOK, terraceHint, terraceLook } from './terracerail.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
 import { frameMode } from './loopfreeze.js';
@@ -1507,6 +1508,27 @@ function interactables() {
       distance: wicksDistance,
       label: wicksHint(state, phaseAt(clockSeconds).id),
       run: () => performWicksTrim()
+    });
+  }
+
+  // The terrace railing: the north terrace is the one landmark with no answer
+  // until round 243 — three errands stand on this slab (the first climb, Pip's
+  // dusk watch, Sable's four readings), yet pressing use up there said there
+  // was nothing to use. Same shape as the fountain: the module's line is the
+  // toast and the announcement at once, and no draw call, light or loop is
+  // involved, so no quality-tier gating.
+  const terraceLookDistance = Math.hypot(TERRACE_LOOK.x - player.position.x, TERRACE_LOOK.z - player.position.z);
+  if (terraceLookDistance < TERRACE_LOOK.range) {
+    list.push({
+      kind: 'terrace',
+      distance: terraceLookDistance,
+      label: terraceHint(state, phaseAt(clockSeconds).id),
+      run: () => {
+        cue('look');
+        const line = terraceLook(state, phaseAt(clockSeconds).id).line;
+        toast(line);
+        announce(line);
+      }
     });
   }
 

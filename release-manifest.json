@@ -36,6 +36,7 @@
     "src/crowd-murmur.js",
     "src/fountain-water.js",
     "src/fountain.js",
+    "src/terracerail.js",
     "src/occlusion.js",
     "src/npcs.js",
     "src/skin.js",
