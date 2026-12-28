@@ -1,41 +1,43 @@
 ## Current task
 
-**Round 240 is released to PR #88 (release 431a44d6-f825-4b85-8542-70fd8d8acd3d,
-phase pull_request, head 9b53f819bd7ed680bb53543814296e81e0421377).** All three
+**Round 241 is released to PR #88 (release f0aeee33-b23f-4a4f-bf9c-8ec866a2c71e,
+phase pull_request, head 200c5632a91f7359962c337514d428701e944a51).** All three
 verifications on that head came back completed, exitCode 0, unchanged true
-(tests 23eac20b, browser 271b568e, mobile 443fddd5). Reviewed approve
-(summary /worker/state/outbox/round240-review-summary.txt), prepared, advanced.
-Sable's terrace line for the key errand now follows it: REACTIONS.key stays the
-fresh/started line (crates south-east), new KEY_FOUND_LINE (key off the grass
-by the east wall, carry it to Halden; never the pack, never an open gate) and
-KEY_DONE_LINE (key back, gate stands open) in src/terrace.js, picked by guarded
-safeKeyStatus + reactionLine in both terraceReaction and terraceReactions;
-activeStatus hardens the quest read against throwing getters. Labels, order and
-other quests' lines unchanged. Evidence: terrace+dialogue+wickwindow 90/90,
-preview+manifest+terrace+dialogue 105/105, scripts/test-round240.mjs 8/8 PASS
-(no page errors), dist 246 files 11832 KB digest e3805889…9855. Nit noted for
-next round: the questStatus import in src/terrace.js is now unused.
+(tests f39c7770, browser c0b39d92, mobile 1e39950c); reviewed approve (summary
+/worker/state/outbox/round241-review-summary.txt), prepared, advanced.
+Sable's pre-terrace note about Halden's key now follows the key errand:
+KEY_NOTE_STARTED (original sentence verbatim), KEY_NOTE_FOUND (key off the
+grass, carry it to Halden; never pack/pocket, never open gate) and KEY_NOTE_DONE
+(key back, gate stands open; never sends the player back to the grass) in
+src/dialogue.js, picked by guarded sableKeyNote (null/missing/'none'/'/throwing
+getter reads as untouched, junk non-empty keeps the started note). knowsKey now
+derives from the note; the lanterns and maps questStatus reads in Sable's talk
+are try/catch-wrapped so a hostile quests table opens the plain node instead of
+throwing. Unused questStatus import dropped from src/terrace.js. Evidence:
+dialogue+terrace 86/86; preview+manifest+dialogue+terrace 107/107 on committed
+dist; scripts/test-round241.mjs 7/7 PASS no page errors (screenshot 731139 B by
+byte size only); dist 246 files 11834 KB digest 8699d0d7…3edf. Limitation: two
+subagent launches failed HTTP 503 (capacity); round done in main session.
 
 ## Next steps
 
-1. Round 241: start the next playable increment. Candidates from survey: (a)
-   drop the now-unused questStatus import from src/terrace.js (tiny tidy, fold
-   into the next round's commit rather than its own round); (b) Sable's
-   pre-terrace note in src/dialogue.js ("Halden’s key will be in the grass.
-   Small brass things always are.") is said while knowsKey is true even when
-   the key is found or done — same ring-wrong family as rounds 238-240; make
-   it read the key row the way the terrace line now does (pure change in the
-   dialogue seam, unit tests in tests/dialogue.test.mjs, browser script
-   scripts/test-round241.mjs). Follow the round pattern: pure change + tests +
-   browser script + notes/round241-design.md, rebuild dist, commit, queue
-   verifications on the clean head, prepare → review → approve → advance →
-   final checkpoint. Check `git merge-base --is-ancestor origin/main HEAD`
+1. Round 242: choose the next increment. Candidate seams still open: (a)
+   Sable's pre-terrace lantern note ("Mara's lantern is the north one. You can
+   see the whole ring from up on the terrace.") is fixed while knowsLanterns
+   stays true for oil_bought and done — same ring-wrong family; (b) check the
+   remaining fixed claim lines in src/dialogue.js (sorting by "always/will be/
+   stands open/still") for other state-blind lines; keep to a pure change in
+   src/dialogue.js (or a sibling pure module) + unit tests + browser script
+   scripts/test-round242.mjs + notes/round242-design.md, rebuild dist, commit,
+   queue verifications on the clean head, prepare → review → approve → advance
+   → final checkpoint. Check `git merge-base --is-ancestor origin/main HEAD`
    before prepare.
-2. Release status: 240 431a44d6 (pull_request, PR #88); 239 f193015f
-   (pull_request, PR #88); 238 ac670e3b (deploying, PR #87, merge d829a5c);
-   237 ca652911 (pull_request, PR #87); 236 785fc7df (deploying, PR #86,
-   merge 6f23c81). `node scripts/check-pages.mjs` last reported matches:false
-   (remote digest 4419e142). Report deployed only on matches:true.
+2. Release status: 241 f0aeee33 (pull_request, PR #88, head 200c5632); 240
+   431a44d6 (pull_request, PR #88); 239 f193015f (pull_request, PR #88); 238
+   ac670e3b (deploying, PR #87, merge d829a5c); 237 ca652911 (pull_request,
+   PR #87); 236 785fc7df (deploying, PR #86, merge 6f23c81).
+   `node scripts/check-pages.mjs` last reported matches:false (remote digest
+   4419e142 vs local 8699d0d7) — report deployed only on matches:true.
 3. /worker/state/outbox/publish-result.json still status needs_attention
    ("Commit the clean working tree before publication") — informational only;
    the trusted channel works.
