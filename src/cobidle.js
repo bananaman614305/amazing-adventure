@@ -30,6 +30,16 @@
 // old line for a fresh game. The recall line for Wren no longer claims the
 // book balances either.
 //
+// Round 236: the "What does the gate toll actually pay for?" answer reads the
+// toll errand the way the Wren answer reads the ledger and Wren's own trader
+// answer reads the toll. The toll pays for the porter's own rounds, so a fixed
+// line would be wrong while Oswin is three weeks short and silent on how the
+// count was settled once Halden closed it. The recorded branch
+// (state.outcomes.toll 'collected' | 'waived', which finishToll writes before
+// the row collapses to 'done') comes first, then the in-flight step, then a
+// neutral closed line, then the old GATE_REPLY for a fresh game. Only a settled
+// branch may say the toll was paid or waived.
+//
 // If no live fact outranks the generic line, and he remembers the idle topic the
 // player asked about last (memory.cob.lastTopic), he opens on that instead. This
 // is the memory read the survey found missing: an idle block that consults no
@@ -102,6 +112,13 @@ const LANE_LIT_REPLY = 'Not since the last walk. Every flame is in the book and 
 const LANE_DARK_REPLY = 'Every night, until somebody walks the round. A dark lane is a short book, and a short book is a trader’s excuse.';
 
 const GATE_REPLY = 'The gate, the oil, the ladder. The toll is how the lane stays lit, and a lit lane is how the porter keeps his rounds.';
+// Round 236: the toll readings. Only a settled branch may say the toll is paid
+// or waived; the started line names the short count without settling it, and a
+// done row with no recorded outcome says the column closed without saying how.
+const GATE_STARTED_REPLY = 'The gate, the oil, the ladder — and right now none of it is paid. Oswin is three weeks short, and Halden has set the count on you. Until it is in hand, the porter carries the ladder and waits.';
+const GATE_COLLECTED_REPLY = 'Paid at last. Oswin’s three weeks are counted into the Watch’s hand, and the oil for the ladder is in the book where it belongs.';
+const GATE_WAIVED_REPLY = 'Waived, not paid. Halden crossed the count out, so the gate stays open and the oil comes from somewhere else. I carry the ladder either way — I just do not ask who pays for it.';
+const GATE_DONE_REPLY = 'The toll column has closed, one way or another. The gate and the ladder are still mine to carry; I do not ask how the count was settled.';
 const CRATES_REPLY = 'Stacked for the Watch and stacked to stay. Touch one and Wren will have your name for more than the book.';
 // Round 235: "How is Wren’s book?" used to be one fixed line claiming the
 // ledger balances -- untrue while the missing-ledger errand is open, and
@@ -170,6 +187,45 @@ function ledgerOutcome(state) {
     // A malformed outcomes table records no branch.
   }
   return null;
+}
+
+/** Reads the toll quest row defensively: 'none' | step id | 'done'. */
+function safeTollStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.toll;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no toll errand at all.
+  }
+  return 'none';
+}
+
+/** The recorded toll branch ('collected' | 'waived') or null, read defensively. */
+function tollOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.toll;
+      return outcome === 'collected' || outcome === 'waived' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** The gate-toll answer: the settled branch first, then the in-flight step, then the old line. */
+function gateReply(state) {
+  const outcome = tollOutcome(state);
+  if (outcome === 'collected') return GATE_COLLECTED_REPLY;
+  if (outcome === 'waived') return GATE_WAIVED_REPLY;
+  const status = safeTollStatus(state);
+  if (status === 'collected') return GATE_COLLECTED_REPLY;
+  if (status === 'waived') return GATE_WAIVED_REPLY;
+  if (status === 'started') return GATE_STARTED_REPLY;
+  if (status === 'done') return GATE_DONE_REPLY;
+  return GATE_REPLY;
 }
 
 /** The Wren answer: the settled branch first, then the in-flight step, then the old line. */
@@ -286,7 +342,7 @@ export function cobIdle(state, rng, phase) {
       text: opening,
       choices: [
         choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
-        choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
+        choice('What does the gate toll actually pay for?', 'gate_toll', gateReply(state)),
         choice('Are the crates for the Watch really?', 'crates', CRATES_REPLY),
         choice('How is Wren’s book?', 'wren', wrenReply(state))
       ]
