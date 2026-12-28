@@ -9,7 +9,7 @@
 // your pocket. The reactions are keyed to quests, not to steps, so the same
 // line holds whether the task is new or already done — the terrace view is the
 // framing, the quest is the point.
-import { setFlag, questStatus, QUEST_ORDER } from './state.js';
+import { setFlag, QUEST_ORDER } from './state.js';
 import { CHORE_ORDER } from './state.js';
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 
