@@ -1,36 +1,40 @@
 ## Current task
 
-**Round 238 is committed and ready to queue verifications (sources 4a3c1a7,
-dist 5d08144, script/notes 71a8108, then this checkpoint commit).** Cob the
-Lane Porter's "Are the crates for the Watch really?" answer now reads the key
-errand (`cratesReply` in src/cobidle.js with guarded `safeKeyStatus`:
-started → grass by the east wall where Halden dropped his key; found → key off
-the grass, get it back to Halden (never claims the pack); done → key back,
-gate open; fresh → original CRATES_REPLY). Labels, four-topic order and the
-crates recall unchanged. Evidence: cobidle+dialogue 105/105,
-+cobidle+dialogue+preview+manifest 126/126, scripts/test-round238.mjs 7/7 PASS
-(screenshot 710622→710718 B, size only, no page errors), dist 246 files 11828 KB
-digest 9a7e3035…638d0. Queue the three verifications on THIS checkpoint head
-(do not commit after queueing until prepare).
+**Round 238 is released to PR #87 (release ac670e3b-accd-4043-9373-c37731601924,
+phase pull_request, head a248b1521c32ef29b5956375aa66707fb6374873).** All three
+verifications on that head came back completed, exitCode 0, unchanged true
+(tests 36d9ff8b, browser 5280756d, mobile 4505b97f). Reviewed approve
+(summary /worker/state/outbox/round238-review-summary.txt), prepared,
+advanced twice. Cob the Lane Porter's "Are the crates for the Watch really?"
+answer now reads the key errand (cratesReply in src/cobidle.js with guarded
+safeKeyStatus: started → grass by the east wall; found → key off the grass,
+get it back to Halden (never claims the pack); done → key back, gate open;
+fresh → original CRATES_REPLY). Labels, four-topic order and the crates recall
+unchanged. Evidence: cobidle+dialogue 105/105, +preview+manifest 126/126,
+scripts/test-round238.mjs 7/7 PASS (no page errors), dist 246 files 11828 KB
+digest 9a7e3035…638d0.
 
 ## Next steps
 
-1. Round 238: queue `grunt-release verify release tests|browser|mobile` on this
-   checkpoint head, poll receipts, then prepare (body
-   /worker/state/outbox/round238-release.md) → review → advance ×2 → final
-   checkpoint commit. Verify origin/main is still an ancestor of HEAD first
-   (`git merge-base --is-ancestor origin/main HEAD`); if a newer main merged,
-   merge it in and re-queue.
-2. Round 237 (release ca652911-54fd-4757-8ecd-459bc1a8e4f9) is at phase
-   pull_request on PR #87 (head 5bad765). Round 236 (785fc7df, merged 6f23c81)
-   still "deploying"; `node scripts/check-pages.mjs` matches:false (remote
-   digest 4419e142, stale). Report deployed only on matches:true. Older
-   releases at pull_request: 235 79eb7155-7ef9-46c5-b201-29dc0e2d894a, 234
-   d41e0c74-74e5-4dfe-ba5c-632261abd48e, 232 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
-3. Next round candidates: Halden's "The walls" (walls) is fixed but makes no
-   errand claim; Sable's idle topics (hours/craft/oldmaps) are lore and fix no
-   errand claim; look at Pip's \`wall\` and \`gate\` replies and Mara's \`fountain\`
-   / \`wicks\` for any remaining fixed claims about live errands.
+1. Round 239: start the next playable increment. Inspect Pip's `wall` and
+   `gate` replies (src/pipidle.js) and Mara's `fountain` / `wicks` replies
+   (src/maraidle.js) for fixed claims about live errands (key, toll, ledger)
+   that "ring wrong" mid-errand; pick the one with the clearest mismatch,
+   implement the pure module change + node:test + scripts/test-round239.mjs +
+   notes/round239-design.md, rebuild dist, commit, queue verifications on the
+   clean head, then prepare → review → approve → advance ×2 → final checkpoint.
+   Check `git merge-base --is-ancestor origin/main HEAD` before prepare.
+2. Round 238 (ac670e3b-accd-4043-9373-c37731601924) and round 237
+   (ca652911-54fd-4757-8ecd-459bc1a8e4f9) are at phase pull_request on PR #87.
+   Round 236 (785fc7df, merged 6f23c81) still "deploying";
+   `node scripts/check-pages.mjs` matches:false (remote digest 4419e142).
+   Report deployed only on matches:true. Older releases at pull_request: 235
+   79eb7155-7ef9-46c5-b201-29dc0e2d894a, 234 d41e0c74-74e5-4dfe-ba5c-632261abd48e,
+   232 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
+3. Keep an eye on /worker/state/outbox/publish-result.json (status
+   needs_attention: "Commit the clean working tree before publication" — the
+   tree is clean when checked out at HEAD; the trusted channel works, so the
+   fallback file is informational only).
 
 ## Round 234 (released, phase pull_request, PR #86)
 
