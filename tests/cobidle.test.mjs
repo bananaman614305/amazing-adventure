@@ -435,3 +435,67 @@ test('the gate-toll recall still makes no claim about payment', () => {
     assert.doesNotMatch(text, /paid at last|waived/i, 'the recall makes no claim about how the toll was settled');
   }
 });
+
+// --- Round 238: "Are the crates for the Watch really?" reads the key errand
+const cratesChoice = (result) => result.node.choices.find((c) => c.topic === 'crates');
+const withKey = (status) => {
+  const state = fresh();
+  if (status) state.quests.key = status;
+  return state;
+};
+const cratesReplyAt = (status) => cratesChoice(cobIdle(withKey(status), rng())).reply;
+
+test('the crates answer reads the key errand: fresh, started, found, done', () => {
+  assert.equal(cratesReplyAt('none'),
+    'Stacked for the Watch and stacked to stay. Touch one and Wren will have your name for more than the book.');
+  const started = cratesReplyAt('started');
+  const found = cratesReplyAt('found');
+  const done = cratesReplyAt('done');
+  assert.match(started, /key/i);
+  assert.match(started, /east wall|grass/i, 'the started line points at the grass by the crates');
+  assert.match(found, /key/i);
+  assert.match(found, /Halden/, 'the found line names Halden');
+  assert.match(done, /key/i);
+  assert.match(done, /gate/i);
+  assert.equal(new Set([cratesReplyAt('none'), started, found, done]).size, 4, 'four distinct crates replies');
+  assert.doesNotMatch(found, /your pack|you carry/i, 'the porter cannot see the player’s pack');
+});
+
+test('the crates answer is total: junk key rows never throw and fall back to the fresh line', () => {
+  const freshLine = cratesReplyAt('none');
+  const cases = [
+    () => ({ ...fresh(), quests: null }),
+    () => ({ ...fresh(), quests: { key: 9 } }),
+    () => ({ ...fresh(), quests: { key: 'teleported' } }),
+    () => ({ ...fresh(), quests: { key: null } })
+  ];
+  for (const make of cases) {
+    let reply;
+    assert.doesNotThrow(() => { reply = cratesChoice(cobIdle(make(), rng())).reply; });
+    assert.equal(reply, freshLine);
+    assert.doesNotMatch(reply, /NaN|undefined/);
+  }
+  const throwing = fresh();
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(cratesChoice(cobIdle(throwing, rng())).reply, freshLine,
+    'a throwing quests table falls back to the fresh crates line');
+});
+
+test('a live key errand leaves the four choices in order with their labels and topics', () => {
+  for (const status of ['none', 'started', 'found', 'done']) {
+    const { node } = cobIdle(withKey(status), rng());
+    assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'crates', 'wren']);
+    assert.equal(node.choices[2].label, 'Are the crates for the Watch really?');
+  }
+});
+
+test('the crates answer is deterministic and the crates recall still says only what the porter knows', () => {
+  assert.equal(JSON.stringify(cobIdle(withKey('found'), rng())), JSON.stringify(cobIdle(withKey('found'), rng())));
+  for (const status of ['none', 'started', 'found', 'done']) {
+    const state = withKey(status);
+    state.memory.cob = { talks: 1, lastTopic: 'crates', opinion: 0 };
+    const text = cobIdle(state, rng()).node.text;
+    assert.match(text, /crates/i);
+    assert.doesNotMatch(text, /key|gate open/i, 'the crates recall makes no claim about the key');
+  }
+});

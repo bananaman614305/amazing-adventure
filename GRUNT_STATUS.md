@@ -1,34 +1,36 @@
 ## Current task
 
-**Round 236 committed (HEAD b6d9d06, sources 81e2bda) and ready to queue
-verifications.** Cob the Lane Porter's "What does the gate toll actually pay
-for?" answer now reads the toll errand (`gateReply` in src/cobidle.js:
-outcome collected/waived first, then step collected/waived/started, then a
-neutral done line, then the original GATE_REPLY); `safeTollStatus`/`tollOutcome`
-are try/catch guarded; labels, topics, choice order and the gate_toll recall
-are unchanged. Evidence: cobidle+dialogue 101/101, cobidle+ledgerclues+preview+
-dialogue 133/133, scripts/test-round236.mjs 7/7 PASS (screenshot 731145 B, size
-only, no page errors), dist rebuilt (246 files, 11824 KB, digest c1cd36c0...).
-Next: queue `grunt-release verify release tests|browser|mobile` on b6d9d06,
-freeze and poll, then prepare/review/advance.
+**Round 238 is committed and ready to queue verifications (sources 4a3c1a7,
+dist 5d08144, script/notes 71a8108, then this checkpoint commit).** Cob the
+Lane Porter's "Are the crates for the Watch really?" answer now reads the key
+errand (`cratesReply` in src/cobidle.js with guarded `safeKeyStatus`:
+started → grass by the east wall where Halden dropped his key; found → key off
+the grass, get it back to Halden (never claims the pack); done → key back,
+gate open; fresh → original CRATES_REPLY). Labels, four-topic order and the
+crates recall unchanged. Evidence: cobidle+dialogue 105/105,
++cobidle+dialogue+preview+manifest 126/126, scripts/test-round238.mjs 7/7 PASS
+(screenshot 710622→710718 B, size only, no page errors), dist 246 files 11828 KB
+digest 9a7e3035…638d0. Queue the three verifications on THIS checkpoint head
+(do not commit after queueing until prepare).
 
 ## Next steps
 
-1. Round 236: queue the three verifications on head b6d9d06
-   (b6d9d067c09553fdcf793619afb9e939d521cebf), then prepare the release on
-   branch grunt/round211, review approve, advance to PR.
-2. origin/main was still d8bfe7b at round 235 release (no merge); after any
-   merge run `node scripts/check-pages.mjs` and report deployed only on
-   matches:true.
-3. Open release ids still at pull_request: round 235
-   79eb7155-7ef9-46c5-b201-29dc0e2d894a, round 234
-   d41e0c74-74e5-4dfe-ba5c-632261abd48e, round 232
-   7a23ffa7-5017-42b8-ae90-c6690f9018b3 (older ids need full UUIDs for
-   `grunt-release status`). Next round candidates: Cob's "Are the crates for
-   the Watch really?" (crates) is the last fixed Cob reply; Sable's idle block
-   has no toll question (adding a fifth choice changes pinned arrays in
-   tests/sableidle.test.mjs, tests/dialogue.test.mjs:1303 and
-   scripts/test-round203.mjs:36).
+1. Round 238: queue `grunt-release verify release tests|browser|mobile` on this
+   checkpoint head, poll receipts, then prepare (body
+   /worker/state/outbox/round238-release.md) → review → advance ×2 → final
+   checkpoint commit. Verify origin/main is still an ancestor of HEAD first
+   (`git merge-base --is-ancestor origin/main HEAD`); if a newer main merged,
+   merge it in and re-queue.
+2. Round 237 (release ca652911-54fd-4757-8ecd-459bc1a8e4f9) is at phase
+   pull_request on PR #87 (head 5bad765). Round 236 (785fc7df, merged 6f23c81)
+   still "deploying"; `node scripts/check-pages.mjs` matches:false (remote
+   digest 4419e142, stale). Report deployed only on matches:true. Older
+   releases at pull_request: 235 79eb7155-7ef9-46c5-b201-29dc0e2d894a, 234
+   d41e0c74-74e5-4dfe-ba5c-632261abd48e, 232 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
+3. Next round candidates: Halden's "The walls" (walls) is fixed but makes no
+   errand claim; Sable's idle topics (hours/craft/oldmaps) are lore and fix no
+   errand claim; look at Pip's \`wall\` and \`gate\` replies and Mara's \`fountain\`
+   / \`wicks\` for any remaining fixed claims about live errands.
 
 ## Round 234 (released, phase pull_request, PR #86)
 

@@ -513,3 +513,95 @@ test('the trader choice keeps its label and the five topics in order', () => {
   assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
   assert.equal(traderChoice({ node }).label, 'Is Oswin short again?');
 });
+
+// --- The gate-toll answer reads the toll errand (round 237) -----------------
+//
+// The toll clerk should not describe a fixed tariff while Oswin's toll is in
+// flight or settled. The recorded branch beats the in-flight step, then the
+// neutral closed line, then the old GATE_REPLY for a fresh game.
+
+const gateChoice = (result) => result.node.choices.find((c) => c.topic === 'gate_toll');
+const withToll = (status, outcome) => {
+  const state = fresh();
+  state.quests.toll = status;
+  if (outcome !== undefined) state.outcomes = { ...state.outcomes, toll: outcome };
+  return state;
+};
+const gateReplyAt = (status, outcome) => gateChoice(wrenIdle(withToll(status, outcome), rng())).reply;
+
+test('the gate-toll answer reads the toll row: fresh, steps, branches', () => {
+  assert.equal(gateReplyAt('none'), 'The gate, the oil, the wick round. The toll is how the lane stays lit, and a lit lane is how the gate stays worth having.',
+    'a fresh game keeps the original line');
+  const started = gateReplyAt('started');
+  const collected = gateReplyAt('collected');
+  const waived = gateReplyAt('waived');
+  const closed = gateReplyAt('done');
+  assert.equal(new Set([started, collected, waived, closed]).size, 4, 'each toll state has its own wording');
+  assert.match(started, /Oswin/);
+  assert.match(started, /three weeks/);
+  assert.doesNotMatch(started, /paid at last|waived|collected/i, 'an open toll is not claimed settled');
+  assert.match(collected, /paid at last/i);
+  assert.doesNotMatch(collected, /waived/i);
+  assert.match(waived, /waived, not paid/i);
+  assert.match(closed, /closed/i);
+  assert.doesNotMatch(closed, /paid at last|waived|collected/i, 'a closed column never claims which way');
+  for (const line of [started, collected, waived, closed]) {
+    assert.ok(!/NaN|undefined|null/.test(line), `clean reply: ${line}`);
+  }
+});
+
+test('the done row reads its recorded toll branch, and the in-flight row outranks it like the trader question', () => {
+  const started = gateReplyAt('started');
+  const collected = gateReplyAt('collected');
+  const waived = gateReplyAt('waived');
+  const fresh = gateReplyAt('none');
+  assert.equal(gateReplyAt('done', 'collected'), collected, 'a done row reads its recorded collected branch');
+  assert.equal(gateReplyAt('done', 'waived'), waived, 'a done row reads its recorded waived branch');
+  assert.equal(gateReplyAt('started', 'collected'), started, 'the in-flight row outranks a recorded outcome, as for the trader question');
+  assert.equal(gateReplyAt('started', 'waived'), started);
+  assert.equal(gateReplyAt('started', 'teleported'), started);
+  assert.equal(gateReplyAt('none', 'collected'), fresh, 'a fresh row never reads a stray outcome');
+  assert.equal(gateReplyAt('none', 'waived'), fresh);
+});
+
+test('the gate-toll reply is total: junk toll tables never throw and fall back to neutral or step wording', () => {
+  const original = gateReplyAt('none');
+  const junk = [
+    { ...fresh(), quests: null },
+    { ...fresh(), quests: { toll: 9 } },
+    { ...fresh(), quests: { toll: ['done'] } },
+    { ...fresh(), quests: { toll: 'done' }, outcomes: null },
+    { ...fresh(), quests: { toll: 'done' }, outcomes: { toll: 'teleported' } },
+    { ...fresh(), quests: { toll: 'done' }, outcomes: [] }
+  ];
+  for (const state of junk) {
+    assert.doesNotThrow(() => wrenIdle(state, rng()));
+    const reply = gateChoice(wrenIdle(state, rng())).reply;
+    assert.equal(typeof reply, 'string');
+    assert.ok(!/NaN|undefined|null|THREW/.test(reply), `clean reply: ${reply}`);
+  }
+  assert.equal(gateChoice(wrenIdle(junk[0], rng())).reply, original);
+  assert.equal(gateChoice(wrenIdle(junk[1], rng())).reply, original);
+  assert.equal(gateChoice(wrenIdle(junk[2], rng())).reply, original);
+  assert.equal(gateChoice(wrenIdle(junk[3], rng())).reply, gateReplyAt('done'));
+  assert.equal(gateChoice(wrenIdle(junk[4], rng())).reply, gateReplyAt('done'));
+  assert.equal(gateChoice(wrenIdle(junk[5], rng())).reply, gateReplyAt('done'));
+  const throwingQuests = fresh();
+  Object.defineProperty(throwingQuests, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(gateChoice(wrenIdle(throwingQuests, rng())).reply, original);
+  const throwingOutcomes = withToll('started', 'collected');
+  Object.defineProperty(throwingOutcomes, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.equal(gateChoice(wrenIdle(throwingOutcomes, rng())).reply, gateReplyAt('started'),
+    'a throwing outcomes table falls back to the in-flight step, not the settled branch');
+  const throwingDone = withToll('done');
+  Object.defineProperty(throwingDone, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.equal(gateChoice(wrenIdle(throwingDone, rng())).reply, gateReplyAt('done'));
+});
+
+test('a live toll state leaves the five topics and labels in order', () => {
+  for (const status of ['started', 'collected', 'waived', 'done']) {
+    const node = wrenIdle(withToll(status), rng()).node;
+    assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
+    assert.equal(node.choices[1].label, 'What does the gate toll actually pay for?');
+  }
+});
