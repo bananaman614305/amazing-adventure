@@ -59,6 +59,9 @@ export const REQUIRED_FILES = [
   // The plaza fountain's answer: the hint and the phase-aware, truthful line
   // it speaks, so the plaza's centre is no longer mute to the use key.
   'src/fountain.js',
+  // The north terrace's answer: the same phase-aware look for the game's one
+  // viewpoint, so the slab that three errands stand on is not mute either.
+  'src/terracerail.js',
   'src/occlusion.js',
   'src/npcs.js',
   'src/skin.js',
