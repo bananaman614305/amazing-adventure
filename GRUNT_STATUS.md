@@ -1,40 +1,41 @@
 ## Current task
 
-**Round 238 is released to PR #87 (release ac670e3b-accd-4043-9373-c37731601924,
-phase pull_request, head a248b1521c32ef29b5956375aa66707fb6374873).** All three
+**Round 239 is released to PR #88 (release f193015f-3705-41fd-ac9e-9a379e58f402,
+phase pull_request, head 55d1eeb4aef9cdcef64255bbbe00b9242788ed38).** All three
 verifications on that head came back completed, exitCode 0, unchanged true
-(tests 36d9ff8b, browser 5280756d, mobile 4505b97f). Reviewed approve
-(summary /worker/state/outbox/round238-review-summary.txt), prepared,
-advanced twice. Cob the Lane Porter's "Are the crates for the Watch really?"
-answer now reads the key errand (cratesReply in src/cobidle.js with guarded
-safeKeyStatus: started → grass by the east wall; found → key off the grass,
-get it back to Halden (never claims the pack); done → key back, gate open;
-fresh → original CRATES_REPLY). Labels, four-topic order and the crates recall
-unchanged. Evidence: cobidle+dialogue 105/105, +preview+manifest 126/126,
-scripts/test-round238.mjs 7/7 PASS (no page errors), dist 246 files 11828 KB
-digest 9a7e3035…638d0.
+(tests a5220def, browser 3aba9a6a, mobile 4fda7e9c). Reviewed approve
+(summary /worker/state/outbox/round239-review-summary.txt), prepared, advanced.
+Pip's "What is beyond the gate?" answer now follows the key errand
+(gateReply + guarded safeKeyStatus in src/pipidle.js: started → south-east by
+the crates; found → key off the grass, take it back to Halden (never claims
+the pack, never an open gate); done → original open line; none/junk → original
+locked line). Labels, five-topic order and gate recall unchanged. Evidence:
+pipidle+dialogue 104/104, preview+manifest 52/52, scripts/test-round239.mjs
+7/7 PASS (no page errors), dist 246 files 11829 KB digest 513bfcc4…0593.
 
 ## Next steps
 
-1. Round 239: start the next playable increment. Inspect Pip's `wall` and
-   `gate` replies (src/pipidle.js) and Mara's `fountain` / `wicks` replies
-   (src/maraidle.js) for fixed claims about live errands (key, toll, ledger)
-   that "ring wrong" mid-errand; pick the one with the clearest mismatch,
-   implement the pure module change + node:test + scripts/test-round239.mjs +
-   notes/round239-design.md, rebuild dist, commit, queue verifications on the
-   clean head, then prepare → review → approve → advance ×2 → final checkpoint.
+1. Round 240: start the next playable increment. Strongest candidate found by
+   survey: Sable's terrace `key` reaction (src/terrace.js REACTIONS.key) is
+   fixed "Look down at the grass south-east of him, by the crates" even when
+   the key is found or returned. Make terraceReaction/terraceReactions read
+   the key status (found → key off the grass, get it to Halden; done → key is
+   back, gate open) while keeping tests/terrace.test.mjs contracts (REACTIONS
+   keys vs labels match, labels ≤40 chars, line equal to REACTIONS[r.quest]
+   for other quests). Pure module + node:test + scripts/test-round240.mjs +
+   notes/round240-design.md, rebuild dist, commit, queue verifications on the
+   clean head, then prepare → review → approve → advance → final checkpoint.
    Check `git merge-base --is-ancestor origin/main HEAD` before prepare.
-2. Round 238 (ac670e3b-accd-4043-9373-c37731601924) and round 237
-   (ca652911-54fd-4757-8ecd-459bc1a8e4f9) are at phase pull_request on PR #87.
-   Round 236 (785fc7df, merged 6f23c81) still "deploying";
-   `node scripts/check-pages.mjs` matches:false (remote digest 4419e142).
-   Report deployed only on matches:true. Older releases at pull_request: 235
-   79eb7155-7ef9-46c5-b201-29dc0e2d894a, 234 d41e0c74-74e5-4dfe-ba5c-632261abd48e,
-   232 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
-3. Keep an eye on /worker/state/outbox/publish-result.json (status
-   needs_attention: "Commit the clean working tree before publication" — the
-   tree is clean when checked out at HEAD; the trusted channel works, so the
-   fallback file is informational only).
+2. Release status: 239 f193015f (pull_request, PR #88); 238 ac670e3b
+   (deploying, PR #87, merge d829a5c); 237 ca652911 (pull_request, PR #87);
+   236 785fc7df (deploying, PR #86, merge 6f23c81). `node scripts/check-pages.mjs`
+   matches:false (remote digest 4419e142 vs local 513bfcc4). Report deployed
+   only on matches:true.
+3. /worker/state/outbox/publish-result.json still status needs_attention
+   ("Commit the clean working tree before publication") — informational only;
+   the trusted channel works.
+
+---
 
 ## Round 234 (released, phase pull_request, PR #86)
 
