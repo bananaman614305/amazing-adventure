@@ -1,42 +1,37 @@
 ## Current task
 
-**Round 237 is committed and merged up to date with origin/main; verifications
-queued on this checkpoint head.** Wren the Toll Clerk's "What does the gate
+**Round 237 is released to PR #87 (release ca652911-54fd-4757-8ecd-459bc1a8e4f9,
+phase pull_request, head 5bad765).** Wren the Toll Clerk's "What does the gate
 toll actually pay for?" answer reads the toll errand (`gateReply` in
-src/wrenidle.js; same row-first order as traderReply). Sources 0acad6b, dist
-380c5bc; origin/main (6f23c81) merged in cleanly (identical tree 37d0e774,
-commit 989c641) after `grunt-release prepare` refused a base not contained
-(blocked release request 78b99d2d-… is dead and can be ignored). Evidence:
-wrenidle+dialogue 106/106, +preview 117/117, +manifest+release 127/127,
-scripts/test-round237.mjs 7/7 PASS (screenshot 710622 B, size only, no page
-errors). Verification ids for this head are in
-/worker/state/outbox/round237-verify-ids.txt (tests/browser/mobile), queued
-after this commit; FREEZE until they report exitCode 0 and unchanged true.
+src/wrenidle.js; same row-first order as traderReply; done row reads
+state.outcomes.toll). Verified on 5bad765 (tests 971f7526, browser 11102d64,
+mobile cd3fa9d7 — all exitCode 0, unchanged true, before/after head 5bad765),
+reviewed approve (summary /worker/state/outbox/round237-review-summary.txt),
+advanced to PR #87. Next: round 238, Cob's "Are the crates for the Watch
+really?" (crates) reads the key quest row — not started yet.
 
 ## Next steps
 
-1. Round 237: poll the three ids in
-   /worker/state/outbox/round237-verify-ids.txt; when all three are exitCode 0
-   unchanged true, `grunt-release prepare --head <this head> --branch
-   grunt/round211 --title ... --body-file /worker/state/outbox/round237-release.md
-   --verification-id ×3`, then `review --verdict approve --summary-file
-   /worker/state/outbox/round237-review-summary.txt`, `advance` twice, and do
-   the final GRUNT_STATUS checkpoint commit.
-2. Do not commit anything between queueing verifications and prepare — a
-   moved head makes the receipts fail with unchanged:false (this happened
-   twice in round 237).
-3. Round 236 (release 785fc7df-ffdd-4034-8ce6-3cf25399ff08) is merged to
-   origin/main (6f23c81) with phase "deploying"; `node scripts/check-pages.mjs`
-   still reports matches:false (remote digest 4419e142, stale, checked
-   2026-12-28). Report deployed only when matches:true. Older releases still
-   at pull_request: round 235 79eb7155-7ef9-46c5-b201-29dc0e2d894a, round 234
-   d41e0c74-74e5-4dfe-ba5c-632261abd48e, round 232
-   7a23ffa7-5017-42b8-ae90-c6690f9018b3.
-4. Next round candidate: Cob's "Are the crates for the Watch really?"
-   (crates, src/cobidle.js:122/346) is the last fixed errand-adjacent reply —
-   the crates are where Halden's brass key was lost, so it could read the
-   key quest row (none/started/found/done) with the same guarded helper
-   pattern; labels, four-topic order and the crates recall unchanged.
+1. Round 237 done: PR #87 (release ca652911, phase pull_request, head
+   5bad765). Round 236 (release 785fc7df, merged 6f23c81) still phase
+   "deploying"; `node scripts/check-pages.mjs` matches:false (remote digest
+   4419e142, stale, checked 2026-12-28). Report deployed only on matches:true.
+   Older releases still at pull_request: 235 79eb7155-7ef9-46c5-b201-29dc0e2d894a,
+   234 d41e0c74-74e5-4dfe-ba5c-632261abd48e, 232 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
+2. Round 238: Cob's `crates` reply (src/cobidle.js:122/346) reads the `key`
+   quest row (state.quests.key none/started/found/done; no recorded outcome —
+   Halden's key done line is the gate open). Plan: guarded `safeKeyStatus`,
+   `cratesReply(state)` — started: crates are where Halden dropped his key;
+   found: you have it, not handed back yet (must not claim the pack holds it?
+   cob cannot see the pack — keep to the row); done: key returned, gate open,
+   crates go back to being the Watch's; fresh: original CRATES_REPLY. Labels,
+   four-topic order and the crates recall unchanged (recall says "Still
+   stacked for the Watch" — fine, no claim about the key). Then tests
+   (tests/cobidle.test.mjs), scripts/test-round238.mjs, notes, dist, release.
+3. Remember: do not commit anything between queueing verifications and
+   prepare — the receipts fail with unchanged:false otherwise. Put verification
+   ids in the same commit as the checkpoint they were queued for, or record
+   them only in the outbox file.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
