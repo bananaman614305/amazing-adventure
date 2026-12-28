@@ -1,49 +1,44 @@
 ## Current task
 
-**Round 242 is released to PR #88 (release a012a45f-95f5-43cd-b350-269cb1f9ee11,
-phase pull_request, head 7a8a47877ba4213a818730647f2c05ad2353895f).** All three
-verifications on that head came back completed, exitCode 0, unchanged true
-(tests 9073a1e8, browser 1d737814, mobile 98cbd863); reviewed approve (summary
-/worker/state/outbox/round242-review-summary.txt), prepared, advanced.
-Sable's terrace reaction now follows the lane's arrears errand — the last
-spine errand with no terrace line. src/terrace.js: REACTIONS.arrears (started:
-gate/plaza/fountain, never names a mark or balanced books), REACTION_LABELS.arrears
-('The arrears, from up here?'), and exported ARREARS_DELIVERED_LINE (mark goes
-back north, column still open; never claims the pack holds the mark),
-ARREARS_DONE_PAY_LINE (receipt, books balance), ARREARS_DONE_FORGIVE_LINE
-(books stay short, Watch questions), ARREARS_SETTLED_LINE (neutral for a lost
-outcome). safeArrearsStatus/arrearsOutcome read through the throwing-safe read();
-outcomes.arrears (written by deliverArrears before the row collapses to done) is
-the only place the settled branch survives. Tests: terrace 2 new tests; browser
-script scripts/test-round242.mjs 7/7 PASS no page errors (screenshot 731182 B by
-byte size only); terrace+dialogue+state+sableidle 172/172; preview+manifest+
-terrace+dialogue+state on committed dist 156/156; dist 246 files digest
-06895b27…11f66. Limitation: two subagent launches failed HTTP 503/429 (capacity);
-round done in main session.
+**Round 243 is released (release f0923606-450c-4d41-a5ce-fc8abdb5abb3, phase
+ready, head 97e08aa38ed407ba48c0ef1fe2832dd6ab001811).** The north terrace now
+answers the use key: new pure module src/terracerail.js (TERRACE_LOOK at
+(0,-14.85) range 4.6; terraceHint -> 'look out over the plaza'; terraceLook ->
+{ label: 'the terrace railing', line }) is wired into interactables() in
+src/main.js as kind 'terrace' (cue('look') + toast + announce, same path as
+the fountain), labelled 'Look' in src/touch.js, listed in src/manifest.js
+(release-manifest 247 files). Honesty rules: day line never names lamps/lane/
+gate; dusk/night four plaza lamps, trimmed wording only when wickGlow is
+bright; lane clause only on laneLanternsShouldGlow; gate clause only on
+isGateOpen (key 'done'); junk phase -> day; hostile state -> unlit/unclaimed.
+Tests: terracerail 10/10, touch 14/14; scripts/test-round243.mjs 11/11 PASS,
+no page errors, screenshot 689972 B byte size only; preview 31/31 on committed
+dist (digest 17a1d30b…5ed023). Verifications on 97e08aa: tests 8bf8a365,
+browser e53fe1d2, mobile a13a6a63 — completed, exitCode 0, unchanged true,
+before.head === after.head === 97e08aa. A first trio failed inputs_changed
+because the scratch verify-log note dirtied the tree; it was moved to /tmp,
+nothing was committed, re-queued clean. Reviewed approve (summary
+/worker/state/outbox/round243-review-summary.txt), prepared, advanced to
+phase ready. Limitation: both subagent launches (round work and next survey)
+failed HTTP 503 then 429; done in the main session.
 
 ## Next steps
 
-1. Round 243: choose the next increment. The ring-wrong family is now closed
-   across the spine errands; candidate seams: (a) the wider game still has not
-   had a fresh player-facing increment for many rounds — consider a small
-   playable addition (e.g. a new optional plaza/lane interaction, a journal/HUD
-   improvement, or a quality-of-life fix) chosen from a quick read of src/ and
-   the open notes; (b) a final sweep of fixed claim lines in src/dialogue.js
-   and idle modules for state-blind statements (e.g. Sable's lantern note,
-   Halden's gate lines) if a real mismatch turns up. Keep the round pattern:
-   pure change + unit tests + scripts/test-round243.mjs + notes/round243-design.md
-   + rebuild dist + commit + queue verifications on the clean head + prepare →
-   review → approve → advance → final checkpoint. Check
-   `git merge-base --is-ancestor origin/main HEAD` before prepare.
-2. Release status: 242 a012a45f (pull_request, PR #88, head 7a8a478); 241
-   f0aeee33 (pull_request, PR #88, head 200c5632); 240 431a44d6 (pull_request,
-   PR #88); 239 f193015f (pull_request, PR #88); 238 ac670e3b (deploying,
-   PR #87); 237 ca652911 (pull_request, PR #87). `node scripts/check-pages.mjs`
-   last reported matches:false (remote digest 4419e142 vs local 06895b27) —
-   the deployment is stale; report deployed only on matches:true.
-3. /worker/state/outbox/publish-result.json still status needs_attention
-   ("Commit the clean working tree before publication") — informational only;
-   the trusted channel works.
+1. Round 244: choose the next increment. Both survey subagents failed on
+   capacity, so start with a quick own read: candidates include a fresh
+   playable/QoL addition (HUD/help/journal), a spot where the player expects
+   something to use, or a state-blind line in dialogue/idles. Keep the round
+   pattern (pure module + unit tests + scripts/test-round244.mjs +
+   notes/round244-design.md + rebuild dist + commit + queue verifications on
+   clean head + prepare -> review -> approve -> advance -> checkpoint). Check
+   `git merge-base --is-ancestor origin/main HEAD` before prepare, and never
+   leave untracked repo files while verifications are queued.
+2. Release status: 243 f0923606 (ready, head 97e08aa — check status, then
+   `node scripts/check-pages.mjs` and report deployed only on matches:true);
+   242 a012a45f (pull_request, PR #88, head 7a8a478); 241 f0aeee33; 240
+   431a44d6; 239 f193015f; 238 ac670e3b; 237 ca652911. `node
+   scripts/check-pages.mjs` last reported matches:false (remote 4419e142 vs
+   local 06895b27; local is now 17a1d30b) — deployment stale.
 
 ---
 
