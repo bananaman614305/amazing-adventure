@@ -1,34 +1,37 @@
 ## Current task
 
-**Round 236 committed (HEAD b6d9d06, sources 81e2bda) and ready to queue
-verifications.** Cob the Lane Porter's "What does the gate toll actually pay
-for?" answer now reads the toll errand (`gateReply` in src/cobidle.js:
-outcome collected/waived first, then step collected/waived/started, then a
-neutral done line, then the original GATE_REPLY); `safeTollStatus`/`tollOutcome`
-are try/catch guarded; labels, topics, choice order and the gate_toll recall
-are unchanged. Evidence: cobidle+dialogue 101/101, cobidle+ledgerclues+preview+
-dialogue 133/133, scripts/test-round236.mjs 7/7 PASS (screenshot 731145 B, size
-only, no page errors), dist rebuilt (246 files, 11824 KB, digest c1cd36c0...).
-Next: queue `grunt-release verify release tests|browser|mobile` on b6d9d06,
-freeze and poll, then prepare/review/advance.
+**Round 236 is released to PR #86 (release 785fc7df-ffdd-4034-8ce6-3cf25399ff08,
+phase pull_request, head 6ade4255).** Cob the Lane Porter's "What does the gate
+toll actually pay for?" answer now reads the toll errand (`gateReply` in
+src/cobidle.js: outcome collected/waived first, then step
+collected/waived/started, then a neutral done line, then the original
+GATE_REPLY); `safeTollStatus`/`tollOutcome` are try/catch guarded; labels,
+topics, choice order and the gate_toll recall are unchanged. Evidence:
+cobidle+dialogue 101/101, cobidle+ledgerclues+preview+dialogue 133/133,
+scripts/test-round236.mjs 7/7 PASS (screenshot 731145 B, size only, no page
+errors). Verified on 6ade4255 (tests b3226d17, browser 1de69e42, mobile
+f8896a52 — all exit 0, unchanged), reviewed approve (summary at
+/worker/state/outbox/round236-review-summary.txt), advanced to PR #86.
 
 ## Next steps
 
-1. Round 236: queue the three verifications on head b6d9d06
-   (b6d9d067c09553fdcf793619afb9e939d521cebf), then prepare the release on
-   branch grunt/round211, review approve, advance to PR.
-2. origin/main was still d8bfe7b at round 235 release (no merge); after any
-   merge run `node scripts/check-pages.mjs` and report deployed only on
-   matches:true.
-3. Open release ids still at pull_request: round 235
+1. Round 236 done: released to PR #86 (release 785fc7df, phase pull_request,
+   head 6ade4255). origin/main is still d8bfe7b (no merge yet; checked
+   2026-12-28). After any merge run `node scripts/check-pages.mjs` and report
+   deployed only on matches:true.
+2. Open release ids still at pull_request: round 235
    79eb7155-7ef9-46c5-b201-29dc0e2d894a, round 234
    d41e0c74-74e5-4dfe-ba5c-632261abd48e, round 232
-   7a23ffa7-5017-42b8-ae90-c6690f9018b3 (older ids need full UUIDs for
-   `grunt-release status`). Next round candidates: Cob's "Are the crates for
-   the Watch really?" (crates) is the last fixed Cob reply; Sable's idle block
-   has no toll question (adding a fifth choice changes pinned arrays in
+   7a23ffa7-5017-42b8-ae90-c6690f9018b3, round 236
+   785fc7df-ffdd-4034-8ce6-3cf25399ff08 (older ids need full UUIDs for
+   `grunt-release status`).
+3. Next round candidates: Cob's "Are the crates for the Watch really?"
+   (crates) is the last fixed Cob reply — could read the ledger outcome or the
+   Watch's side; Sable's idle block has four fixed topics and no toll question
+   (adding a fifth choice changes pinned four-label arrays in
    tests/sableidle.test.mjs, tests/dialogue.test.mjs:1303 and
-   scripts/test-round203.mjs:36).
+   scripts/test-round203.mjs:36 — update pins deliberately); check whether
+   Pip's or Mara's replies still make fixed claims about live errands.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
