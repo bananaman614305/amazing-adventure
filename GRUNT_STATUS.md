@@ -8,26 +8,39 @@ Wren recall no longer claims the book balances; `flagOn`/`questIsDone` sit
 behind try/catch. Evidence: cobidle+dialogue+ledgerclues 117/117, preview 34/34,
 scripts/test-round235.mjs 7/7 PASS (screenshot 710694 B, size only).
 
+## Current task
+
+**Round 235 is released to PR #86 (release 79eb7155-7ef9-46c5-b201-29dc0e2d894a,
+phase pull_request, head 97b7abc).** Cob the Lane Porter's "How is Wren’s
+book?" answer now reads the missing-ledger errand (`wrenReply` in
+src/cobidle.js: outcome name/cover, then step recovered/booked/started, then a
+neutral closed line, then the old line); the Wren recall no longer claims the
+book balances; `flagOn`/`questIsDone` sit behind try/catch. Evidence:
+cobidle+dialogue+ledgerclues 117/117, preview+cobidle 34/34,
+scripts/test-round235.mjs 7/7 PASS (screenshot 710694 B, size only). Verified
+on 97b7abc (tests 1b53cb6e, browser 9efc48d8, mobile 189632e4 — all exit 0,
+unchanged), reviewed approve (summary at
+/worker/state/outbox/round235-review-summary.txt), advanced to PR #86.
+
 ## Next steps
 
-1. Queue the three release verifications on HEAD 4cd529e (`grunt-release verify
-   release tests|browser|mobile`), then FREEZE until receipts; poll
-   verify-result/status; prepare --head 4cd529e --branch grunt/round211 --title
-   "Round 235: Cob's Wren answer reads the ledger" --body-file
-   /worker/state/outbox/round235-release.md (+3 verification ids); read
-   `awaiting_review`, review approve with a summary file, advance.
-2. PR #86 status: round 234 release d41e0c74-74e5-4dfe-ba5c-632261abd48e and
-   round 232 7a23ffa7-5017-42b8-ae90-c6690f9018b3 are phase pull_request
-   (checked 2026-12-27 23:52Z). origin/main is still d8bfe7b (no merge yet);
-   after any merge run `node scripts/check-pages.mjs` and report deployed only
-   on matches:true. Short 8-hex ids need the full UUID for `grunt-release
-   status`.
-3. Next round candidates: Sable's idle block has four fixed topics and no toll
-   question (adding a fifth choice changes pinned four-label arrays in
-   tests/sableidle.test.mjs and tests/dialogue.test.mjs — update pins
-   deliberately); Cob's "Are the crates for the Watch really?" or "What does the
-   gate toll pay for?" could read the toll row the way his Wren answer now
-   reads the ledger; Mara's fountain reply already reads wicksTrimmed.
+1. Round 235 done: released to PR #86 (release 79eb7155, phase pull_request,
+   head 97b7abc). origin/main is still d8bfe7b (no merge yet; checked
+   2026-12-28 00:23Z). After any merge run `node scripts/check-pages.mjs` and
+   report deployed only on matches:true.
+2. Open release ids still at pull_request: round 234
+   d41e0c74-74e5-4dfe-ba5c-632261abd48e, round 233 0c0b6294 (needs full UUID
+   from prior outbox notes), round 232 7a23ffa7-5017-42b8-ae90-c6690f9018b3,
+   round 235 79eb7155-7ef9-46c5-b201-29dc0e2d894a. Older ids in the round-234
+   archive below (short 8-hex ids need the full UUID for `grunt-release
+   status`).
+3. Next round candidates: Cob's "What does the gate toll actually pay for?" or
+   "Are the crates for the Watch really?" could read the toll / ledger outcome
+   the way his Wren answer now reads the ledger; Sable's idle block has four
+   fixed topics and no toll question (adding a fifth choice changes pinned
+   four-label arrays in tests/sableidle.test.mjs, tests/dialogue.test.mjs:1303
+   and scripts/test-round203.mjs:36 — update pins deliberately); Mara's
+   fountain reply already reads wicksTrimmed.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
