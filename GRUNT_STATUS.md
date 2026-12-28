@@ -1,37 +1,38 @@
 ## Current task
 
-**Round 236 is released to PR #86 (release 785fc7df-ffdd-4034-8ce6-3cf25399ff08,
-phase pull_request, head 6ade4255).** Cob the Lane Porter's "What does the gate
-toll actually pay for?" answer now reads the toll errand (`gateReply` in
-src/cobidle.js: outcome collected/waived first, then step
-collected/waived/started, then a neutral done line, then the original
-GATE_REPLY); `safeTollStatus`/`tollOutcome` are try/catch guarded; labels,
-topics, choice order and the gate_toll recall are unchanged. Evidence:
-cobidle+dialogue 101/101, cobidle+ledgerclues+preview+dialogue 133/133,
-scripts/test-round236.mjs 7/7 PASS (screenshot 731145 B, size only, no page
-errors). Verified on 6ade4255 (tests b3226d17, browser 1de69e42, mobile
-f8896a52 — all exit 0, unchanged), reviewed approve (summary at
-/worker/state/outbox/round236-review-summary.txt), advanced to PR #86.
+**Round 237 is committed and ready to queue verifications (sources 0acad6b,
+dist 380c5bc, then this checkpoint commit).** Wren the Toll Clerk's "What does
+the gate toll actually pay for?" answer now reads the toll errand (`gateReply`
+in src/wrenidle.js: started line naming Oswin's short three weeks, collected /
+waived lines, a done row reading the branch recorded in state.outcomes.toll,
+a neutral closed line, then the original GATE_REPLY; same row-first order as
+traderReply in the same file; `safeTollStatus`/`tollOutcome` try/catch
+guarded). Labels, five-topic order and the gate_toll recall unchanged. Evidence:
+wrenidle+dialogue 106/106, wrenidle+dialogue+preview 117/117,
+wrenidle+dialogue+preview+manifest+release 127/127, scripts/test-round237.mjs
+7/7 PASS (screenshot 710622 B, size only, no page errors). The full unit suite
+was started in the background but did not finish before the cycle ended; rerun
+if needed.
 
 ## Next steps
 
-1. Round 236 done: released to PR #86 (release 785fc7df, phase pull_request,
-   head 6ade4255). origin/main is still d8bfe7b (no merge yet; checked
-   2026-12-28). After any merge run `node scripts/check-pages.mjs` and report
-   deployed only on matches:true.
-2. Open release ids still at pull_request: round 235
+1. Round 237: queue `grunt-release verify release tests|browser|mobile` on this
+   checkpoint head, poll receipts, then prepare/review/advance the release and
+   do the final checkpoint.
+2. Round 236 (release 785fc7df-ffdd-4034-8ce6-3cf25399ff08) is merged to
+   origin/main (6f23c81) with phase "deploying"; `node scripts/check-pages.mjs`
+   still reported matches:false with remote digest 4419e142 (stale deployment,
+   checked 2026-12-28). Report deployed only when matches:true for the merged
+   tree. Older releases still at pull_request: round 235
    79eb7155-7ef9-46c5-b201-29dc0e2d894a, round 234
    d41e0c74-74e5-4dfe-ba5c-632261abd48e, round 232
-   7a23ffa7-5017-42b8-ae90-c6690f9018b3, round 236
-   785fc7df-ffdd-4034-8ce6-3cf25399ff08 (older ids need full UUIDs for
-   `grunt-release status`).
-3. Next round candidates: Cob's "Are the crates for the Watch really?"
-   (crates) is the last fixed Cob reply — could read the ledger outcome or the
-   Watch's side; Sable's idle block has four fixed topics and no toll question
-   (adding a fifth choice changes pinned four-label arrays in
-   tests/sableidle.test.mjs, tests/dialogue.test.mjs:1303 and
-   scripts/test-round203.mjs:36 — update pins deliberately); check whether
-   Pip's or Mara's replies still make fixed claims about live errands.
+   7a23ffa7-5017-42b8-ae90-c6690f9018b3.
+3. Next round candidates: Halden's "The walls" (walls) is the last fixed
+   Halden reply, but it is about weather and makes no errand claim; Cob's
+   "Are the crates for the Watch really?" (crates) is the last fixed Cob reply
+   and could read the key/ledger outcome; Sable's idle block has four fixed
+   topics (hours, craft, oldmaps are craft lore, no errand claims); Pip's and
+   Mara's choices all already compute from state.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
