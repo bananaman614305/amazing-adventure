@@ -20,6 +20,13 @@ export const REACTIONS = {
   // and the only ones active before any later quest unlocks — had no line.
   lanterns: 'Mara’s spark lantern is the north one. From up here you can see the whole ring it has to light, and why she keeps such careful count of the oil.',
   key: 'Halden’s brass key is a small thing to hold a gate. Look down at the grass south-east of him, by the crates: that is where a dropped thing would fall and not be seen.',
+  // Round 226: Pip's lantern favour and Pip's note were the last two errands
+  // with no terrace line, so a player carrying either one up the ramp got
+  // nothing from Sable. Both lines point at what the terrace can actually see
+  // of the errand: the ring coming on at dusk, and the whole walk down to
+  // Mara's fountain.
+  cheer: 'Pip wants the lanterns watched from the north wall at dusk. From up here you see the whole ring come on at once; from the wall you see the minute each lantern takes. Give Pip that minute and the ribbon is yours.',
+  pipnote: 'Pip’s folded note goes down to Mara by the fountain. From up here you can see the whole walk before you start it, and the look on Mara’s face when she reads it.',
   nightlight: 'The terrace has the best seat for the lane lamps, but you will still have to walk the post at the far end, past the barrels. The lamp does not carry itself.',
   ledger: 'From up here the lane reads like a ledger: every stall a column, every light a figure. Wren’s book is somewhere down there, and the north end of the lane, past the barrels, is where the numbers stop adding up.',
   toll: 'Look south past the gate. That is the toll house where the Watch sits, and Oswin’s debt is written in the lane’s ledgers. The plaza is bright; the lane is still counting.',
@@ -34,12 +41,14 @@ export const REACTIONS = {
 export const REACTION_LABELS = {
   lanterns: 'About Mara’s lantern?',
   key: 'Where did Halden drop it?',
+  cheer: 'Watching from the wall?',
   nightlight: 'About the lane lamps…',
   ledger: 'What do you see from here?',
   toll: 'What about the toll house?',
   wicks: 'The wick round, from up here?',
   tally: 'How does the tally look?',
-  maps: 'What am I looking at?'
+  maps: 'What am I looking at?',
+  pipnote: 'What does the note say?'
 };
 
 /** A property read that cannot be sprung by a throwing getter. */

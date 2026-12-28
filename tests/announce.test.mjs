@@ -9,6 +9,8 @@ import {
 } from '../src/announce.js';
 import { carriedItems, standingSummary } from '../src/statechanges.js';
 import { AREAS } from '../src/areas.js';
+import { visitTerrace } from '../src/terrace.js';
+import { startMaps, recordMapReading, drawMaps } from '../src/fourthmap.js';
 
 test('every real area has a spoken name that is not its id', () => {
   for (const area of AREAS) {
@@ -310,4 +312,56 @@ test('only the literal boolean true counts for onTerrace, and junk options never
     assert.equal(text.includes(sentence), false);
     assert.equal(/NaN|undefined/.test(text), false);
   }
+});
+
+test('on the terrace, the describe key names the fourth-map readings still owed', () => {
+  // Round 225: Sable's errand is watched from the terrace, so standing up there
+  // with the errand open adds the same progress sentence the journal appends —
+  // and only up there, and only while the errand is open.
+  const state = createInitialState();
+  assert.equal(visitTerrace(state), true);
+  assert.equal(startMaps(state).changed, true);
+  assert.equal(recordMapReading(state, 'day').changed, true);
+  const owedLine = '1 of 4 readings in hand. Still owed: dusk, night and dawn.';
+  const terrace = 'You are up on the north terrace, looking down over the plaza.';
+  const up = describeState(state, 'plaza', null, 10, { onTerrace: true });
+  assert.ok(up.includes(`${terrace} ${owedLine}`), up);
+  assert.equal(up.includes(owedLine), true);
+  // Off the terrace the sentence is absent: the errand line is the terrace's.
+  assert.equal(describeState(state, 'plaza', null, 10).includes(owedLine), false);
+  // With all four readings in hand the closing line replaces the owed list.
+  const full = createInitialState();
+  visitTerrace(full);
+  startMaps(full);
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(full, reading);
+  recordMapReading(full, 'dawn', 'night');
+  const doneLine = 'All 4 readings in hand. Bring them to Sable at her table in the plaza.';
+  assert.ok(describeState(full, 'plaza', null, 10, { onTerrace: true }).includes(doneLine));
+  // Once the map is drawn the journal entry speaks for itself, so the describe
+  // key adds nothing beyond the terrace sentence.
+  drawMaps(full);
+  const drawn = describeState(full, 'plaza', null, 10, { onTerrace: true });
+  assert.equal(drawn.includes(doneLine), false);
+  assert.equal(drawn.includes('readings in hand'), false);
+  // A fresh save (errand not started) on the terrace says nothing about maps.
+  const fresh = createInitialState();
+  assert.equal(describeState(fresh, 'plaza', null, 10, { onTerrace: true }).includes('readings'), false);
+});
+
+test('a hostile state on the terrace still describes without throwing', () => {
+  const bare = { quests: {}, inventory: [], reputation: {},
+    flags: { coins: 6, get coins() { return 6; }, get mapSeenDay() { throw new Error('hostile'); } } };
+  let text = '';
+  assert.doesNotThrow(() => { text = describeState(bare, 'plaza', null, 10, { onTerrace: true }); });
+  assert.equal(text.includes('north terrace'), true);
+  assert.equal(/NaN|undefined/.test(text), false);
+  // A flags table whose map getters throw reads as an errand with no readings
+  // yet, not as an exception out of the describe key.
+  const hostile = { quests: { maps: 'started' }, inventory: [], reputation: {},
+    flags: { coins: 6, get mapSeenDay() { throw new Error('boom'); }, get mapSeenDusk() { throw new Error('boom'); },
+      get mapSeenNight() { throw new Error('boom'); }, get mapSeenDawn() { throw new Error('boom'); } } };
+  let other = '';
+  assert.doesNotThrow(() => { other = describeState(hostile, 'plaza', null, 10, { onTerrace: true }); });
+  assert.equal(other.includes('north terrace'), true);
+  assert.equal(/NaN|undefined/.test(other), false);
 });

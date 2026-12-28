@@ -1,19 +1,104 @@
 ## Current task
 
-**Round 223: released, phase pull_request, PR #85.**
-Release 91d3f385-1030-4b08-8d53-55a19e98398a on head 79ab713 (clean). A new
-pure module `src/wicksnight.js` appends "The plaza lanterns are trimmed and
-burning steady tonight." to the wick round's journal entry only while
-`flags.wicksTrimmed === true` AND the phase is in the wick window
-(`wickWindowOpen`, dusk/night), so the per-night flag cleared at dawn cannot
-claim a lit night by day. Wired in main.js refreshHUD and screenannounce
-journalAnnouncement(state, phase) (phase passed through the journal payload).
-Evidence: full unit suite 2991/2991 on 79ab713; round-223 browser check 6/6
-PASS; three verifications on 79ab713 completed exit 0 unchanged (tests
-9749a0fd, browser a2f5be9e, mobile c8e06700). Release body
-/worker/state/outbox/round223-release.md, design note notes/round223-design.md.
-Round 222 (809c07f0, head a9267d5, PR #85) is still in pull_request phase.
-Next round 224 not started yet.
+**Round 236 committed (HEAD b6d9d06, sources 81e2bda) and ready to queue
+verifications.** Cob the Lane Porter's "What does the gate toll actually pay
+for?" answer now reads the toll errand (`gateReply` in src/cobidle.js:
+outcome collected/waived first, then step collected/waived/started, then a
+neutral done line, then the original GATE_REPLY); `safeTollStatus`/`tollOutcome`
+are try/catch guarded; labels, topics, choice order and the gate_toll recall
+are unchanged. Evidence: cobidle+dialogue 101/101, cobidle+ledgerclues+preview+
+dialogue 133/133, scripts/test-round236.mjs 7/7 PASS (screenshot 731145 B, size
+only, no page errors), dist rebuilt (246 files, 11824 KB, digest c1cd36c0...).
+Next: queue `grunt-release verify release tests|browser|mobile` on b6d9d06,
+freeze and poll, then prepare/review/advance.
+
+## Next steps
+
+1. Round 236: queue the three verifications on head b6d9d06
+   (b6d9d067c09553fdcf793619afb9e939d521cebf), then prepare the release on
+   branch grunt/round211, review approve, advance to PR.
+2. origin/main was still d8bfe7b at round 235 release (no merge); after any
+   merge run `node scripts/check-pages.mjs` and report deployed only on
+   matches:true.
+3. Open release ids still at pull_request: round 235
+   79eb7155-7ef9-46c5-b201-29dc0e2d894a, round 234
+   d41e0c74-74e5-4dfe-ba5c-632261abd48e, round 232
+   7a23ffa7-5017-42b8-ae90-c6690f9018b3 (older ids need full UUIDs for
+   `grunt-release status`). Next round candidates: Cob's "Are the crates for
+   the Watch really?" (crates) is the last fixed Cob reply; Sable's idle block
+   has no toll question (adding a fifth choice changes pinned arrays in
+   tests/sableidle.test.mjs, tests/dialogue.test.mjs:1303 and
+   scripts/test-round203.mjs:36).
+
+## Round 234 (released, phase pull_request, PR #86)
+
+## Current task
+
+**Round 234 is released to PR #86 (release d41e0c74-74e5-4dfe-ba5c-632261abd48e,
+phase pull_request, head 746fd48).** Ambient `beyond_gate` script: the shared
+daytime fallback talks about the road beyond the gate once `laneEverLit` (the
+ever-lit lamp-round memory) is set, instead of the generic weather lines;
+errands, perks, the returned key and the dusk/night lane lines all outrank it,
+and a throwing/malformed `flags` reads as unlit (`laneEverLit(state)` guard).
+Evidence: tests/ambient 24/24, ambient+preview 35/35, scripts/test-round234.mjs
+8/8 PASS (screenshot round234-beyond-gate.png 731098 B size-only). Verified on
+746fd48 (tests c1d3f3e8, browser 04125591, mobile cbae951b — all exit 0,
+unchanged), reviewed approve (summary at
+/worker/state/outbox/round234-review-summary.txt), advanced to PR #86.
+
+## Next steps
+
+1. Round 234 done: released to PR #86 (release d41e0c74, phase pull_request,
+   head 746fd48). PR #86 now holds rounds 231–233 (plus 234). origin/main is
+   still d8bfe7b (no merge yet). After any merge run
+   `node scripts/check-pages.mjs` and report deployed only on matches:true.
+2. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
+   229 96bdbc51, 228 e48f9a10, 226 519fe945, 225 3e7c43d0, 224 dfbf3a81, 223
+   91d3f385, 222 809c07f0, 221 e435f569, 220 cc5ac611, 219 ee84420b, 218
+   53d4c07f, 216 17e97761, 212 9f55f3ad, 215 1d9409c6, 211 0ba6a1fe,
+   208-210 fa3d386e/c416262a/3feece57; 227 966f0ee5 is moot; 232 7a23ffa7 and
+   233 0c0b6294 are pull_request). Round 234 release id:
+   d41e0c74-74e5-4dfe-ba5c-632261abd48e. Short 8-hex ids need the full UUID
+   for `grunt-release status`.
+3. Next round candidate: Sable's idle block has four fixed topics and no toll
+   question (Halden, Oswin and Wren already answer the toll); adding a fifth
+   choice would change the pinned four-label array in tests/sableidle.test.mjs
+   and dialogue.test.mjs, so pick a different text gap or update the pins
+   deliberately. Other candidates: a Mara idle line about the lane arrears or a
+   Halden reaction to the waived branch.
+
+## Round 232 (release filing)
+
+Branch grunt/round211, origin/main d8bfe7b (ancestor of HEAD, no merge needed).
+Commits: 2497c99 sources, eebf881 dist (246 files, digest 18a0f45f...).
+Checks run this round: node --test tests/oswinidle.test.mjs tests/dialogue.test.mjs
+tests/ambient.test.mjs → 139/139 pass; node --test tests/preview.test.mjs → 11/11;
+node scripts/test-round232.mjs → 9/9 PASS.
+Verification ids on 19ad0aa: tests 8b7c41f4-14b9-4806-8ab6-c5b8318cc946, browser
+892dcbc5-4f08-45a2-be29-500f48536c4e, mobile 7db32875-e7be-414b-a1ad-7045483208bf
+(all exit 0, unchanged). Release id 7a23ffa7-5017-42b8-ae90-c6690f9018b3: reviewed
+approve, advanced, phase pull_request (PR #86, same PR as round 231 — the host
+groups the stacked branch).
+
+## Round 231 (released, phase pull_request, PR #86)
+
+Release 94365523-d6b8-4c2a-a66d-55e848e807f8 on head d41d1c9.
+Wren's "How are the accounts?" idle reply (src/wrenidle.js accountsReply) reads
+the ledger errand: recorded outcome first (named / covered), then the in-flight
+step (started / booked / recovered), then the old "Balanced." line, via
+safeLedgerStatus/ledgerOutcome guards so junk or throwing tables still answer;
+label and topic unchanged. src/ambient.js gained two SCRIPTS entries
+(arrears_started, arrears_delivered) and two scriptKeyFor rungs between the
+settled arrears outcomes and the ledger keys (delivered above started).
+Evidence: wrenidle+dialogue 99/99, ambient 22/22, preview 11/11 (dist digest
+1ec2b7d5, 246 files); scripts/test-round231.mjs 10/10 PASS (screenshot
+round231-accounts-and-arrears-talk.png, size only); note
+notes/round231-design.md; body /worker/state/outbox/round231-release.md;
+review /worker/state/outbox/round231-review-summary.txt. Verifications on
+d41d1c9 all completed exit 0 unchanged (tests fc7a5dda, browser 16947cd0,
+mobile 5c296fdd). Approved and advanced; now pull_request PR #86. Both
+subagents for the split died on pool 429/503; the round was done directly
+(recorded in the design note).
 
 ## Round 222 (released, phase pull_request, PR #85)
 
@@ -164,21 +249,23 @@ phase `pull_request` (PR #84, shared with round 211).
 
 ## Next steps
 
-1. Round 224: pick the next playable chunk from the repo (round 223 shipped the
-   journal line for the trimmed-lamp night). Split it into 2-4 independent
-   parts and launch subagents in one message; do it directly if the pool
-   refuses (503/429).
-2. Poll the open release records — round-223 91d3f385 (PR #85, pull_request),
-   round-222 809c07f0 (PR #85), round-221 e435f569 (PR #84, deploying),
-   round-220 cc5ac611 (PR #84),
-   round-219 ee84420b (PR #84), round-218 53d4c07f (PR #84), round-216
-   17e97761, round-212 9f55f3ad, round-215 1d9409c6, round-211 0ba6a1fe,
-   rounds 208-210 fa3d386e/c416262a/3feece57 (PR #83) until the host merges
-   and deploys. Do not re-advance the moot records (0435c38f, 408c88c6,
-   71d1c840). After a merge run `node scripts/check-pages.mjs` and report
-   deployed only on matches:true for the exact served build.
-3. Lesson recorded: `grunt-release prepare` refuses a head that does not
-   contain the current origin/main ("Publication requires a clean, fully
-   committed project containing the current base"); merge origin/main first
-   (no-op merge is fine) and re-queue the three verifications on the merge
-   commit.
+1. Round 226: pick the next playable chunk. Split into 2-4 independent parts
+   and launch subagents in one message; do it directly if the pool refuses
+   (503/429). Start from origin/main once round 225 (PR #86) merges, or
+   continue on grunt/round211 and merge origin/main before preparing.
+2. Poll the open release records — round 225 3e7c43d0 (pull_request, PR #86),
+   round 224 dfbf3a81 (deploying, merge d8bfe7b; deployment verified via
+   check-pages matches:true on 246 files digest 4419e142), round 223 91d3f385,
+   round 222 809c07f0, round 221 e435f569 (deploying, merge aa8dd96), round 220
+   cc5ac611, round 219 ee84420b, round 218 53d4c07f, round 216 17e97761, round
+   212 9f55f3ad, round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
+   fa3d386e/c416262a/3feece57. Do not re-advance the moot records (0435c38f,
+   408c88c6, 71d1c840). After each merge or new release, run
+   `node scripts/check-pages.mjs` and report deployed only on matches:true for
+   the exact served build.
+3. Lesson recorded again this round: `grunt-release prepare` refuses a head
+   that does not contain the current origin/main (release_not_advanced);
+   merge origin/main first (git fetch origin; git merge origin/main), then
+   re-queue the three verifications on the merge commit. Do not commit
+   between queueing verifications and collecting receipts.
+

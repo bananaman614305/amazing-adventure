@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createInitialState, QUEST_ORDER, QUESTS, hasPerk, addPerk } from '../src/state.js';
 import {
   buildEpilogue, storyComplete, storyProgress, branchLines,
-  standingSummary, factionClosers, hasAllOutcomes, sideWorkLines
+  standingSummary, factionClosers, hasAllOutcomes, sideWorkLines, booksClause
 } from '../src/epilogue.js';
 import { FACTIONS } from '../src/factions.js';
 
@@ -284,6 +284,32 @@ test('the ending tells the time it is actually read at', () => {
   const bare = buildEpilogue(finished());
   assert.match(bare.opening, /^Seven errands,/);
   assert.ok(bare.opening.length > 40 && bare.closing.length > 40);
+});
+
+test('the opening books clause follows the recorded arrears outcome', () => {
+  // Round 228: the opening used to say the books were straightened whoever
+  // took the arrears south, contradicting the forgive branch line.
+  const paid = buildEpilogue(finished({ arrears: 'pay' })).opening;
+  const forgiven = buildEpilogue(finished({ arrears: 'forgive' })).opening;
+  assert.match(paid, /books are as straight as they have been in a month/);
+  assert.equal(/as straight as they have been in a month/.test(forgiven), false,
+    'a forgiven shortfall is not claimed as straight books');
+  assert.match(forgiven, /shortfall written off/);
+  assert.notEqual(paid, forgiven);
+
+  const bare = buildEpilogue(finished()).opening;
+  assert.match(bare, /books are closed for the season/);
+  assert.equal(/as straight as/.test(bare), false, 'no record means no straight-books claim');
+  assert.equal(/need to|still waiting|not yet|find the|go and/i.test(forgiven + bare), false);
+});
+
+test('booksClause survives junk input', () => {
+  for (const junk of [null, undefined, 42, 'x', {}, { outcomes: null }, { outcomes: { arrears: 7 } }]) {
+    const clause = booksClause(junk);
+    assert.equal(typeof clause, 'string');
+    assert.ok(clause.length > 10);
+  }
+  assert.match(booksClause({ outcomes: { arrears: 'pay' } }), /straight as they have been/);
 });
 
 test('the ending accepts a phase object and a clock reading as well as an id', () => {

@@ -32,7 +32,7 @@ const WALK_TO_OSWIN = () => {
   return true;
 };
 
-const IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
+const IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The toll', 'The guard', 'What do you sell?'];
 
 try {
   const pageErrors = [];

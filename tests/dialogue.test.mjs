@@ -893,7 +893,7 @@ test('asking Pip the around-here question remembers the topic and answers from t
 // rest of the game -- leaving the block only on the default node would have
 // given Halden idle chat for the first five minutes and never again.
 
-const HALDEN_IDLE_LABELS = ['The gate', 'The tally', 'The toll', 'The walls'];
+const HALDEN_IDLE_LABELS = ['The gate', 'The tally', 'The toll', 'The ledger', 'The arrears', 'The walls'];
 
 test('Halden\'s fresh node offers the idle small talk beside the key hook', () => {
   const state = createInitialState();
@@ -1212,7 +1212,7 @@ test('Mara\'s default node speaks the pure module\'s opening, not a generic gree
 // favour and the night round all run through his stall -- so the block has to
 // survive on every terminal node, not only the fresh one.
 
-const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The guard', 'What do you sell?'];
+const OSWIN_IDLE_LABELS = ['The debt', 'The favour', 'The lane', 'The toll', 'The guard', 'What do you sell?'];
 
 test('Oswin\'s fresh node offers the idle small talk beside the standing choices', () => {
   const state = createInitialState();

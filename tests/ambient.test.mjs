@@ -10,8 +10,17 @@ import {
   createInitialState, startLanterns, buyOilWithCoins, deliverOil,
   startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll,
   startLedger, hearLedgerRumour, recoverLedger, returnLedger,
-  startArrears, deliverArrears, startWicks, trimWicks
+  startArrears, deliverArrears, startWicks, trimWicks,
+  startCheer, watchLanterns, tellPipAboutLanterns,
+  startTally, walkTally, finishTally,
+  startNightLight, walkNightLight, finishNightLight
 } from '../src/state.js';
+import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
+import { lightLaneLanterns } from '../src/areas.js';
+import {
+  startMaps, recordMapReading, drawMaps, finishMaps, drawnCount, allReadingsSeen
+} from '../src/fourthmap.js';
+import { visitTerrace } from '../src/terrace.js';
 
 /** A tidy NPC list with controllable positions. */
 function cast(overrides = {}) {
@@ -233,6 +242,12 @@ test('every script is reachable from some clock phase and state', () => {
     (s) => { ledgerDone(s, 'name'); },
     (s) => { ledgerDone(s, 'cover'); },
     (s) => { startLedger(s, 'trusted'); hearLedgerRumour(s); recoverLedger(s); },
+    // Round 231: the in-flight arrears steps. deliverArrears writes the outcome
+    // at the same moment it sets 'delivered', so the delivered gossip is only
+    // reached by a save that has the step but has lost its outcome record --
+    // the hand-edited shape the delivered rung exists to cover.
+    (s) => { ledgerDone(s, 'name'); startArrears(s); },
+    (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'pay'); delete s.outcomes.arrears; },
     (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'pay'); },
     (s) => { ledgerDone(s, 'name'); startArrears(s); deliverArrears(s, 'forgive'); }
   ];
@@ -255,6 +270,105 @@ test('every script is reachable from some clock phase and state', () => {
   assert.equal(trimmed.changed, true, trimmed.message);
   assert.equal(wickState.flags.wicksTrimmed, true);
   for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wickState, phase));
+
+  // Round 234: the beyond-gate fallback needs a lane that has been lit at least
+  // once. lightLaneLanterns is the only action that sets laneEverLit, and it
+  // needs dusk, so the walk carries the phase it is actually allowed in.
+  const walkedLane = createInitialState();
+  assert.equal(lightLaneLanterns(walkedLane, 'dusk').changed, true, 'the lamp round must be walked');
+  assert.equal(walkedLane.flags.laneEverLit, true, 'the round is remembered');
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(walkedLane, phase));
+
+  // Reach the fourth-map gossip through the real errand: the terrace must be
+  // seen before Sable hands over the map, and dawn only records after a night.
+  // One reading of the day sheet gives maps_owed; all four give maps_hand;
+  // drawing and finishing give maps_done.
+  const mapsWalk = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    assert.equal(startMaps(s).changed, true, 'the maps walk must actually start the errand');
+    assert.equal(s.quests.maps, 'started');
+    return s;
+  };
+  const owedState = mapsWalk();
+  const firstReading = recordMapReading(owedState, 'day');
+  assert.equal(firstReading.changed, true, firstReading.message);
+  assert.ok(drawnCount(owedState) >= 1 && !allReadingsSeen(owedState), 'owed state is partial');
+  assert.equal(scriptKeyFor(owedState, 'day'), 'maps_owed');
+  reachable.add(scriptKeyFor(owedState, 'day'));
+  reachable.add(scriptKeyFor(owedState, 'dusk'));
+  reachable.add(scriptKeyFor(owedState, 'night'));
+
+  const handState = mapsWalk();
+  assert.equal(recordMapReading(handState, 'day').changed, true);
+  assert.equal(recordMapReading(handState, 'dusk').changed, true);
+  assert.equal(recordMapReading(handState, 'night').changed, true);
+  assert.equal(recordMapReading(handState, 'dawn', 'night').changed, true);
+  assert.equal(allReadingsSeen(handState), true);
+  assert.equal(scriptKeyFor(handState, 'day'), 'maps_hand');
+  reachable.add(scriptKeyFor(handState, 'day'));
+  reachable.add(scriptKeyFor(handState, 'dusk'));
+  reachable.add(scriptKeyFor(handState, 'night'));
+
+  const doneState = mapsWalk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(doneState, reading);
+  recordMapReading(doneState, 'dawn', 'night');
+  assert.equal(drawMaps(doneState).changed, true);
+  assert.equal(finishMaps(doneState).changed, true);
+  assert.equal(doneState.quests.maps, 'done');
+  assert.equal(scriptKeyFor(doneState, 'day'), 'maps_done');
+  reachable.add(scriptKeyFor(doneState, 'day'));
+  reachable.add(scriptKeyFor(doneState, 'dusk'));
+  reachable.add(scriptKeyFor(doneState, 'night'));
+
+  // The last four done outcomes (round 226), each walked through the real
+  // errand functions so a silently refused step cannot make this pass.
+  const cheerDone = () => {
+    const s = createInitialState();
+    assert.equal(startCheer(s).changed, true);
+    assert.equal(watchLanterns(s, 'dusk').changed, true);
+    assert.equal(tellPipAboutLanterns(s).changed, true);
+    assert.equal(s.quests.cheer, 'done');
+    return s;
+  };
+  const pipnoteDone = () => {
+    const s = cheerDone();
+    assert.equal(startPipnote(s).changed, true);
+    assert.equal(deliverPipnote(s).changed, true);
+    assert.equal(finishPipnote(s).changed, true);
+    assert.equal(s.quests.pipnote, 'done');
+    return s;
+  };
+  const tallyDone = () => {
+    const s = createInitialState();
+    keyDone(s);
+    assert.equal(startTally(s).changed, true);
+    assert.equal(walkTally(s).changed, true);
+    assert.equal(finishTally(s).changed, true);
+    assert.equal(s.quests.tally, 'done');
+    return s;
+  };
+  const nightlightDone = () => {
+    const s = createInitialState();
+    // The lane must have been lit before Oswin offers the night trade; the
+    // real lamp round sets `laneEverLit`.
+    assert.equal(lightLaneLanterns(s, 'dusk').changed, true);
+    assert.equal(startNightLight(s).changed, true);
+    assert.equal(walkNightLight(s).changed, true);
+    assert.equal(finishNightLight(s).changed, true);
+    assert.equal(s.quests.nightlight, 'done');
+    return s;
+  };
+  for (const [walk, expected] of [
+    [cheerDone, 'cheer_done'],
+    [pipnoteDone, 'pipnote_done'],
+    [tallyDone, 'tally_done'],
+    [nightlightDone, 'nightlight_done']
+  ]) {
+    const s = walk();
+    assert.equal(scriptKeyFor(s, 'day'), expected);
+    reachable.add(scriptKeyFor(s, 'day'));
+  }
 
   // The round-206 lane pair has its own script, so it is reachable via the
   // wren/cob proximity rather than from any quest outcome.
@@ -366,9 +480,12 @@ test('the script reflects quest progress', () => {
 test('toll outcomes change what NPCs gossip about', () => {
   const paid = createInitialState();
   startKey(paid); pickUpKey(paid); returnKey(paid);
-  startToll(paid);
-  // No lantern quest done yet, so the pair gossips about the returned key.
+  // No lantern quest done yet, so the pair gossips about the returned key
+  // until the toll is actually raised (round 232: the in-flight toll step
+  // outranks the returned key).
   assert.equal(scriptKeyFor(paid, 'day'), 'key_done');
+  startToll(paid);
+  assert.equal(scriptKeyFor(paid, 'day'), 'toll_started');
   collectToll(paid);
   assert.equal(scriptKeyFor(paid, 'day'), 'toll_collected');
   finishToll(paid);
@@ -490,6 +607,208 @@ test('the ledger and arrears outcomes are the first thing the cast hears about',
   assert.equal(scriptKeyFor(emptyOutcomes, 'day'), 'default');
 });
 
+// The fourth-map gossip (round 225): by day the plaza should notice Sable's
+// errand as it moves through its stages, and the done outcome should be heard
+// at day even when other chores are mid-flight. At night the lane keeps the
+// floor, because dusk and night belong to the lamps.
+test('the fourth-map gossip is chosen by day and never over the night lane', () => {
+  const walk = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    assert.equal(startMaps(s).changed, true);
+    return s;
+  };
+
+  const owed = walk();
+  assert.equal(recordMapReading(owed, 'day').changed, true);
+  assert.equal(scriptKeyFor(owed, 'day'), 'maps_owed');
+
+  // A started errand with no sheets yet owes nothing: the ladder falls through.
+  const startedOnly = walk();
+  assert.equal(scriptKeyFor(startedOnly, 'day'), 'default');
+
+  const hand = walk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(hand, reading);
+  recordMapReading(hand, 'dawn', 'night');
+  assert.equal(allReadingsSeen(hand), true);
+  assert.equal(scriptKeyFor(hand, 'day'), 'maps_hand');
+
+  const done = walk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(done, reading);
+  recordMapReading(done, 'dawn', 'night');
+  assert.equal(drawMaps(done).changed, true);
+  assert.equal(finishMaps(done).changed, true);
+  assert.equal(scriptKeyFor(done, 'day'), 'maps_done');
+
+  // Other chores in progress do not drown out the day-time map gossip.
+  const busy = walk();
+  for (const reading of ['day', 'dusk', 'night']) recordMapReading(busy, reading);
+  recordMapReading(busy, 'dawn', 'night');
+  drawMaps(busy);
+  finishMaps(busy);
+  startLanterns(busy);
+  assert.equal(scriptKeyFor(busy, 'day'), 'maps_done');
+  const busyOwed = walk();
+  recordMapReading(busyOwed, 'day');
+  startLanterns(busyOwed);
+  assert.equal(scriptKeyFor(busyOwed, 'day'), 'maps_owed');
+
+  // At night the lane/night lines still win over maps_done (and over the
+  // in-progress map keys).
+  assert.equal(scriptKeyFor(done, 'night'), 'night');
+  assert.equal(scriptKeyFor(done, 'dusk'), 'lane_dark');
+  done.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(done, 'night'), 'lane_lit');
+  assert.equal(scriptKeyFor(done, 'dusk'), 'lane_lit');
+});
+
+// Round 226: the four errands that had no gossip at all — Pip's note and the
+// lantern favour that opens it, Halden's gate tally and Oswin's night order —
+// are day-time talk below the lane lines, heard only once done, in the order
+// the story runs them.
+test('the last four done errands are gossiped about by day and never over the night lane', () => {
+  const cheer = () => {
+    const s = createInitialState();
+    startCheer(s); watchLanterns(s, 'dusk'); tellPipAboutLanterns(s);
+    return s;
+  };
+  const note = () => {
+    const s = cheer();
+    startPipnote(s); deliverPipnote(s); finishPipnote(s);
+    return s;
+  };
+  const tally = () => {
+    const s = createInitialState();
+    startKey(s); pickUpKey(s); returnKey(s);
+    startTally(s); walkTally(s); finishTally(s);
+    return s;
+  };
+  const nightlight = () => {
+    const s = createInitialState();
+    lightLaneLanterns(s, 'dusk');
+    startNightLight(s); walkNightLight(s); finishNightLight(s);
+    return s;
+  };
+
+  const text = (key) => SCRIPTS[key].map(([, line]) => line).join(' ');
+  assert.notEqual(text('cheer_done'), text('default'));
+  assert.notEqual(text('cheer_done'), text('pipnote_done'));
+  assert.equal(scriptKeyFor(cheer(), 'day'), 'cheer_done');
+  assert.equal(scriptKeyFor(note(), 'day'), 'pipnote_done');
+  assert.equal(scriptKeyFor(tally(), 'day'), 'tally_done');
+  assert.equal(scriptKeyFor(nightlight(), 'day'), 'nightlight_done');
+  // Nothing is said about them while they are still under way.
+  const cheerStarted = createInitialState();
+  startCheer(cheerStarted);
+  assert.equal(scriptKeyFor(cheerStarted, 'day'), 'default');
+  const tallyWalking = createInitialState();
+  startKey(tallyWalking); pickUpKey(tallyWalking); returnKey(tallyWalking); startTally(tallyWalking);
+  assert.equal(scriptKeyFor(tallyWalking, 'day'), 'key_done');
+
+  // Story order: the later errand outranks its predecessor.
+  const both = note(); // note implies cheer done too
+  assert.equal(both.quests.cheer, 'done');
+  assert.equal(scriptKeyFor(both, 'day'), 'pipnote_done');
+  const cheerAndTally = tally();
+  startCheer(cheerAndTally); watchLanterns(cheerAndTally, 'dusk'); tellPipAboutLanterns(cheerAndTally);
+  assert.equal(scriptKeyFor(cheerAndTally, 'day'), 'cheer_done');
+
+  // Higher-priority business still wins, and the lane keeps dusk and night.
+  const busy = nightlight();
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+  assert.equal(scriptKeyFor(note(), 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(note(), 'night'), 'night');
+  const lit = note();
+  lit.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(lit, 'dusk'), 'lane_lit');
+  assert.equal(scriptKeyFor(lit, 'night'), 'lane_lit');
+});
+
+// Round 234: once the lane has been walked and no errand is news, the shared
+// ladder falls back to the road beyond the gate instead of the generic sky
+// lines. It is a memory, not a live lamp: the flag that says the lane has been
+// lit at least once (`laneEverLit`) is what chooses it, and it never outranks a
+// real errand or the dusk and night lane lines.
+test('the beyond-gate fallback is chosen only for a lane that has been walked', () => {
+  const fresh = createInitialState();
+  assert.equal(scriptKeyFor(fresh, 'day'), 'default', 'an unwalked lane keeps the generic lines');
+
+  // Only the ever-lit memory counts: a lane lit right now but never remembered
+  // (a hand-edited save) is not something the pair could be talking about.
+  const litOnly = createInitialState();
+  litOnly.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(litOnly, 'day'), 'default', 'a live lamp alone is not the memory');
+
+  const walked = createInitialState();
+  assert.equal(lightLaneLanterns(walked, 'dusk').changed, true);
+  assert.equal(walked.flags.laneEverLit, true);
+  assert.equal(scriptKeyFor(walked, 'day'), 'beyond_gate');
+
+  // The lane still keeps dusk and night: at dusk the lit lane is remarked on,
+  // and at night the quiet lines come back once the lamps are out at dawn.
+  assert.equal(scriptKeyFor(walked, 'dusk'), 'lane_lit');
+  assert.equal(scriptKeyFor(walked, 'night'), 'lane_lit');
+  const dawned = createInitialState();
+  dawned.flags.laneEverLit = true;
+  assert.equal(scriptKeyFor(dawned, 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(dawned, 'night'), 'night');
+
+  // A real errand outranks the fallback: the toll, a perk and a returned key
+  // (which the walked lane used to talk about before this round) all win.
+  const busy = createInitialState();
+  busy.flags.laneEverLit = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+  const perk = createInitialState();
+  perk.flags.laneEverLit = true;
+  perk.perks.oswin_favour = true;
+  assert.equal(scriptKeyFor(perk, 'day'), 'oswin_favour');
+  const keyed = createInitialState();
+  keyed.flags.laneEverLit = true;
+  startKey(keyed); pickUpKey(keyed); returnKey(keyed);
+  assert.equal(scriptKeyFor(keyed, 'day'), 'beyond_gate',
+    'the lit lane is fresher news than the key that opened it');
+
+  // Malformed flags never throw and never choose the fallback.
+  for (const flags of [undefined, null, {}, { laneEverLit: false }, { laneEverLit: 1 }, { laneEverLit: 'yes' }]) {
+    const s = createInitialState();
+    s.flags = flags;
+    assert.doesNotThrow(() => scriptKeyFor(s, 'day'));
+    assert.equal(scriptKeyFor(s, 'day'), 'default');
+  }
+  const noFlags = createInitialState();
+  delete noFlags.flags;
+  assert.equal(scriptKeyFor(noFlags, 'day'), 'default');
+  // A save whose flags getter throws must not wedge the conversation.
+  const throwingFlags = createInitialState();
+  Object.defineProperty(throwingFlags, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(throwingFlags, 'day'));
+  assert.equal(scriptKeyFor(throwingFlags, 'day'), 'default');
+
+  // The lines are a real exchange and not the generic sky lines under a new key.
+  const lines = SCRIPTS.beyond_gate;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const exchanged = buildExchange({ state: walked, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } });
+  assert.equal(exchanged.length, 3);
+  assert.equal(exchanged[0].speakerId, 'mara');
+  assert.equal(exchanged[1].speakerId, 'halden');
+  assert.deepEqual(exchanged, buildExchange({ state: walked, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } }));
+
+  // The pair selector puts the walked-lane day default on the same key.
+  const near = { x: 0, z: -8 };
+  const pick = chooseAmbientPair({ npcs: cast(), state: walked, phase: 'day', playerPosition: near });
+  assert.equal(pick.key, 'beyond_gate');
+  const freshPick = chooseAmbientPair({ npcs: cast(), state: fresh, phase: 'day', playerPosition: near });
+  assert.equal(freshPick.key, 'default');
+});
+
 test('overhearing requires proximity', () => {
   assert.equal(canOverhear({ x: 0, z: 0 }, { x: 2, z: 0 }), true);
   assert.equal(canOverhear({ x: 0, z: 0 }, { x: 10, z: 0 }), false);
@@ -512,4 +831,96 @@ test('every scripted pair is a real pair of known NPCs', () => {
     assert.ok(ids.has(a) && ids.has(b), `${a}/${b} are known NPCs`);
     assert.notEqual(a, b);
   }
+});
+
+// Round 231: the lane's arrears errand has two in-flight steps the cast should
+// be able to talk about while the player is walking them: the pouch going
+// south (started) and Mara's mark coming back north (delivered). They sit
+// below the settled outcomes and above the ledger keys.
+test('the in-flight arrears steps are talked about before the errand settles', () => {
+  const state = createInitialState();
+  const walkLedger = () => {
+    assert.equal(startLedger(state, 'warm').changed, true);
+    assert.equal(hearLedgerRumour(state).changed, true);
+    assert.equal(recoverLedger(state).changed, true);
+    assert.equal(returnLedger(state, 'name').changed, true);
+    assert.equal(state.outcomes.ledger, 'name');
+    assert.equal(state.quests.ledger, 'done');
+  };
+  walkLedger();
+  assert.equal(startArrears(state).changed, true);
+  assert.equal(state.quests.arrears, 'started');
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_started');
+
+  // Even with the outcome record missing, a delivered step reads as delivered.
+  assert.equal(deliverArrears(state, 'pay').changed, true);
+  assert.equal(state.quests.arrears, 'delivered');
+  delete state.outcomes.arrears;
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_delivered');
+
+  // A recorded outcome outranks the in-flight step.
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_delivered');
+  state.outcomes.arrears = 'pay';
+  assert.equal(scriptKeyFor(state, 'day'), 'arrears_paid');
+
+  // The ledger's own in-hand drama is older news than the arrears step.
+  const carried = createInitialState();
+  assert.equal(startLedger(carried, 'warm').changed, true);
+  assert.equal(hearLedgerRumour(carried).changed, true);
+  assert.equal(recoverLedger(carried).changed, true);
+  assert.equal(scriptKeyFor(carried, 'day'), 'ledger_recovered');
+  // startArrears refuses until the ledger is back, so the walk returns it first.
+  assert.equal(returnLedger(carried, 'name').changed, true);
+  assert.equal(startArrears(carried).changed, true);
+  assert.equal(scriptKeyFor(carried, 'day'), 'arrears_started');
+
+  // Wording: each new script is a three-line a/b/a exchange, names the step's
+  // own object, and never borrows the settled words.
+  for (const [key, pattern] of [
+    ['arrears_started', /pouch/i],
+    ['arrears_delivered', /mark/i]
+  ]) {
+    const script = SCRIPTS[key];
+    assert.ok(Array.isArray(script) && script.length === 3, `${key} is a three-line exchange`);
+    assert.deepEqual(script.map((line) => line[0]), ['a', 'b', 'a'], `${key} alternates speakers`);
+    for (const [, text] of script) {
+      assert.ok(typeof text === 'string' && text.length > 10, `${key} line has substance`);
+      assert.doesNotMatch(text, /paid in full|written off|forgiven|\bpaid\b/i, `${key} claims no outcome: ${text}`);
+    }
+    const joined = script.map((line) => line[1]).join(' ');
+    assert.match(joined, pattern, `${key} names its object`);
+  }
+  assert.match(SCRIPTS.arrears_delivered.map((line) => line[1]).join(' '), /Wren|column/i);
+  assert.notDeepEqual(SCRIPTS.arrears_started, SCRIPTS.arrears_delivered);
+});
+
+// Round 232: the in-flight toll step is talked about before the errand settles.
+test('the in-flight toll step is talked about before the errand settles', () => {
+  const state = createInitialState();
+  startKey(state); pickUpKey(state); returnKey(state);
+  startToll(state);
+  assert.equal(scriptKeyFor(state, 'day'), 'toll_started');
+
+  // A recorded/settled branch still outranks the step (the row only carries one).
+  collectToll(state);
+  assert.equal(scriptKeyFor(state, 'day'), 'toll_collected');
+
+  // A pending debt from Oswin outranks nothing here: the toll step sits above it.
+  const owed = createInitialState();
+  startKey(owed); pickUpKey(owed); returnKey(owed);
+  startToll(owed);
+  owed.perks.oswin_debt = true;
+  assert.equal(scriptKeyFor(owed, 'day'), 'toll_started');
+
+  const script = SCRIPTS.toll_started;
+  assert.ok(Array.isArray(script) && script.length === 3, 'toll_started is a three-line exchange');
+  assert.deepEqual(script.map(([who]) => who), ['a', 'b', 'a'], 'toll_started is a/b/a');
+  for (const [, line] of script) {
+    assert.ok(line.length > 10, `toll_started line is real text: ${line}`);
+    assert.doesNotMatch(line, /paid in full|written off|forgiven|\bcollected\b|\bwaived\b/i,
+      `toll_started claims no outcome: ${line}`);
+  }
+  const text = script.map(([, line]) => line).join(' ');
+  assert.match(text, /toll/i);
+  assert.match(text, /Halden/i);
 });

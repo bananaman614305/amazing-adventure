@@ -31,7 +31,13 @@
 // gate is open while the world has it locked. The tally and toll replies read
 // their quest rows the same way -- the toll reply also reads the settled
 // branch out of state.outcomes, because finishToll collapses the status to
-// 'done' and a settled account must not be described as unpaid. A reply always
+// 'done' and a settled account must not be described as unpaid; the ledger
+// and arrears replies read state.outcomes for the same reason. Round 230 adds
+// the in-flight steps: while the errand is open the quest row carries the step
+// (started/booked/recovered for the ledger, started/delivered for the arrears),
+// and Halden reads it so the guard speaks to what the player is holding rather
+// than the neutral line. The settled outcome stays first in the order, so a
+// recorded branch is never demoted back to "you are carrying it". A reply always
 // matches the status the world is actually in, never the status Halden might
 // wish for.
 //
@@ -39,8 +45,11 @@
 // (memory.halden.lastTopic), the memory read the round-188 survey found
 // missing elsewhere. Unlike Wren and Pip, whose recalls are hand-written per
 // topic, his is a single template -- "You asked about X the other day." --
-// where X comes from the topic-label map so the four remembered subjects read
-// alike. A remembered 'gate' never triggers it: the gate is the one subject
+// where X comes from the topic-label map so the six remembered subjects read
+// alike. Round 229 added the ledger and arrears topics: both are late errands
+// that finish through Halden's Watch, the quest rows collapse to 'done', and
+// the branch lives in state.outcomes, so his replies read the outcome directly
+// rather than guessing from a status that no longer carries it. A remembered 'gate' never triggers it: the gate is the one subject
 // whose live state outranks a memory, so a stale gate memory falls through to
 // the generic line instead of being said twice in one breath.
 //
@@ -97,6 +106,8 @@ const TOPIC_LABELS = {
   gate: 'the gate',
   tally: 'the tally',
   toll: 'the toll',
+  ledger: 'the ledger',
+  arrears: 'the arrears',
   walls: 'the walls'
 };
 
@@ -113,6 +124,35 @@ const TALLY_DONE_REPLY = 'Counted. The Watch stands easier.';
 const TOLL_NONE_REPLY = 'Oswin has not paid in three weeks. The Watch keeps a count of that, same as any tally.';
 const TOLL_COLLECTED_REPLY = 'Toll collected. Oswin grumbled but paid.';
 const TOLL_WAIVED_REPLY = 'The Watch waived it. Do not tell Oswin that was my idea.';
+
+// The ledger answer reads the recovered toll ledger: the Watch is the faction
+// the ledger names, so whether the trader was named or covered is the one
+// thing Halden would have an opinion about. Round 229 added it because the
+// toll, tally and gate topics all predate the ledger errand, leaving the guard
+// who keeps the Watch's books silent on its outcome.
+const LEDGER_NAMED_REPLY = 'The ledger is back and the trader is named in it. The Watch will read that page twice.';
+const LEDGER_COVERED_REPLY = 'The ledger is back and no names were sold. I am not sure the Watch can say the same.';
+const LEDGER_NEUTRAL_REPLY = 'The ledger belongs to the Watch’s books. If it is back in the lane, the Watch will know before I do.';
+
+// Round 230: while the errands are still in flight the quest row carries the
+// step, and Halden should speak to the step he can see -- the player is
+// carrying the ledger, or walking the pouch south -- rather than repeat the
+// neutral line as if nothing had happened. A recorded outcome still outranks
+// the step: once the trader is named, the answer does not go back to "you are
+// carrying it".
+const LEDGER_RECOVERED_REPLY = 'You have the toll ledger. Carry it to Wren; she has been waiting on that page.';
+const LEDGER_BOOKED_REPLY = 'You promised Wren a name. Look where she said: the barrels. The lane hides nothing better than that.';
+const LEDGER_STARTED_REPLY = 'The toll ledger is missing from Wren’s stall and nobody owns up. She has the story; I only have the gate.';
+
+// The arrears answer reads the lane's debt to the Watch. The quest row
+// collapses to 'done' once settled, so the paid/forgiven distinction comes
+// from state.outcomes.arrears. A forgiving shortfall is the Watch's to
+// question, and Halden is the Watch's voice at the gate.
+const ARREARS_PAID_REPLY = 'The lane’s arrears are paid. The column balances and the Watch has nothing to ask.';
+const ARREARS_FORGIVEN_REPLY = 'The lane’s arrears were written off. The Watch will have questions about that shortfall, and I will not enjoy the answers.';
+const ARREARS_DELIVERED_REPLY = 'Mara has signed for the arrears. You carry her mark; Wren is waiting to close the column.';
+const ARREARS_STARTED_REPLY = 'The lane’s pouch is on you and Mara is south by the fountain. That is the whole of it until the mark comes back north.';
+const ARREARS_NEUTRAL_REPLY = 'The lane keeps its accounts with the Watch. I keep the gate and do not read the columns.';
 
 // The walls answer is the one fixed line: a wall is a wall, whatever the
 // Watch has been doing.
@@ -252,6 +292,41 @@ function tollReply(state) {
   return TOLL_NONE_REPLY;
 }
 
+/** The ledger answer, reading the settled outcome first, then the in-flight step. */
+function ledgerReply(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes) && typeof state.outcomes.ledger === 'string') {
+      const outcome = state.outcomes.ledger;
+      if (outcome === 'name') return LEDGER_NAMED_REPLY;
+      if (outcome === 'cover') return LEDGER_COVERED_REPLY;
+    }
+  } catch {
+    // A malformed outcomes table reads as neutral.
+  }
+  const status = safeQuestStatus(state, 'ledger');
+  if (status === 'recovered') return LEDGER_RECOVERED_REPLY;
+  if (status === 'booked') return LEDGER_BOOKED_REPLY;
+  if (status === 'started') return LEDGER_STARTED_REPLY;
+  return LEDGER_NEUTRAL_REPLY;
+}
+
+/** The arrears answer, reading the settled outcome first, then the in-flight step. */
+function arrearsReply(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes) && typeof state.outcomes.arrears === 'string') {
+      const outcome = state.outcomes.arrears;
+      if (outcome === 'pay') return ARREARS_PAID_REPLY;
+      if (outcome === 'forgive') return ARREARS_FORGIVEN_REPLY;
+    }
+  } catch {
+    // A malformed outcomes table reads as unsettled.
+  }
+  const status = safeQuestStatus(state, 'arrears');
+  if (status === 'delivered') return ARREARS_DELIVERED_REPLY;
+  if (status === 'started') return ARREARS_STARTED_REPLY;
+  return ARREARS_NEUTRAL_REPLY;
+}
+
 /**
  * Builds Halden's idle node for the current world. Returns `{ changed, node }`:
  * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
@@ -306,6 +381,8 @@ export function haldenIdle(state, rng, phase) {
         choice('The gate', 'gate', gateReply(keyState)),
         choice('The tally', 'tally', tallyReply(state)),
         choice('The toll', 'toll', tollReply(state)),
+        choice('The ledger', 'ledger', ledgerReply(state)),
+        choice('The arrears', 'arrears', arrearsReply(state)),
         choice('The walls', 'walls', WALLS_REPLY)
       ]
     }

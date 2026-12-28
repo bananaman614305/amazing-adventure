@@ -37,18 +37,20 @@ const EXPECTED_LABELS = [
   'The gate',
   'The tally',
   'The toll',
+  'The ledger',
+  'The arrears',
   'The walls'
 ];
-const EXPECTED_TOPICS = ['gate', 'tally', 'toll', 'walls'];
+const EXPECTED_TOPICS = ['gate', 'tally', 'toll', 'ledger', 'arrears', 'walls'];
 
-test('the node has Halden’s name, real text and exactly four labelled choices', () => {
+test('the node has Halden’s name, real text and exactly six labelled choices', () => {
   const { node, changed } = haldenIdle(fresh(), rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Halden the Guard');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
   assert.ok(Array.isArray(node.choices));
-  assert.equal(node.choices.length, 4);
+  assert.equal(node.choices.length, 6);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -57,7 +59,7 @@ test('the node has Halden’s name, real text and exactly four labelled choices'
   }
 });
 
-test('the four choices ship the exact labels and topics in order', () => {
+test('the six choices ship the exact labels and topics in order', () => {
   const { node } = haldenIdle(fresh(), rng());
   assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
   assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
@@ -69,7 +71,7 @@ test('totality: a null or non-object state yields a node and changed false', () 
     assert.equal(result.changed, false, `state ${String(state)} is not an exchange`);
     assert.equal(result.node.speaker, 'Halden the Guard');
     assert.ok(result.node.text.length > 0);
-    assert.equal(result.node.choices.length, 4);
+    assert.equal(result.node.choices.length, 6);
   }
 });
 
@@ -86,7 +88,7 @@ test('totality: a malformed quest table reads as no live facts', () => {
   const { node, changed } = haldenIdle(state, rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Halden the Guard');
-  assert.ok(node.choices.length === 4);
+  assert.ok(node.choices.length === 6);
 });
 
 test('a null rng is not an error and picks the first variant', () => {
@@ -194,7 +196,7 @@ test('the recall opens when nothing live is set and Halden remembers', () => {
 });
 
 test('the recall names the remembered subject for each topic', () => {
-  for (const [topic, label] of [['tally', 'the tally'], ['walls', 'the walls']]) {
+  for (const [topic, label] of [['tally', 'the tally'], ['walls', 'the walls'], ['ledger', 'the ledger'], ['arrears', 'the arrears']]) {
     const state = createInitialState();
     state.memory.halden = { lastTopic: topic };
     const { node } = haldenIdle(state, rng());
@@ -330,4 +332,177 @@ test('the dusk-light opening is total on a hostile rng', () => {
     assert.equal(typeof node.node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
   }
+});
+
+// Round 229: Halden is the Watch's voice at the gate, and the Watch is the
+// faction the recovered ledger names and the body the forgiven arrears leave
+// with questions. His idle block had nothing to say about either.
+test('the ledger and arrears choices read the recorded outcomes', () => {
+  const withOutcomes = (outcomes) => {
+    const state = fresh();
+    state.outcomes = outcomes;
+    return state;
+  };
+
+  const named = choiceFor(haldenIdle(withOutcomes({ ledger: 'name' }), rng()), 'ledger').reply;
+  const covered = choiceFor(haldenIdle(withOutcomes({ ledger: 'cover' }), rng()), 'ledger').reply;
+  const ledgerNeutral = choiceFor(haldenIdle(fresh(), rng()), 'ledger').reply;
+  assert.match(named, /named/i);
+  assert.match(named, /ledger/i);
+  assert.match(covered, /no names/i);
+  assert.doesNotMatch(covered, /named/i);
+  assert.notEqual(named, covered);
+  assert.notEqual(ledgerNeutral, named);
+  assert.notEqual(ledgerNeutral, covered);
+  for (const line of [named, covered, ledgerNeutral]) {
+    assert.doesNotMatch(line, /paid|written off/i, 'the ledger reply does not borrow the arrears wording');
+    assert.ok(line.length > 20);
+  }
+
+  const paid = choiceFor(haldenIdle(withOutcomes({ arrears: 'pay' }), rng()), 'arrears').reply;
+  const forgiven = choiceFor(haldenIdle(withOutcomes({ arrears: 'forgive' }), rng()), 'arrears').reply;
+  const arrearsNeutral = choiceFor(haldenIdle(fresh(), rng()), 'arrears').reply;
+  assert.match(paid, /paid/i);
+  assert.doesNotMatch(paid, /written off|forgiven/i);
+  assert.match(forgiven, /written off|forgiven/i);
+  assert.doesNotMatch(forgiven, /\bpaid\b/i);
+  assert.notEqual(paid, forgiven);
+  assert.notEqual(arrearsNeutral, paid);
+  assert.notEqual(arrearsNeutral, forgiven);
+  for (const line of [paid, forgiven, arrearsNeutral]) {
+    assert.doesNotMatch(line, /named|no names/i, 'the arrears reply does not borrow the ledger wording');
+    assert.ok(line.length > 20);
+  }
+
+  // A done quest row with no recorded outcome still reads as neutral: the
+  // outcome is the source of truth, and guessing either branch would lie.
+  const doneNoOutcome = fresh();
+  doneNoOutcome.quests.ledger = 'done';
+  doneNoOutcome.quests.arrears = 'done';
+  const settled = haldenIdle(doneNoOutcome, rng());
+  assert.equal(choiceFor(settled, 'ledger').reply, ledgerNeutral);
+  assert.equal(choiceFor(settled, 'arrears').reply, arrearsNeutral);
+});
+
+test('the ledger and arrears choices survive junk outcomes', () => {
+  const junk = [
+    { outcomes: null },
+    { outcomes: { ledger: 7, arrears: null } },
+    { outcomes: { ledger: 'teleported', arrears: {} } }
+  ];
+  for (const patch of junk) {
+    const state = fresh();
+    Object.assign(state, patch);
+    const { node } = haldenIdle(state, rng());
+    assert.equal(node.choices.length, 6);
+    for (const topic of ['ledger', 'arrears']) {
+      const reply = choiceFor({ node }, topic).reply;
+      assert.equal(typeof reply, 'string');
+      assert.ok(reply.length > 20);
+      assert.doesNotMatch(reply, /NaN|undefined|null|number|object/i);
+    }
+  }
+  // A throwing outcomes getter must not escape the frame.
+  const hostile = fresh();
+  Object.defineProperty(hostile, 'outcomes', { get() { throw new Error('boom'); } });
+  const { node } = haldenIdle(hostile, rng());
+  assert.equal(typeof choiceFor({ node }, 'ledger').reply, 'string');
+  assert.equal(typeof choiceFor({ node }, 'arrears').reply, 'string');
+});
+
+test('the ledger and arrears choices are deterministic', () => {
+  const state = fresh();
+  state.outcomes = { ledger: 'name', arrears: 'pay' };
+  assert.deepEqual(haldenIdle(state, rng()), haldenIdle(state, rng()));
+});
+
+test('the ledger reply reads the in-flight steps when no outcome is recorded', () => {
+  const at = (status) => {
+    const state = fresh();
+    state.quests.ledger = status;
+    return choiceFor(haldenIdle(state, rng()), 'ledger').reply;
+  };
+  const neutral = choiceFor(haldenIdle(fresh(), rng()), 'ledger').reply;
+  const booked = at('booked');
+  const recovered = at('recovered');
+  const started = at('started');
+
+  assert.match(recovered, /carry/i);
+  assert.match(recovered, /ledger/i);
+  assert.match(recovered, /Wren/);
+  assert.doesNotMatch(recovered, /named|no names/i);
+
+  assert.match(booked, /barrels/i);
+  assert.match(booked, /Wren/);
+  assert.doesNotMatch(booked, /named|no names|carry/i);
+
+  assert.match(started, /ledger/i);
+  assert.match(started, /missing/i);
+  assert.doesNotMatch(started, /named|no names|carry|barrels/i);
+
+  const all = [started, booked, recovered, neutral];
+  assert.equal(new Set(all).size, 4, 'each in-flight step and the neutral line are distinct');
+  for (const line of all) {
+    assert.ok(line.length > 20);
+    assert.doesNotMatch(line, /paid|written off/i, 'the ledger reply does not borrow the arrears wording');
+  }
+});
+
+test('the arrears reply reads the in-flight steps when no outcome is recorded', () => {
+  const at = (status) => {
+    const state = fresh();
+    state.quests.arrears = status;
+    return choiceFor(haldenIdle(state, rng()), 'arrears').reply;
+  };
+  const neutral = choiceFor(haldenIdle(fresh(), rng()), 'arrears').reply;
+  const delivered = at('delivered');
+  const started = at('started');
+
+  assert.match(delivered, /mark/i);
+  assert.match(delivered, /Mara|Wren/);
+  assert.doesNotMatch(delivered, /paid|written off|forgiven/i);
+
+  assert.match(started, /pouch/i);
+  assert.match(started, /Mara/);
+  assert.doesNotMatch(started, /paid|written off|forgiven/i);
+
+  const all = [started, delivered, neutral];
+  assert.equal(new Set(all).size, 3, 'each in-flight step and the neutral line are distinct');
+  for (const line of all) {
+    assert.ok(line.length > 20);
+    assert.doesNotMatch(line, /named|no names/i, 'the arrears reply does not borrow the ledger wording');
+  }
+});
+
+test('a recorded outcome outranks an in-flight step', () => {
+  const ledger = fresh();
+  ledger.quests.ledger = 'recovered';
+  ledger.outcomes = { ledger: 'name' };
+  const named = choiceFor(haldenIdle(ledger, rng()), 'ledger').reply;
+  assert.match(named, /named/i);
+  assert.doesNotMatch(named, /carry/i);
+
+  const arrears = fresh();
+  arrears.quests.arrears = 'delivered';
+  arrears.outcomes = { arrears: 'pay' };
+  const paid = choiceFor(haldenIdle(arrears, rng()), 'arrears').reply;
+  assert.match(paid, /paid/i);
+  assert.doesNotMatch(paid, /mark/i);
+});
+
+test('junk quest tables never throw and read as neutral', () => {
+  const neutralLedger = choiceFor(haldenIdle(fresh(), rng()), 'ledger').reply;
+  const neutralArrears = choiceFor(haldenIdle(fresh(), rng()), 'arrears').reply;
+  for (const patch of [{ quests: null }, { quests: { ledger: 7, arrears: null } }, { quests: { ledger: {}, arrears: [] } }]) {
+    const state = fresh();
+    Object.assign(state, patch);
+    const { node } = haldenIdle(state, rng());
+    assert.equal(choiceFor({ node }, 'ledger').reply, neutralLedger);
+    assert.equal(choiceFor({ node }, 'arrears').reply, neutralArrears);
+  }
+  const hostile = fresh();
+  Object.defineProperty(hostile, 'quests', { get() { throw new Error('boom'); } });
+  const { node } = haldenIdle(hostile, rng());
+  assert.equal(choiceFor({ node }, 'ledger').reply, neutralLedger);
+  assert.equal(choiceFor({ node }, 'arrears').reply, neutralArrears);
 });

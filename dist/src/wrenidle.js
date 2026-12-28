@@ -52,6 +52,21 @@
 // `{ label, topic, reply }`; Part C wraps those into dialogue choices. That keeps
 // this module free of dialogue.js imports so it can be imported back into dialogue.js when the idle
 // block is wired in, with no import cycle to untangle.
+//
+// Round 231: the accounts answer reads the ledger errand (its recorded
+// outcome, then its in-flight steps) because a fixed "Balanced." claimed the
+// books were square while her own ledger was missing -- the one lie a toll
+// clerk cannot tell. The settled outcome stays first in the order, so a closed
+// ledger is never demoted back to "you are holding it".
+//
+// Round 233: the "Is Oswin short again?" answer now reads the gate toll row.
+// That was the last fixed line in her block that described a fact the world
+// can change: the toll is Oswin's own debt, the player settles it at his stall
+// and Halden's gate, and Wren as the toll clerk would notice before anyone.
+// The order matches Oswin's and Halden's toll replies: the in-flight step
+// (started), then the settled rows, then a done row reading the branch out of
+// state.outcomes.toll (finishToll collapses the row to 'done'), then the old
+// unpaid line -- which stays the neutral fallback for a fresh game.
 
 const WREN = 'Wren the Toll Clerk';
 
@@ -103,7 +118,10 @@ const RECALL = {
   lane_lanterns: 'You asked me about the lane lanterns. I still count every flame.',
   gate_toll: 'You asked what the toll pays for. The gate, still — and the light over it.',
   trader_short: 'You were asking after Oswin. He is short of something, as ever.',
-  accounts: 'You wanted the accounts. They are as tidy as they were when you asked.'
+  accounts: 'You wanted the accounts. They are as tidy as they were when you asked.',
+  // Round 227: Wren sends the arrears pouch south and closes the books when
+  // the mark comes back; the idle block had no question about the errand.
+  arrears: 'You asked me about the arrears. The pouch and the papers are where they should be.'
 };
 
 // The gate-lanterns reply is the only line that has to change with a flag, so
@@ -115,7 +133,156 @@ const LANE_DARK_REPLY = 'Every night, until someone walks the round. A dark lane
 
 const GATE_REPLY = 'The gate, the oil, the wick round. The toll is how the lane stays lit, and a lit lane is how the gate stays worth having.';
 const TRADER_REPLY = 'Oswin is always short of something. Coins, patience, or the truth about a debt. He pays his toll late and his compliments never.';
+// Round 233: the toll readings. Only a settled row (or a recorded outcome)
+// may say the toll is paid or waived; the started line must not settle it, and
+// a done row with no recorded outcome says the column closed without claiming
+// which way. The unpaid line above still never claims a payment.
+const TRADER_STARTED_REPLY = 'Oswin is short of the gate toll, and Halden has put the count in your hands. Three weeks of it — bring it, or talk the guard round.';
+const TRADER_COLLECTED_REPLY = 'Short no longer. The gate toll is paid, and I have entered it beside his name in a hand that is not his.';
+const TRADER_WAIVED_REPLY = 'Waived, not paid. Halden crossed the toll out, and I am not to ask who talked him into it.';
+const TRADER_DONE_REPLY = 'The toll column has closed, one way or another. I do not ask how it was settled; I only enter it.';
+// Round 231: the accounts answer used to be one fixed line -- "Balanced." --
+// which was a lie while her own toll ledger was out of the stall, and silent on
+// the branch once it was back. It reads the ledger errand in the round-230
+// order: the recorded outcome first (name/cover survive on state.outcomes once
+// the row collapses to done), then the in-flight step (started/booked/recovered),
+// then the old line as the neutral fallback. Only a closed ledger may say the
+// books balance.
 const ACCOUNTS_REPLY = 'Balanced. Do not tell anyone, they might expect it more often.';
+const ACCOUNTS_NAMED_REPLY = 'Balanced, and the trader is named in the book where he belongs. The Watch has its culprit.';
+const ACCOUNTS_COVERED_REPLY = 'Balanced, and no names were sold to get it there. The lane can live with that.';
+const ACCOUNTS_RECOVERED_REPLY = 'Short one book, and you are holding it. Bring it here before the columns forget each other.';
+const ACCOUNTS_BOOKED_REPLY = 'Short one book, and you owe me a name for it. Try the barrels where I said.';
+const ACCOUNTS_STARTED_REPLY = 'Short one book. It walked off my stall and nobody in the lane owns up to it.';
+
+// The arrears answer reads the arrears quest row and the recorded outcome.
+// Only 'done' may say the books balance, and a forgiven arrears is never
+// described as paid: the Watch has questions about the shortfall.
+const ARREARS_NONE_REPLY = 'The lane owes the plaza three weeks. I have not sent the pouch yet — the ledger has to close first.';
+const ARREARS_STARTED_REPLY = 'The pouch is with you and Mara is south by the fountain. She signs for it or she does not.';
+const ARREARS_DELIVERED_REPLY = 'You carry Mara’s mark back north. Put it in my hand and the column closes.';
+const ARREARS_PAID_REPLY = 'Paid in full, and signed. The lane’s books balance for the first time this quarter.';
+const ARREARS_FORGIVEN_REPLY = 'Forgiven, not paid. Mara wrote it off and the Watch will have questions, but the column is closed.';
+const ARREARS_SETTLED_REPLY = 'Settled, one way or another. The books know the rest.';
+
+/** Reads the ledger quest row defensively: 'none' | step id | 'done'. */
+function safeLedgerStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.ledger;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no ledger errand at all.
+  }
+  return 'none';
+}
+
+/** Reads the toll quest row defensively: 'none' | step id | 'done'; anything malformed reads as 'none'. */
+function safeTollStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.toll;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no toll errand at all.
+  }
+  return 'none';
+}
+
+/** The recorded toll branch ('collected' | 'waived') or null, read defensively. */
+function tollOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.toll;
+      return outcome === 'collected' || outcome === 'waived' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** The Oswin-trader answer: the toll row first, then the recorded branch on a done row. */
+function traderReply(state) {
+  const status = safeTollStatus(state);
+  if (status === 'started') return TRADER_STARTED_REPLY;
+  if (status === 'collected') return TRADER_COLLECTED_REPLY;
+  if (status === 'waived') return TRADER_WAIVED_REPLY;
+  if (status === 'done') {
+    const outcome = tollOutcome(state);
+    if (outcome === 'collected') return TRADER_COLLECTED_REPLY;
+    if (outcome === 'waived') return TRADER_WAIVED_REPLY;
+    return TRADER_DONE_REPLY;
+  }
+  return TRADER_REPLY;
+}
+
+/** The recorded ledger branch ('name' | 'cover') or null, read defensively. */
+function ledgerOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.ledger;
+      return outcome === 'name' || outcome === 'cover' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** The accounts answer: the ledger errand's outcome first, then its in-flight step. */
+function accountsReply(state) {
+  const outcome = ledgerOutcome(state);
+  if (outcome === 'name') return ACCOUNTS_NAMED_REPLY;
+  if (outcome === 'cover') return ACCOUNTS_COVERED_REPLY;
+  const status = safeLedgerStatus(state);
+  if (status === 'recovered') return ACCOUNTS_RECOVERED_REPLY;
+  if (status === 'booked') return ACCOUNTS_BOOKED_REPLY;
+  if (status === 'started') return ACCOUNTS_STARTED_REPLY;
+  return ACCOUNTS_REPLY;
+}
+
+/** Reads the arrears quest row defensively: 'none' | step id | 'done'. */
+function safeArrearsStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.arrears;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no arrears errand at all.
+  }
+  return 'none';
+}
+
+/** The recorded arrears branch ('pay' | 'forgive') or null, read defensively. */
+function arrearsOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.arrears;
+      return outcome === 'pay' || outcome === 'forgive' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** The arrears answer, reading the arrears quest and its recorded outcome. */
+function arrearsReply(state) {
+  const status = safeArrearsStatus(state);
+  if (status === 'started') return ARREARS_STARTED_REPLY;
+  if (status === 'delivered') return ARREARS_DELIVERED_REPLY;
+  if (status === 'done') {
+    const outcome = arrearsOutcome(state);
+    if (outcome === 'pay') return ARREARS_PAID_REPLY;
+    if (outcome === 'forgive') return ARREARS_FORGIVEN_REPLY;
+    return ARREARS_SETTLED_REPLY;
+  }
+  return ARREARS_NONE_REPLY;
+}
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
@@ -139,7 +306,12 @@ function flagOn(state, flag) {
 
 /** Whether a quest is done, treating any malformed table as not-done. */
 function questIsDone(state, questId) {
-  return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  try {
+    return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  } catch {
+    // A throwing quests getter reads as not-done, never as a throw inside the frame.
+    return false;
+  }
 }
 
 /**
@@ -247,8 +419,9 @@ export function wrenIdle(state, rng, phase) {
       choices: [
         choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
         choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
-        choice('Is Oswin short again?', 'trader_short', TRADER_REPLY),
-        choice('How are the accounts?', 'accounts', ACCOUNTS_REPLY)
+        choice('Is Oswin short again?', 'trader_short', traderReply(state)),
+        choice('How are the accounts?', 'accounts', accountsReply(state)),
+        choice('The arrears', 'arrears', arrearsReply(state))
       ]
     }
   };

@@ -29,6 +29,8 @@ const fresh = () => createInitialState();
 
 /** The first choice whose reply mentions the lane, so tests read the flag. */
 const laneChoice = (result) => result.node.choices.find((c) => c.topic === 'lane_lanterns');
+const arrearsChoice = (result) => result.node.choices.find((c) => c.topic === 'arrears');
+const traderChoice = (result) => result.node.choices.find((c) => c.topic === 'trader_short');
 
 test('the node has Wren’s name, real text and a small set of labelled choices', () => {
   const { node, changed } = wrenIdle(fresh(), rng());
@@ -36,7 +38,7 @@ test('the node has Wren’s name, real text and a small set of labelled choices'
   assert.equal(node.speaker, 'Wren the Toll Clerk');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
-  assert.ok(Array.isArray(node.choices) && node.choices.length >= 3 && node.choices.length <= 5);
+  assert.ok(Array.isArray(node.choices) && node.choices.length >= 3 && node.choices.length <= 6);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -285,4 +287,229 @@ test('the dusk-light opening is total on a hostile rng', () => {
     assert.equal(typeof node.node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
   }
+});
+
+// --- The arrears answer (round 227) ----------------------------------------
+//
+// Wren sends the arrears pouch south and closes the books when the mark comes
+// back; the idle block had no question about it. The reply reads the arrears
+// row and the recorded outcome, and never calls a forgiven arrears paid.
+
+test('the arrears choice ships with the five topics and its reply reads the chore', () => {
+  const node = wrenIdle(fresh(), rng()).node;
+  assert.equal(node.choices.length, 5);
+  assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
+  assert.equal(arrearsChoice(wrenIdle(fresh(), rng())).label, 'The arrears');
+  assert.match(arrearsChoice(wrenIdle(fresh(), rng())).reply, /three weeks|not sent the pouch/i);
+
+  const started = createInitialState();
+  started.quests.arrears = 'started';
+  assert.match(arrearsChoice(wrenIdle(started, rng())).reply, /pouch is with you|Mara is south/i);
+
+  const delivered = createInitialState();
+  delivered.quests.arrears = 'delivered';
+  assert.match(arrearsChoice(wrenIdle(delivered, rng())).reply, /mark back north|column closes/i);
+
+  const paid = createInitialState();
+  paid.quests.arrears = 'done';
+  paid.outcomes.arrears = 'pay';
+  assert.match(arrearsChoice(wrenIdle(paid, rng())).reply, /Paid in full|balance/i);
+
+  const forgiven = createInitialState();
+  forgiven.quests.arrears = 'done';
+  forgiven.outcomes.arrears = 'forgive';
+  const forgivenReply = arrearsChoice(wrenIdle(forgiven, rng())).reply;
+  assert.match(forgivenReply, /Forgiven, not paid/i);
+  assert.doesNotMatch(forgivenReply, /Paid in full/i, 'forgiven is never paid');
+
+  const neutral = createInitialState();
+  neutral.quests.arrears = 'done';
+  assert.match(arrearsChoice(wrenIdle(neutral, rng())).reply, /Settled, one way or another/i);
+});
+
+test('the arrears reply is total: malformed quests and outcomes read as none, never throw', () => {
+  const noQuests = createInitialState();
+  noQuests.quests = null;
+  assert.match(arrearsChoice(wrenIdle(noQuests, rng())).reply, /not sent the pouch/i);
+
+  const junk = createInitialState();
+  junk.quests.arrears = 9;
+  assert.match(arrearsChoice(wrenIdle(junk, rng())).reply, /not sent the pouch/i);
+
+  const hostile = {
+    get quests() { throw new Error('quests'); },
+    get outcomes() { throw new Error('outcomes'); }
+  };
+  assert.equal(typeof arrearsChoice(wrenIdle(hostile, rng())).reply, 'string');
+});
+
+test('a remembered arrears topic recalls it, and the topic is a real remembered key', () => {
+  const state = fresh();
+  state.memory.wren = { talks: 1, lastTopic: 'arrears', opinion: 0 };
+  const text = wrenIdle(state, rng()).node.text;
+  assert.match(text, /You asked me about the arrears/);
+});
+
+// --- Round 231: the accounts answer reads the ledger errand -----------------
+//
+// The fixed "Balanced." line was a lie while her own ledger was missing and
+// silent on the settled branch. The reply now reads the outcome first, then
+// the in-flight step, then the old line.
+
+test('the accounts reply reads the ledger errand', () => {
+  const accountsChoice = (result) => result.node.choices.find((c) => c.topic === 'accounts');
+  const at = (mutate) => {
+    const state = fresh();
+    mutate(state);
+    return accountsChoice(wrenIdle(state, rng())).reply;
+  };
+
+  const balanced = at(() => {});
+  assert.match(balanced, /Balanced/i);
+
+  const started = at((st) => { st.quests.ledger = 'started'; });
+  assert.match(started, /walked off|short one book/i);
+  assert.doesNotMatch(started, /balanced|barrels|holding|hand|carry|named|no names/i, 'started is no other branch');
+
+  const booked = at((st) => { st.quests.ledger = 'booked'; });
+  assert.match(booked, /barrels/);
+  assert.match(booked, /name/);
+  assert.doesNotMatch(booked, /balanced|holding|hand|carry|named/i, 'booked borrows no settled wording');
+
+  const recovered = at((st) => { st.quests.ledger = 'recovered'; });
+  assert.match(recovered, /holding|hand|carry/i);
+  assert.doesNotMatch(recovered, /balanced|named|no names|barrels/i, 'recovered is no other branch');
+
+  const named = at((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'name' }; });
+  assert.match(named, /balanced/i);
+  assert.match(named, /named/i);
+
+  const covered = at((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; });
+  assert.match(covered, /balanced/i);
+  assert.match(covered, /no names/i);
+  assert.doesNotMatch(covered, /named/i);
+
+  // A done row with no outcome keeps the neutral line: guessing a branch would lie.
+  const doneNoOutcome = at((st) => { st.quests.ledger = 'done'; });
+  assert.equal(doneNoOutcome, balanced);
+
+  const all = [balanced, started, booked, recovered, named, covered];
+  assert.equal(new Set(all).size, 6, 'each branch is its own line');
+  for (const line of all) {
+    assert.ok(line.length > 20);
+    assert.doesNotMatch(line, /NaN|undefined/);
+  }
+});
+
+test('a recorded ledger outcome outranks the in-flight step in the accounts reply', () => {
+  const accountsChoice = (result) => result.node.choices.find((c) => c.topic === 'accounts');
+  const recoveredNamed = fresh();
+  recoveredNamed.quests.ledger = 'recovered';
+  recoveredNamed.outcomes = { ledger: 'name' };
+  assert.match(accountsChoice(wrenIdle(recoveredNamed, rng())).reply, /named/i);
+  assert.doesNotMatch(accountsChoice(wrenIdle(recoveredNamed, rng())).reply, /holding|hand|carry/i);
+
+  const bookedJunkOutcome = fresh();
+  bookedJunkOutcome.quests.ledger = 'booked';
+  bookedJunkOutcome.outcomes = { ledger: 9 };
+  assert.match(accountsChoice(wrenIdle(bookedJunkOutcome, rng())).reply, /barrels/);
+});
+
+test('the accounts reply is total: junk quests and outcomes never throw', () => {
+  const accountsChoice = (result) => result.node.choices.find((c) => c.topic === 'accounts');
+  const balanced = accountsChoice(wrenIdle(fresh(), rng())).reply;
+  for (const mutate of [
+    (st) => { st.quests = null; },
+    (st) => { st.quests.ledger = 9; },
+    (st) => { st.quests = { ledger: [] }; },
+    (st) => { st.outcomes = null; },
+    (st) => { st.outcomes = { ledger: 'teleported' }; }
+  ]) {
+    const state = fresh();
+    mutate(state);
+    const reply = accountsChoice(wrenIdle(state, rng())).reply;
+    assert.equal(typeof reply, 'string');
+    assert.ok(reply.length > 20);
+    assert.doesNotMatch(reply, /NaN|undefined/);
+  }
+  const throwingQuests = fresh();
+  Object.defineProperty(throwingQuests, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(accountsChoice(wrenIdle(throwingQuests, rng())).reply, balanced);
+  const throwingOutcomes = fresh();
+  Object.defineProperty(throwingOutcomes, 'outcomes', { get() { throw new Error('boom'); } });
+  const booked = fresh();
+  booked.quests.ledger = 'booked';
+  Object.defineProperty(booked, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.match(accountsChoice(wrenIdle(booked, rng())).reply, /barrels/, 'a throwing outcomes table reads as no branch');
+  assert.doesNotThrow(() => accountsChoice(wrenIdle(throwingOutcomes, rng())));
+  assert.equal(accountsChoice(wrenIdle(throwingOutcomes, rng())).reply, balanced);
+});
+
+test('the accounts reply stays deterministic across the branches', () => {
+  const built = (mutate) => {
+    const state = fresh();
+    mutate(state);
+    return wrenIdle(state, rng());
+  };
+  assert.deepEqual(built((st) => { st.quests.ledger = 'booked'; }), built((st) => { st.quests.ledger = 'booked'; }));
+  assert.deepEqual(
+    built((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; }),
+    built((st) => { st.quests.ledger = 'done'; st.outcomes = { ledger: 'cover' }; })
+  );
+});
+
+test('the trader reply reads the toll row in every state', () => {
+  const unpaid = traderChoice(wrenIdle(fresh(), rng())).reply;
+  assert.match(unpaid, /Oswin is always short of something/);
+  const at = (status, outcome) => {
+    const state = fresh();
+    state.quests.toll = status;
+    if (outcome !== undefined) state.outcomes = { toll: outcome };
+    return traderChoice(wrenIdle(state, rng())).reply;
+  };
+  const started = at('started');
+  const collected = at('collected');
+  const waived = at('waived');
+  assert.match(started, /gate toll/);
+  assert.match(started, /Halden/);
+  assert.doesNotMatch(started, /is paid|Short no longer|Waived/);
+  assert.match(collected, /Short no longer|is paid/);
+  assert.match(waived, /Waived, not paid/);
+  assert.doesNotMatch(waived, /Short no longer/);
+  assert.equal(at('done', 'collected'), collected, 'a done row reads its recorded collected branch');
+  assert.equal(at('done', 'waived'), waived, 'a done row reads its recorded waived branch');
+  const done = at('done');
+  assert.match(done, /toll column has closed/);
+  assert.doesNotMatch(done, /Short no longer|Waived, not paid/);
+  assert.equal(new Set([unpaid, started, collected, waived, done]).size, 5, 'every state has its own wording');
+  assert.equal(at('started', 'collected'), started, 'the in-flight row outranks a recorded outcome');
+});
+
+test('the trader reply is total: junk quest and outcome tables read as unpaid, never throw', () => {
+  const unpaid = traderChoice(wrenIdle(fresh(), rng())).reply;
+  const nullQuests = fresh(); nullQuests.quests = null;
+  assert.equal(traderChoice(wrenIdle(nullQuests, rng())).reply, unpaid);
+  const junkQuests = fresh(); junkQuests.quests.toll = 9;
+  assert.equal(traderChoice(wrenIdle(junkQuests, rng())).reply, unpaid);
+  const nullOutcomes = fresh(); nullOutcomes.quests.toll = 'done'; nullOutcomes.outcomes = null;
+  assert.match(traderChoice(wrenIdle(nullOutcomes, rng())).reply, /toll column has closed/);
+  const junkOutcome = fresh(); junkOutcome.quests.toll = 'done'; junkOutcome.outcomes = { toll: 'teleported' };
+  assert.match(traderChoice(wrenIdle(junkOutcome, rng())).reply, /toll column has closed/);
+  const throwingOutcomes = fresh(); throwingOutcomes.quests.toll = 'done';
+  Object.defineProperty(throwingOutcomes, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.match(traderChoice(wrenIdle(throwingOutcomes, rng())).reply, /toll column has closed/);
+  const nullState = wrenIdle(null, rng());
+  assert.equal(typeof traderChoice(nullState).reply, 'string');
+  const throwingQuests = fresh();
+  Object.defineProperty(throwingQuests, 'quests', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => wrenIdle(throwingQuests, rng()));
+  const reply = traderChoice(wrenIdle(throwingQuests, rng())).reply;
+  assert.equal(typeof reply, 'string');
+  assert.ok(!/NaN|undefined/.test(reply));
+});
+
+test('the trader choice keeps its label and the five topics in order', () => {
+  const node = wrenIdle(fresh(), rng()).node;
+  assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
+  assert.equal(traderChoice({ node }).label, 'Is Oswin short again?');
 });

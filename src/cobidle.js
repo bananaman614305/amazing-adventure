@@ -22,6 +22,24 @@
 // than the opening, since a player can ask about them from any state; its reply
 // is the thing that reads the flag.
 //
+// Round 235: the "How is Wren’s book?" answer reads the missing-ledger errand
+// the way Wren's own accounts answer and Halden's ledger answer do, because the
+// porter walks past her stall every morning and a fixed "the ledger balances"
+// line would be a lie while her book is in the barrels. The recorded branch
+// comes first, then the in-flight step, then a neutral closed line, then the
+// old line for a fresh game. The recall line for Wren no longer claims the
+// book balances either.
+//
+// Round 236: the "What does the gate toll actually pay for?" answer reads the
+// toll errand the way the Wren answer reads the ledger and Wren's own trader
+// answer reads the toll. The toll pays for the porter's own rounds, so a fixed
+// line would be wrong while Oswin is three weeks short and silent on how the
+// count was settled once Halden closed it. The recorded branch
+// (state.outcomes.toll 'collected' | 'waived', which finishToll writes before
+// the row collapses to 'done') comes first, then the in-flight step, then a
+// neutral closed line, then the old GATE_REPLY for a fresh game. Only a settled
+// branch may say the toll was paid or waived.
+//
 // If no live fact outranks the generic line, and he remembers the idle topic the
 // player asked about last (memory.cob.lastTopic), he opens on that instead. This
 // is the memory read the survey found missing: an idle block that consults no
@@ -81,7 +99,9 @@ const RECALL = {
   lane_lanterns: 'You asked me about the lane lanterns. I still count every flame I light.',
   gate_toll: 'You asked what the toll pays for. The gate, still — and the porter who carries the ladder.',
   crates: 'You asked after the crates. Still stacked for the Watch.',
-  wren: 'You asked about Wren. The book balances, and she will not say it twice.'
+  // Round 235: the old recall claimed the book balances, which the porter
+  // cannot know while the ledger is missing; the recall now makes no claim.
+  wren: 'You asked about Wren. She keeps the book straight, or she will say so loudly.'
 };
 
 // The gate-lanterns reply is the only line that has to change with a flag, so
@@ -92,22 +112,133 @@ const LANE_LIT_REPLY = 'Not since the last walk. Every flame is in the book and 
 const LANE_DARK_REPLY = 'Every night, until somebody walks the round. A dark lane is a short book, and a short book is a trader’s excuse.';
 
 const GATE_REPLY = 'The gate, the oil, the ladder. The toll is how the lane stays lit, and a lit lane is how the porter keeps his rounds.';
+// Round 236: the toll readings. Only a settled branch may say the toll is paid
+// or waived; the started line names the short count without settling it, and a
+// done row with no recorded outcome says the column closed without saying how.
+const GATE_STARTED_REPLY = 'The gate, the oil, the ladder — and right now none of it is paid. Oswin is three weeks short, and Halden has set the count on you. Until it is in hand, the porter carries the ladder and waits.';
+const GATE_COLLECTED_REPLY = 'Paid at last. Oswin’s three weeks are counted into the Watch’s hand, and the oil for the ladder is in the book where it belongs.';
+const GATE_WAIVED_REPLY = 'Waived, not paid. Halden crossed the count out, so the gate stays open and the oil comes from somewhere else. I carry the ladder either way — I just do not ask who pays for it.';
+const GATE_DONE_REPLY = 'The toll column has closed, one way or another. The gate and the ladder are still mine to carry; I do not ask how the count was settled.';
 const CRATES_REPLY = 'Stacked for the Watch and stacked to stay. Touch one and Wren will have your name for more than the book.';
+// Round 235: "How is Wren’s book?" used to be one fixed line claiming the
+// ledger balances -- untrue while the missing-ledger errand is open, and
+// silent on which way it was closed once it is. The porter carries the ladder
+// past her stall every morning, so he notices; the reply reads the ledger
+// errand in the order Wren's own accounts answer and Halden's ledger answer
+// use: the recorded branch first (name/cover survive in state.outcomes once
+// the quest row collapses to 'done'), then the in-flight step, then a neutral
+// closed line for a done row whose branch was lost, then the old line.
 const WREN_REPLY = 'She keeps the book straight, even when the traders will not. The ledger balances on her watch, or it does not balance.';
+const WREN_NAMED_REPLY = 'Back where it belongs, and the trader is named in it. I carried the ladder past her stall this morning and she was even smiling.';
+const WREN_COVERED_REPLY = 'The ledger is back, and no names were sold to get it there. The lane can live with that, and Wren keeps her book straight either way.';
+const WREN_RECOVERED_REPLY = 'She is short one book and you are holding it. Carry it back to her stall before the lanes in it forget each other.';
+const WREN_BOOKED_REPLY = 'Short one book, and you promised her a name for it. Try the barrels by the far wall — I would have seen a ledger anywhere else.';
+const WREN_STARTED_REPLY = 'Short one book. It walked off her stall and nobody in the lane owns up to it, which is not how a column should end.';
+const WREN_DONE_REPLY = 'The ledger column has closed, one way or another. I do not ask how; I only carry what is written.';
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Whether a flag is truthy, without trusting the flags’ shape. */
+/**
+ * Whether a flag is truthy, without trusting the flags’ shape. The read sits
+ * behind a try/catch because a hand-edited save can carry a throwing getter,
+ * and the module runs on the frame the player clicks.
+ */
 function flagOn(state, flag) {
-  return isObject(state) && isObject(state.flags) && Boolean(state.flags[flag]);
+  try {
+    return isObject(state) && isObject(state.flags) && Boolean(state.flags[flag]);
+  } catch {
+    return false;
+  }
 }
 
-/** Whether a quest is done, treating any malformed table as not-done. */
+/** Whether a quest is done, treating any malformed or unreadable table as not-done. */
 function questIsDone(state, questId) {
-  return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  try {
+    return isObject(state) && isObject(state.quests) && state.quests[questId] === 'done';
+  } catch {
+    return false;
+  }
+}
+
+/** Reads the ledger quest row defensively: 'none' | step id | 'done'. */
+function safeLedgerStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.ledger;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no ledger errand at all.
+  }
+  return 'none';
+}
+
+/** The recorded ledger branch ('name' | 'cover') or null, read defensively. */
+function ledgerOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.ledger;
+      return outcome === 'name' || outcome === 'cover' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** Reads the toll quest row defensively: 'none' | step id | 'done'. */
+function safeTollStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.toll;
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no toll errand at all.
+  }
+  return 'none';
+}
+
+/** The recorded toll branch ('collected' | 'waived') or null, read defensively. */
+function tollOutcome(state) {
+  try {
+    if (isObject(state) && isObject(state.outcomes)) {
+      const outcome = state.outcomes.toll;
+      return outcome === 'collected' || outcome === 'waived' ? outcome : null;
+    }
+  } catch {
+    // A malformed outcomes table records no branch.
+  }
+  return null;
+}
+
+/** The gate-toll answer: the settled branch first, then the in-flight step, then the old line. */
+function gateReply(state) {
+  const outcome = tollOutcome(state);
+  if (outcome === 'collected') return GATE_COLLECTED_REPLY;
+  if (outcome === 'waived') return GATE_WAIVED_REPLY;
+  const status = safeTollStatus(state);
+  if (status === 'collected') return GATE_COLLECTED_REPLY;
+  if (status === 'waived') return GATE_WAIVED_REPLY;
+  if (status === 'started') return GATE_STARTED_REPLY;
+  if (status === 'done') return GATE_DONE_REPLY;
+  return GATE_REPLY;
+}
+
+/** The Wren answer: the settled branch first, then the in-flight step, then the old line. */
+function wrenReply(state) {
+  const outcome = ledgerOutcome(state);
+  if (outcome === 'name') return WREN_NAMED_REPLY;
+  if (outcome === 'cover') return WREN_COVERED_REPLY;
+  const status = safeLedgerStatus(state);
+  if (status === 'recovered') return WREN_RECOVERED_REPLY;
+  if (status === 'booked') return WREN_BOOKED_REPLY;
+  if (status === 'started') return WREN_STARTED_REPLY;
+  if (status === 'done') return WREN_DONE_REPLY;
+  return WREN_REPLY;
 }
 
 /**
@@ -211,9 +342,9 @@ export function cobIdle(state, rng, phase) {
       text: opening,
       choices: [
         choice('The lane lanterns — do they ever go out?', 'lane_lanterns', laneReply),
-        choice('What does the gate toll actually pay for?', 'gate_toll', GATE_REPLY),
+        choice('What does the gate toll actually pay for?', 'gate_toll', gateReply(state)),
         choice('Are the crates for the Watch really?', 'crates', CRATES_REPLY),
-        choice('How is Wren’s book?', 'wren', WREN_REPLY)
+        choice('How is Wren’s book?', 'wren', wrenReply(state))
       ]
     }
   };

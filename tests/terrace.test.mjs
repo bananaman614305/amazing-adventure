@@ -92,3 +92,25 @@ test('terraceReaction is total on unknown quest ids and junk state', () => {
   visitTerrace(state2);
   assert.equal(terraceReaction(state2, 'toll'), '');
 });
+
+// Round 226: cheer and pipnote were the last two errands with no terrace line.
+test('cheer and pipnote get a terrace reaction once the terrace is seen and they are active', () => {
+  const state = createInitialState();
+  setQuestStep(state, 'cheer', 'started');
+  setQuestStep(state, 'pipnote', 'note_carried');
+  assert.equal(terraceReaction(state, 'cheer'), '', 'not before the terrace is seen');
+  assert.equal(terraceReaction(state, 'pipnote'), '');
+  visitTerrace(state);
+  assert.equal(terraceReaction(state, 'cheer'), REACTIONS.cheer);
+  assert.equal(terraceReaction(state, 'pipnote'), REACTIONS.pipnote);
+  const order = terraceReactions(state).map((r) => r.quest);
+  // QUEST_ORDER puts cheer before the chores; CHORE_ORDER puts pipnote last.
+  assert.deepEqual(order, ['cheer', 'pipnote']);
+  assert.notEqual(REACTIONS.cheer, REACTIONS.pipnote);
+  assert.ok(REACTION_LABELS.cheer.length <= 40 && REACTION_LABELS.pipnote.length <= 40);
+  // Neither is offered once the quest is still untouched.
+  const fresh = createInitialState();
+  visitTerrace(fresh);
+  assert.equal(terraceReaction(fresh, 'cheer'), '');
+  assert.equal(terraceReaction(fresh, 'pipnote'), '');
+});

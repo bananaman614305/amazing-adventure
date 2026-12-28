@@ -487,7 +487,44 @@ export function noticeText(state, standing) {
   if (standing === 'hostile') return 'A watch notice: “Certain visitors are to be escorted.” Your name is underlined twice.';
   if (standing === 'cold') return 'A watch notice: “The gate closes at dusk — Halden says.” Someone has added, in pencil, “Ask first.”';
   if (standing === 'trusted') return 'A watch notice: “The gate stays open for friends of the Watch.” Someone has written your name in the margin.';
-  if (questStatus(state, 'toll') === 'waived') return 'A trader’s notice: “Toll waived by the Watch. Thank you.” It is unsigned, and looks freshly pinned.';
-  if (questStatus(state, 'toll') === 'collected') return 'A watch notice: “Market toll collected in full.” Someone has drawn a small, unflattering face beside it.';
+  // Round 228: the lane's notice board stopped updating after the toll, so a
+  // player who closed the ledger, settled the arrears or walked Oswin's lamp
+  // round still read yesterday's notices. These lines come after the standing
+  // notices (a hostile or trusted Watch notice is the loudest thing on the
+  // board) and before the toll lines, because the late errands happen after
+  // the toll and are the newer news. Each reads only a recorded outcome or a
+  // finished quest, so a save that never reached them keeps its old notice.
+  const arrears = state?.outcomes?.arrears;
+  if (arrears === 'pay') return 'A watch notice: “Lane arrears paid in full and signed for.” Someone has drawn a small, approving tick beside it.';
+  if (arrears === 'forgive') return 'A trader’s notice: “The lane arrears were written off. Ask the keeper why.” Someone has let the paper curl in the damp.';
+  // Round 230: while the arrears errand is in flight the board should say so,
+  // in the same order rule as the rest of the board -- a recorded outcome (the
+  // paid/forgive lines just above) outranks an in-flight step, and an in-flight
+  // arrears line sits above the older ledger lines because it is the newer
+  // news. These lines read the quest row and claim no outcome. The quest reads
+  // are guarded locally because a hand-edited save with a null quests table
+  // must still produce a notice, not a throw at the board.
+  const questStep = (id) => {
+    try {
+      return questStatus(state, id);
+    } catch {
+      return 'none';
+    }
+  };
+  const arrearsStep = questStep('arrears');
+  if (arrearsStep === 'delivered') {
+    return 'A watch notice: “Lane arrears signed for at the fountain. The keeper’s mark is on its way north to Wren to close the column.” Someone has underlined “north” twice.';
+  }
+  if (arrearsStep === 'started') {
+    return 'A trader’s notice: “The lane’s arrears pouch is on its way south to the fountain. Wren wants it signed for.” Someone has pinned it crooked.';
+  }
+  const ledger = state?.outcomes?.ledger;
+  if (ledger === 'name') return 'A watch notice: “The missing toll ledger is back in the lane, and the trader is named in it.”';
+  if (ledger === 'cover') return 'A trader’s notice: “The toll ledger is back in the lane. No names were sold.” It is unsigned.';
+  if (questStep('nightlight') === 'done' || getFlag(state, 'laneLanternsLit') === true) {
+    return 'A trader’s notice: “The lane lanterns are burning again. Thank Oswin for the oil.”';
+  }
+  if (questStep('toll') === 'waived') return 'A trader’s notice: “Toll waived by the Watch. Thank you.” It is unsigned, and looks freshly pinned.';
+  if (questStep('toll') === 'collected') return 'A watch notice: “Market toll collected in full.” Someone has drawn a small, unflattering face beside it.';
   return 'A trader’s notice: “Stalls open at dawn. No credit. Ask Oswin if you disagree.”';
 }

@@ -34,17 +34,17 @@ const fresh = () => createInitialState();
 /** The first choice with a given topic, so tests read one reply by name. */
 const choiceFor = (result, topic) => result.node.choices.find((c) => c.topic === topic);
 
-const EXPECTED_LABELS = ['The lanterns', 'The arrears', 'The wicks', 'The fountain'];
-const EXPECTED_TOPICS = ['lanterns', 'arrears', 'wicks', 'fountain'];
+const EXPECTED_LABELS = ['The lanterns', 'The arrears', 'The wicks', 'The fountain', 'Pip’s note'];
+const EXPECTED_TOPICS = ['lanterns', 'arrears', 'wicks', 'fountain', 'note'];
 
-test('the node has Mara’s name, real text and exactly four labelled choices', () => {
+test('the node has Mara’s name, real text and exactly five labelled choices', () => {
   const { node, changed } = maraIdle(fresh(), rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Mara the Keeper');
   assert.equal(typeof node.text, 'string');
   assert.ok(node.text.length > 10);
   assert.ok(Array.isArray(node.choices));
-  assert.equal(node.choices.length, 4);
+  assert.equal(node.choices.length, 5);
   for (const choice of node.choices) {
     assert.equal(typeof choice.label, 'string');
     assert.ok(choice.label.length > 0);
@@ -53,7 +53,7 @@ test('the node has Mara’s name, real text and exactly four labelled choices', 
   }
 });
 
-test('the four choices ship the exact labels and topics in order', () => {
+test('the five choices ship the exact labels and topics in order', () => {
   const { node } = maraIdle(fresh(), rng());
   assert.deepEqual(node.choices.map((c) => c.label), EXPECTED_LABELS);
   assert.deepEqual(node.choices.map((c) => c.topic), EXPECTED_TOPICS);
@@ -65,7 +65,7 @@ test('totality: a null or non-object state yields a node and changed false', () 
     assert.equal(result.changed, false, `state ${String(state)} is not an exchange`);
     assert.equal(result.node.speaker, 'Mara the Keeper');
     assert.ok(result.node.text.length > 0);
-    assert.equal(result.node.choices.length, 4);
+    assert.equal(result.node.choices.length, 5);
   }
 });
 
@@ -83,7 +83,7 @@ test('totality: a malformed quest table reads as no live facts', () => {
   const { node, changed } = maraIdle(state, rng());
   assert.equal(changed, true);
   assert.equal(node.speaker, 'Mara the Keeper');
-  assert.equal(node.choices.length, 4);
+  assert.equal(node.choices.length, 5);
   for (const choice of node.choices) assert.equal(typeof choice.reply, 'string');
 });
 
@@ -97,7 +97,7 @@ test('totality: hostile getters never throw out of the module', () => {
   const result = maraIdle(hostile, rng());
   assert.equal(result.changed, true);
   assert.equal(result.node.speaker, 'Mara the Keeper');
-  assert.equal(result.node.choices.length, 4);
+  assert.equal(result.node.choices.length, 5);
 });
 
 test('a null rng is not an error and picks the middle variant', () => {
@@ -230,7 +230,7 @@ test('the recall opens when nothing live is set and Mara remembers', () => {
 });
 
 test('the recall names the remembered subject for each topic', () => {
-  for (const [topic, label] of [['lanterns', 'the lanterns'], ['arrears', 'the arrears'], ['fountain', 'the fountain']]) {
+  for (const [topic, label] of [['lanterns', 'the lanterns'], ['arrears', 'the arrears'], ['fountain', 'the fountain'], ['note', 'Pip’s note']]) {
     const state = createInitialState();
     state.memory.mara = { lastTopic: topic };
     const { node } = maraIdle(state, rng());
@@ -389,4 +389,47 @@ test('the dusk-light opening is total on a hostile rng', () => {
     assert.equal(typeof node.node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
   }
+});
+
+// --- Pip's note answer (round 227) -----------------------------------------
+//
+// Mara receives Pip's folded note at her own fountain; the idle block had no
+// question about it. The reply reads the pipnote chore row and only claims the
+// laugh once the errand is done.
+
+test('the note reply reads the pipnote chore in every state', () => {
+  assert.match(choiceFor(maraIdle(fresh(), rng()), 'note').reply, /do not reach me|trusts me with none/i);
+
+  const started = createInitialState();
+  started.quests.pipnote = 'started';
+  assert.match(choiceFor(maraIdle(started, rng()), 'note').reply, /hand it over|folded note/i);
+
+  const carried = createInitialState();
+  carried.quests.pipnote = 'note_carried';
+  assert.match(choiceFor(maraIdle(carried, rng()), 'note').reply, /hand it over|folded note/i);
+
+  const delivered = createInitialState();
+  delivered.quests.pipnote = 'delivered';
+  const deliveredReply = choiceFor(maraIdle(delivered, rng()), 'note').reply;
+  assert.match(deliveredReply, /read Pip’s note twice|still smiling/i);
+  assert.doesNotMatch(deliveredReply, /made me laugh|insufferable/i, 'delivered is not the laugh');
+
+  const done = createInitialState();
+  done.quests.pipnote = 'done';
+  assert.match(choiceFor(maraIdle(done, rng()), 'note').reply, /made me laugh|insufferable/i);
+});
+
+test('the note reply is total: malformed quests read as none, never throw', () => {
+  const noQuests = createInitialState();
+  noQuests.quests = null;
+  assert.match(choiceFor(maraIdle(noQuests, rng()), 'note').reply, /do not reach me/i);
+
+  const junk = createInitialState();
+  junk.quests.pipnote = 7;
+  assert.match(choiceFor(maraIdle(junk, rng()), 'note').reply, /do not reach me/i);
+
+  const hostile = {
+    get quests() { throw new Error('quests'); }
+  };
+  assert.equal(typeof choiceFor(maraIdle(hostile, rng()), 'note').reply, 'string');
 });

@@ -21,6 +21,10 @@ import { timeSentence } from './timeannounce.js';
 // Which phase the clock is in, so the lane-lit flag is read against the same
 // phase the world paints from, rather than trusting a bare "it is dark" test.
 import { phaseAt } from './daynight.js';
+// The Fourth Map's progress sentence, the same one the written journal appends
+// (round 225). It lives in mapjournal.js so the describe key and the journal
+// panel can never disagree about which readings are still owed.
+import { mapsProgressLine } from './mapjournal.js';
 
 /** The spoken name of an area, or a neutral phrase for being outside them. */
 export function areaName(areaId) {
@@ -106,6 +110,11 @@ export function coinAnnouncement(before, after) {
  * description. Only the literal boolean true counts, read through a guard like
  * the other reads here, so a missing or hostile options object simply leaves
  * the sentence out and every existing describe string stays byte-identical.
+ *
+ * When the player is on the terrace with Sable's fourth-map errand open, the
+ * errand's progress sentence (from mapjournal.js, the same line the journal
+ * appends) follows the terrace sentence, so the describe key names the sheets
+ * still owed without opening the panel.
  */
 export function describeState(state, areaId, interactable, clockSeconds, options = {}) {
   const parts = [areaAnnouncement(state, areaId)];
@@ -115,7 +124,22 @@ export function describeState(state, areaId, interactable, clockSeconds, options
   } catch (e) {
     onTerrace = false;
   }
-  if (onTerrace) parts.push('You are up on the north terrace, looking down over the plaza.');
+  if (onTerrace) {
+    parts.push('You are up on the north terrace, looking down over the plaza.');
+    // Round 225: the terrace is where Sable's fourth-map readings are watched,
+    // so the describe key names how many are in hand and which are still owed
+    // while the player stands there with the errand open. `mapsProgressLine`
+    // returns '' unless the errand is 'started' (drawn and finished maps keep
+    // their own entry text), so only the open errand adds a sentence. An
+    // unreadable state degrades to silence rather than breaking the key.
+    let progress = '';
+    try {
+      progress = mapsProgressLine(state);
+    } catch (e) {
+      progress = '';
+    }
+    if (typeof progress === 'string' && progress) parts.push(progress);
+  }
   const open = questStatus(state, 'key') === 'done';
   parts.push(open ? 'The north gate is open.' : 'The north gate is locked.');
   if (interactable) parts.push(interactableAnnouncement(interactable));
