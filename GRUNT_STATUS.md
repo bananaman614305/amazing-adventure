@@ -1,36 +1,41 @@
 ## Current task
 
-**Round 239 is released to PR #88 (release f193015f-3705-41fd-ac9e-9a379e58f402,
-phase pull_request, head 55d1eeb4aef9cdcef64255bbbe00b9242788ed38).** All three
+**Round 240 is released to PR #88 (release 431a44d6-f825-4b85-8542-70fd8d8acd3d,
+phase pull_request, head 9b53f819bd7ed680bb53543814296e81e0421377).** All three
 verifications on that head came back completed, exitCode 0, unchanged true
-(tests a5220def, browser 3aba9a6a, mobile 4fda7e9c). Reviewed approve
-(summary /worker/state/outbox/round239-review-summary.txt), prepared, advanced.
-Pip's "What is beyond the gate?" answer now follows the key errand
-(gateReply + guarded safeKeyStatus in src/pipidle.js: started → south-east by
-the crates; found → key off the grass, take it back to Halden (never claims
-the pack, never an open gate); done → original open line; none/junk → original
-locked line). Labels, five-topic order and gate recall unchanged. Evidence:
-pipidle+dialogue 104/104, preview+manifest 52/52, scripts/test-round239.mjs
-7/7 PASS (no page errors), dist 246 files 11829 KB digest 513bfcc4…0593.
+(tests 23eac20b, browser 271b568e, mobile 443fddd5). Reviewed approve
+(summary /worker/state/outbox/round240-review-summary.txt), prepared, advanced.
+Sable's terrace line for the key errand now follows it: REACTIONS.key stays the
+fresh/started line (crates south-east), new KEY_FOUND_LINE (key off the grass
+by the east wall, carry it to Halden; never the pack, never an open gate) and
+KEY_DONE_LINE (key back, gate stands open) in src/terrace.js, picked by guarded
+safeKeyStatus + reactionLine in both terraceReaction and terraceReactions;
+activeStatus hardens the quest read against throwing getters. Labels, order and
+other quests' lines unchanged. Evidence: terrace+dialogue+wickwindow 90/90,
+preview+manifest+terrace+dialogue 105/105, scripts/test-round240.mjs 8/8 PASS
+(no page errors), dist 246 files 11832 KB digest e3805889…9855. Nit noted for
+next round: the questStatus import in src/terrace.js is now unused.
 
 ## Next steps
 
-1. Round 240: start the next playable increment. Strongest candidate found by
-   survey: Sable's terrace `key` reaction (src/terrace.js REACTIONS.key) is
-   fixed "Look down at the grass south-east of him, by the crates" even when
-   the key is found or returned. Make terraceReaction/terraceReactions read
-   the key status (found → key off the grass, get it to Halden; done → key is
-   back, gate open) while keeping tests/terrace.test.mjs contracts (REACTIONS
-   keys vs labels match, labels ≤40 chars, line equal to REACTIONS[r.quest]
-   for other quests). Pure module + node:test + scripts/test-round240.mjs +
-   notes/round240-design.md, rebuild dist, commit, queue verifications on the
-   clean head, then prepare → review → approve → advance → final checkpoint.
-   Check `git merge-base --is-ancestor origin/main HEAD` before prepare.
-2. Release status: 239 f193015f (pull_request, PR #88); 238 ac670e3b
-   (deploying, PR #87, merge d829a5c); 237 ca652911 (pull_request, PR #87);
-   236 785fc7df (deploying, PR #86, merge 6f23c81). `node scripts/check-pages.mjs`
-   matches:false (remote digest 4419e142 vs local 513bfcc4). Report deployed
-   only on matches:true.
+1. Round 241: start the next playable increment. Candidates from survey: (a)
+   drop the now-unused questStatus import from src/terrace.js (tiny tidy, fold
+   into the next round's commit rather than its own round); (b) Sable's
+   pre-terrace note in src/dialogue.js ("Halden’s key will be in the grass.
+   Small brass things always are.") is said while knowsKey is true even when
+   the key is found or done — same ring-wrong family as rounds 238-240; make
+   it read the key row the way the terrace line now does (pure change in the
+   dialogue seam, unit tests in tests/dialogue.test.mjs, browser script
+   scripts/test-round241.mjs). Follow the round pattern: pure change + tests +
+   browser script + notes/round241-design.md, rebuild dist, commit, queue
+   verifications on the clean head, prepare → review → approve → advance →
+   final checkpoint. Check `git merge-base --is-ancestor origin/main HEAD`
+   before prepare.
+2. Release status: 240 431a44d6 (pull_request, PR #88); 239 f193015f
+   (pull_request, PR #88); 238 ac670e3b (deploying, PR #87, merge d829a5c);
+   237 ca652911 (pull_request, PR #87); 236 785fc7df (deploying, PR #86,
+   merge 6f23c81). `node scripts/check-pages.mjs` last reported matches:false
+   (remote digest 4419e142). Report deployed only on matches:true.
 3. /worker/state/outbox/publish-result.json still status needs_attention
    ("Commit the clean working tree before publication") — informational only;
    the trusted channel works.
