@@ -6,9 +6,14 @@
 // the toll and ledger move the lane's money, the night light and the wick round
 // are walks the terrace overlooks. Sable is the character who would notice all
 // of this; these lines are what he says when you come back up with a task in
-// your pocket. The reactions are keyed to quests, not to steps, so the same
-// line holds whether the task is new or already done — the terrace view is the
-// framing, the quest is the point.
+// your pocket. The reactions are mostly keyed to quests rather than to steps,
+// so the same line holds whether the task is new or already done — the terrace
+// view is the framing, the quest is the point. Two errands outgrow that rule:
+// their fresh lines make claims about where the errand's object is, and those
+// claims stop being true once the object moves. The key (round 240) goes from
+// the grass to Halden's belt; the arrears (round 242) go from Wren's pouch to
+// Mara's hand to Wren's column, and the recorded pay-or-forgive branch decides
+// what the closed books look like from up here.
 import { setFlag, QUEST_ORDER } from './state.js';
 import { CHORE_ORDER } from './state.js';
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
@@ -37,6 +42,17 @@ export const REACTIONS = {
   nightlight: 'The terrace has the best seat for the lane lamps, but you will still have to walk the post at the far end, past the barrels. The lamp does not carry itself.',
   ledger: 'From up here the lane reads like a ledger: every stall a column, every light a figure. Wren’s book is somewhere down there, and the north end of the lane, past the barrels, is where the numbers stop adding up.',
   toll: 'Look south past the gate. That is the toll house where the Watch sits, and Oswin’s debt is written in the lane’s ledgers. The plaza is bright; the lane is still counting.',
+  // Round 242: arrears was the last spine errand with no terrace line, so a
+  // player carrying Wren's pouch south — or Mara's mark back north — climbed
+  // the ramp and the mapmaker had nothing to say about the one errand whose
+  // whole shape is a walk the terrace overlooks. This is the started line: it
+  // points at what the terrace can actually see of the errand (the gate below
+  // the east end of the terrace wall, the plaza and Mara's fountain south) and
+  // claims nothing about the mark, which does not exist yet, or the books,
+  // which are still short. The delivered and done lines live below with the
+  // recorded pay/forgive branch deliverArrears writes before the row
+  // collapses to 'done'.
+  arrears: 'Wren’s pouch is three weeks of the lane’s toll in one bag. From up here you can see the whole walk before you start it: out through the gate below the east end of this wall, then south across the plaza to Mara at the fountain.',
   wicks: `The wick round is best done from up here, where you can see all four lantern flames at once. Trim them ${WICK_WINDOW_PHRASE} and the whole ring will burn steady, and Mara will know it.`,
   tally: 'The tally is a walk out through the gate and back, past the barrels and into the lane. From up here you can see both ends of that walk before you start it, which is more than Halden gets from his post.',
   maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at day, at dusk and at night, and you will see the lanterns redraw it each time.'
@@ -49,6 +65,19 @@ export const REACTIONS = {
 export const KEY_FOUND_LINE = 'Still shut for now. The key is off the grass by the east wall — carry it to Halden at his post and he will open the gate.';
 export const KEY_DONE_LINE = 'Halden has his key back and the gate stands open. From up here you can watch the whole lane come and go through it.';
 
+// The later arrears lines, one per live state of the walk. The delivered line
+// never claims the mark is in the pack (a dropped or hand-edited save can lose
+// it — reissueArrearsMark exists for exactly that) and never says the books
+// balance, because Wren has not read the mark yet: the column stays open until
+// finishArrears runs. The done lines read the branch deliverArrears records in
+// state.outcomes.arrears, which survives the row's collapse to 'done'; when the
+// recorded branch is lost, the neutral settled line closes the subject without
+// guessing which way the money went.
+export const ARREARS_DELIVERED_LINE = 'Mara has answered for the pouch. Her mark goes back north through the gate to Wren, and until Wren reads it the column is still open. From up here you can see both ends of the walk.';
+export const ARREARS_DONE_PAY_LINE = 'The arrears went south in one pouch and came back as Mara’s signed receipt. Wren’s books balance for the first time in a month, and both the lane and the plaza look easier for it from up here.';
+export const ARREARS_DONE_FORGIVE_LINE = 'Mara forgave the arrears rather than take them, so the books stay short. Wren has her note and the Watch will have questions; from up here you can watch whichever side of the wall ends up paying.';
+export const ARREARS_SETTLED_LINE = 'The arrears are closed, one way or another. Wren has whatever Mara gave her, and the books know the rest.';
+
 // The menu labels are deliberately short: a dialogue choice is a button, and a
 // two-hundred-character sentence rendered as a button is unreadable on a phone
 // and untabbable on a keyboard. The full sentence stays the reply text.
@@ -59,6 +88,7 @@ export const REACTION_LABELS = {
   nightlight: 'About the lane lamps…',
   ledger: 'What do you see from here?',
   toll: 'What about the toll house?',
+  arrears: 'The arrears, from up here?',
   wicks: 'The wick round, from up here?',
   tally: 'How does the tally look?',
   maps: 'What am I looking at?',
@@ -137,12 +167,49 @@ function safeKeyStatus(state) {
   return 'none';
 }
 
-/** The line Sable speaks for one quest, following the key errand when it moved. */
+/** Reads the arrears quest row defensively: 'none' | 'started' | 'delivered' | 'done'. */
+function safeArrearsStatus(state) {
+  const quests = questsTable(state);
+  if (!quests) return 'none';
+  const status = read(quests, 'arrears');
+  if (status === 'started' || status === 'delivered' || status === 'done') return status;
+  return 'none';
+}
+
+/**
+ * The recorded arrears branch ('pay' | 'forgive') or null, read defensively.
+ * deliverArrears writes it before the quest row collapses to 'done', so it is
+ * the only place the settled branch survives; a hostile or missing outcomes
+ * table records nothing rather than throwing out of a dialogue click.
+ */
+function arrearsOutcome(state) {
+  const outcomes = read(state, 'outcomes');
+  if (!outcomes || typeof outcomes !== 'object') return null;
+  const outcome = read(outcomes, 'arrears');
+  if (outcome === 'pay' || outcome === 'forgive') return outcome;
+  return null;
+}
+
+/**
+ * The line Sable speaks for one quest. The key and the arrears follow their
+ * errands because their fresh lines say where the errand's object is; every
+ * other quest keeps its one line whatever the step.
+ */
 function reactionLine(state, questId) {
   if (questId === 'key') {
     const status = safeKeyStatus(state);
     if (status === 'found') return KEY_FOUND_LINE;
     if (status === 'done') return KEY_DONE_LINE;
+  }
+  if (questId === 'arrears') {
+    const status = safeArrearsStatus(state);
+    if (status === 'delivered') return ARREARS_DELIVERED_LINE;
+    if (status === 'done') {
+      const outcome = arrearsOutcome(state);
+      if (outcome === 'pay') return ARREARS_DONE_PAY_LINE;
+      if (outcome === 'forgive') return ARREARS_DONE_FORGIVE_LINE;
+      return ARREARS_SETTLED_LINE;
+    }
   }
   return REACTIONS[questId];
 }
