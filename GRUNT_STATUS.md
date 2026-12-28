@@ -1,41 +1,42 @@
 ## Current task
 
-**Round 237 is committed and ready to queue verifications (sources 0acad6b,
-dist 380c5bc, then this checkpoint commit).** Wren the Toll Clerk's "What does
-the gate toll actually pay for?" answer now reads the toll errand (`gateReply`
-in src/wrenidle.js: started line naming Oswin's short three weeks, collected /
-waived lines, a done row reading the branch recorded in state.outcomes.toll,
-a neutral closed line, then the original GATE_REPLY; same row-first order as
-traderReply in the same file; `safeTollStatus`/`tollOutcome` try/catch
-guarded). Labels, five-topic order and the gate_toll recall unchanged. Evidence:
-wrenidle+dialogue 106/106, wrenidle+dialogue+preview 117/117,
-wrenidle+dialogue+preview+manifest+release 127/127, scripts/test-round237.mjs
-7/7 PASS (screenshot 710622 B, size only, no page errors). Verifications queued
-on head 9b2f6622 (tests 365ed45d-f761-40e4-9bbe-de345c60caf0, browser
-bbb5390a-a986-4bb1-8d3f-9a81fc06bd73, mobile 6d3fc471-59e5-43de-8147-2bad6e815210;
-ids also in /worker/state/outbox/round237-verify-ids.txt). FREEZE: do not touch
-the tree until the receipts are in; the full unit suite was started in the
-background but did not finish before the cycle ended.
+**Round 237 is committed and merged up to date with origin/main; verifications
+queued on this checkpoint head.** Wren the Toll Clerk's "What does the gate
+toll actually pay for?" answer reads the toll errand (`gateReply` in
+src/wrenidle.js; same row-first order as traderReply). Sources 0acad6b, dist
+380c5bc; origin/main (6f23c81) merged in cleanly (identical tree 37d0e774,
+commit 989c641) after `grunt-release prepare` refused a base not contained
+(blocked release request 78b99d2d-… is dead and can be ignored). Evidence:
+wrenidle+dialogue 106/106, +preview 117/117, +manifest+release 127/127,
+scripts/test-round237.mjs 7/7 PASS (screenshot 710622 B, size only, no page
+errors). Verification ids for this head are in
+/worker/state/outbox/round237-verify-ids.txt (tests/browser/mobile), queued
+after this commit; FREEZE until they report exitCode 0 and unchanged true.
 
 ## Next steps
 
-1. Round 237: queue `grunt-release verify release tests|browser|mobile` on this
-   checkpoint head, poll receipts, then prepare/review/advance the release and
-   do the final checkpoint.
-2. Round 236 (release 785fc7df-ffdd-4034-8ce6-3cf25399ff08) is merged to
+1. Round 237: poll the three ids in
+   /worker/state/outbox/round237-verify-ids.txt; when all three are exitCode 0
+   unchanged true, `grunt-release prepare --head <this head> --branch
+   grunt/round211 --title ... --body-file /worker/state/outbox/round237-release.md
+   --verification-id ×3`, then `review --verdict approve --summary-file
+   /worker/state/outbox/round237-review-summary.txt`, `advance` twice, and do
+   the final GRUNT_STATUS checkpoint commit.
+2. Do not commit anything between queueing verifications and prepare — a
+   moved head makes the receipts fail with unchanged:false (this happened
+   twice in round 237).
+3. Round 236 (release 785fc7df-ffdd-4034-8ce6-3cf25399ff08) is merged to
    origin/main (6f23c81) with phase "deploying"; `node scripts/check-pages.mjs`
-   still reported matches:false with remote digest 4419e142 (stale deployment,
-   checked 2026-12-28). Report deployed only when matches:true for the merged
-   tree. Older releases still at pull_request: round 235
-   79eb7155-7ef9-46c5-b201-29dc0e2d894a, round 234
+   still reports matches:false (remote digest 4419e142, stale, checked
+   2026-12-28). Report deployed only when matches:true. Older releases still
+   at pull_request: round 235 79eb7155-7ef9-46c5-b201-29dc0e2d894a, round 234
    d41e0c74-74e5-4dfe-ba5c-632261abd48e, round 232
    7a23ffa7-5017-42b8-ae90-c6690f9018b3.
-3. Next round candidates: Halden's "The walls" (walls) is the last fixed
-   Halden reply, but it is about weather and makes no errand claim; Cob's
-   "Are the crates for the Watch really?" (crates) is the last fixed Cob reply
-   and could read the key/ledger outcome; Sable's idle block has four fixed
-   topics (hours, craft, oldmaps are craft lore, no errand claims); Pip's and
-   Mara's choices all already compute from state.
+4. Next round candidate: Cob's "Are the crates for the Watch really?"
+   (crates, src/cobidle.js:122/346) is the last fixed errand-adjacent reply —
+   the crates are where Halden's brass key was lost, so it could read the
+   key quest row (none/started/found/done) with the same guarded helper
+   pattern; labels, four-topic order and the crates recall unchanged.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
