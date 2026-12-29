@@ -19,6 +19,8 @@ import { LANE } from './areas.js';
 import { stepVariety } from './step-variety.js';
 import { stepPan } from './step-pan.js';
 import { rainBedGain as rainGainFor, RAIN_BED_MAX_GAIN } from './rainbed.js';
+// Round 248: the wet-step shift, so a step on soaked stone reads wetter.
+import { wetFootstep } from './wetstep.js';
 export { RAIN_BED_MAX_GAIN };
 
 // The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
@@ -324,6 +326,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   // changes without the player moving or the phase turning.
   let rainBed = null;
   let rainClock = 0;
+  // Round 248: the ground's wetness at the last reported clock second, 0 dry.
+  let stepWetness = 0;
   let enabled = preference?.enabled ?? true;
   let volume = preference?.volume ?? 0.7;
   let currentPhase = 'day';
@@ -695,6 +699,13 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     /** The rain bed gain for the current state (no AudioContext needed). */
     rainBedGain() { return rainGain(); },
 
+    /** Round 248: the ground's wetness (0..1) the next steps shift by. */
+    setStepWetness(wet) {
+      const next = Number(wet);
+      stepWetness = Number.isFinite(next) ? Math.max(0, Math.min(1, next)) : 0;
+      return stepWetness;
+    },
+
     /* Optional alias some callers use; identical to setListenerPosition. */
     setPosition(x, z) { return applyListener(x, z); },
 
@@ -732,7 +743,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
      * curve: a footstep is ~0.16 s, shorter than a head turn, so interpolating
      * across it would only smear the transient.
      */
-    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1, stride = 0, pan = 0 } = {}) {
+    step({ speed = 0, walkSpeed = 1, variant = 0, surface, gainScale = 1, stride = 0, pan = 0, wetness } = {}) {
       if (!enabled || !ctx || !master || !started) return false;
       if (typeof ctx.createBufferSource !== 'function') return false;
       const buffer = getNoiseBuffer();
@@ -743,6 +754,15 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       let over = footstepSurface(surface);
       if (!Number.isFinite(over.cutoff) || !Number.isFinite(over.q) || !Number.isFinite(over.gain)) {
         over = footstepSurface();
+      }
+      // Round 248: the shower makes stone read brighter, a touch louder and a
+      // little less resonant. The wetness is the caller's (main.js reports the
+      // ground's; the default is the last clock second's surfaceWetness), and
+      // wetstep.js clamps it and passes a junk value through as dry.
+      const stepWet = wetness === undefined ? stepWetness : wetness;
+      const wetShift = wetFootstep(over, stepWet);
+      if (Number.isFinite(wetShift.cutoff) && Number.isFinite(wetShift.q) && Number.isFinite(wetShift.gain)) {
+        over = { cutoff: wetShift.cutoff, q: wetShift.q, gain: wetShift.gain };
       }
       // The pace/stride timbre, from the pure module. stride is the walker's
       // metres per step; 0/missing/non-finite means "unknown" and the module
@@ -818,7 +838,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
         // heard, so a junk input is recorded as the centred 0 it became.
         pan: appliedPan,
         panned: panner !== null,
-        surface: typeof surface === 'string' ? surface : null
+        surface: typeof surface === 'string' ? surface : null,
+        wetness: wetShift.wet
       }));
       if (stepEntries.length > STEP_LOG_CAP) stepEntries.shift();
       return true;

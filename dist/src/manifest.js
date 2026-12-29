@@ -128,6 +128,8 @@ export const REQUIRED_FILES = [
   'src/audio.js',
   // Round 247: the pure gain rule for the rain bed the soundscape fades.
   'src/rainbed.js',
+  // Round 248: the wet-step shift, so a step on soaked stone reads wetter.
+  'src/wetstep.js',
   'src/epilogue.js',
   'src/announce.js',
   // Round 217: the pure time sentence the describe key speaks.
