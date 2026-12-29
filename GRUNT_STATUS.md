@@ -36,6 +36,13 @@ committed this session.
    rebuilding dist/ resolves it).
 2. Commit sources (git status must be clean of scratch files), then
    `node scripts/build-preview.mjs` (refuses a dirty tree), then commit dist/.
+2a. Browser check: `node scripts/test-round244.mjs` launched in the
+   background at 00:14 (shell baexikcxs, log /worker/state/outbox/round244-browser.log);
+   boot on this software-rendered host can take minutes under load, waitForBoot
+   chunks at 30 s up to 180 s, protocol timeout 600 s. Poll the log; iterate
+   any failed check. publish-result.json currently says needs_attention:
+   "Commit the clean working tree before publication" — expected until the
+   round-244 sources are committed.
 3. Verify `git merge-base --is-ancestor origin/main HEAD` before prepare; queue
    `grunt-release verify release tests|browser|mobile` on the clean head, poll
    each with `grunt-release verify-result ID` / `verify-status ID` (FULL
