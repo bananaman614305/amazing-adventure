@@ -81,6 +81,7 @@
     "src/dialogueannounce.js",
     "src/helptext.js",
     "src/audio.js",
+    "src/rainbed.js",
     "src/epilogue.js",
     "src/announce.js",
     "src/timeannounce.js",

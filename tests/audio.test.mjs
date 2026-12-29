@@ -9,8 +9,10 @@ import {
   writePreference, createSoundscape, createStepClock, FOOTSTEP,
   footstepGain, STEP_MIN_SPEED, laneBedGain, LANE_BED_GAIN, LANE_BED_CUTOFF,
   AUDIO_KEY, MAX_CUE_GAIN, MAX_AMBIENCE_GAIN,
-  FOOTSTEP_SURFACES, footstepSurface, laneBedGainAt, MURMUR_OCCLUDED_GAIN
+  FOOTSTEP_SURFACES, footstepSurface, laneBedGainAt, MURMUR_OCCLUDED_GAIN,
+  RAIN_BED_MAX_GAIN
 } from '../src/audio.js';
+import { RAIN_BED_COVERED_FACTOR } from '../src/rainbed.js';
 import { crowdMurmurGain } from '../src/crowd-murmur.js';
 import { LANE } from '../src/areas.js';
 
@@ -898,4 +900,60 @@ test('cueLog records a real play and clearCueLog empties it without resetting th
   assert.equal(sound.play('refuse'), true);
   assert.equal(sound.cueLog().count, 2, 'and keeps counting afterwards');
   assert.equal(sound.cueLog().entries[0].name, 'refuse');
+});
+
+// --- Round 247: the rain bed rides the weather pulse -----------------------
+test('the rain bed is built alongside the lane and fountain beds', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.ok(made.bufferSources.length >= 3, 'lane + fountain + rain sources');
+  assert.ok(made.filters.some((f) => f.type === 'bandpass' && f.frequency.value === 1900 && f.Q.value === 0.45), 'rain bandpass filter');
+  assert.equal(sound.rainBedGain(), 0, 'at clock 0 the pulse is dry, so the bed asks for silence');
+  sound.stop();
+});
+
+test('rainBedGain follows the pulse, the volume, the mute and the lane roof', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 1 } });
+  // No AudioContext work needed: the read is the pure rule.
+  assert.equal(sound.setRain(75), 0.55 * RAIN_BED_MAX_GAIN, 'dusk peak, open plaza, full volume');
+  assert.equal(sound.setRain(0), 0, 'a dry moment is silence');
+  assert.equal(sound.setRain(15), 0.25 * RAIN_BED_MAX_GAIN, 'day peak is lower than dusk');
+  sound.setArea('lane');
+  assert.equal(sound.rainBedGain(), 0.25 * RAIN_BED_MAX_GAIN * RAIN_BED_COVERED_FACTOR, 'the lane roof muffles it');
+  sound.setArea('plaza');
+  sound.setEnabled(false);
+  assert.equal(sound.rainBedGain(), 0, 'muted is silence');
+  sound.setEnabled(true);
+  sound.setVolume(0.5);
+  assert.equal(sound.rainBedGain(), 0.125 * RAIN_BED_MAX_GAIN, 'volume scales it');
+  sound.stop();
+});
+
+test('setRain keeps the last good clock on junk and fades the bed when started', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const gain = sound.setRain(75);
+  assert.ok(gain > 0);
+  const before = made.ramps.length;
+  assert.equal(sound.setRain(NaN), gain, 'a junk second is ignored, not fatal');
+  assert.equal(sound.setRain('75'), gain);
+  assert.equal(made.ramps.length, before, 'and schedules no fade');
+  sound.setRain(0);
+  assert.ok(made.ramps.length > before, 'a real step schedules the 0.4 s fade');
+  sound.stop();
+});
+
+test('stop() tears down the rain bed too and the other beds keep their slots', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const recorded = made.bufferSources.length;
+  assert.ok(recorded >= 3);
+  sound.stop();
+  assert.equal(made.bufferSources[1].stopped, true, 'fountain source stopped');
+  assert.equal(made.bufferSources[2].stopped, true, 'rain source stopped');
+  assert.equal(sound.started, false);
 });

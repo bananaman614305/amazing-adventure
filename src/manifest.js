@@ -126,6 +126,8 @@ export const REQUIRED_FILES = [
   'src/dialogueannounce.js',
   'src/helptext.js',
   'src/audio.js',
+  // Round 247: the pure gain rule for the rain bed the soundscape fades.
+  'src/rainbed.js',
   'src/epilogue.js',
   'src/announce.js',
   // Round 217: the pure time sentence the describe key speaks.

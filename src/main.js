@@ -57,6 +57,8 @@ import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } fro
 import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
 import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN, FOUNTAIN_MAX_HEAR_DISTANCE } from './fountain-water.js';
 import { murmurOcclusion } from './occlusion.js';
+// Round 247: the rain bed's pure gain rule, for the api.audio debug hook too.
+import { rainBedGain, rainCoverFactor } from './rainbed.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { stepPan } from './step-pan.js';
 import {
@@ -840,6 +842,8 @@ function syncPhase(force = false) {
   // seconds (not just the phase) makes a forced clock show the right rain and a
   // tier flip re-derive it from the same number.
   if (environment.paintWeather) environment.paintWeather(clockSeconds);
+  // Round 247: what the player can see falling, they can hear too.
+  reportRain(clockSeconds);
   // Round 93: the lit windows need the clock, not just the phase, because a
   // bedtime falls inside a phase. syncPhase() is what a harness's setClock()
   // runs, so refining here makes a forced clock paint the right village at once
@@ -2700,6 +2704,21 @@ let prevArea = 'plaza';
 let lastListener = null;
 const LISTENER_STEP = 0.3;
 
+// Round 247: the rain bed rides the weather pulse the streaks and splashes ride,
+// so main.js reports the clock to the soundscape. setRain() schedules a fade on
+// the audio thread; re-reporting every frame would cancel and reschedule that
+// ramp endlessly, so like the crowd bed it is only sent when the clock has
+// moved on by a quarter second (a forced setClock() jumps straight past that).
+let lastRainSecond = null;
+const RAIN_REPORT_STEP = 0.25;
+function reportRain(seconds) {
+  if (!sound || typeof sound.setRain !== 'function') return;
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return;
+  if (lastRainSecond !== null && Math.abs(seconds - lastRainSecond) < RAIN_REPORT_STEP) return;
+  lastRainSecond = seconds;
+  try { sound.setRain(seconds); } catch { /* audio is optional */ }
+}
+
 let lastFrameMs = 16;
 function frame() {
   // Round 199: a frame no UI state can act on renders but does not advance the
@@ -2778,6 +2797,8 @@ function frame() {
   // phase is unchanged, so without this the rain froze at one pulse per phase
   // and the ground never dried between showers.
   if (environment.paintWeather) environment.paintWeather(clockSeconds);
+  // Round 247: what the player can see falling, they can hear too.
+  reportRain(clockSeconds);
   // Round 75: the fountain's ripples travel. One call, after the phase has
   // settled so a phase jump cannot leave the surface on the wrong tick.
   if (environment.updateWater) environment.updateWater(dt);
@@ -3379,6 +3400,28 @@ window.amazingAdventure = {
       occlusion: () => {
         try {
           return murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
+        } catch { return 1; }
+      }
+    },
+    // Debug hook: the rain bed gain the player's spot and the current clock
+    // ask for, from rainbed.js (the same rule audio.js's setRain() fades to).
+    // Read at the last clock second reported to the soundscape, so it answers
+    // "what does the bed sound like right now" while the audio needs a gesture.
+    // Total: a broken position or clock reports 0, never throws.
+    rainBed: {
+      gain: () => {
+        try {
+          return rainBedGain(lastRainSecond ?? clockSeconds, {
+            muted: !sound.enabled,
+            volume: sound.volume(),
+            area: areaAt(player.position.x, player.position.z) || 'plaza'
+          });
+        } catch { return 0; }
+      },
+      // Just the area's cover factor: 1 in the open, the covered factor in the lane.
+      covered: () => {
+        try {
+          return rainCoverFactor(areaAt(player.position.x, player.position.z) || 'plaza');
         } catch { return 1; }
       }
     },
