@@ -114,6 +114,7 @@ export const REQUIRED_FILES = [
   'src/screenannounce.js',
   'src/ambientannounce.js',
   'src/ambientcue.js',
+  'src/ambientplay.js',
   'src/lanecarries.js',
   'src/lanehelp.js',
   // The lane favour's consumer: Wren speaks for the player when handed the cord.
