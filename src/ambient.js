@@ -117,6 +117,23 @@ const SCRIPTS = {
     ['b', 'In the grass, of all places. Where else would it be?'],
     ['a', 'Where else.']
   ],
+  // Round 245: the key errand has two steps before it is done, and until now
+  // the pair had nothing to say about either -- a player who had just been
+  // sent to look for Halden's key, or who was carrying it back, heard the
+  // generic weather lines as if the errand did not exist. Each step gets its
+  // own exchange so the gossip never claims more than the state it is in:
+  // key_started has the key still lost, key_found has it off the grass but
+  // not yet in Halden's hand, and neither says the gate is open.
+  key_started: [
+    ['a', 'Halden’s gate key is still missing, I hear.'],
+    ['b', 'He lost it on his own rounds. That is the whole story.'],
+    ['a', 'Then someone will have to find it for him.']
+  ],
+  key_found: [
+    ['a', 'Someone has found Halden’s key, by the sound of it.'],
+    ['b', 'Found is not returned. It is still shut until he has it in his hand.'],
+    ['a', 'Then it is only half done.']
+  ],
   // The lane's bunting lanterns are the player's to light, so the cast should
   // notice whether somebody walked the round. Both lines have to exist: a
   // comment only on the lit lane would let the dark lane go unremarked, and the
@@ -322,6 +339,12 @@ export function scriptKeyFor(state, phase) {
   // key that opened it, and below every errand rung so a chore still has the
   // floor. An unlit lane keeps the old fallback, `default`.
   if (laneEverLit(state)) return 'beyond_gate';
+  // Round 245: the in-flight key steps sit beside key_done, below the lit
+  // lane because a walked lane is fresher news than the key that opened it,
+  // and above the generic fallback. found outranks started: having the key
+  // off the grass is the newer half of the same errand.
+  if (questStatus(state, 'key') === 'found') return 'key_found';
+  if (questStatus(state, 'key') === 'started') return 'key_started';
   if (questStatus(state, 'key') === 'done') return 'key_done';
   return 'default';
 }

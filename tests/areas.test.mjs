@@ -8,7 +8,7 @@ import {
 } from '../src/areas.js';
 import {
   createInitialState, startKey, pickUpKey, returnKey,
-  startToll, collectToll, waiveToll
+  startToll, collectToll, waiveToll, finishToll
 } from '../src/state.js';
 
 test('the plaza and the lane are separate, non-overlapping areas', () => {
@@ -225,4 +225,51 @@ test('the lane NPC is placed beyond the gate', () => {
   const zs = [...block.matchAll(/z: (-?[\d.]+)/g)].map((m) => Number(m[1]));
   assert.ok(zs.length >= 3, 'Wren has routine spots for each phase');
   for (const z of zs) assert.ok(z < LANE.maxZ, `Wren spot z=${z} is in the lane`);
+});
+
+// Round 245: finishToll records which way the toll went in state.outcomes.toll
+// and collapses the quest row to 'done'; the board used to forget the branch
+// at that moment and fall back to the fresh stall notice.
+test('the notice board keeps the toll outcome after the errand is handed in', () => {
+  const paid = createInitialState();
+  startKey(paid); pickUpKey(paid); returnKey(paid);
+  startToll(paid); collectToll(paid);
+  const collected = noticeText(paid, 'warm');
+  finishToll(paid);
+  assert.equal(paid.quests.toll, 'done', 'finishToll closes the row');
+  assert.equal(paid.outcomes.toll, 'collected');
+  assert.equal(noticeText(paid, 'warm'), collected, 'the collected notice survives finishToll');
+  assert.match(noticeText(paid, 'warm'), /collected in full/);
+
+  const waived = createInitialState();
+  startKey(waived); pickUpKey(waived); returnKey(waived);
+  startToll(waived); waiveToll(waived, 'warm');
+  const waivedLine = noticeText(waived, 'warm');
+  finishToll(waived);
+  assert.equal(noticeText(waived, 'warm'), waivedLine);
+  assert.match(noticeText(waived, 'warm'), /Toll waived/);
+  assert.notEqual(noticeText(paid, 'warm'), noticeText(waived, 'warm'));
+
+  // A junk outcomes row reads as missing and falls through to the default.
+  const junk = createInitialState();
+  junk.outcomes = { toll: 7 };
+  assert.match(noticeText(junk, 'warm'), /Stalls open at dawn/);
+});
+
+test('the gate hint follows the key errand while the gate is shut', () => {
+  const state = createInitialState();
+  assert.equal(gateHint(state), 'the north gate is locked. Halden keeps the key.');
+  startKey(state);
+  assert.match(gateHint(state), /lost/);
+  assert.match(gateHint(state), /locked/);
+  pickUpKey(state);
+  assert.match(gateHint(state), /return/i);
+  assert.match(gateHint(state), /locked/);
+  returnKey(state);
+  assert.match(gateHint(state), /pass through/);
+
+  // A junk quest row reads as untouched and keeps the neutral hint.
+  const junk = createInitialState();
+  junk.quests = { key: 7 };
+  assert.equal(gateHint(junk), 'the north gate is locked. Halden keeps the key.');
 });

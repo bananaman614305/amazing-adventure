@@ -100,7 +100,7 @@ test('touch controls appear on phones and tablets, not on touchscreen laptops', 
 });
 
 test('the interact button never says E on a phone', () => {
-  for (const kind of ['npc', 'key', 'ledger', 'bench', 'gate', 'notice', 'jobboard', 'lanterns', 'lend', 'wicks', 'fountain']) {
+  for (const kind of ['npc', 'key', 'ledger', 'bench', 'gate', 'notice', 'jobboard', 'lanterns', 'lend', 'wicks', 'fountain', 'terrace']) {
     const label = interactLabel(kind);
     assert.ok(label.length > 1, `${kind} has a real label`);
     assert.doesNotMatch(label, /^E$/, `${kind} is not the desktop key`);
@@ -109,6 +109,7 @@ test('the interact button never says E on a phone', () => {
   assert.equal(interactLabel('lanterns'), 'Light');
   assert.equal(interactLabel('lend'), 'Help');
   assert.equal(interactLabel('fountain'), 'Look');
+  assert.equal(interactLabel('terrace'), 'Look');
   assert.equal(interactLabel('jobboard'), 'Read');
   assert.equal(interactLabel('wicks'), 'Trim');
   assert.equal(interactLabel(undefined), 'Use');

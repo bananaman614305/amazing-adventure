@@ -202,6 +202,72 @@ test('the gate answer reads quests.key done', () => {
   assert.match(lockedReply, /locked|serious guard/i);
 });
 
+test('the gate answer follows the key errand through all four states', () => {
+  const replyFor = (status) => {
+    const state = fresh();
+    if (status) state.quests.key = status;
+    return choiceFor(pipIdle(state, rng()), 'gate').reply;
+  };
+  const none = replyFor(null);
+  const started = replyFor('started');
+  const found = replyFor('found');
+  const done = replyFor('done');
+  const replies = new Set([none, started, found, done]);
+  assert.equal(replies.size, 4, 'each key row state gets its own gate line');
+
+  // Fresh: the lock is real and Pip repeats Halden's non-answer, never a location.
+  assert.match(none, /locked/i);
+  assert.match(none, /will not say where/i);
+  assert.doesNotMatch(none, /crates|grass/i, 'the fresh line names no hiding place');
+
+  // Started: Halden has told the player where he dropped it, so Pip knows too.
+  assert.match(started, /still locked/i);
+  assert.match(started, /crates/i);
+  assert.match(started, /south-east/i);
+  assert.doesNotMatch(started, /will not say where/i, 'the started line never repeats the non-answer');
+
+  // Found: the key is off the grass, on its way back to Halden; Pip never claims
+  // the player is carrying it and never says the gate is open yet.
+  assert.match(found, /still locked/i);
+  assert.match(found, /grass/i);
+  assert.match(found, /Halden/);
+  assert.doesNotMatch(found, /pack|pocket|carry|carrying/i, 'the found line never claims the pack');
+  assert.doesNotMatch(found, /stand[s]? open|^Open/i, 'the found line never claims the gate stands open');
+
+  // Done: the original open line.
+  assert.match(done, /^Open\./);
+  assert.match(done, /nobody asks why/i);
+});
+
+test('the gate answer is total on junk and throwing quest tables', () => {
+  const fallback = choiceFor(pipIdle(fresh(), rng()), 'gate').reply;
+  const junk = [
+    { quests: { key: 'exploded' } },
+    { quests: { key: 7 } },
+    { quests: { key: {} } },
+    { quests: { key: 'DONE' } },
+    { quests: 'garbage' },
+    { quests: null },
+    { quests: [] }
+  ];
+  for (const partial of junk) {
+    const state = { ...fresh(), ...partial };
+    let result;
+    assert.doesNotThrow(() => { result = pipIdle(state, rng()); });
+    const reply = choiceFor(result, 'gate').reply;
+    assert.equal(typeof reply, 'string');
+    assert.equal(reply, fallback, `junk key row reads as fresh: ${JSON.stringify(partial)}`);
+    assert.ok(!/NaN|undefined|null/.test(reply));
+  }
+  const throwing = fresh();
+  Object.defineProperty(throwing, 'quests', {
+    get() { throw new Error('hostile quests'); }
+  });
+  let result;
+  assert.doesNotThrow(() => { result = pipIdle(throwing, rng()); });
+  assert.equal(choiceFor(result, 'gate').reply, fallback, 'a throwing quests getter falls back to fresh');
+});
+
 test('the trader answer reads oswin_debt and oswin_favour', () => {
   const replies = new Set();
   for (const [debt, favour] of [

@@ -6,11 +6,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createInitialState, setQuestStep
+  createInitialState, setQuestStep,
+  startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll
 } from '../src/state.js';
 import {
   visitTerrace, seenTerrace, terraceReaction, terraceReactions,
-  REACTIONS, REACTION_LABELS
+  REACTIONS, REACTION_LABELS, KEY_FOUND_LINE, KEY_DONE_LINE,
+  ARREARS_DELIVERED_LINE, ARREARS_DONE_PAY_LINE, ARREARS_DONE_FORGIVE_LINE, ARREARS_SETTLED_LINE,
+  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
 } from '../src/terrace.js';
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
@@ -113,4 +116,274 @@ test('cheer and pipnote get a terrace reaction once the terrace is seen and they
   visitTerrace(fresh);
   assert.equal(terraceReaction(fresh, 'cheer'), '');
   assert.equal(terraceReaction(fresh, 'pipnote'), '');
+});
+
+// Round 240: Sable's terrace line for the key is the one reaction about a live
+// errand with its own steps. The fresh and started states keep REACTIONS.key
+// (Halden's hint names the crates south-east), while 'found' and 'done' move
+// to lines that no longer send the player back to the grass.
+test('the key reaction follows the key errand through found and done', () => {
+  const lineFor = (status) => {
+    const state = createInitialState();
+    visitTerrace(state);
+    state.quests.key = status;
+    return { state, line: terraceReaction(state, 'key') };
+  };
+  const started = lineFor('started');
+  const found = lineFor('found');
+  const done = lineFor('done');
+
+  assert.equal(started.line, REACTIONS.key);
+  assert.match(started.line, /south-east|crates|grass/);
+
+  assert.equal(found.line, KEY_FOUND_LINE);
+  assert.notEqual(found.line, REACTIONS.key);
+  assert.match(found.line, /grass/);
+  assert.match(found.line, /east wall/);
+  assert.match(found.line, /Halden/);
+  assert.doesNotMatch(found.line, /pack|pocket|carrying/i);
+  assert.doesNotMatch(found.line, /gate (is|stands) open|stands open/i);
+
+  assert.equal(done.line, KEY_DONE_LINE);
+  assert.notEqual(done.line, REACTIONS.key);
+  assert.notEqual(done.line, KEY_FOUND_LINE);
+  assert.match(done.line, /key back|key is back/i);
+  assert.match(done.line, /gate stands open|gate is open/i);
+  assert.doesNotMatch(done.line, /look (down|for)|go looking/i);
+
+  assert.equal(new Set([REACTIONS.key, KEY_FOUND_LINE, KEY_DONE_LINE]).size, 3);
+
+  // terraceReactions picks the same state-aware line and keeps the label.
+  const list = terraceReactions(found.state);
+  const entry = list.find((r) => r.quest === 'key');
+  assert.ok(entry, 'key reaction is offered when active');
+  assert.equal(entry.line, KEY_FOUND_LINE);
+  assert.equal(entry.label, REACTION_LABELS.key);
+  assert.ok(entry.label.length > 0 && entry.label.length <= 40);
+  assert.ok(entry.label.length < entry.line.length);
+
+  const doneList = terraceReactions(done.state).find((r) => r.quest === 'key');
+  assert.equal(doneList.line, KEY_DONE_LINE);
+});
+
+test('the key reaction is total on junk and throwing quest tables', () => {
+  const hostile = [
+    // A junk key value falls back to the original line.
+    { quests: { key: 9 }, expect: REACTIONS.key },
+    { quests: { key: 'DONE' }, expect: REACTIONS.key },
+    { quests: { key: 'exploded' }, expect: REACTIONS.key },
+    // A null or missing row is no key errand at all, so Sable has no line.
+    { quests: { key: null }, expect: '' },
+    { quests: {}, expect: '' },
+    // A throwing getter on the quests table must not throw; the state reads
+    // as having no usable quests table at all, so the reaction is refused.
+    { quests: { get key() { throw new Error('boom'); } }, expect: '' }
+  ];
+  for (const { quests, expect } of hostile) {
+    const base = createInitialState();
+    const state = { ...base, flags: { ...base.flags, seen_terrace: true }, quests };
+    let got;
+    try {
+      got = terraceReaction(state, 'key');
+    } catch (e) {
+      assert.fail(`threw: ${e && e.message}`);
+    }
+    assert.equal(typeof got, 'string');
+    assert.ok(!/NaN|undefined/.test(got));
+    assert.equal(got, expect);
+  }
+  const throwing = createInitialState();
+  visitTerrace(throwing);
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(terraceReaction(throwing, 'key'), '');
+});
+
+// Round 242: arrears was the last spine errand with no terrace line. A player
+// carrying Wren's pouch south, or Mara's mark back north, climbed the ramp and
+// the mapmaker said nothing. The started line points at the walk the terrace
+// overlooks; delivered moves to the mark (never claiming the pack holds it and
+// never saying the books balance — Wren has not read the mark yet); done reads
+// the pay/forgive branch deliverArrears records before the row collapses.
+test('the arrears reaction follows the errand through delivered and the done branches', () => {
+  const lineFor = (setup) => {
+    const state = createInitialState();
+    visitTerrace(state);
+    if (setup) setup(state);
+    return { state, line: terraceReaction(state, 'arrears') };
+  };
+
+  // A fresh state has no arrears errand, so Sable offers nothing at all.
+  const fresh = lineFor();
+  assert.equal(fresh.line, '');
+  assert.equal(terraceReactions(fresh.state).some((r) => r.quest === 'arrears'), false);
+
+  const started = lineFor((s) => { setQuestStep(s, 'arrears', 'started'); });
+  assert.equal(started.line, REACTIONS.arrears);
+  assert.match(started.line, /pouch/);
+  assert.match(started.line, /fountain/);
+  assert.match(started.line, /gate/);
+  assert.doesNotMatch(started.line, /mark/, 'the mark does not exist yet');
+  assert.doesNotMatch(started.line, /balance|balances/, 'the books are still short');
+
+  const delivered = lineFor((s) => { setQuestStep(s, 'arrears', 'delivered'); });
+  assert.equal(delivered.line, ARREARS_DELIVERED_LINE);
+  assert.notEqual(delivered.line, REACTIONS.arrears);
+  assert.match(delivered.line, /mark/);
+  assert.match(delivered.line, /Wren/);
+  assert.match(delivered.line, /column is still open/);
+  assert.doesNotMatch(delivered.line, /in your pack/, 'never claims the pack holds the mark');
+  assert.doesNotMatch(delivered.line, /balance|balances/, 'Wren has not read the mark yet');
+
+  const pay = lineFor((s) => {
+    setQuestStep(s, 'arrears', 'done');
+    s.outcomes.arrears = 'pay';
+  });
+  assert.equal(pay.line, ARREARS_DONE_PAY_LINE);
+  assert.match(pay.line, /receipt/);
+  assert.match(pay.line, /balance/);
+  assert.doesNotMatch(pay.line, /forgav/);
+  assert.doesNotMatch(pay.line, /short/);
+
+  const forgive = lineFor((s) => {
+    setQuestStep(s, 'arrears', 'done');
+    s.outcomes.arrears = 'forgive';
+  });
+  assert.equal(forgive.line, ARREARS_DONE_FORGIVE_LINE);
+  assert.match(forgive.line, /forgav/);
+  assert.match(forgive.line, /short/);
+  assert.match(forgive.line, /Watch/);
+  assert.doesNotMatch(forgive.line, /balance/);
+  assert.doesNotMatch(forgive.line, /receipt/);
+
+  const lost = lineFor((s) => {
+    setQuestStep(s, 'arrears', 'done');
+    delete s.outcomes.arrears;
+  });
+  assert.equal(lost.line, ARREARS_SETTLED_LINE);
+  assert.match(lost.line, /closed/);
+  assert.match(lost.line, /books/);
+  assert.doesNotMatch(lost.line, /balance|forgav|receipt/);
+
+  assert.equal(new Set([REACTIONS.arrears, ARREARS_DELIVERED_LINE, ARREARS_DONE_PAY_LINE, ARREARS_DONE_FORGIVE_LINE, ARREARS_SETTLED_LINE]).size, 5);
+
+  // terraceReactions picks the same state-aware line, keeps the short label,
+  // and lists arrears after ledger when both are active (quest order).
+  const list = terraceReactions(delivered.state);
+  const entry = list.find((r) => r.quest === 'arrears');
+  assert.ok(entry, 'arrears reaction is offered when active');
+  assert.equal(entry.line, ARREARS_DELIVERED_LINE);
+  assert.equal(entry.label, REACTION_LABELS.arrears);
+  assert.ok(entry.label.length > 0 && entry.label.length <= 40);
+  assert.ok(entry.label.length < entry.line.length);
+
+  const both = createInitialState();
+  visitTerrace(both);
+  setQuestStep(both, 'ledger', 'started');
+  setQuestStep(both, 'arrears', 'delivered');
+  const order = terraceReactions(both).map((r) => r.quest);
+  assert.ok(order.indexOf('ledger') < order.indexOf('arrears'), `arrears follows ledger: ${order.join(' | ')}`);
+});
+
+test('the arrears reaction is total on junk and throwing quest tables', () => {
+  const hostile = [
+    // A junk arrears value falls back to the original line, so a live errand
+    // never loses its note to a value the game does not write.
+    { quests: { arrears: 9 }, expect: REACTIONS.arrears },
+    { quests: { arrears: 'DONE' }, expect: REACTIONS.arrears },
+    { quests: { arrears: 'exploded' }, expect: REACTIONS.arrears },
+    // A null or missing row is no arrears errand at all.
+    { quests: { arrears: null }, expect: '' },
+    { quests: {}, expect: '' },
+    // A throwing getter must not throw; the row reads as untouched.
+    { quests: { get arrears() { throw new Error('boom'); } }, expect: '' }
+  ];
+  for (const { quests, expect } of hostile) {
+    const base = createInitialState();
+    const state = { ...base, flags: { ...base.flags, seen_terrace: true }, quests };
+    let got;
+    try {
+      got = terraceReaction(state, 'arrears');
+    } catch (e) {
+      assert.fail(`threw: ${e && e.message}`);
+    }
+    assert.equal(typeof got, 'string');
+    assert.ok(!/NaN|undefined/.test(got));
+    assert.equal(got, expect);
+  }
+
+  const withDoneRow = () => {
+    const state = createInitialState();
+    visitTerrace(state);
+    setQuestStep(state, 'arrears', 'done');
+    return state;
+  };
+
+  // A done row whose outcomes table is missing, null, an array, or throwing
+  // reads as a lost branch: the neutral settled line, never a throw.
+  for (const make of [
+    (s) => { delete s.outcomes.arrears; },
+    (s) => { s.outcomes = {}; },
+    (s) => { s.outcomes = null; },
+    (s) => { s.outcomes = []; },
+    (s) => { s.outcomes = { get arrears() { throw new Error('boom'); } }; },
+    (s) => { Object.defineProperty(s, 'outcomes', { get() { throw new Error('boom'); } }); }
+  ]) {
+    const state = withDoneRow();
+    let got;
+    try {
+      make(state);
+      got = terraceReaction(state, 'arrears');
+    } catch (e) {
+      assert.fail(`threw: ${e && e.message}`);
+    }
+    assert.equal(got, ARREARS_SETTLED_LINE);
+  }
+
+  // A throwing quests table reads as no table at all: the reaction is refused
+  // and the list is empty, without throwing out of a dialogue click.
+  const throwing = createInitialState();
+  visitTerrace(throwing);
+  setQuestStep(throwing, 'arrears', 'delivered');
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.equal(terraceReaction(throwing, 'arrears'), '');
+  assert.deepEqual(terraceReactions(throwing), []);
+});
+
+// Round 245: the toll line's "still counting" half stopped being true the
+// moment finishToll ran, because the row collapses to 'done' and the branch
+// lives in state.outcomes.toll. The settled lines follow the arrears shape.
+test('the terrace toll line follows the recorded branch once the toll is handed in', () => {
+  const collected = createInitialState();
+  visitTerrace(collected);
+  startKey(collected); pickUpKey(collected); returnKey(collected);
+  startToll(collected); collectToll(collected); finishToll(collected);
+  const paid = terraceReaction(collected, 'toll');
+  assert.equal(paid, TOLL_DONE_COLLECTED_LINE);
+  assert.notEqual(paid, REACTIONS.toll, 'a settled toll no longer says the lane is counting');
+
+  const waived = createInitialState();
+  visitTerrace(waived);
+  startKey(waived); pickUpKey(waived); returnKey(waived);
+  startToll(waived); waiveToll(waived, 'warm'); finishToll(waived);
+  assert.equal(terraceReaction(waived, 'toll'), TOLL_DONE_WAIVED_LINE);
+  assert.notEqual(TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE);
+
+  // A done row with the outcome record lost reads as settled without guessing.
+  const lost = createInitialState();
+  visitTerrace(lost);
+  startKey(lost); pickUpKey(lost); returnKey(lost);
+  startToll(lost); collectToll(lost); finishToll(lost);
+  delete lost.outcomes.toll;
+  assert.equal(terraceReaction(lost, 'toll'), TOLL_SETTLED_LINE);
+
+  // An in-flight toll keeps the original line, and the five toll sentences
+  // are all distinct.
+  const started = createInitialState();
+  visitTerrace(started);
+  startKey(started); pickUpKey(started); returnKey(started);
+  startToll(started);
+  assert.equal(terraceReaction(started, 'toll'), REACTIONS.toll);
+  assert.equal(new Set([
+    REACTIONS.toll, TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
+  ]).size, 4);
 });

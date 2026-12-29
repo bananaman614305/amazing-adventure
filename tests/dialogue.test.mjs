@@ -12,7 +12,7 @@ import {
   startNightLight, walkNightLight, finishNightLight, setFlag, removeItem
 } from '../src/state.js';
 import { reputation, changeReputation } from '../src/factions.js';
-import { startConversation, applyChoice, DIALOGUE } from '../src/dialogue.js';
+import { startConversation, applyChoice, DIALOGUE, KEY_NOTE_STARTED, KEY_NOTE_FOUND, KEY_NOTE_DONE } from '../src/dialogue.js';
 import { pipIdle } from '../src/pipidle.js';
 import { startMaps, recordMapReading, drawMaps, missingReadings, joinList } from '../src/fourthmap.js';
 import { startPipnote, deliverPipnote } from '../src/pipnote.js';
@@ -1543,4 +1543,88 @@ test('Oswin’s six hand-built openings append the Market standing greeting', ()
         `oswin ${name} at ${tier} appends the Market greeting: ${movedText}`);
     }
   }
+});
+
+// Round 241: Sable's pre-terrace note about Halden's key follows the key
+// errand. The started note is the original sentence; found and done say where
+// the key is now instead of sending the player to the grass.
+test('Sable\'s pre-terrace key note follows the key errand through started, found and done', () => {
+  const openWith = (setup) => {
+    const st = createInitialState();
+    startLanterns(st);
+    setup(st);
+    const open = startConversation(st, 'sable');
+    const choice = open.choices.find((c) => c.label === 'What did you say about the key?');
+    return { open, text: open.text, reply: choice && typeof choice.next === 'function' ? choice.next().text : null };
+  };
+  const started = openWith((st) => { startKey(st); });
+  const found = openWith((st) => { startKey(st); pickUpKey(st); });
+  const done = openWith((st) => { startKey(st); pickUpKey(st); returnKey(st); });
+
+  // The pre-terrace opening speaks the lantern note first (the key note is the
+  // second note), so the key sentence is reached through the "What did you say
+  // about the key?" choice, which replays it verbatim.
+  for (const [name, r] of [['started', started], ['found', found], ['done', done]]) {
+    assert.ok(r.reply && r.reply.length > 0, `${name}: the key note is present`);
+  }
+  assert.equal(started.reply, KEY_NOTE_STARTED);
+  assert.match(started.reply, /will be in the grass/);
+
+  assert.equal(found.reply, KEY_NOTE_FOUND);
+  assert.notEqual(found.reply, KEY_NOTE_STARTED);
+  assert.match(found.reply, /grass/);
+  assert.match(found.reply, /Halden/);
+  assert.equal(/pack|pocket|carrying/i.test(found.reply), false, 'no pack claim: ' + found.reply);
+  assert.equal(/gate (is|stands) open|stands open/i.test(found.reply), false, 'no open-gate claim: ' + found.reply);
+
+  assert.equal(done.reply, KEY_NOTE_DONE);
+  assert.notEqual(done.reply, KEY_NOTE_STARTED);
+  assert.notEqual(done.reply, KEY_NOTE_FOUND);
+  assert.match(done.reply, /key back|key is back/i);
+  assert.match(done.reply, /gate stands open|gate is open/i);
+  assert.equal(/look (down|for)|go looking/i.test(done.reply), false, 'no grass search: ' + done.reply);
+  assert.equal(new Set([KEY_NOTE_STARTED, KEY_NOTE_FOUND, KEY_NOTE_DONE]).size, 3);
+});
+
+test('Sable\'s key note is total on junk and throwing quest tables', () => {
+  const noteFor = (make) => {
+    const st = createInitialState();
+    startLanterns(st);
+    const state = make(st);
+    try {
+      const open = startConversation(state, 'sable');
+      const choice = open.choices.find((c) => c.label === 'What did you say about the key?');
+      return { text: open.text, has: !!choice, reply: choice ? choice.next().text : null };
+    } catch (e) {
+      return { threw: String(e && e.message) };
+    }
+  };
+  const withKey = (key) => (st) => { st.quests.key = key; return st; };
+
+  // A fresh state has no key note at all.
+  const fresh = noteFor((st) => st);
+  assert.equal(fresh.has, false, 'no key note without the errand: ' + fresh.text);
+  assert.equal(fresh.text.includes('key'), false, 'fresh Sable does not mention the key: ' + fresh.text);
+
+  // Junk non-empty values keep the old "she knows" behaviour.
+  for (const junk of ['DONE', 'exploded', 9]) {
+    const r = noteFor(withKey(junk));
+    assert.equal(r.threw, undefined, `junk ${JSON.stringify(junk)} does not throw`);
+    assert.equal(r.reply, KEY_NOTE_STARTED, `junk ${JSON.stringify(junk)} falls back to the started note`);
+  }
+  // A null or missing row is no errand.
+  for (const [name, make] of [['null key', withKey(null)], ['missing key', (st) => { delete st.quests.key; return st; }],
+    ['null quests', (st) => { st.quests = null; return st; }], ['array quests', (st) => { st.quests = []; return st; }]]) {
+    const r = noteFor(make);
+    assert.equal(r.threw, undefined, `${name} does not throw`);
+    assert.equal(r.has, false, `${name} offers no key note: ` + JSON.stringify(r));
+    assert.equal(/NaN|undefined/.test(r.text), false, `${name} emits no NaN/undefined`);
+  }
+  // Throwing getters degrade to no note, never throw out of the conversation.
+  const throwingRow = noteFor((st) => { Object.defineProperty(st.quests, 'key', { get() { throw new Error('boom'); } }); return st; });
+  assert.equal(throwingRow.threw, undefined, 'throwing key getter does not throw');
+  assert.equal(throwingRow.has, false, 'throwing key getter offers no note');
+  const throwingTable = noteFor((st) => { Object.defineProperty(st, 'quests', { get() { throw new Error('boom'); } }); return st; });
+  assert.equal(throwingTable.threw, undefined, 'throwing quests getter does not throw');
+  assert.equal(throwingTable.has, false, 'throwing quests getter offers no note');
 });

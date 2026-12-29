@@ -1,36 +1,12 @@
 ## Current task
 
-**Round 238 is committed and ready to queue verifications (sources 4a3c1a7,
-dist 5d08144, script/notes 71a8108, then this checkpoint commit).** Cob the
-Lane Porter's "Are the crates for the Watch really?" answer now reads the key
-errand (`cratesReply` in src/cobidle.js with guarded `safeKeyStatus`:
-started → grass by the east wall where Halden dropped his key; found → key off
-the grass, get it back to Halden (never claims the pack); done → key back,
-gate open; fresh → original CRATES_REPLY). Labels, four-topic order and the
-crates recall unchanged. Evidence: cobidle+dialogue 105/105,
-+cobidle+dialogue+preview+manifest 126/126, scripts/test-round238.mjs 7/7 PASS
-(screenshot 710622→710718 B, size only, no page errors), dist 246 files 11828 KB
-digest 9a7e3035…638d0. Queue the three verifications on THIS checkpoint head
-(do not commit after queueing until prepare).
+**Round 248 released to PR #88 (commit 64b49a7, release e35fa570-6bac-42cd-8e69-116404d9a661, phase pull_request).** Wet stone underfoot: src/wetstep.js (pure, importless, total) exports wetFootstep(base, wetness) / wetStepActive — dry identity, wet rises cutoff +0.45, gain +0.18 and drops Q -0.25 (floor 0.2), dry floor 0.05, junk wetness dry, hostile getters guarded; src/audio.js applies it in step() (new `wetness` option, default stored via setStepWetness) and logs `wetness` in stepLog; src/main.js reports surfaceWetness(seconds) from reportRain (0.25 s) and exposes api.audio.wetStep.shift(surface, wetness?)/wetness(). Evidence: tests/wetstep 7/7, tests/audio 77/77, focused wetstep+audio+manifest+preview 105/105; scripts/test-round248.mjs 6/6 PASS (screenshot round248-wet-step.png 719069 B size-only, no page errors); notes/round248-design.md. Verifications on 64b49a7 all completed exit 0 unchanged, before.head === after.head: tests 731bc897-3092-4eb7-bb49-b4384e8657a6, browser 40c9694c-3900-48a5-b0f9-5ae528a952d6, mobile e7d6c7f0-4788-4959-8df1-59fac00d290c. Review approved (/worker/state/outbox/round248-review-summary.txt). Commits c9ca6f7 sources, ef2ce36 dist 250 files digest eb395b5e, 64b49a7 checkpoint. Round 247 released to PR #88 (42b7634a, head 839a576).
 
 ## Next steps
 
-1. Round 238: queue `grunt-release verify release tests|browser|mobile` on this
-   checkpoint head, poll receipts, then prepare (body
-   /worker/state/outbox/round238-release.md) → review → advance ×2 → final
-   checkpoint commit. Verify origin/main is still an ancestor of HEAD first
-   (`git merge-base --is-ancestor origin/main HEAD`); if a newer main merged,
-   merge it in and re-queue.
-2. Round 237 (release ca652911-54fd-4757-8ecd-459bc1a8e4f9) is at phase
-   pull_request on PR #87 (head 5bad765). Round 236 (785fc7df, merged 6f23c81)
-   still "deploying"; `node scripts/check-pages.mjs` matches:false (remote
-   digest 4419e142, stale). Report deployed only on matches:true. Older
-   releases at pull_request: 235 79eb7155-7ef9-46c5-b201-29dc0e2d894a, 234
-   d41e0c74-74e5-4dfe-ba5c-632261abd48e, 232 7a23ffa7-5017-42b8-ae90-c6690f9018b3.
-3. Next round candidates: Halden's "The walls" (walls) is fixed but makes no
-   errand claim; Sable's idle topics (hours/craft/oldmaps) are lore and fix no
-   errand claim; look at Pip's \`wall\` and \`gate\` replies and Mara's \`fountain\`
-   / \`wicks\` for any remaining fixed claims about live errands.
+1. Watch PR #88 (rounds 245-248) merge/deploy; `node scripts/check-pages.mjs` and report deployed only on matches:true.
+2. Round 249: retry parallel subagents for a real split; pick the next playable chunk — e.g. a world/asset addition (Blender GLB or player-facing HUD/navigation polish).
+3. Never edit any repo file while verifications are queued on the head they must match (even GRUNT_STATUS.md: it invalidates the receipt as unchanged:false).
 
 ## Round 234 (released, phase pull_request, PR #86)
 

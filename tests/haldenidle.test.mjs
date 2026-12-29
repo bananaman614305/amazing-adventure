@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { haldenIdle } from '../src/haldenidle.js';
-import { createInitialState } from '../src/state.js';
+import { createInitialState, startKey, pickUpKey } from '../src/state.js';
 
 /**
  * The same seeded PRNG the rest of the repo uses. Copied rather than imported so
@@ -505,4 +505,32 @@ test('junk quest tables never throw and read as neutral', () => {
   const { node } = haldenIdle(hostile, rng());
   assert.equal(choiceFor({ node }, 'ledger').reply, neutralLedger);
   assert.equal(choiceFor({ node }, 'arrears').reply, neutralArrears);
+});
+
+// Round 245: the gate reply used to say only "Locked" until the quest was
+// done, so Halden repeated "I will not say where" after the player had already
+// been told where the key fell and was holding it. Each in-flight step now
+// gets its own sentence, in the same ladder the opening uses.
+test('the gate reply follows the key errand step by step', () => {
+  const none = choiceFor(haldenIdle(fresh(), rng()), 'gate').reply;
+  assert.match(none, /will not say where/);
+
+  const started = createInitialState();
+  startKey(started);
+  const told = choiceFor(haldenIdle(started, rng()), 'gate').reply;
+  assert.match(told, /crates south-east/);
+  assert.doesNotMatch(told, /will not say where/);
+
+  const found = createInitialState();
+  startKey(found); pickUpKey(found);
+  const holding = choiceFor(haldenIdle(found, rng()), 'gate').reply;
+  assert.match(holding, /my key you are holding/);
+  assert.doesNotMatch(holding, /out there/);
+
+  assert.equal(new Set([none, told, holding]).size, 3);
+
+  // A junk key row still answers with the neutral locked line.
+  const junk = fresh();
+  junk.quests = { key: 7 };
+  assert.equal(choiceFor(haldenIdle(junk, rng()), 'gate').reply, none);
 });
