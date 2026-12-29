@@ -1,7 +1,8 @@
 ## Current task
 
-**Round 244 implemented, uncommitted, suites mid-run.** The overheard
-conversation now marks itself on screen: a soft sphere named `ambient-marker`
+**Round 244 committed on head 0cfe686, verifications queued (tests, browser
+completed exit 0 unchanged; mobile queued), release not yet prepared.** The
+overheard conversation now marks itself on screen: a soft sphere named `ambient-marker`
 floats above the nearer in-earshot speaker so a player standing nearby has a
 screen signal that talk is running. New pure module src/ambientplay.js
 (EARSHOT_RANGE = 5, mirroring canOverhear's panel radius; speakerDistance;
