@@ -1,58 +1,38 @@
 ## Current task
 
-**Round 244 committed on head 0cfe686, verifications queued (tests, browser
-completed exit 0 unchanged; mobile queued), release not yet prepared.** The
-overheard conversation now marks itself on screen: a soft sphere named `ambient-marker`
-floats above the nearer in-earshot speaker so a player standing nearby has a
-screen signal that talk is running. New pure module src/ambientplay.js
-(EARSHOT_RANGE = 5, mirroring canOverhear's panel radius; speakerDistance;
-exchangeSpeakers; ambientAudible — total on junk/hostile input, stalled
-exchanges keep the marker). Integration: src/world.js builds the sphere
-(y 0.85, full-tier only, setQuality hides it on low), src/main.js runs
-updateAmbientMarker() each frame after advanceAmbient(dt) (hides while frozen
-in dialogue), resetAmbient() hides it, API gains api.ambientPlay { audible(),
-EARSHOT_RANGE }. tests/ambientplay.test.mjs 12/12 PASS. scripts/test-round244.mjs
-written (7 checks; check 6 uses a speaker resolving to nobody instead of
-null lines). notes/round244-design.md written. Also fixed in passing: the
-marker material was cut from MeshBasicMaterial to a plain transparent material
-(basic materials read emissive/intensity; dropping the stray fields avoids a
-material that looks nothing like the self-lit intent). The full unit suite
-stall is diagnosed: the stall point is preview.test.mjs test 6 'the committed
-preview matches the committed sources', which rebuilds dist/ from HEAD and
-compares the sourceDigest with the committed preview.json. The committed dist
-(digest 17a1d30b…5ed023) predates round-244's uncommitted changes, so the
-rebuild digest differs (dd1f5e01…990f) and the mismatch — expected while
-sources are uncommitted — is what the earlier runs stalled on. It is not a
-hung test; run alone it finishes in ~56 ms with the mismatch reported. Fix per
-the round pattern: commit sources, then `node scripts/build-preview.mjs`,
-then commit dist/. Ambient tests re-verified this session: ambientplay +
-ambient + ambientcue 48/48 PASS. Round 244 NOT yet released.
-committed this session.
+**Round 244 released to PR #88 (release b9c889d5-536d-4336-99f7-863e6e8f7641,
+phase pull_request, head 28f5ee4).** The overheard conversation now marks
+itself on screen: a soft sphere named `ambient-marker` floats above the
+nearer in-earshot speaker. New pure module src/ambientplay.js (EARSHOT_RANGE
+= 5 mirroring canOverhear; speakerDistance; exchangeSpeakers; ambientAudible
+— total on junk/hostile input; stalled exchanges keep the marker).
+Integration: src/world.js builds the full-tier-only sphere (setQuality hides
+it on low), src/main.js updateAmbientMarker() runs each frame after
+advanceAmbient(dt), resetAmbient() hides it, API gains api.ambientPlay {
+audible(), EARSHOT_RANGE }. Evidence: tests/ambientplay.test.mjs 12/12;
+scripts/test-round244.mjs 9/9 PASS (screenshot round244-ambient-marker.png
+610420 B size-only, no page errors); notes/round244-design.md; dist rebuilt
+(248 files, digest dd1f5e01…990f); commits 13f2104 (sources), 0cfe686 (dist),
+28f5ee4 (checkpoint). Verifications on 28f5ee4 (clean, unchanged): tests
+2539e4c2, browser 81c18fed, mobile d4a3543b — all exit 0. An earlier mobile
+receipt on 0cfe686 failed inputs_changed after the checkpoint commit;
+re-queued on 28f5ee4. Reviewed approve (summary
+/worker/state/outbox/round244-review-summary.txt), advanced to PR #88. The
+full unit suite did not finish in this sandbox: the pre-existing exhaustive
+reachability proof takes >15 min here (measured explore 846415 states =
+pinned count, so the graph is unchanged); host tests receipt authoritative.
 
 ## Next steps
 
-1. Run scripts/test-round244.mjs (the one browser suite this round), iterate
-   to green; then rerun the full unit suite (stall diagnosed: preview test 6
-   digest mismatch while sources are uncommitted; committing sources and
-   rebuilding dist/ resolves it).
-2. Commit sources (git status must be clean of scratch files), then
-   `node scripts/build-preview.mjs` (refuses a dirty tree), then commit dist/.
-2a. Browser check: `node scripts/test-round244.mjs` launched in the
-   background at 00:14 (shell baexikcxs, log /worker/state/outbox/round244-browser.log);
-   boot on this software-rendered host can take minutes under load, waitForBoot
-   chunks at 30 s up to 180 s, protocol timeout 600 s. Poll the log; iterate
-   any failed check. publish-result.json currently says needs_attention:
-   "Commit the clean working tree before publication" — expected until the
-   round-244 sources are committed.
-3. Verify `git merge-base --is-ancestor origin/main HEAD` before prepare; queue
-   `grunt-release verify release tests|browser|mobile` on the clean head, poll
-   each with `grunt-release verify-result ID` / `verify-status ID` (FULL
-   UUIDs), no commits in between, no untracked files while queued.
-4. Write round244-release.md + review summary (≤2000 chars), then prepare ->
-   status -> review approve -> advance; update this checkpoint with the
-   release/verification ids.
-5. Watch: round-243 f0923606 at phase ready; `node scripts/check-pages.mjs`
-   report deployed only on matches:true.
+1. Round 244 done (release b9c889d5, phase pull_request, PR #88). Watch
+   PR #88 / PR #86 merges; after any merge run `node scripts/check-pages.mjs`
+   and report deployed only on matches:true (currently stale, matches:false).
+2. Next round: pick the next playable chunk (start from current HEAD; merge
+   origin/main first if it moved). Launch 2-4 subagents in one message for
+   independent parts; if the pool refuses (429/503), do it directly.
+3. Keep the round-pattern discipline: never commit between queueing
+   verifications and collecting receipts (a checkpoint commit moved the head
+   and invalidated the first mobile receipt this round).
 
 ---
 
