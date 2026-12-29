@@ -59,6 +59,8 @@ import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN, FOUNTAIN_
 import { murmurOcclusion } from './occlusion.js';
 // Round 247: the rain bed's pure gain rule, for the api.audio debug hook too.
 import { rainBedGain, rainCoverFactor } from './rainbed.js';
+// Round 250: the HUD clock pill's weather slot, from the same schedule as the rain.
+import { weatherHUDText, weatherHUDVisible } from './hudweather.js';
 // Round 248: the wet-step shift, for the api.audio debug hook.
 import { wetFootstep } from './wetstep.js';
 import { surfaceWetness } from './wetness.js';
@@ -425,6 +427,7 @@ const hint = $('hint');
 const clockEl = $('clock');
 const clockTime = $('clock-time');
 const clockPhase = $('clock-phase');
+const clockWeather = $('clock-weather');
 const coinCount = $('coin-count');
 const tracker = $('quest-tracker');
 const questList = $('quest-list');
@@ -933,6 +936,16 @@ function syncGate() {
 
 function refreshHUD() {
   clockTime.textContent = clockLabel(clockSeconds);
+  // Round 250: the pill names the live weather from the same schedule the
+  // streaks, the sound and the describe key ride. The slot is hidden while the
+  // sky is dry, so the pill stays as quiet as it always was on a clear day, and
+  // inside the roofed lane it says where the rain is rather than pretending it
+  // falls on the player's head.
+  const hudWeather = weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza');
+  if (clockWeather) {
+    clockWeather.textContent = hudWeather;
+    clockWeather.hidden = !weatherHUDVisible(clockSeconds);
+  }
   coinCount.textContent = String(coins(state));
   // The gate is derived from quest state, so every HUD refresh re-applies it.
   // setGateOpen is idempotent, which keeps this safe to call often.
@@ -3266,6 +3279,20 @@ window.amazingAdventure = {
   WICKS_SPOT,
   TERRACE,
   areaAt: () => areaAt(player.position.x, player.position.z),
+  // Round 250: the HUD clock pill's weather slot as the player sees it --
+  // text, visibility and the area the phrase was picked for -- from the same
+  // hudweather.js rule refreshHUD paints with. Total: junk reads as dry.
+  weatherHUD: () => {
+    try {
+      return {
+        text: weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza'),
+        visible: weatherHUDVisible(clockSeconds),
+        area: areaAt(player.position.x, player.position.z) || 'plaza'
+      };
+    } catch {
+      return { text: '', visible: false, area: 'plaza' };
+    }
+  },
   describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }),
   compassTargets,
   announceNearby,
