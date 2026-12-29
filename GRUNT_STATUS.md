@@ -1,30 +1,11 @@
 ## Current task
 
-**Round 245 (in progress, sources uncommitted): the key errand in flight is
-told honestly by every surface that mentions the gate.** Five text surfaces
-used to know only "shut" and "done": src/ambient.js gains `key_started` /
-`key_found` SCRIPTS + scriptKeyFor rungs below the lit-lane fallback;
-src/areas.js `gateHint` follows the key step, `noticeText` keeps the
-recorded toll outcome after `finishToll`; src/interactannounce.js
-`gateAnnouncement(open, keyStatus)` + src/main.js plumbing; src/haldenidle.js
-`gateReply` follows the step; src/terrace.js three settled toll lines from
-`state.outcomes.toll`. Evidence so far: focused unit suites 209/209 (incl. new
-no-shadow lane test), scripts/test-round245.mjs 8/8 PASS (screenshot
-round245-gate-in-flight.png 558768 B size-only, no page errors), note
-notes/round245-design.md. All review subagents died on pool 503/429 — review
-done directly. Next: commit sources → build-preview → commit dist → queue
-three release verifications on the clean head → prepare/review/advance.
+**Round 245 released to PR #88 (commit 4551405, release 071223ce-91e5-4e02-a972-6aa93d270240, phase pull_request).** The key errand in flight is told honestly by every surface that mentions the north gate: src/ambient.js key_started/key_found SCRIPTS + scriptKeyFor rungs below the lit-lane fallback; src/areas.js gateHint step-aware and noticeText keeps state.outcomes.toll after finishToll; src/interactannounce.js gateAnnouncement(open, keyStatus) + main.js plumbing; src/haldenidle.js gateReply step-aware; src/terrace.js three settled toll lines. Evidence: focused suites 209/209, broad run 3071 pass (only the expected stale-dist failure before rebuild; preview 11/11 after), scripts/test-round245.mjs 8/8 PASS, note notes/round245-design.md. Release verifications on 4551405 all completed, exit 0, unchanged, before.head === after.head === 4551405: tests 819437ff-cac8-48d3-9108-bbe5001e9c5f, browser 641c2042-7d32-469f-85a7-0b546dab6210, mobile f7e41d9a-1da8-4fb2-8856-26b35f30e175. Review approved (summary /worker/state/outbox/round245-review-summary.txt); review and scout subagents failed on pool 503/429, work done directly.
 
 ## Next steps
 
-1. Finish round 245 release: commit sources, `node scripts/build-preview.mjs`,
-   commit dist, queue `grunt-release verify release tests|browser|mobile` on the
-   clean final head and do NOT commit until receipts are collected (full UUIDs,
-   completed, exit 0, unchanged, before.head === after.head === head), then
-   prepare → status → review approve → advance → final checkpoint commit.
-2. After the round-245 release: pick the next chunk; watch PR #88 / #86
-   merges; `node scripts/check-pages.mjs` and report deployed only on
-   matches:true.
+1. Watch PR #88 merge/deploy; run `node scripts/check-pages.mjs` and report deployed only on matches:true.
+2. Round 246 candidate (draft /worker/state/outbox/round246-plan.md): make the screen-reader describe key (src/announce.js `describeState` line ~144 `The north gate is locked.`) step-aware at key started/found, with guarded questStatus read (questStatus itself is unguarded `state.quests[questId] || 'none'`), tests in tests/announce.test.mjs (junk + hostile getter cases), and a small check through scripts/test-roundN.mjs. Try subagents again; if 429/503 do it directly.
 
 ---
 
