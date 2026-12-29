@@ -87,6 +87,11 @@ import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
 import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
+// Round 244: the pure "a conversation is running and close enough to notice"
+// decision. The overheard panel only shows inside earshot; this marker mesh is
+// the same rule on screen, so a player who has not walked over yet knows the
+// exchange exists.
+import { ambientAudible, exchangeSpeakers, speakerDistance, EARSHOT_RANGE as AMBIENT_EARSHOT } from './ambientplay.js';
 import { orderInteractables, interactPriority, ONE_SHOT_KINDS } from './interactorder.js';
 import {
   LANE_HELP_SPOTS, LANE_HELP_ITEM, laneHelpSpot, laneHelpAt, laneHelpDone,
@@ -2420,6 +2425,11 @@ let overheardFrame = { carries: false, line: '', spot: null };
 // setting rather than the words, so a screen reader should hear it once when it
 // first applies instead of before each line.
 let framingSpoken = false;
+// The marker's own audible flag, kept next to the panel's so a browser check
+// can ask what the marker last showed without reaching into the scene graph.
+// The rule mirrors the panel exactly: the exchange exists and a speaker is
+// inside earshot.
+let ambientMarkerAudible = false;
 
 function ambientBusyIds() {
   return ambient.lines.length ? ambient.speakerIds : [];
@@ -2430,6 +2440,8 @@ function resetAmbient() {
   ambient.index = 0;
   ambient.speakerIds = [];
   ambient.spokenIndex = -1;
+  ambientMarkerAudible = false;
+  if (environment.ambientMarker) environment.ambientMarker.visible = false;
   ambient.finished = false;
   framingSpoken = false;
   ambientElHide();
@@ -2621,6 +2633,56 @@ function renderAmbient() {
   // queued words have been heard.
   speakAmbientThrough(current, true);
   if (ambient.finished) finishAmbientIfHeard();
+}
+
+/**
+ * Moves the overheard marker and shows or hides it. The pure rule is the same
+ * one the overheard panel uses (src/ambientplay.js): the exchange has lines and
+ * at least one speaker is inside earshot — so the words appear exactly where
+ * the marker does, never wider. The sphere parks above the nearer in-earshot
+ * speaker; it is a full-tier draw call, so the low tier never shows it. While a
+ * dialogue owns the frame the player is frozen and advanceAmbient() never runs,
+ * so the marker is held rather than re-derived mid-sentence.
+ */
+function updateAmbientMarker() {
+  const marker = environment.ambientMarker;
+  if (!marker) {
+    ambientMarkerAudible = false;
+    return;
+  }
+  const audible = player.enabled && ambientAudible({
+    lines: ambient.lines,
+    cast: npcs,
+    playerPosition: player.position
+  });
+  ambientMarkerAudible = audible;
+  if (!audible) {
+    marker.visible = false;
+    return;
+  }
+  const speakers = exchangeSpeakers(ambient.lines, npcs)
+    .filter((entry) => speakerDistance(entry.group.position, player.position) <= AMBIENT_EARSHOT);
+  if (!speakers.length) {
+    // ambientAudible() found one; exchangeSpeakers() could not place one (a
+    // junk position). A marker above nobody is worse than none.
+    marker.visible = false;
+    return;
+  }
+  let near = speakers[0];
+  for (const entry of speakers) {
+    if (speakerDistance(entry.group.position, player.position)
+      < speakerDistance(near.group.position, player.position)) {
+      near = entry;
+    }
+  }
+  const position = near.group.position;
+  marker.position.set(
+    Math.min(24, Math.max(-24, position.x)),
+    0.85,
+    Math.min(24, Math.max(-24, position.z))
+  );
+  // Full tier only: the sphere is an extra draw call the low tier drops.
+  marker.visible = environment.quality === 'full';
 }
 
 // --- Loop ----------------------------------------------------------------
@@ -2822,6 +2884,7 @@ function frame() {
   checkMapHint();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
+  updateAmbientMarker();
 
   for (const npc of npcs) {
     const near = nearestInteractable?.npc === npc;
@@ -3147,6 +3210,14 @@ window.amazingAdventure = {
   resetAmbient,
   renderAmbient,
   advanceAmbient,
+  // Round 244: what the overheard marker is showing, read from the same pure
+  // earshot rule the frame loop applies — a browser check holds the mesh and
+  // this answer to one radius. EARSHOT_RANGE is the panel's own rule so words
+  // and marker can never disagree about where talk starts.
+  ambientPlay: {
+    audible: () => ambientMarkerAudible,
+    EARSHOT_RANGE: AMBIENT_EARSHOT
+  },
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
   // The dialogue footnote as rendered, so a browser check can hold the visible
   // keys to the module's answer and to the node's real choice count.

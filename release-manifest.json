@@ -72,6 +72,7 @@
     "src/screenannounce.js",
     "src/ambientannounce.js",
     "src/ambientcue.js",
+    "src/ambientplay.js",
     "src/lanecarries.js",
     "src/lanehelp.js",
     "src/lanevouch.js",
