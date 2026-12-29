@@ -1,44 +1,45 @@
 ## Current task
 
-**Round 243 is released (release f0923606-450c-4d41-a5ce-fc8abdb5abb3, phase
-ready, head 97e08aa38ed407ba48c0ef1fe2832dd6ab001811).** The north terrace now
-answers the use key: new pure module src/terracerail.js (TERRACE_LOOK at
-(0,-14.85) range 4.6; terraceHint -> 'look out over the plaza'; terraceLook ->
-{ label: 'the terrace railing', line }) is wired into interactables() in
-src/main.js as kind 'terrace' (cue('look') + toast + announce, same path as
-the fountain), labelled 'Look' in src/touch.js, listed in src/manifest.js
-(release-manifest 247 files). Honesty rules: day line never names lamps/lane/
-gate; dusk/night four plaza lamps, trimmed wording only when wickGlow is
-bright; lane clause only on laneLanternsShouldGlow; gate clause only on
-isGateOpen (key 'done'); junk phase -> day; hostile state -> unlit/unclaimed.
-Tests: terracerail 10/10, touch 14/14; scripts/test-round243.mjs 11/11 PASS,
-no page errors, screenshot 689972 B byte size only; preview 31/31 on committed
-dist (digest 17a1d30b…5ed023). Verifications on 97e08aa: tests 8bf8a365,
-browser e53fe1d2, mobile a13a6a63 — completed, exitCode 0, unchanged true,
-before.head === after.head === 97e08aa. A first trio failed inputs_changed
-because the scratch verify-log note dirtied the tree; it was moved to /tmp,
-nothing was committed, re-queued clean. Reviewed approve (summary
-/worker/state/outbox/round243-review-summary.txt), prepared, advanced to
-phase ready. Limitation: both subagent launches (round work and next survey)
-failed HTTP 503 then 429; done in the main session.
+**Round 244 implemented, uncommitted, suites mid-run.** The overheard
+conversation now marks itself on screen: a soft sphere named `ambient-marker`
+floats above the nearer in-earshot speaker so a player standing nearby has a
+screen signal that talk is running. New pure module src/ambientplay.js
+(EARSHOT_RANGE = 5, mirroring canOverhear's panel radius; speakerDistance;
+exchangeSpeakers; ambientAudible — total on junk/hostile input, stalled
+exchanges keep the marker). Integration: src/world.js builds the sphere
+(y 0.85, full-tier only, setQuality hides it on low), src/main.js runs
+updateAmbientMarker() each frame after advanceAmbient(dt) (hides while frozen
+in dialogue), resetAmbient() hides it, API gains api.ambientPlay { audible(),
+EARSHOT_RANGE }. tests/ambientplay.test.mjs 12/12 PASS. scripts/test-round244.mjs
+written (7 checks; check 6 uses a speaker resolving to nobody instead of
+null lines). notes/round244-design.md written. Also fixed in passing: the
+marker material was cut from MeshBasicMaterial to a plain transparent material
+(basic materials read emissive/intensity; dropping the stray fields avoids a
+material that looks nothing like the self-lit intent). The full unit suite
+(159 files) has stalled at test 2032/2032 in all three attempts at the same
+point (over ~4 h, even before any dist/ existed) — the log shows zero `not ok`
+lines; a fourth full-suite run will follow the browser check, and the cause is
+worth a look after the round ships. Round 244 NOT yet released; nothing
+committed this session.
 
 ## Next steps
 
-1. Round 244: choose the next increment. Both survey subagents failed on
-   capacity, so start with a quick own read: candidates include a fresh
-   playable/QoL addition (HUD/help/journal), a spot where the player expects
-   something to use, or a state-blind line in dialogue/idles. Keep the round
-   pattern (pure module + unit tests + scripts/test-round244.mjs +
-   notes/round244-design.md + rebuild dist + commit + queue verifications on
-   clean head + prepare -> review -> approve -> advance -> checkpoint). Check
-   `git merge-base --is-ancestor origin/main HEAD` before prepare, and never
-   leave untracked repo files while verifications are queued.
-2. Release status: 243 f0923606 (ready, head 97e08aa — check status, then
-   `node scripts/check-pages.mjs` and report deployed only on matches:true);
-   242 a012a45f (pull_request, PR #88, head 7a8a478); 241 f0aeee33; 240
-   431a44d6; 239 f193015f; 238 ac670e3b; 237 ca652911. `node
-   scripts/check-pages.mjs` last reported matches:false (remote 4419e142 vs
-   local 06895b27; local is now 17a1d30b) — deployment stale.
+1. Run scripts/test-round244.mjs (the one browser suite this round), iterate
+   to green; then rerun the full unit suite and resolve the test-2032 stall
+   (check whether a slow file, e.g. an assets or npc test, is starving the
+   runner, and whether the browser harness's leftover processes from the
+   earlier stalled runs are holding the CPU).
+2. Commit sources (git status must be clean of scratch files), then
+   `node scripts/build-preview.mjs` (refuses a dirty tree), then commit dist/.
+3. Verify `git merge-base --is-ancestor origin/main HEAD` before prepare; queue
+   `grunt-release verify release tests|browser|mobile` on the clean head, poll
+   each with `grunt-release verify-result ID` / `verify-status ID` (FULL
+   UUIDs), no commits in between, no untracked files while queued.
+4. Write round244-release.md + review summary (≤2000 chars), then prepare ->
+   status -> review approve -> advance; update this checkpoint with the
+   release/verification ids.
+5. Watch: round-243 f0923606 at phase ready; `node scripts/check-pages.mjs`
+   report deployed only on matches:true.
 
 ---
 
