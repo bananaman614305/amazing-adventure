@@ -75,6 +75,7 @@
     "src/ambientplay.js",
     "src/lanecarries.js",
     "src/lanehelp.js",
+    "src/laneceiling.js",
     "src/lanevouch.js",
     "src/interactorder.js",
     "src/controlannounce.js",

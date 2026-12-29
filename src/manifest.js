@@ -117,6 +117,9 @@ export const REQUIRED_FILES = [
   'src/ambientplay.js',
   'src/lanecarries.js',
   'src/lanehelp.js',
+  // The lane's visible canopy: where the pitched decks and the ridge beam sit,
+  // in the same plane frame shingles.js and roofedge.js read.
+  'src/laneceiling.js',
   // The lane favour's consumer: Wren speaks for the player when handed the cord.
   'src/lanevouch.js',
   // The rule for which interactable the hint names when two are in reach: a
