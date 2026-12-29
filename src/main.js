@@ -53,10 +53,15 @@ import {
   configureRenderer, applyPhaseLook, buildEnvironmentMap, ambientRoomFor, shadowSettings
 } from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
-import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
+import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED, footstepSurface as surfaceEntry } from './audio.js';
 import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
 import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN, FOUNTAIN_MAX_HEAR_DISTANCE } from './fountain-water.js';
 import { murmurOcclusion } from './occlusion.js';
+// Round 247: the rain bed's pure gain rule, for the api.audio debug hook too.
+import { rainBedGain, rainCoverFactor } from './rainbed.js';
+// Round 248: the wet-step shift, for the api.audio debug hook.
+import { wetFootstep } from './wetstep.js';
+import { surfaceWetness } from './wetness.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { stepPan } from './step-pan.js';
 import {
@@ -87,6 +92,11 @@ import { screenAnnouncement } from './screenannounce.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
 import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
+// Round 244: the pure "a conversation is running and close enough to notice"
+// decision. The overheard panel only shows inside earshot; this marker mesh is
+// the same rule on screen, so a player who has not walked over yet knows the
+// exchange exists.
+import { ambientAudible, exchangeSpeakers, speakerDistance, EARSHOT_RANGE as AMBIENT_EARSHOT } from './ambientplay.js';
 import { orderInteractables, interactPriority, ONE_SHOT_KINDS } from './interactorder.js';
 import {
   LANE_HELP_SPOTS, LANE_HELP_ITEM, laneHelpSpot, laneHelpAt, laneHelpDone,
@@ -98,6 +108,7 @@ import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { FOUNTAIN_LOOK, fountainHint, fountainLook } from './fountain.js';
+import { TERRACE_LOOK, terraceHint, terraceLook } from './terracerail.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
 import { frameMode } from './loopfreeze.js';
@@ -834,6 +845,8 @@ function syncPhase(force = false) {
   // seconds (not just the phase) makes a forced clock show the right rain and a
   // tier flip re-derive it from the same number.
   if (environment.paintWeather) environment.paintWeather(clockSeconds);
+  // Round 247: what the player can see falling, they can hear too.
+  reportRain(clockSeconds);
   // Round 93: the lit windows need the clock, not just the phase, because a
   // bedtime falls inside a phase. syncPhase() is what a harness's setClock()
   // runs, so refining here makes a forced clock paint the right village at once
@@ -1397,7 +1410,9 @@ function interactables() {
       label: gateHint(state),
       run: () => {
         const open = isGateOpen(state);
-        const line = gateAnnouncement(open);
+        // Round 245: while the key errand is in flight the shut-gate sentence
+        // says which step it is, rather than claiming Halden still keeps it.
+        const line = gateAnnouncement(open, questStatus(state, 'key'));
         toast(line);
         // The gate's answer is the whole point of walking up to it, and the toast
         // vanishes in three seconds; give the live region the same sentence.
@@ -1507,6 +1522,27 @@ function interactables() {
       distance: wicksDistance,
       label: wicksHint(state, phaseAt(clockSeconds).id),
       run: () => performWicksTrim()
+    });
+  }
+
+  // The terrace railing: the north terrace is the one landmark with no answer
+  // until round 243 — three errands stand on this slab (the first climb, Pip's
+  // dusk watch, Sable's four readings), yet pressing use up there said there
+  // was nothing to use. Same shape as the fountain: the module's line is the
+  // toast and the announcement at once, and no draw call, light or loop is
+  // involved, so no quality-tier gating.
+  const terraceLookDistance = Math.hypot(TERRACE_LOOK.x - player.position.x, TERRACE_LOOK.z - player.position.z);
+  if (terraceLookDistance < TERRACE_LOOK.range) {
+    list.push({
+      kind: 'terrace',
+      distance: terraceLookDistance,
+      label: terraceHint(state, phaseAt(clockSeconds).id),
+      run: () => {
+        cue('look');
+        const line = terraceLook(state, phaseAt(clockSeconds).id).line;
+        toast(line);
+        announce(line);
+      }
     });
   }
 
@@ -2398,6 +2434,11 @@ let overheardFrame = { carries: false, line: '', spot: null };
 // setting rather than the words, so a screen reader should hear it once when it
 // first applies instead of before each line.
 let framingSpoken = false;
+// The marker's own audible flag, kept next to the panel's so a browser check
+// can ask what the marker last showed without reaching into the scene graph.
+// The rule mirrors the panel exactly: the exchange exists and a speaker is
+// inside earshot.
+let ambientMarkerAudible = false;
 
 function ambientBusyIds() {
   return ambient.lines.length ? ambient.speakerIds : [];
@@ -2408,6 +2449,8 @@ function resetAmbient() {
   ambient.index = 0;
   ambient.speakerIds = [];
   ambient.spokenIndex = -1;
+  ambientMarkerAudible = false;
+  if (environment.ambientMarker) environment.ambientMarker.visible = false;
   ambient.finished = false;
   framingSpoken = false;
   ambientElHide();
@@ -2601,6 +2644,56 @@ function renderAmbient() {
   if (ambient.finished) finishAmbientIfHeard();
 }
 
+/**
+ * Moves the overheard marker and shows or hides it. The pure rule is the same
+ * one the overheard panel uses (src/ambientplay.js): the exchange has lines and
+ * at least one speaker is inside earshot — so the words appear exactly where
+ * the marker does, never wider. The sphere parks above the nearer in-earshot
+ * speaker; it is a full-tier draw call, so the low tier never shows it. While a
+ * dialogue owns the frame the player is frozen and advanceAmbient() never runs,
+ * so the marker is held rather than re-derived mid-sentence.
+ */
+function updateAmbientMarker() {
+  const marker = environment.ambientMarker;
+  if (!marker) {
+    ambientMarkerAudible = false;
+    return;
+  }
+  const audible = player.enabled && ambientAudible({
+    lines: ambient.lines,
+    cast: npcs,
+    playerPosition: player.position
+  });
+  ambientMarkerAudible = audible;
+  if (!audible) {
+    marker.visible = false;
+    return;
+  }
+  const speakers = exchangeSpeakers(ambient.lines, npcs)
+    .filter((entry) => speakerDistance(entry.group.position, player.position) <= AMBIENT_EARSHOT);
+  if (!speakers.length) {
+    // ambientAudible() found one; exchangeSpeakers() could not place one (a
+    // junk position). A marker above nobody is worse than none.
+    marker.visible = false;
+    return;
+  }
+  let near = speakers[0];
+  for (const entry of speakers) {
+    if (speakerDistance(entry.group.position, player.position)
+      < speakerDistance(near.group.position, player.position)) {
+      near = entry;
+    }
+  }
+  const position = near.group.position;
+  marker.position.set(
+    Math.min(24, Math.max(-24, position.x)),
+    0.85,
+    Math.min(24, Math.max(-24, position.z))
+  );
+  // Full tier only: the sphere is an extra draw call the low tier drops.
+  marker.visible = environment.quality === 'full';
+}
+
 // --- Loop ----------------------------------------------------------------
 const clock = new THREE.Clock();
 let hudTimer = 0;
@@ -2613,6 +2706,24 @@ let prevArea = 'plaza';
 // little; re-fading every frame would cancel and reschedule the ramp endlessly.
 let lastListener = null;
 const LISTENER_STEP = 0.3;
+
+// Round 247: the rain bed rides the weather pulse the streaks and splashes ride,
+// so main.js reports the clock to the soundscape. setRain() schedules a fade on
+// the audio thread; re-reporting every frame would cancel and reschedule that
+// ramp endlessly, so like the crowd bed it is only sent when the clock has
+// moved on by a quarter second (a forced setClock() jumps straight past that).
+let lastRainSecond = null;
+const RAIN_REPORT_STEP = 0.25;
+function reportRain(seconds) {
+  if (!sound || typeof sound.setRain !== 'function') return;
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return;
+  if (lastRainSecond !== null && Math.abs(seconds - lastRainSecond) < RAIN_REPORT_STEP) return;
+  lastRainSecond = seconds;
+  try { sound.setRain(seconds); } catch { /* audio is optional */ }
+  // Round 248: the ground's wetness rides the same clock, so footsteps on the
+  // soaked paving read wetter. Same quarter-second gate as the rain bed.
+  try { if (typeof sound.setStepWetness === 'function') sound.setStepWetness(surfaceWetness(seconds)); } catch { /* audio is optional */ }
+}
 
 let lastFrameMs = 16;
 function frame() {
@@ -2692,6 +2803,8 @@ function frame() {
   // phase is unchanged, so without this the rain froze at one pulse per phase
   // and the ground never dried between showers.
   if (environment.paintWeather) environment.paintWeather(clockSeconds);
+  // Round 247: what the player can see falling, they can hear too.
+  reportRain(clockSeconds);
   // Round 75: the fountain's ripples travel. One call, after the phase has
   // settled so a phase jump cannot leave the surface on the wrong tick.
   if (environment.updateWater) environment.updateWater(dt);
@@ -2800,6 +2913,7 @@ function frame() {
   checkMapHint();
   maybeStartAmbient(dt);
   advanceAmbient(dt);
+  updateAmbientMarker();
 
   for (const npc of npcs) {
     const near = nearestInteractable?.npc === npc;
@@ -3125,6 +3239,14 @@ window.amazingAdventure = {
   resetAmbient,
   renderAmbient,
   advanceAmbient,
+  // Round 244: what the overheard marker is showing, read from the same pure
+  // earshot rule the frame loop applies — a browser check holds the mesh and
+  // this answer to one radius. EARSHOT_RANGE is the panel's own rule so words
+  // and marker can never disagree about where talk starts.
+  ambientPlay: {
+    audible: () => ambientMarkerAudible,
+    EARSHOT_RANGE: AMBIENT_EARSHOT
+  },
   getDialogue: () => (activeNode ? { speaker: activeNode.speaker, text: activeNode.text, choices: activeNode.choices?.map((c) => c.label) ?? [] } : null),
   // The dialogue footnote as rendered, so a browser check can hold the visible
   // keys to the module's answer and to the node's real choice count.
@@ -3285,6 +3407,43 @@ window.amazingAdventure = {
         try {
           return murmurOcclusion(player.position.x, player.position.z, { lane: LANE });
         } catch { return 1; }
+      }
+    },
+    // Debug hook: the rain bed gain the player's spot and the current clock
+    // ask for, from rainbed.js (the same rule audio.js's setRain() fades to).
+    // Read at the last clock second reported to the soundscape, so it answers
+    // "what does the bed sound like right now" while the audio needs a gesture.
+    // Total: a broken position or clock reports 0, never throws.
+    rainBed: {
+      gain: () => {
+        try {
+          return rainBedGain(lastRainSecond ?? clockSeconds, {
+            muted: !sound.enabled,
+            volume: sound.volume(),
+            area: areaAt(player.position.x, player.position.z) || 'plaza'
+          });
+        } catch { return 0; }
+      },
+      // Just the area's cover factor: 1 in the open, the covered factor in the lane.
+      covered: () => {
+        try {
+          return rainCoverFactor(areaAt(player.position.x, player.position.z) || 'plaza');
+        } catch { return 1; }
+      }
+    },
+    // Round 248 debug hook: the wet-step shift the soundscape applies to a
+    // surface's filter at a given wetness, from the pure wetstep.js. Total:
+    // a broken surface or wetness reads as dry stone, never throws.
+    wetStep: {
+      shift: (surface, wetness) => {
+        try {
+          const base = surfaceEntry(surface);
+          const shift = wetFootstep(base, wetness === undefined ? surfaceWetness(lastRainSecond ?? clockSeconds) : wetness);
+          return { cutoff: Number.isFinite(shift.cutoff) ? shift.cutoff : 0, q: Number.isFinite(shift.q) ? shift.q : 0, gain: Number.isFinite(shift.gain) ? shift.gain : 0, wet: shift.wet };
+        } catch { return { cutoff: 0, q: 0, gain: 0, wet: 0 }; }
+      },
+      wetness: () => {
+        try { return surfaceWetness(lastRainSecond ?? clockSeconds); } catch { return 0; }
       }
     },
     // Debug hook: the plaza fountain's water bed gain at the player's spot, from

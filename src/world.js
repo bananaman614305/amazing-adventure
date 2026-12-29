@@ -325,6 +325,29 @@ export function buildWorld(renderer) {
   }
   paintMoonHalo('day', 0, 'full');
 
+  // --- Ambient-play marker ----------------------------------------------------
+  // Round 244: nothing on screen marks a running overheard exchange — the
+  // overheard panel only shows inside earshot, so a nearby player has no reason
+  // to know talk is happening. A single soft sphere floats above the nearer
+  // in-earshot speaker; main.js moves and hides it every frame from the same
+  // pure earshot rule the panel uses (src/ambientplay.js), so words and marker
+  // can never disagree. One extra draw call, hidden entirely on the low tier
+  // like the lamp halos; setQuality() forces it out on a tier flip.
+  const ambientMarkerMaterial = new THREE.MeshBasicMaterial({
+    color: 0xf4e9c8,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  ambientMarkerMaterial.name = 'AmbientMarker';
+  const ambientMarker = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), ambientMarkerMaterial);
+  ambientMarker.name = 'ambient-marker';
+  ambientMarker.frustumCulled = false;
+  ambientMarker.position.set(0, 0.85, 0);
+  ambientMarker.visible = false;
+  scene.add(ambientMarker);
+
   // The cloud layer: soft discs on the inside of the dome, drifting slowly.
   const cloudGroup = new THREE.Group();
   cloudGroup.name = 'sky-clouds';
@@ -7915,6 +7938,9 @@ export function buildWorld(renderer) {
       paintCloudsAt(seconds);
     },
     moonHalo: moonHaloMesh,
+    // Round 244: the overheard-conversation marker. main.js moves and shows it
+    // from the pure earshot rule; this handle only owns the mesh and its tier.
+    ambientMarker,
     paintMoonHalo(phaseId, night) {
       paintMoonHalo(phaseId, night, environment.quality);
     },
@@ -8585,6 +8611,10 @@ export function buildWorld(renderer) {
         environment.moon.intensity = low ? 0 : moonLevel;
         environment.moon.visible = !low && moonLevel > 0;
       }
+      // Round 244: the overheard marker is a full-tier draw call. Hiding it on
+      // low cannot strand a stale sphere on a flip back, because the frame loop
+      // re-derives its position and visibility every tick from the exchange.
+      if (low) ambientMarker.visible = false;
       // Round 134: re-derive the star field's blended opacity on a tier flip so
       // a struggling phone never leaves a mid-fade dome standing.
       if (environment.paintStars) environment.paintStars(environment.starClock);

@@ -46,7 +46,15 @@
 // price of not offering the same question twice on one node. The guard
 // subject is the opposite case: a standing "Ask about Halden." line used to
 // guess the key quest and always guess wrong, so the pure block owns the
-// subject outright and Halden's key quest is the fifth choice's read.
+// subject outright and Halden's key quest is the fifth choice's read. Round 227
+// added the night round as the sixth choice: his own endgame errand, read from
+// the nightlight quest row, because the lane lines always spoke of the oil and
+// never of the order he hands out. Round 232 added the gate toll as the
+// seventh choice: the one errand Halden raises and the player collects from
+// this stall, which Oswin's block had stayed silent on while Halden's own
+// toll choice read the row. Its reply takes the same settled-branch-first
+// order as Halden's, because finishToll collapses the row to 'done' and keeps
+// the branch in state.outcomes.toll.
 //
 // Everything is total. Dialogue runs on the frame the player clicks, so a
 // hand-edited save with a malformed quest table, a missing perks object or a
@@ -105,15 +113,20 @@ const GENERIC_LINES = [
 ];
 
 // Topic key to the wording Oswin uses for the subject. The recall line reads
-// its X from this map so the five remembered subjects read alike, and the
-// choice topics are the same five keys so a remembered topic always matches a
+// its X from this map so the six remembered subjects read alike, and the
+// choice topics are the same six keys so a remembered topic always matches a
 // choice the player could have picked.
 const TOPIC_LABELS = {
   debt: 'the debt',
   favour: 'the favour',
   lane: 'the lane',
   goods: 'the goods',
-  halden: 'the guard'
+  halden: 'the guard',
+  // Round 227: the night round is Oswin's own endgame errand and the player
+  // can now ask about it, so a remembered night turn reads like the rest.
+  night: 'the night round',
+  // Round 232: the toll is asked about at the stall that owes it.
+  toll: 'the toll'
 };
 
 const DEBT_OPEN_REPLY = 'Four coins, or the promise. I am in no hurry -- but the Watch is not the only one who keeps a ledger.';
@@ -124,6 +137,29 @@ const LANE_LIT_REPLY = 'Lit tonight and counting every flame. A dark lane is a s
 const LANE_DARK_REPLY = 'Dark, so far. Light it and I will have work for you -- a lit lane is a trading lane.';
 const GOODS_ROPE_REPLY = 'Rope, oil, and the odd thing worth more than it looks. The rope coil is the honest one: it holds, and it does not argue.';
 const GOODS_EMPTY_REPLY = 'Rope, oil, and the odd thing worth more than it looks. Nothing you need tonight, I think.';
+
+// Round 227: the night round answer reads the night-light quest row. While the
+// order has not been given, the lane's own flag decides the words: a dark lane
+// has to be lit first, a lit lane is already the standing offer. 'walked' means
+// the lamps are burning and Oswin still owes the payout; only 'done' may say
+// the round was paid.
+const NIGHT_DARK_REPLY = 'No night round yet. Light the lane first, and then we will talk about the night trade.';
+const NIGHT_OFFER_REPLY = 'The night round is there for the asking. Walk my lamps after sundown and I will make it worth the oil.';
+const NIGHT_STARTED_REPLY = 'The night order is in your pack and unpaid. Walk the lane lanterns after sundown and bring back word of it.';
+const NIGHT_WALKED_REPLY = 'The round is walked and I owe you for it. Come back and we will settle up — six coins, and the Market remembers.';
+const NIGHT_DONE_REPLY = 'The night round is walked and paid. The lane burns on my oil and your feet.';
+
+// Round 232: the gate toll is Oswin's own account with the Watch -- the one
+// errand Halden raises and the player collects from this very stall -- and
+// until now the trader said nothing about it while Halden's own block read
+// the row. These answers read the toll quest row (and the recorded outcome
+// once finishToll collapses it to 'done') in the same order Halden's toll
+// reply does: the settled branch first, the in-flight step next, and the
+// unpaid line for a fresh game or a done row whose outcome was lost.
+const TOLL_OWED_REPLY = 'The gate toll? Halden keeps that count, and he counts louder every week.';
+const TOLL_STARTED_REPLY = 'Halden has put the toll in your hands, has he? Three weeks of it. Bring it, or talk him round -- I will not be hurried.';
+const TOLL_COLLECTED_REPLY = 'Paid at last. My column with the Watch is closed -- though I notice the coins came out of your purse and not mine.';
+const TOLL_WAIVED_REPLY = 'Waived. I owe you a favour for that, and I do not say so twice.';
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
 function isObject(value) {
@@ -266,6 +302,64 @@ export function haldenReply(state) {
   return HALDEN_LOST_REPLY;
 }
 
+/** Reads the night-light quest defensively: 'none' | step id | 'done'; anything malformed reads as 'none'. */
+function nightStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests['nightlight'];
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no night order at all.
+  }
+  return 'none';
+}
+
+/** The night round answer, reading how far the night-light order has got. */
+function nightReply(state) {
+  const status = nightStatus(state);
+  if (status === 'started') return NIGHT_STARTED_REPLY;
+  if (status === 'walked') return NIGHT_WALKED_REPLY;
+  if (status === 'done') return NIGHT_DONE_REPLY;
+  return laneIsLit(state) ? NIGHT_OFFER_REPLY : NIGHT_DARK_REPLY;
+}
+
+/** Reads the toll quest row defensively: 'none' | step id | 'done'; anything malformed reads as 'none'. */
+function tollStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests['toll'];
+      return typeof status === 'string' ? status : 'none';
+    }
+  } catch {
+    // A hostile quests table reads as no toll at all.
+  }
+  return 'none';
+}
+
+/**
+ * The toll answer, reading Oswin's account with the Watch. The row first
+ * reports the two in-flight steps (collected / waived); finishToll then
+ * collapses the row to 'done' and records the branch in state.outcomes.toll,
+ * so a done row reads its outcome before falling back to the unpaid line.
+ */
+function tollReply(state) {
+  const status = tollStatus(state);
+  if (status === 'started') return TOLL_STARTED_REPLY;
+  if (status === 'collected') return TOLL_COLLECTED_REPLY;
+  if (status === 'waived') return TOLL_WAIVED_REPLY;
+  try {
+    if (isObject(state) && isObject(state.outcomes) && typeof state.outcomes.toll === 'string') {
+      const outcome = state.outcomes.toll;
+      if (outcome === 'collected') return TOLL_COLLECTED_REPLY;
+      if (outcome === 'waived') return TOLL_WAIVED_REPLY;
+    }
+  } catch {
+    // A malformed outcomes table reads as unpaid.
+  }
+  return TOLL_OWED_REPLY;
+}
+
 /** The goods answer, reading whether the rope coil is in the pack. */
 function goodsReply(state) {
   return hasRope(state) ? GOODS_ROPE_REPLY : GOODS_EMPTY_REPLY;
@@ -322,7 +416,9 @@ export function oswinIdle(state, rng, phase) {
         choice('The debt', 'debt', debtReply(state)),
         choice('The favour', 'favour', favourReply(state)),
         choice('The lane', 'lane', laneReply(state)),
+        choice('The toll', 'toll', tollReply(state)),
         choice('The guard', 'halden', haldenReply(state)),
+        choice('The night round', 'night', nightReply(state)),
         choice('What do you sell?', 'goods', goodsReply(state))
       ]
     }

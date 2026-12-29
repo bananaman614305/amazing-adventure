@@ -937,14 +937,52 @@ function tollOptionsNode(state) {
 
 // Sable is the plaza's mapmaker: a quieter character whose lines change with
 // what the player knows, and who explains the north terrace for new players.
+// Round 241: Sable's pre-terrace key note, one line per live state of the key
+// errand. The started line is the original sentence; the found line never says
+// the key is still on the grass and never claims the pack holds it (the player
+// may have dropped it again) or that the gate is open; the done line never
+// sends the player back to the grass to look for a key Halden already holds.
+export const KEY_NOTE_STARTED = 'Halden’s key will be in the grass. Small brass things always are.';
+export const KEY_NOTE_FOUND = 'Halden’s key is off the grass now — carry it to his post and he will open the gate.';
+export const KEY_NOTE_DONE = 'Halden has his key back and the gate stands open. The lane comes and goes through it.';
+
+/**
+ * The key note Sable gives before the terrace is seen, read defensively: a
+ * throwing getter or a non-object state reads as untouched (''), and only the
+ * exact 'found' / 'done' steps replace the started sentence. Any other
+ * non-empty value (junk, an unknown step) keeps the old "she knows" behaviour.
+ */
+function sableKeyNote(state) {
+  let status;
+  try {
+    if (!state || typeof state !== 'object') return '';
+    const quests = state.quests;
+    if (!quests || typeof quests !== 'object') return '';
+    status = quests.key;
+  } catch (e) {
+    return '';
+  }
+  if (status == null || status === '' || status === 'none') return '';
+  if (status === 'found') return KEY_NOTE_FOUND;
+  if (status === 'done') return KEY_NOTE_DONE;
+  return KEY_NOTE_STARTED;
+}
+
 const sable = {
   id: 'sable',
   name: 'Sable the Cartographer',
   talk(state, ctx) {
     const mem = memoryFor(state, 'sable');
     const hasSeenTerrace = seenTerrace(state);
-    const knowsKey = questStatus(state, 'key') !== 'none';
-    const knowsLanterns = questStatus(state, 'lanterns') !== 'none';
+    // Round 241: Sable's pre-terrace note about Halden's key was a fixed
+    // "it will be in the grass" line, said even when the key was already off
+    // the grass or back with Halden. The note now follows the key errand the
+    // same way Sable's terrace reaction does (round 240), read through a
+    // guarded helper so a hostile quests table reads as untouched.
+    const keyNote = sableKeyNote(state);
+    const knowsKey = keyNote !== '';
+    let knowsLanterns = false;
+    try { knowsLanterns = questStatus(state, 'lanterns') !== 'none'; } catch (e) { knowsLanterns = false; }
 
     // Sable's terrace reactions are the reward for coming back up with a task
     // in hand, so they must lead the choice list whenever the player has stood
@@ -967,7 +1005,8 @@ const sable = {
     // the whole premise is that the player has stood where all four readings
     // can be seen — and the hand-in only appears once every reading is recorded,
     // so the button never promises a sheet Sable would refuse.
-    const mapStatus = questStatus(state, 'maps');
+    let mapStatus = 'none';
+    try { mapStatus = questStatus(state, 'maps'); } catch (e) { mapStatus = 'none'; }
     const mapChoices = [];
     if (mapStatus === 'none' && mapsUnlocked(state)) {
       mapChoices.push({
@@ -1032,7 +1071,7 @@ const sable = {
     if (knowsKey || knowsLanterns) {
       const notes = [];
       if (knowsLanterns) notes.push('Mara’s lantern is the north one. You can see the whole ring from up on the terrace.');
-      if (knowsKey) notes.push('Halden’s key will be in the grass. Small brass things always are.');
+      if (knowsKey) notes.push(keyNote);
       const opening = hasSeenTerrace
         ? mem.talks > 0
           ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`

@@ -18,9 +18,14 @@ import { owedPerks } from './perks.js';
 // The time sentence names the hour and the day phase, and the lane lanterns
 // burning when the world has them lit; round 217 wires it into the describe key.
 import { timeSentence } from './timeannounce.js';
+import { weatherSentence } from './weatherannounce.js';
 // Which phase the clock is in, so the lane-lit flag is read against the same
 // phase the world paints from, rather than trusting a bare "it is dark" test.
 import { phaseAt } from './daynight.js';
+// The Fourth Map's progress sentence, the same one the written journal appends
+// (round 225). It lives in mapjournal.js so the describe key and the journal
+// panel can never disagree about which readings are still owed.
+import { mapsProgressLine } from './mapjournal.js';
 
 /** The spoken name of an area, or a neutral phrase for being outside them. */
 export function areaName(areaId) {
@@ -95,6 +100,27 @@ export function coinAnnouncement(before, after) {
 }
 
 /**
+ * The spoken sentence for the north gate at each step of the key errand.
+ * Exported so tests and the describe key read one table; the wording follows
+ * the gate hint (areas.js gateHint) rather than the spoken gate announcement,
+ * because the describe key is heard as a description of the world, not as a
+ * reply. `found` outranks `started` because the newer fact is the useful one.
+ */
+export const GATE_SENTENCES = Object.freeze({
+  done: 'The north gate is open.',
+  found: 'The north gate is locked. You have the brass key to return to Halden.',
+  started: 'The north gate is locked. Halden has lost the brass key.',
+  none: 'The north gate is locked.'
+});
+
+export function gateSentence(keyStep) {
+  if (keyStep === 'done') return GATE_SENTENCES.done;
+  if (keyStep === 'found') return GATE_SENTENCES.found;
+  if (keyStep === 'started') return GATE_SENTENCES.started;
+  return GATE_SENTENCES.none;
+}
+
+/**
  * A single summary of a whole state, for pressing a "describe where I am" key.
  * Deliberately plain: it reports state, not atmosphere. When the caller passes
  * a clock it also reports the hour, the day phase and the lane lanterns, which
@@ -106,6 +132,11 @@ export function coinAnnouncement(before, after) {
  * description. Only the literal boolean true counts, read through a guard like
  * the other reads here, so a missing or hostile options object simply leaves
  * the sentence out and every existing describe string stays byte-identical.
+ *
+ * When the player is on the terrace with Sable's fourth-map errand open, the
+ * errand's progress sentence (from mapjournal.js, the same line the journal
+ * appends) follows the terrace sentence, so the describe key names the sheets
+ * still owed without opening the panel.
  */
 export function describeState(state, areaId, interactable, clockSeconds, options = {}) {
   const parts = [areaAnnouncement(state, areaId)];
@@ -115,9 +146,35 @@ export function describeState(state, areaId, interactable, clockSeconds, options
   } catch (e) {
     onTerrace = false;
   }
-  if (onTerrace) parts.push('You are up on the north terrace, looking down over the plaza.');
-  const open = questStatus(state, 'key') === 'done';
-  parts.push(open ? 'The north gate is open.' : 'The north gate is locked.');
+  if (onTerrace) {
+    parts.push('You are up on the north terrace, looking down over the plaza.');
+    // Round 225: the terrace is where Sable's fourth-map readings are watched,
+    // so the describe key names how many are in hand and which are still owed
+    // while the player stands there with the errand open. `mapsProgressLine`
+    // returns '' unless the errand is 'started' (drawn and finished maps keep
+    // their own entry text), so only the open errand adds a sentence. An
+    // unreadable state degrades to silence rather than breaking the key.
+    let progress = '';
+    try {
+      progress = mapsProgressLine(state);
+    } catch (e) {
+      progress = '';
+    }
+    if (typeof progress === 'string' && progress) parts.push(progress);
+  }
+  // Round 246: the describe key is the last gate surface that knew only
+  // "open" or "locked". While the key errand is in flight a blind player was
+  // told only "locked", never that Halden has lost his key or that the key is
+  // already in their pack. The step is read guarded — questStatus throws on a
+  // state with no quests table — and anything unreadable keeps the plain
+  // "locked" sentence, so no junk state can escape the describe key.
+  let keyStep = 'none';
+  try {
+    keyStep = questStatus(state, 'key');
+  } catch (e) {
+    keyStep = 'none';
+  }
+  parts.push(gateSentence(keyStep));
   if (interactable) parts.push(interactableAnnouncement(interactable));
   parts.push(`You have ${state.flags?.coins ?? 0} coins.`);
   // What you are carrying and where you stand are the other two things a blind
@@ -161,6 +218,19 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       plazaTrimmed = false;
     }
     parts.push(timeSentence(clockSeconds, { laneLit, plazaTrimmed }));
+    // Round 249: the describe key named the hour and the phase but never the
+    // live weather, even though the world rains on a pulse the player can hear
+    // (the rain bed) and feel (wet steps). The sentence comes from the same
+    // schedule the visible field rides, so it is spoken exactly when it rains;
+    // a dry sky pushes nothing (the module returns ''), keeping the dry string
+    // byte-identical to before.
+    let weather = '';
+    try {
+      weather = weatherSentence(clockSeconds);
+    } catch (e) {
+      weather = '';
+    }
+    if (typeof weather === 'string' && weather) parts.push(weather);
   }
   parts.push(standingSummary(state));
   return parts.join(' ');

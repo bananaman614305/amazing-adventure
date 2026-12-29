@@ -121,7 +121,14 @@ const WALL_UNSEEN_LIT_REPLY = 'The lane is burning and the wall is quiet. I watc
 const WALL_UNSEEN_DARK_REPLY = 'Dark roofs and a dark lane. From the wall you can see the whole plaza waiting to be lit.';
 
 const GATE_OPEN_REPLY = 'Open. You can walk out and back and nobody asks why. Halden pretends he is still guarding it, which is funny.';
+// The gate answer follows the key errand the way Halden's own does, because a
+// fixed "will not say where" line is a lie the moment Halden has told the player
+// where he dropped it (started) or the key is off the grass (found). Only the
+// fresh gate is described as locked with the key unspoken for: Pip repeats what
+// Halden says before the errand begins, never claims where the key is.
 const GATE_LOCKED_REPLY = 'A locked gate and a very serious guard. Halden says the key is somewhere and will not say where.';
+const GATE_STARTED_REPLY = 'Still locked. Halden dropped the key this morning, south-east by the crates — he says so himself, and then pretends he did not. Look there before you ask him again.';
+const GATE_FOUND_REPLY = 'Still locked for now. The key is off the grass by the east wall; get it back to Halden at his post and he will stop watching the crates.';
 
 // The stairs answer reads the same two live facts the around-here reply reads:
 // whether the player watched the lanterns from the wall (the cheer quest) and
@@ -265,9 +272,26 @@ function wallReply(state) {
   return WALL_UNSEEN_DARK_REPLY;
 }
 
-/** The gate answer, reading whether Halden has his key back. */
+/** Reads the key quest row defensively: 'none' | 'started' | 'found' | 'done'. */
+function safeKeyStatus(state) {
+  try {
+    if (isObject(state) && isObject(state.quests)) {
+      const status = state.quests.key;
+      if (status === 'started' || status === 'found' || status === 'done') return status;
+    }
+  } catch {
+    // A hostile quests table reads as no key errand at all.
+  }
+  return 'none';
+}
+
+/** The gate answer, reading where the key errand stands: fresh, started, found or done. */
 function gateReply(state) {
-  return questIsDone(state, 'key') ? GATE_OPEN_REPLY : GATE_LOCKED_REPLY;
+  const status = safeKeyStatus(state);
+  if (status === 'started') return GATE_STARTED_REPLY;
+  if (status === 'found') return GATE_FOUND_REPLY;
+  if (status === 'done') return GATE_OPEN_REPLY;
+  return GATE_LOCKED_REPLY;
 }
 
 /** The trader answer, reading both halves of Oswin's ledger. */

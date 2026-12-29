@@ -95,6 +95,7 @@ export function interactLabel(kind) {
     case 'lend': return 'Help';
     case 'wicks': return 'Trim';
     case 'fountain': return 'Look';
+    case 'terrace': return 'Look';
     default: return 'Use';
   }
 }

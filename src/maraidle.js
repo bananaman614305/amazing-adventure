@@ -102,13 +102,16 @@ const GENERIC_LINES = [
 ];
 
 // Topic key to the wording Mara uses for the subject. The recall template reads
-// its X from this map, and the four choice topics are the same keys, so a
+// its X from this map, and the five choice topics are the same keys, so a
 // remembered topic always matches a choice the player could have picked.
+// Round 227 added Pip's note: the child's letter is handed to Mara at her own
+// fountain and the player had no way to ask her about it afterwards.
 const TOPIC_LABELS = {
   lanterns: 'the lanterns',
   arrears: 'the arrears',
   wicks: 'the wicks',
-  fountain: 'the fountain'
+  fountain: 'the fountain',
+  note: 'Pip’s note'
 };
 
 // The lantern answer reads the lantern quest: still failing, oil promised,
@@ -131,6 +134,23 @@ const WICKS_DONE_REPLY = 'Walked, logged, paid. The square burns steady and I am
 // reflection line after. It never mentions the lane.
 const FOUNTAIN_REPLY = 'The fountain was here before the lanterns, and the lanterns before me. I keep the peace between them.';
 const FOUNTAIN_TRIMMED_REPLY = 'The fountain was here before the lanterns, and the lanterns before me. Since you trimmed the wicks, the four lamps float in its water all night, burning steady.';
+
+// Pip's note answer, reading the pipnote chore row. Nothing is claimed read or
+// laughed at until Mara has actually been handed it: the carried and delivered
+// steps are the walk, and the done step is the laugh.
+const NOTE_NONE_REPLY = 'Pip’s notes do not reach me. Pip runs messages for half the plaza and trusts me with none of them.';
+const NOTE_CARRIED_REPLY = 'A folded note for me? Then hand it over, child. I do not bite, and I have had letters from stranger runners.';
+const NOTE_DELIVERED_REPLY = 'I have read Pip’s note twice and I am still smiling. Tell Pip it arrived exactly as written.';
+const NOTE_DONE_REPLY = 'Pip’s note made me laugh, and Pip will be insufferable about it for a week. Two coins well spent, if Pip asked you.';
+
+/** Mara's note reply: Pip's letter, read from the pipnote row. */
+function noteReply(state) {
+  const status = safeQuestStatus(state, 'pipnote');
+  if (status === 'started' || status === 'note_carried') return NOTE_CARRIED_REPLY;
+  if (status === 'delivered') return NOTE_DELIVERED_REPLY;
+  if (status === 'done') return NOTE_DONE_REPLY;
+  return NOTE_NONE_REPLY;
+}
 
 /** True when the plaza's wicks are trimmed tonight; hostile state reads as no. */
 function wicksTrimmed(state) {
@@ -348,7 +368,8 @@ export function maraIdle(state, rng, phase) {
         choice('The lanterns', 'lanterns', lanternsReply(state)),
         choice('The arrears', 'arrears', arrearsReply(state)),
         choice('The wicks', 'wicks', wicksReply(state)),
-        choice('The fountain', 'fountain', fountainReply(state))
+        choice('The fountain', 'fountain', fountainReply(state)),
+        choice('Pip’s note', 'note', noteReply(state))
       ]
     }
   };

@@ -12,6 +12,7 @@
 // before the in-progress stages that lead up to it.
 
 import { questStatus } from './state.js';
+import { drawnCount, allReadingsSeen } from './fourthmap.js';
 
 export const AMBIENT_RANGE = 4.5;
 export const AMBIENT_CHANCE = 0.35;
@@ -43,6 +44,18 @@ const SCRIPTS = {
     ['b', 'I heard. The Watch will have their own question about that shortfall.'],
     ['a', 'Some debts are paid in ink, not coin.']
   ],
+  // Round 231: the two in-flight steps, so the passers-by talk about the lane's
+  // own debt while it is being walked rather than after it is old news.
+  arrears_started: [
+    ['a', 'The lane’s arrears pouch went south with the newcomer. Three weeks of it, in one bag.'],
+    ['b', 'Mara signs for it at the fountain, or nobody does.'],
+    ['a', 'Either way, the column will finally have an ending.']
+  ],
+  arrears_delivered: [
+    ['a', 'Mara has signed for the arrears. Her mark is going back north to Wren.'],
+    ['b', 'So the column closes, and the lane owes nobody but itself.'],
+    ['a', 'For a week, maybe. Then the book starts again.']
+  ],
   ledger_named: [
     ['a', 'The newcomer named the trader to Wren. The Watch is pleased.'],
     ['b', 'Pleased, and the Market side is poorer for it.'],
@@ -72,6 +85,14 @@ const SCRIPTS = {
     ['a', 'The toll business is settled. Finally.'],
     ['b', 'Settled the way you wanted it settled, you mean.']
   ],
+  // Round 232: while the toll is in flight the lane has something newer to
+  // say than the returned key or the lanterns. The started lines name the
+  // errand and claim no outcome -- who pays is still the player's call.
+  toll_started: [
+    ['a', 'Halden has put the gate toll to the newcomer, I hear.'],
+    ['b', 'Three weeks of it, and Oswin counting the coins twice.'],
+    ['a', 'Somebody pays, and it will not be the man who owes it.']
+  ],
   oswin_debt: [
     ['a', 'Oswin still has that promise in his ledger.'],
     ['b', 'He never lets one go. Somebody should tell the newcomer.'],
@@ -95,6 +116,23 @@ const SCRIPTS = {
     ['a', 'The gate key turned up, then.'],
     ['b', 'In the grass, of all places. Where else would it be?'],
     ['a', 'Where else.']
+  ],
+  // Round 245: the key errand has two steps before it is done, and until now
+  // the pair had nothing to say about either -- a player who had just been
+  // sent to look for Halden's key, or who was carrying it back, heard the
+  // generic weather lines as if the errand did not exist. Each step gets its
+  // own exchange so the gossip never claims more than the state it is in:
+  // key_started has the key still lost, key_found has it off the grass but
+  // not yet in Halden's hand, and neither says the gate is open.
+  key_started: [
+    ['a', 'Halden’s gate key is still missing, I hear.'],
+    ['b', 'He lost it on his own rounds. That is the whole story.'],
+    ['a', 'Then someone will have to find it for him.']
+  ],
+  key_found: [
+    ['a', 'Someone has found Halden’s key, by the sound of it.'],
+    ['b', 'Found is not returned. It is still shut until he has it in his hand.'],
+    ['a', 'Then it is only half done.']
   ],
   // The lane's bunting lanterns are the player's to light, so the cast should
   // notice whether somebody walked the round. Both lines have to exist: a
@@ -129,6 +167,66 @@ const SCRIPTS = {
     ['b', 'The Watch changes at midnight. Do not let them catch you nodding.'],
     ['a', 'The Watch changes at midnight is why I nod.']
   ],
+  // Sable's fourth-map errand (round 225): the terrace readings are a day-time
+  // topic, because dusk and night are already taken by the lane lines above.
+  // The owed script is shared by every partial state, so it says sheets are
+  // missing without naming one: the missing set changes from player to player
+  // and the line has to stay true for all of them.
+  maps_owed: [
+    ['a', 'The newcomer has been up on the terrace, watching the light.'],
+    ['b', 'Watching, and still short of what Sable asked them to see.'],
+    ['a', 'Some sheets are in hand. Not all of them yet.']
+  ],
+  maps_hand: [
+    ['a', 'All four readings are in hand now, they say.'],
+    ['b', 'Then they are taking them down to Sable at her table.'],
+    ['a', 'She will want to hear what changed between the four.']
+  ],
+  maps_done: [
+    ['a', 'Sable has drawn the fourth map from the newcomer’s eyes.'],
+    ['b', 'Four readings, one sheet. I did not think she would finish it.'],
+    ['a', 'She finished it the day somebody looked for her.']
+  ],
+  // The last four quests the cast had never gossiped about (round 226): Pip's
+  // note, the lantern favour that opens it, Halden's gate tally and Oswin's
+  // night order. Like the map scripts they are day-time talk, chosen below the
+  // dusk and night lane lines. Only the done state is scripted: each is the
+  // closing line of a small errand, and an in-progress script for a chore with
+  // no visible world change (a walk the watch only counts) would be guessing
+  // at what the pair could see.
+  pipnote_done: [
+    ['a', 'The note reached Mara by the fountain. She read it twice, laughing.'],
+    ['b', 'And the newcomer carried her laughter back to Pip, I hear.'],
+    ['a', 'Pip has not stopped smiling since. Two coins well spent.']
+  ],
+  cheer_done: [
+    ['a', 'Pip’s favour is done. The newcomer watched the lanterns light from the north wall.'],
+    ['b', 'At dusk, when the ring comes on. That is the minute Pip wanted told.'],
+    ['a', 'The green ribbon was on their sleeve after. Pip gives nothing lightly.']
+  ],
+  tally_done: [
+    ['a', 'Halden has his gate count. The newcomer walked out and back.'],
+    ['b', 'A walk the watch can point to is worth more than a promise.'],
+    ['a', 'Halden counted two coins into their hand without a grumble. Almost.']
+  ],
+  nightlight_done: [
+    ['a', 'Oswin’s lamp round is walked. The lane lanterns burn over the market.'],
+    ['b', 'He paid for the light, then. That is rarer than a dry night.'],
+    ['a', 'Rare enough he will remember who walked it.']
+  ],
+  // Round 234: what the pair fall back on once the lane has been walked and no
+  // errand is news — the road beyond the gate. It is the shared ladder's own
+  // day-time hum, so it is written for any pair: rumour, a dry answer, and a
+  // shrug that treats the road as weather. Kept loose on purpose — these are
+  // not claims about this plaza and stay true whatever the player has done to
+  // it. Chosen only after the lane has been lit at least once (`laneEverLit`),
+  // because before that there is nothing past the gate the pair could be
+  // talking about, and the generic lines are the honest fallback.
+  beyond_gate: [
+    ['a', 'They say there are more lanes past the gate, if you walk far enough.'],
+    ['b', 'And more gates, past those, each with a guard who thinks his is the only one.'],
+    ['a', 'Let him. We have our own weather to worry about.']
+  ],
   night: [
     ['a', 'Quiet tonight.'],
     ['b', 'Quiet is good. Quiet means the gate is holding.'],
@@ -140,6 +238,20 @@ const SCRIPTS = {
     ['a', 'Everything is warmer than last week.']
   ]
 };
+
+/**
+ * True when the save remembers at least one lamp round. A hand-edited save can
+ * carry a throwing getter for `flags`, and dialogue runs on the frame the
+ * player clicks: a throw here would wedge the conversation, so a bad shape
+ * reads as "never lit" and the ladder falls through to the generic lines.
+ */
+function laneEverLit(state) {
+  try {
+    return state?.flags?.laneEverLit === true;
+  } catch {
+    return false;
+  }
+}
 
 /** Picks which script a pair should use, from world state and phase. */
 export function scriptKeyFor(state, phase) {
@@ -159,12 +271,23 @@ export function scriptKeyFor(state, phase) {
   // the cast tells the ledger story instead of waiver gossip.
   if (state.outcomes?.arrears === 'pay') return 'arrears_paid';
   if (state.outcomes?.arrears === 'forgive') return 'arrears_forgiven';
+  // Round 231: the in-flight arrears steps sit between the settled outcomes and
+  // the ledger keys -- a recorded outcome still outranks them, and the arrears
+  // errand is the later, fresher news so it stays above the ledger's own
+  // in-hand drama. Delivered outranks started: the mark coming back north is
+  // the newer half of the same errand.
+  if (questStatus(state, 'arrears') === 'delivered') return 'arrears_delivered';
+  if (questStatus(state, 'arrears') === 'started') return 'arrears_started';
   if (state.outcomes?.ledger === 'name') return 'ledger_named';
   if (state.outcomes?.ledger === 'cover') return 'ledger_covered';
   if (questStatus(state, 'ledger') === 'recovered') return 'ledger_recovered';
   if (questStatus(state, 'toll') === 'collected') return 'toll_collected';
   if (questStatus(state, 'toll') === 'waived') return 'toll_waived';
   if (questStatus(state, 'toll') === 'done') return 'toll_done';
+  // Round 232: the in-flight step sits below the two settled branches (the
+  // row only carries one at a time) and above the perks: the errand the
+  // newcomer was handed is fresher news than an old promise in Oswin's book.
+  if (questStatus(state, 'toll') === 'started') return 'toll_started';
   if (state.perks?.oswin_debt) return 'oswin_debt';
   if (state.perks?.oswin_favour) return 'oswin_favour';
   // The trimmed plaza lamps (round 221) are noticed at dusk and night, the only
@@ -187,8 +310,41 @@ export function scriptKeyFor(state, phase) {
   // and the pair fall back to the quiet-night lines.
   if (phase === 'dusk') return state.flags?.laneLanternsLit ? 'lane_lit' : 'lane_dark';
   if (phase === 'night') return state.flags?.laneLanternsLit ? 'lane_lit' : 'night';
+  // Sable's fourth-map errand (round 225) sits below the dusk and night lane
+  // lines so the lane keeps precedence at those hours, and above the lantern
+  // ladder so the errand is heard by day while it is still news. The done
+  // outcome outranks the in-progress sheet states, and the sheet states only
+  // appear once the errand is started: before that a player with no sheets and
+  // no quest is not "owing" anything.
+  if (questStatus(state, 'maps') === 'done') return 'maps_done';
+  if (questStatus(state, 'maps') === 'started') {
+    if (allReadingsSeen(state)) return 'maps_hand';
+    if (drawnCount(state) >= 1) return 'maps_owed';
+  }
+  // The last four done outcomes (round 226). They sit directly below the map
+  // block so the errand the player just finished is still the freshest talk
+  // while the map errand is closed, and above the lantern ladder so a player
+  // who has moved on to the late chores hears about them by day. Pip's note
+  // outranks the cheer favour it follows, because it is the later errand and
+  // its lines already name the ribbon.
+  if (questStatus(state, 'pipnote') === 'done') return 'pipnote_done';
+  if (questStatus(state, 'cheer') === 'done') return 'cheer_done';
+  if (questStatus(state, 'tally') === 'done') return 'tally_done';
+  if (questStatus(state, 'nightlight') === 'done') return 'nightlight_done';
   if (questStatus(state, 'lanterns') === 'done') return 'lanterns_done';
   if (questStatus(state, 'lanterns') === 'started' || questStatus(state, 'lanterns') === 'oil_bought') return 'lanterns_pending';
+  // Round 234: the road beyond the gate is the day-time fallback once the lane
+  // has been walked at least once (`laneEverLit`, set by the lamp round). It
+  // sits above the returned key because a lit lane is fresher news than the
+  // key that opened it, and below every errand rung so a chore still has the
+  // floor. An unlit lane keeps the old fallback, `default`.
+  if (laneEverLit(state)) return 'beyond_gate';
+  // Round 245: the in-flight key steps sit beside key_done, below the lit
+  // lane because a walked lane is fresher news than the key that opened it,
+  // and above the generic fallback. found outranks started: having the key
+  // off the grass is the newer half of the same errand.
+  if (questStatus(state, 'key') === 'found') return 'key_found';
+  if (questStatus(state, 'key') === 'started') return 'key_started';
   if (questStatus(state, 'key') === 'done') return 'key_done';
   return 'default';
 }
