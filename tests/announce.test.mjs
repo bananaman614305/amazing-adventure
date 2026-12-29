@@ -429,3 +429,20 @@ test('a junk or hostile quests table reads as an untouched key errand in describ
   const junkStep = { quests: { key: 7 }, inventory: [], reputation: {}, flags: { coins: 6 } };
   assert.ok(describeState(junkStep, 'plaza', null).includes(GATE_SENTENCES.none));
 });
+
+test('describeState speaks the weather only while the pulse rains', () => {
+  // Round 249: the describe key names the live weather from the same schedule
+  // the visible rain field rides. t=75 is the dusk peak (0.55, steady), t=15
+  // the day peak (0.25, light) and t=0 dry. A dry sky adds nothing.
+  assert.match(describeState(createInitialState(), 'plaza', null, 75), /It is raining steadily\./);
+  assert.match(describeState(createInitialState(), 'plaza', null, 15), /Light rain is falling\./);
+  assert.equal(describeState(createInitialState(), 'plaza', null, 15).includes('raining steadily'), false);
+  assert.equal(/rain/i.test(describeState(createInitialState(), 'plaza', null, 0)), false);
+  assert.equal(/rain/i.test(describeState(createInitialState(), 'plaza', null)), false, 'no clock, no weather');
+  // The lit-lane sentence still comes first, then the weather.
+  const lit = createInitialState();
+  lit.flags.laneLanternsLit = true;
+  assert.match(describeState(lit, 'plaza', null, 75), /It is 17:25 and the lane lanterns are burning\. It is raining steadily\./);
+  // A junk clock never leaks NaN into the describe string.
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, 75)), false);
+});

@@ -83,6 +83,7 @@
     "src/audio.js",
     "src/rainbed.js",
     "src/wetstep.js",
+    "src/weatherannounce.js",
     "src/epilogue.js",
     "src/announce.js",
     "src/timeannounce.js",

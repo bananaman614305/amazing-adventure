@@ -18,6 +18,7 @@ import { owedPerks } from './perks.js';
 // The time sentence names the hour and the day phase, and the lane lanterns
 // burning when the world has them lit; round 217 wires it into the describe key.
 import { timeSentence } from './timeannounce.js';
+import { weatherSentence } from './weatherannounce.js';
 // Which phase the clock is in, so the lane-lit flag is read against the same
 // phase the world paints from, rather than trusting a bare "it is dark" test.
 import { phaseAt } from './daynight.js';
@@ -217,6 +218,19 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       plazaTrimmed = false;
     }
     parts.push(timeSentence(clockSeconds, { laneLit, plazaTrimmed }));
+    // Round 249: the describe key named the hour and the phase but never the
+    // live weather, even though the world rains on a pulse the player can hear
+    // (the rain bed) and feel (wet steps). The sentence comes from the same
+    // schedule the visible field rides, so it is spoken exactly when it rains;
+    // a dry sky pushes nothing (the module returns ''), keeping the dry string
+    // byte-identical to before.
+    let weather = '';
+    try {
+      weather = weatherSentence(clockSeconds);
+    } catch (e) {
+      weather = '';
+    }
+    if (typeof weather === 'string' && weather) parts.push(weather);
   }
   parts.push(standingSummary(state));
   return parts.join(' ');
