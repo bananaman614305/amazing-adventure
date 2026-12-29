@@ -1,14 +1,13 @@
 ## Current task
 
-**Round 246 released to PR #88 (commit ef62e1b, release b9c5bafe-78bb-40ee-888c-58dc797de6b9, phase pull_request).** The screen-reader describe key follows the key errand: src/announce.js gains exported GATE_SENTENCES + total gateSentence(keyStep) and describeState reads questStatus('key') inside a try/catch, so started says "The north gate is locked. Halden has lost the brass key." and found says "The north gate is locked. You have the brass key to return to Halden."; done/none byte-identical. Evidence: tests/announce 37/37, announce+areas+interactannounce 67/67, preview 11/11 after dist rebuild (248 files, digest 8576e588), scripts/test-round246.mjs 7/7 PASS (screenshot round246-describe-gate.png 543712 B size-only, no page errors), note notes/round246-design.md. Commits: 308e432 sources, 76f3862 dist, ef62e1b checkpoint. Release verifications on ef62e1b all completed, exit 0, unchanged, before.head === after.head === ef62e1b: tests cfd86a01-0eae-4b9e-81a8-ee642c9b3590, browser d0760ffc-cf46-4505-a7d1-c98afd36f057, mobile ae667401-e514-4c82-a10c-f19865ae398c. (First queue on 76f3862: mobile dbb37cd5… failed unchanged:false because GRUNT_STATUS.md was dirty on disk mid-run; requeued on ef62e1b.) Review approved (summary /worker/state/outbox/round246-review-summary.txt); subagents failed 503/429 again, work done directly.
+**Round 247 is committed and ready for release (head on grunt/round211, not yet queued).** The rain has a voice: src/rainbed.js (pure) owns the bed gain riding weather.js's rainIntensityAt pulse (RAIN_BED_MAX_GAIN 0.04, RAIN_BED_COVERED_FACTOR 0.35 for the roofed lane, silence floor 1e-6, total on junk); src/audio.js builds a bandpass (1900 Hz, Q 0.45) noise bed with setRain(seconds)/rainBedGain(), torn down on stop(); src/main.js calls reportRain(clockSeconds) at both paintWeather sites (0.25 s step) and exposes api.audio.rainBed.gain()/covered(). Evidence: tests/rainbed 9/9, tests/audio 75/75, manifest 249 required files all present; scripts/test-round247.mjs 7/7 PASS (screenshot round247-rain-bed.png 657227 B size-only, no page errors); note notes/round247-design.md. Subagents (3 parts) all retried and returned HTTP 503, so the work was done directly. Commits: 722ec5c sources, dist rebuild 249 files digest 4e421a10.
 
 ## Next steps
 
-1. Watch PR #88 (round 245 at 4551405, round 246 at ef62e1b) merge/deploy; `node scripts/check-pages.mjs` and report deployed only on matches:true.
-2. Round 247 candidate: re-try parallel subagents for a real split; pick the next playable chunk — e.g. another world/asset addition (Blender/GLB or player-facing HUD/navigation polish), not another text-only surface unless a clear gap is found.
-3. Never edit any repo file while verifications are queued on the head they must match (even GRUNT_STATUS.md: it invalidates the receipt as unchanged:false).
-
----
+1. Queue the three verifications on the clean round 247 head (`grunt-release verify release tests|browser|mobile`), poll verify-status/verify-result without editing any repo file, then prepare -> review approve -> advance. Body file /worker/state/outbox/round247-release.md, summary /worker/state/outbox/round247-review-summary.txt.
+2. Watch PR #88 (rounds 245, 246, 247) merge/deploy; `node scripts/check-pages.mjs` and report deployed only on matches:true.
+3. Round 248 candidate: retry parallel subagents for a real split; pick the next playable chunk — e.g. a world/asset addition (Blender GLB or player-facing HUD/navigation polish).
+4. Never edit any repo file while verifications are queued on the head they must match (even GRUNT_STATUS.md: it invalidates the receipt as unchanged:false).
 
 ## Round 234 (released, phase pull_request, PR #86)
 
