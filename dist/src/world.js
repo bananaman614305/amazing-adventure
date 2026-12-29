@@ -124,6 +124,10 @@ import {
 } from './assets.js';
 import { sceneryLayerFor } from './scenerylayers.js';
 import {
+  laneEaveHeight, laneCeilingPlanes, laneRidgeBeam, laneCeilingClear,
+  LANE_CEILING_PITCH
+} from './laneceiling.js';
+import {
   boardPaperFamilyFor, boardPaperParams, shouldDressBoardPaper, CAST_PAPER_TILE_METERS
 } from './paper.js';
 import { ROPE_TILE_METERS, ROPE_FAMILY } from './rope.js';
@@ -1334,6 +1338,60 @@ export function buildWorld(renderer) {
     lanePropsGroup.add(mesh);
   }
 
+  // --- The lane canopy (round 251) ----------------------------------------
+  // The lane is the one corridor the game claims is roofed: the rain bed mutes
+  // it (rainbed.js COVERED_AREAS) and the HUD clock pill says "Rain on the
+  // roof" (hudweather.js), but until now the eye saw open sky and rain
+  // streaks through it. Two pitched planes slung between the 3 m walls close
+  // that gap, meeting at a ridge beam over the walkway; the gate approach and
+  // the far dark end (lamp post, barrel) stay open so the lane keeps its air
+  // and its one warm landmark. Geometry from laneceiling.js, in the same
+  // plane frame shingles.js/roofedge.js read (see that module's header).
+  const laneCanopyClear = laneCeilingClear();
+  const laneCanopyPlanes = laneCanopyClear.ok ? laneCeilingPlanes() : [];
+  const laneCanopyGroup = new THREE.Group();
+  laneCanopyGroup.name = 'lane-canopy';
+  scene.add(laneCanopyGroup);
+  if (laneCanopyPlanes.length) {
+    // One material for both decks: they are one roofline, and the family
+    // dressing pass keys off the material name, so the name declares the
+    // roof family the way LaneRoof does for the stall awnings.
+    const laneCanopyMat = new THREE.MeshStandardMaterial({
+      color: 0x6d3a2c, roughness: 0.78, metalness: 0
+    });
+    laneCanopyMat.name = 'LaneCanopyRoof';
+    for (const [i, plane] of laneCanopyPlanes.entries()) {
+      // A pitched deck: a thin box yawed about Y then tilted about its own
+      // local X by atan(pitch), the same composition placeShingles and
+      // placeRoofEdge apply, so the far edge (v = +depth/2) dips to the eave.
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(plane.width, 0.12, plane.depth), laneCanopyMat);
+      deck.name = `lane-canopy-deck-${i === 0 ? 'west' : 'east'}`;
+      deck.position.set(plane.x, plane.y - 0.06, plane.z);
+      deck.rotation.order = 'YXZ';
+      deck.rotation.y = plane.yaw;
+      deck.rotation.x = Math.atan(plane.pitch);
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      laneCanopyGroup.add(deck);
+    }
+    // The ridge beam closes the seam where the two decks meet, so the
+    // roofline reads as one built thing rather than two edges butting in
+    // the air. It is level (no tilt): a ridge board is horizontal.
+    const beamSpec = laneRidgeBeam();
+    if (beamSpec) {
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(beamSpec.width, beamSpec.height, beamSpec.depth),
+        laneWood
+      );
+      beam.name = 'lane-canopy-ridge';
+      // The beam's own centre sits half its height below the deck tops so its
+      // top face flushes with the ridge rather than hovering over it.
+      beam.position.set(beamSpec.x, beamSpec.y - beamSpec.height / 2, beamSpec.z);
+      beam.castShadow = true;
+      laneCanopyGroup.add(beam);
+    }
+  }
+
   // A row of hanging lights so the lane is not a dark tunnel at dusk. Each
   // point light hangs from a real fixture tied to its bunting strand, which
   // fixes a defect from the round the lights were added: they used to hover in
@@ -1880,6 +1938,10 @@ export function buildWorld(renderer) {
   // were collected into `lanePropsGroup` earlier in the build, before this
   // registry existed. Register them now so upgradePropFamilies() dresses them.
   propGroups.push({ group: lanePropsGroup, tile: 1.5 });
+  // Round 251: the lane canopy decks and ridge beam are built before this
+  // registry exists too. The deck material is named LaneCanopyRoof so the
+  // roof family's shingle map dresses it; the ridge beam shares laneWood.
+  propGroups.push({ group: laneCanopyGroup, tile: 1.1 });
   // Loaded maps keyed by PROP_FAMILIES id (leaf/roof/bark/wood). One fetch each,
   // shared by every mesh in the family; cloneTextureFamily() gives each mesh its
   // own sampler state.
@@ -7633,7 +7695,12 @@ export function buildWorld(renderer) {
     // the trim measured intersecting by 0.020-0.025 m, so these two planes
     // opt out of fascia/drip/barge entirely.
     { x: 11, z: -3.1, y: 0.94, width: 4.3, depth: 1, yaw: 0, pitch: 0.2, trim: false },
-    { x: -11, z: 5.925, y: 0.846, width: 3.225, depth: 0.75, yaw: 0, pitch: 0.24, trim: false }
+    { x: -11, z: 5.925, y: 0.846, width: 3.225, depth: 0.75, yaw: 0, pitch: 0.24, trim: false },
+    // Round 251: the market lane's two canopy halves, from laneceiling.js in
+    // this same plane frame, so the shingle courses and the fascia/drip/barge
+    // trim dress the lane roof with the passes the plaza roofs already use.
+    // The ridge beam is not a plane and takes no shingles.
+    ...laneCanopyPlanes
   ];
   const shingleSpawnsList = shinglesEnabled('full')
     ? shingleSpawns({ planes: roofPlanes })
