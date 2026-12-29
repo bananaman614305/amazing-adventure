@@ -190,10 +190,30 @@ function arrearsOutcome(state) {
   return null;
 }
 
+// Round 245: the toll line's fresh half ("the lane is still counting") stops
+// being true the moment finishToll runs, because the row collapses to 'done'
+// and the branch is recorded in state.outcomes.toll. The three settled lines
+// follow the same shape as the arrears ones: the branch decides what the
+// closed column looks like from up here, and a lost record reads as settled
+// without guessing which way the money went.
+export const TOLL_DONE_COLLECTED_LINE = 'The toll went south to the Watch in the end. The lane paid what it owed, and from up here the column and the gate both look quiet for it.';
+export const TOLL_DONE_WAIVED_LINE = 'The Watch let the toll go. From up here you can see the lane still counting its coin, and Oswin owing Halden a very long pause.';
+export const TOLL_SETTLED_LINE = 'The toll business is closed, one way or another. The books down there know which, and I only draw what I can see.';
+
+/** The recorded toll branch, read the same guarded way the arrears one is. */
+function tollOutcome(state) {
+  const outcomes = read(state, 'outcomes');
+  if (!outcomes || typeof outcomes !== 'object') return null;
+  const outcome = read(outcomes, 'toll');
+  if (outcome === 'collected' || outcome === 'waived') return outcome;
+  return null;
+}
+
 /**
  * The line Sable speaks for one quest. The key and the arrears follow their
- * errands because their fresh lines say where the errand's object is; every
- * other quest keeps its one line whatever the step.
+ * errands because their fresh lines say where the errand's object is; the
+ * toll (round 245) follows its recorded branch once the errand is handed in.
+ * Every other quest keeps its one line whatever the step.
  */
 function reactionLine(state, questId) {
   if (questId === 'key') {
@@ -209,6 +229,15 @@ function reactionLine(state, questId) {
       if (outcome === 'pay') return ARREARS_DONE_PAY_LINE;
       if (outcome === 'forgive') return ARREARS_DONE_FORGIVE_LINE;
       return ARREARS_SETTLED_LINE;
+    }
+  }
+  if (questId === 'toll') {
+    const status = activeStatus(state, 'toll');
+    if (status === 'done') {
+      const outcome = tollOutcome(state);
+      if (outcome === 'collected') return TOLL_DONE_COLLECTED_LINE;
+      if (outcome === 'waived') return TOLL_DONE_WAIVED_LINE;
+      return TOLL_SETTLED_LINE;
     }
   }
   return REACTIONS[questId];

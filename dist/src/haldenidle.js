@@ -113,6 +113,13 @@ const TOPIC_LABELS = {
 
 const GATE_OPEN_REPLY = 'Open, and it will stay open. The Watch does not forget.';
 const GATE_LOCKED_REPLY = 'Locked. The key is lost and I will not say where. Find it and the gate opens.';
+// Round 245: the locked reply used to claim the key was simply lost whatever
+// the errand was doing. Once Halden has asked for it back the "I will not say
+// where" half is wrong (his own started node names the crates south-east), and
+// once the player holds the key the "find it" half is wrong. The reply follows
+// the step the way his toll and ledger answers follow theirs.
+const GATE_STARTED_REPLY = 'Locked. It fell by the crates south-east, as I said. It is still out there somewhere.';
+const GATE_FOUND_REPLY = 'Locked, but not for long if that is my key you are holding. Hand it here and the gate is done.';
 
 // The tally answer reads the count quest: none, still walking, or counted.
 const TALLY_NONE_REPLY = 'The gate wants a count. Walk out and back if you are bored.';
@@ -260,9 +267,12 @@ function choice(label, topic, reply) {
   return { label, topic, reply };
 }
 
-/** The gate answer, reading whether Halden has his key back. */
+/** The gate answer, reading how far the key errand has got. */
 function gateReply(keyState) {
-  return keyState === 'done' ? GATE_OPEN_REPLY : GATE_LOCKED_REPLY;
+  if (keyState === 'done') return GATE_OPEN_REPLY;
+  if (keyState === 'found') return GATE_FOUND_REPLY;
+  if (keyState === 'started') return GATE_STARTED_REPLY;
+  return GATE_LOCKED_REPLY;
 }
 
 /** The tally answer, reading how far the count has got. */
