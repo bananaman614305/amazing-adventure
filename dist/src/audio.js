@@ -18,6 +18,8 @@ import { murmurOcclusion, MURMUR_OCCLUDED_GAIN } from './occlusion.js';
 import { LANE } from './areas.js';
 import { stepVariety } from './step-variety.js';
 import { stepPan } from './step-pan.js';
+import { rainBedGain as rainGainFor, RAIN_BED_MAX_GAIN } from './rainbed.js';
+export { RAIN_BED_MAX_GAIN };
 
 // The murmur rule lives in src/crowd-murmur.js (the pure decision module): how
 // loud the lane crowd is from where the player stands, fading with distance.
@@ -317,6 +319,11 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   let drone = null;
   let bed = null;
   let fountainBed = null;
+  // Round 247: the rain bed, a third looping noise source beside the lane and
+  // fountain beds. Its level rides the weather pulse, so it is the one bed that
+  // changes without the player moving or the phase turning.
+  let rainBed = null;
+  let rainClock = 0;
   let enabled = preference?.enabled ?? true;
   let volume = preference?.volume ?? 0.7;
   let currentPhase = 'day';
@@ -352,6 +359,15 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       volume,
       phase: currentPhase
     }), MAX_AMBIENCE_GAIN);
+  }
+
+  /**
+   * The rain bed gain for the current state: the weather pulse at the last
+   * reported clock second, scaled by volume and muffled inside the lane. The
+   * pure rule in rainbed.js owns every clamp, so this stays finite.
+   */
+  function rainGain() {
+    return rainGainFor(rainClock, { muted: !enabled, volume, area: currentArea });
   }
 
   /**
@@ -455,6 +471,32 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     return { gain, source, filter };
   }
 
+  /**
+   * A light shower on stone: white noise through a bandpass well above the
+   * lane's low rumble and the fountain's 900 Hz splash, so all three beds sit
+   * in their own band and can play together without turning to mud. The gain
+   * starts at zero and setRain() fades it to the pulse.
+   */
+  function buildRainBed() {
+    if (!ctx || typeof ctx.createBufferSource !== 'function') return null;
+    const buffer = getNoiseBuffer();
+    if (!buffer) return null;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1900;
+    filter.Q.value = 0.45;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    try { source.start(); } catch { return null; }
+    return { gain, source, filter };
+  }
+
   function fade(node, to, seconds = 1.2) {
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -518,9 +560,13 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     if (fountainBed) {
       try { fountainBed.source.stop(); } catch { /* already stopped */ }
     }
+    if (rainBed) {
+      try { rainBed.source.stop(); } catch { /* already stopped */ }
+    }
     drone = null;
     bed = null;
     fountainBed = null;
+    rainBed = null;
     started = false;
   }
 
@@ -541,6 +587,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (bed) fade(bed.gain, bedGain(), 1.6);
       fountainBed = buildFountainBed();
       if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 1.6);
+      rainBed = buildRainBed();
+      if (rainBed) fade(rainBed.gain, rainGain(), 1.6);
       started = true;
       return true;
     },
@@ -559,6 +607,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       master.gain.setTargetAtTime(enabled ? clampGain(volume, 1) : 0, ctx.currentTime, 0.08);
       if (bed) fade(bed.gain, bedGain(), 0.3);
       if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 0.3);
+      if (rainBed) fade(rainBed.gain, rainGain(), 0.3);
       return enabled;
     },
 
@@ -569,6 +618,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (ctx && master && enabled) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.08);
       if (ctx && bed && enabled) fade(bed.gain, bedGain(), 0.3);
       if (ctx && fountainBed && enabled) fade(fountainBed.gain, fountainBedGain(), 0.3);
+      if (ctx && rainBed && enabled) fade(rainBed.gain, rainGain(), 0.3);
       return volume;
     },
 
@@ -583,6 +633,7 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       // next start()/bedGain() call. When the bed node exists, fade it now.
       if (ctx && bed && started) fade(bed.gain, bedGain(), 0.8);
       if (ctx && fountainBed && started) fade(fountainBed.gain, fountainBedGain(), 0.8);
+      if (ctx && rainBed && started) fade(rainBed.gain, rainGain(), 0.8);
       if (!ctx || !drone) return;
       const tone = phaseTone(phase);
       setTimeout(() => {
@@ -608,6 +659,8 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
       if (!ctx || !bed || !started) return currentArea;
       fade(bed.gain, bedGain(), 1.0);
       if (fountainBed) fade(fountainBed.gain, fountainBedGain(), 1.0);
+      // The lane's roof covers the rain too, so an area change moves this bed.
+      if (rainBed) fade(rainBed.gain, rainGain(), 1.0);
       return currentArea;
     },
 
@@ -619,6 +672,28 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
      * coordinate, which leaves the last known position in force.
      */
     setListenerPosition(x, z) { return applyListener(x, z); },
+
+    /**
+     * Reports the clock second the weather is being drawn at. The gain rides
+     * the same rainIntensityAt pulse as the streaks and splashes, so a setRain
+     * on the per-frame path would schedule a fresh fade every frame; main.js
+     * calls this only when the reported second has moved, and the short 0.4 s
+     * fade bridges the step so the bed breathes rather than zippers. A junk
+     * second keeps the last good clock. Returns the gain the bed fades to, so
+     * a caller can read the answer without an AudioContext.
+     */
+    setRain(seconds) {
+      if (typeof seconds === 'number' && Number.isFinite(seconds)) {
+        rainClock = seconds;
+        // A rain bed faded even before start() keeps the tracked clock; the
+        // node is built at start() from the same rainGain().
+        if (ctx && rainBed && started) fade(rainBed.gain, rainGain(), 0.4);
+      }
+      return rainGain();
+    },
+
+    /** The rain bed gain for the current state (no AudioContext needed). */
+    rainBedGain() { return rainGain(); },
 
     /* Optional alias some callers use; identical to setListenerPosition. */
     setPosition(x, z) { return applyListener(x, z); },
