@@ -16,19 +16,24 @@ null lines). notes/round244-design.md written. Also fixed in passing: the
 marker material was cut from MeshBasicMaterial to a plain transparent material
 (basic materials read emissive/intensity; dropping the stray fields avoids a
 material that looks nothing like the self-lit intent). The full unit suite
-(159 files) has stalled at test 2032/2032 in all three attempts at the same
-point (over ~4 h, even before any dist/ existed) — the log shows zero `not ok`
-lines; a fourth full-suite run will follow the browser check, and the cause is
-worth a look after the round ships. Round 244 NOT yet released; nothing
+stall is diagnosed: the stall point is preview.test.mjs test 6 'the committed
+preview matches the committed sources', which rebuilds dist/ from HEAD and
+compares the sourceDigest with the committed preview.json. The committed dist
+(digest 17a1d30b…5ed023) predates round-244's uncommitted changes, so the
+rebuild digest differs (dd1f5e01…990f) and the mismatch — expected while
+sources are uncommitted — is what the earlier runs stalled on. It is not a
+hung test; run alone it finishes in ~56 ms with the mismatch reported. Fix per
+the round pattern: commit sources, then `node scripts/build-preview.mjs`,
+then commit dist/. Ambient tests re-verified this session: ambientplay +
+ambient + ambientcue 48/48 PASS. Round 244 NOT yet released.
 committed this session.
 
 ## Next steps
 
 1. Run scripts/test-round244.mjs (the one browser suite this round), iterate
-   to green; then rerun the full unit suite and resolve the test-2032 stall
-   (check whether a slow file, e.g. an assets or npc test, is starving the
-   runner, and whether the browser harness's leftover processes from the
-   earlier stalled runs are holding the CPU).
+   to green; then rerun the full unit suite (stall diagnosed: preview test 6
+   digest mismatch while sources are uncommitted; committing sources and
+   rebuilding dist/ resolves it).
 2. Commit sources (git status must be clean of scratch files), then
    `node scripts/build-preview.mjs` (refuses a dirty tree), then commit dist/.
 3. Verify `git merge-base --is-ancestor origin/main HEAD` before prepare; queue
