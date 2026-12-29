@@ -1403,7 +1403,9 @@ function interactables() {
       label: gateHint(state),
       run: () => {
         const open = isGateOpen(state);
-        const line = gateAnnouncement(open);
+        // Round 245: while the key errand is in flight the shut-gate sentence
+        // says which step it is, rather than claiming Halden still keeps it.
+        const line = gateAnnouncement(open, questStatus(state, 'key'));
         toast(line);
         // The gate's answer is the whole point of walking up to it, and the toast
         // vanishes in three seconds; give the live region the same sentence.

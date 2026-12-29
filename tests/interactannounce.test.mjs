@@ -90,3 +90,19 @@ test('determinism: same inputs yield equal outputs', () => {
   assert.equal(restAnnouncement(12.5), restAnnouncement(12.5));
   assert.equal(interactAnnouncement('rest', { clockSeconds: 12.5 }), interactAnnouncement('rest', { clockSeconds: 12.5 }));
 });
+test('gateAnnouncement follows the key errand while the gate is shut', () => {
+  // Round 245: the shut gate no longer claims Halden keeps the key once he has
+  // asked for it to be found, or the player is carrying it back.
+  const started = gateAnnouncement(false, 'started');
+  const found = gateAnnouncement(false, 'found');
+  assert.notEqual(started, gateAnnouncement(false));
+  assert.notEqual(found, gateAnnouncement(false));
+  assert.notEqual(started, found);
+  assert.match(started, /Lost|lost|lose/);
+  assert.match(found, /key/);
+  // Junk key status keeps the original sentence.
+  assert.equal(gateAnnouncement(false, null), gateAnnouncement(false));
+  assert.equal(gateAnnouncement(false, 'nonsense'), gateAnnouncement(false));
+  assert.equal(gateAnnouncement(true, 'started'), gateAnnouncement(true));
+  assert.equal(interactAnnouncement('gate', { open: false, keyStatus: 'found' }), found);
+});

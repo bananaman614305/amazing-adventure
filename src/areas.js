@@ -33,9 +33,23 @@ export function isGateOpen(state) {
   return questStatus(state, 'key') === 'done';
 }
 
-/** Why the gate is shut, for the hint line. */
+/**
+ * Why the gate is shut, for the hint line. Round 245: the shut hint used to
+ * say Halden keeps the key whatever the key errand was doing, so a player
+ * holding the key in their pack was told it was on Halden's belt. The step
+ * is read guarded: a throwing quests table reads as untouched and gets the
+ * old neutral hint.
+ */
 export function gateHint(state) {
   if (isGateOpen(state)) return 'pass through the north gate';
+  let step = 'none';
+  try {
+    step = questStatus(state, 'key');
+  } catch {
+    step = 'none';
+  }
+  if (step === 'found') return 'the north gate is locked. Return the brass key to Halden.';
+  if (step === 'started') return 'the north gate is locked. Halden lost the key.';
   return 'the north gate is locked. Halden keeps the key.';
 }
 
@@ -524,6 +538,18 @@ export function noticeText(state, standing) {
   if (questStep('nightlight') === 'done' || getFlag(state, 'laneLanternsLit') === true) {
     return 'A trader’s notice: “The lane lanterns are burning again. Thank Oswin for the oil.”';
   }
+  // Round 245: finishToll collapses quests.toll to 'done' and records which
+  // way it went in state.outcomes.toll, so the board used to fall back to the
+  // fresh stall notice the moment the toll was handed in. The outcome is read
+  // first (guarded like the quest rows), then the old in-flight steps.
+  let tollOutcome = null;
+  try {
+    tollOutcome = state?.outcomes?.toll;
+  } catch {
+    tollOutcome = null;
+  }
+  if (tollOutcome === 'waived') return 'A trader’s notice: “Toll waived by the Watch. Thank you.” It is unsigned, and looks freshly pinned.';
+  if (tollOutcome === 'collected') return 'A watch notice: “Market toll collected in full.” Someone has drawn a small, unflattering face beside it.';
   if (questStep('toll') === 'waived') return 'A trader’s notice: “Toll waived by the Watch. Thank you.” It is unsigned, and looks freshly pinned.';
   if (questStep('toll') === 'collected') return 'A watch notice: “Market toll collected in full.” Someone has drawn a small, unflattering face beside it.';
   return 'A trader’s notice: “Stalls open at dawn. No credit. Ask Oswin if you disagree.”';

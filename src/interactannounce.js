@@ -23,13 +23,23 @@ const GATE_OPEN = 'The north gate stands open. The market lane is beyond.';
 /** The exact toast the gate shows when it is locked. */
 const GATE_LOCKED = 'Locked. Halden keeps the brass key — and he tends to lose it.';
 
+// Round 245: while the key errand is under way the shut gate is not "Halden
+// keeps the key" any more — he has lost it, or the player has it in hand.
+// Same rule as the hint: the old sentence stays for a fresh save.
+const GATE_LOCKED_STARTED = 'Locked. Halden has lost his brass key — he says it fell by the crates south-east.';
+const GATE_LOCKED_FOUND = 'Locked. You have the brass key; Halden is at his post to take it back.';
+
 /**
  * The spoken sentence for the north gate. `open` is treated as boolean-ish: any
  * truthy value means the gate is open, matching the `isGateOpen` result the
- * caller passes in.
+ * caller passes in. `keyStatus` is the optional quests.key step ('started' or
+ * 'found' while shut); anything else keeps the original locked sentence.
  */
-export function gateAnnouncement(open) {
-  return open ? GATE_OPEN : GATE_LOCKED;
+export function gateAnnouncement(open, keyStatus) {
+  if (open) return GATE_OPEN;
+  if (keyStatus === 'found') return GATE_LOCKED_FOUND;
+  if (keyStatus === 'started') return GATE_LOCKED_STARTED;
+  return GATE_LOCKED;
 }
 
 /**
@@ -65,7 +75,7 @@ export function restAnnouncement(clockSeconds) {
  */
 export function interactAnnouncement(kind, payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
-  if (kind === 'gate') return gateAnnouncement(p.open);
+  if (kind === 'gate') return gateAnnouncement(p.open, p.keyStatus);
   if (kind === 'notice') return noticeAnnouncement(p.state, p.standing);
   if (kind === 'rest') return restAnnouncement(p.clockSeconds);
   return '';

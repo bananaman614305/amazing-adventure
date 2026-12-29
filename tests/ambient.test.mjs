@@ -924,3 +924,43 @@ test('the in-flight toll step is talked about before the errand settles', () => 
   assert.match(text, /toll/i);
   assert.match(text, /Halden/i);
 });
+
+// Round 245: the two in-flight key steps get their own gossip, so a player
+// who has just been sent to look, or who is carrying the key back, is not
+// greeted with the generic weather lines.
+test('the in-flight key steps are talked about before the errand settles', () => {
+  const state = createInitialState();
+  assert.equal(scriptKeyFor(state, 'day'), 'default', 'a fresh game makes no key claim');
+  startKey(state);
+  assert.equal(scriptKeyFor(state, 'day'), 'key_started', 'asked to look: the key is still lost');
+  pickUpKey(state);
+  assert.equal(scriptKeyFor(state, 'day'), 'key_found', 'found outranks started: the key is off the grass');
+  returnKey(state);
+  assert.equal(scriptKeyFor(state, 'day'), 'key_done');
+
+  // Neither in-flight exchange claims the gate is open or the key returned.
+  for (const key of ['key_started', 'key_found']) {
+    const script = SCRIPTS[key];
+    assert.ok(Array.isArray(script) && script.length === 3, `${key} is a three-line exchange`);
+    assert.deepEqual(script.map(([who]) => who), ['a', 'b', 'a'], `${key} is a/b/a`);
+    for (const [, line] of script) {
+      assert.ok(line.length > 10, `${key} line is real text: ${line}`);
+      assert.doesNotMatch(line, /\bopen\b|returned it|turned up, then/i,
+        `${key} claims no settled outcome: ${line}`);
+    }
+    assert.match(script.map(([, line]) => line).join(' '), /key/i);
+  }
+  assert.notEqual(SCRIPTS.key_started[0][1], SCRIPTS.key_found[0][1]);
+
+  // The in-flight steps sit below the lit lane and the dusk/night lane lines:
+  // a walked lane is fresher news than the key errand that opened it, exactly
+  // as key_done already was.
+  const walked = createInitialState();
+  walked.flags.laneEverLit = true;
+  startKey(walked);
+  assert.equal(scriptKeyFor(walked, 'day'), 'beyond_gate', 'the walked lane outranks the started key');
+  pickUpKey(walked);
+  assert.equal(scriptKeyFor(walked, 'day'), 'beyond_gate', 'the walked lane outranks the found key');
+  assert.equal(scriptKeyFor(walked, 'dusk'), 'lane_dark', 'dusk lane news outranks the key step');
+  assert.equal(scriptKeyFor(walked, 'night'), 'night', 'night lines outrank the key step');
+});

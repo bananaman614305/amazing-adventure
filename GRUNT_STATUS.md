@@ -1,38 +1,30 @@
 ## Current task
 
-**Round 244 released to PR #88 (release b9c889d5-536d-4336-99f7-863e6e8f7641,
-phase pull_request, head 28f5ee4).** The overheard conversation now marks
-itself on screen: a soft sphere named `ambient-marker` floats above the
-nearer in-earshot speaker. New pure module src/ambientplay.js (EARSHOT_RANGE
-= 5 mirroring canOverhear; speakerDistance; exchangeSpeakers; ambientAudible
-— total on junk/hostile input; stalled exchanges keep the marker).
-Integration: src/world.js builds the full-tier-only sphere (setQuality hides
-it on low), src/main.js updateAmbientMarker() runs each frame after
-advanceAmbient(dt), resetAmbient() hides it, API gains api.ambientPlay {
-audible(), EARSHOT_RANGE }. Evidence: tests/ambientplay.test.mjs 12/12;
-scripts/test-round244.mjs 9/9 PASS (screenshot round244-ambient-marker.png
-610420 B size-only, no page errors); notes/round244-design.md; dist rebuilt
-(248 files, digest dd1f5e01…990f); commits 13f2104 (sources), 0cfe686 (dist),
-28f5ee4 (checkpoint). Verifications on 28f5ee4 (clean, unchanged): tests
-2539e4c2, browser 81c18fed, mobile d4a3543b — all exit 0. An earlier mobile
-receipt on 0cfe686 failed inputs_changed after the checkpoint commit;
-re-queued on 28f5ee4. Reviewed approve (summary
-/worker/state/outbox/round244-review-summary.txt), advanced to PR #88. The
-full unit suite did not finish in this sandbox: the pre-existing exhaustive
-reachability proof takes >15 min here (measured explore 846415 states =
-pinned count, so the graph is unchanged); host tests receipt authoritative.
+**Round 245 (in progress, sources uncommitted): the key errand in flight is
+told honestly by every surface that mentions the gate.** Five text surfaces
+used to know only "shut" and "done": src/ambient.js gains `key_started` /
+`key_found` SCRIPTS + scriptKeyFor rungs below the lit-lane fallback;
+src/areas.js `gateHint` follows the key step, `noticeText` keeps the
+recorded toll outcome after `finishToll`; src/interactannounce.js
+`gateAnnouncement(open, keyStatus)` + src/main.js plumbing; src/haldenidle.js
+`gateReply` follows the step; src/terrace.js three settled toll lines from
+`state.outcomes.toll`. Evidence so far: focused unit suites 209/209 (incl. new
+no-shadow lane test), scripts/test-round245.mjs 8/8 PASS (screenshot
+round245-gate-in-flight.png 558768 B size-only, no page errors), note
+notes/round245-design.md. All review subagents died on pool 503/429 — review
+done directly. Next: commit sources → build-preview → commit dist → queue
+three release verifications on the clean head → prepare/review/advance.
 
 ## Next steps
 
-1. Round 244 done (release b9c889d5, phase pull_request, PR #88). Watch
-   PR #88 / PR #86 merges; after any merge run `node scripts/check-pages.mjs`
-   and report deployed only on matches:true (currently stale, matches:false).
-2. Next round: pick the next playable chunk (start from current HEAD; merge
-   origin/main first if it moved). Launch 2-4 subagents in one message for
-   independent parts; if the pool refuses (429/503), do it directly.
-3. Keep the round-pattern discipline: never commit between queueing
-   verifications and collecting receipts (a checkpoint commit moved the head
-   and invalidated the first mobile receipt this round).
+1. Finish round 245 release: commit sources, `node scripts/build-preview.mjs`,
+   commit dist, queue `grunt-release verify release tests|browser|mobile` on the
+   clean final head and do NOT commit until receipts are collected (full UUIDs,
+   completed, exit 0, unchanged, before.head === after.head === head), then
+   prepare → status → review approve → advance → final checkpoint commit.
+2. After the round-245 release: pick the next chunk; watch PR #88 / #86
+   merges; `node scripts/check-pages.mjs` and report deployed only on
+   matches:true.
 
 ---
 

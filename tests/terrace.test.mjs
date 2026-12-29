@@ -6,12 +6,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createInitialState, setQuestStep
+  createInitialState, setQuestStep,
+  startKey, pickUpKey, returnKey, startToll, collectToll, waiveToll, finishToll
 } from '../src/state.js';
 import {
   visitTerrace, seenTerrace, terraceReaction, terraceReactions,
   REACTIONS, REACTION_LABELS, KEY_FOUND_LINE, KEY_DONE_LINE,
-  ARREARS_DELIVERED_LINE, ARREARS_DONE_PAY_LINE, ARREARS_DONE_FORGIVE_LINE, ARREARS_SETTLED_LINE
+  ARREARS_DELIVERED_LINE, ARREARS_DONE_PAY_LINE, ARREARS_DONE_FORGIVE_LINE, ARREARS_SETTLED_LINE,
+  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
 } from '../src/terrace.js';
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
@@ -345,4 +347,43 @@ test('the arrears reaction is total on junk and throwing quest tables', () => {
   Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
   assert.equal(terraceReaction(throwing, 'arrears'), '');
   assert.deepEqual(terraceReactions(throwing), []);
+});
+
+// Round 245: the toll line's "still counting" half stopped being true the
+// moment finishToll ran, because the row collapses to 'done' and the branch
+// lives in state.outcomes.toll. The settled lines follow the arrears shape.
+test('the terrace toll line follows the recorded branch once the toll is handed in', () => {
+  const collected = createInitialState();
+  visitTerrace(collected);
+  startKey(collected); pickUpKey(collected); returnKey(collected);
+  startToll(collected); collectToll(collected); finishToll(collected);
+  const paid = terraceReaction(collected, 'toll');
+  assert.equal(paid, TOLL_DONE_COLLECTED_LINE);
+  assert.notEqual(paid, REACTIONS.toll, 'a settled toll no longer says the lane is counting');
+
+  const waived = createInitialState();
+  visitTerrace(waived);
+  startKey(waived); pickUpKey(waived); returnKey(waived);
+  startToll(waived); waiveToll(waived, 'warm'); finishToll(waived);
+  assert.equal(terraceReaction(waived, 'toll'), TOLL_DONE_WAIVED_LINE);
+  assert.notEqual(TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE);
+
+  // A done row with the outcome record lost reads as settled without guessing.
+  const lost = createInitialState();
+  visitTerrace(lost);
+  startKey(lost); pickUpKey(lost); returnKey(lost);
+  startToll(lost); collectToll(lost); finishToll(lost);
+  delete lost.outcomes.toll;
+  assert.equal(terraceReaction(lost, 'toll'), TOLL_SETTLED_LINE);
+
+  // An in-flight toll keeps the original line, and the five toll sentences
+  // are all distinct.
+  const started = createInitialState();
+  visitTerrace(started);
+  startKey(started); pickUpKey(started); returnKey(started);
+  startToll(started);
+  assert.equal(terraceReaction(started, 'toll'), REACTIONS.toll);
+  assert.equal(new Set([
+    REACTIONS.toll, TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
+  ]).size, 4);
 });
