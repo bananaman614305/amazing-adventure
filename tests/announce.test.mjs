@@ -2,10 +2,10 @@
 // what is actually true, and is never told something the game does not know.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialState, QUEST_ORDER, QUESTS, addPerk } from '../src/state.js';
+import { createInitialState, QUEST_ORDER, QUESTS, addPerk, startKey, pickUpKey, returnKey } from '../src/state.js';
 import {
   areaName, areaAnnouncement, interactableAnnouncement, questChanges,
-  questTitle, coinAnnouncement, describeState
+  questTitle, coinAnnouncement, describeState, GATE_SENTENCES, gateSentence
 } from '../src/announce.js';
 import { carriedItems, standingSummary } from '../src/statechanges.js';
 import { AREAS } from '../src/areas.js';
@@ -364,4 +364,68 @@ test('a hostile state on the terrace still describes without throwing', () => {
   assert.doesNotThrow(() => { other = describeState(hostile, 'plaza', null, 10, { onTerrace: true }); });
   assert.equal(other.includes('north terrace'), true);
   assert.equal(/NaN|undefined/.test(other), false);
+});
+
+test('the describe key follows the key errand step by step', () => {
+  // Round 246: the describe key was the last gate surface that knew only
+  // "locked" or "open". Through the real key actions it must name the lost
+  // key at started and the key in hand at found, and never claim the gate is
+  // open before the key is returned.
+  const fresh = createInitialState();
+  const none = describeState(fresh, 'plaza', null);
+  assert.ok(none.includes('The north gate is locked.'), none);
+  assert.equal(none.includes('Halden has lost'), false);
+  assert.equal(none.includes('brass key to return'), false);
+
+  const started = createInitialState();
+  assert.equal(startKey(started).changed, true);
+  const startedText = describeState(started, 'plaza', null);
+  assert.ok(startedText.includes(GATE_SENTENCES.started), startedText);
+  assert.equal(startedText.includes('gate is open'), false);
+
+  const found = createInitialState();
+  startKey(found);
+  assert.equal(pickUpKey(found).changed, true);
+  const foundText = describeState(found, 'plaza', null);
+  assert.ok(foundText.includes(GATE_SENTENCES.found), foundText);
+  assert.equal(foundText.includes('Halden has lost'), false, 'found is newer than started');
+  assert.equal(foundText.includes('gate is open'), false);
+
+  const done = createInitialState();
+  startKey(done); pickUpKey(done);
+  assert.equal(returnKey(done).changed, true);
+  const doneText = describeState(done, 'plaza', null);
+  assert.ok(doneText.includes('The north gate is open.'), doneText);
+  assert.equal(doneText.includes('brass key to return'), false);
+
+  // Three distinct shut sentences, one per step, and the open sentence apart.
+  const shut = new Set([GATE_SENTENCES.none, GATE_SENTENCES.started, GATE_SENTENCES.found]);
+  assert.equal(shut.size, 3);
+  assert.equal(shut.has(GATE_SENTENCES.done), false);
+  for (const step of ['none', 'started', 'found', 'done']) {
+    assert.equal(gateSentence(step), GATE_SENTENCES[step]);
+  }
+  for (const junk of [undefined, null, 7, 'STARTED', {}, 'weird']) {
+    assert.equal(gateSentence(junk), GATE_SENTENCES.none, `junk step ${JSON.stringify(junk)} stays neutral`);
+  }
+});
+
+test('a junk or hostile quests table reads as an untouched key errand in describeState', () => {
+  // questStatus is unguarded in state.js, so the describe key reads the step
+  // through its own guard: a missing, null or throwing quests table must give
+  // the plain locked sentence rather than escape the keypress.
+  const bare = { inventory: [], reputation: {}, flags: { coins: 6 } };
+  let text = '';
+  assert.doesNotThrow(() => { text = describeState(bare, 'plaza', null); });
+  assert.ok(text.includes(GATE_SENTENCES.none), text);
+  assert.equal(/NaN|undefined/.test(text), false);
+
+  const throwing = { quests: { get key() { throw new Error('hostile'); } }, inventory: [], reputation: {}, flags: { coins: 6 } };
+  let hostile = '';
+  assert.doesNotThrow(() => { hostile = describeState(throwing, 'plaza', null); });
+  assert.ok(hostile.includes(GATE_SENTENCES.none), hostile);
+  assert.equal(/NaN|undefined/.test(hostile), false);
+
+  const junkStep = { quests: { key: 7 }, inventory: [], reputation: {}, flags: { coins: 6 } };
+  assert.ok(describeState(junkStep, 'plaza', null).includes(GATE_SENTENCES.none));
 });
