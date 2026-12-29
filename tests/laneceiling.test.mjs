@@ -6,9 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LANE_CEILING_FLOOR, LANE_CEILING_WALL_TOP, LANE_CEILING_PITCH,
-  LANE_CEILING_CLEARANCE, LANE_EAVE_OVERHANG,
+  LANE_CEILING_CLEARANCE, LANE_EAVE_OVERHANG, LANE_CEILING_THICKNESS,
   laneEaveHeight, laneTallestFixed, laneCeilingSpan, laneCeilingPlanes,
-  laneRidgeBeam, laneCeilingClear
+  laneRidgeBeam, laneCeilingClear, laneCeilingSlabDrop, laneCeilingEdgeRise
 } from '../src/laneceiling.js';
 import { LANE, LANE_BUNTING, LANE_LANTERNS, LANE_PROPS, laneBuntingOverhead, laneLanternsHang } from '../src/areas.js';
 
@@ -70,11 +70,16 @@ test('the planes sit in the shingles/roofedge frame: eaves at the wall sides, ri
   assert.ok(Math.abs(eEave.x - (LANE.maxX + LANE_EAVE_OVERHANG)) < 1e-9);
   assert.ok(Math.abs(wRidge.x - 10) < 1e-9);
   assert.ok(Math.abs(eRidge.x - 10) < 1e-9);
-  // The eave is the low point of each plane, and the eave height is the
-  // guard's eave (the centre is higher by pitch * depth / 2).
-  assert.ok(Math.abs(wEave.y - eave) < 1e-9, `${wEave.y} vs ${eave}`);
-  assert.ok(Math.abs(eEave.y - eave) < 1e-9);
+  // The tilted box's top face at the eave (v = +depth/2) sits one slab drop
+  // (H*cos(t)) above the guard's eave, and the slab's underside there is the
+  // eave itself.
+  const drop = laneCeilingSlabDrop(LANE_CEILING_PITCH);
+  const sin = laneCeilingEdgeRise(LANE_CEILING_PITCH);
+  const topAtEave = west.y - sin * (west.depth / 2);
+  assert.ok(Math.abs(topAtEave - (eave + drop)) < 1e-9, `${topAtEave} vs ${eave + drop}`);
+  assert.ok(Math.abs((east.y - sin * (east.depth / 2)) - (eave + drop)) < 1e-9);
   assert.ok(wRidge.y > wEave.y && eRidge.y > eEave.y, 'the ridge is above the eave');
+  assert.ok(Math.abs((topAtEave - drop) - eave) < 1e-9, 'the underside at the eave is the eave');
   // Both planes span the same z range as the span.
   const span = laneCeilingSpan();
   assert.ok(Math.abs((west.z - west.width / 2) - span.minZ) < 1e-9);
@@ -86,7 +91,8 @@ test('the ridge beam sits at the ridge and spans the planes', () => {
   const span = laneCeilingSpan();
   assert.ok(beam);
   assert.ok(Math.abs(beam.x - 10) < 1e-9);
-  assert.ok(Math.abs(beam.y - (laneEaveHeight() + LANE_CEILING_PITCH * ((LANE.maxX - LANE.minX) / 2 + LANE_EAVE_OVERHANG))) < 1e-9);
+  const half = (LANE.maxX - LANE.minX) / 2 + LANE_EAVE_OVERHANG;
+  assert.ok(Math.abs(beam.y - (laneEaveHeight() + laneCeilingSlabDrop() + laneCeilingEdgeRise() * half)) < 1e-9);
   assert.ok(Math.abs(beam.depth - (span.maxZ - span.minZ)) < 1e-9);
   assert.ok(beam.width > 0 && beam.height > 0);
 });
@@ -116,6 +122,35 @@ test('the guard refuses a span that would cover the lamp post', () => {
   // Junk lists still return the plain shape rather than throwing.
   const r3 = laneCeilingClear({ strands: null, props: 'x' });
   assert.equal(typeof r3.ok, 'boolean');
+});
+
+test('the slab underside, not its top face, is what clears the bunting', () => {
+  // Round 251's browser checks measured the lowest point of the built decks at
+  // 2.782 m, then 2.907 m, against a 2.89 m eave: first the top face was put
+  // at the eave, then the slope was read as tan(t) instead of the sin(t) the
+  // tilted box actually has. The underside of the slab at the eave must be
+  // the eave itself, exactly, as the rotation places it.
+  const eave = laneEaveHeight();
+  const drop = laneCeilingSlabDrop();
+  const sin = laneCeilingEdgeRise();
+  const planes = laneCeilingPlanes();
+  for (const p of planes) {
+    const topAtEave = p.y - sin * (p.depth / 2);
+    assert.ok(Math.abs(topAtEave - (eave + drop)) < 1e-9, `${topAtEave} vs ${eave + drop}`);
+    assert.ok(Math.abs((topAtEave - drop) - eave) < 1e-9, 'the underside at the eave is the eave');
+    assert.ok(topAtEave - drop >= LANE_CEILING_FLOOR + LANE_CEILING_CLEARANCE - 1e-9);
+    // The ridge end of the box's underside is what the beam covers, and the
+    // top face at the centre is what shingles/trim are laid on.
+    const topAtRidge = p.y + sin * (p.depth / 2);
+    assert.ok(topAtRidge > topAtEave);
+    assert.ok(Math.abs(p.pitch - Math.tan(Math.asin(sin))) < 1e-9);
+  }
+  assert.ok(drop <= LANE_CEILING_THICKNESS + 1e-9 && drop > 0, 'the drop is H*cos(t), never above H');
+  // Junk pitch reads as the default pitch rather than NaN.
+  assert.ok(Number.isFinite(laneCeilingSlabDrop(NaN)));
+  assert.ok(Number.isFinite(laneCeilingSlabDrop(-1)));
+  assert.ok(Number.isFinite(laneCeilingEdgeRise(NaN)));
+  assert.ok(Number.isFinite(laneCeilingEdgeRise(-1)));
 });
 
 test('everything is total and deterministic', () => {

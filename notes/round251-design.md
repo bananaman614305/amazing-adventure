@@ -29,8 +29,14 @@ pill describe.
     `{ x, z, y, width, depth, yaw, pitch }` frame `shingles.js` and
     `roofedge.js` read: the west half is yaw −π/2 with its far edge (the eave)
     just outside the west wall and its near edge (the ridge) at the lane
-    centre; the east half mirrors it. `y` is the top face at the plane centre.
-  - `laneRidgeBeam()` — the level timber that closes the seam at the ridge.
+    centre; the east half mirrors it. `y` is the top face at the plane centre,
+    derived from the slab's own geometry: `eave + slabDrop + edgeRise *
+    (half/2)` = 3.469 m at the centre (3.931 m at the ridge, above the 3 m
+    walls), where `laneCeilingSlabDrop()` = 0.12·cos(tilt) is the vertical
+    distance from the top face to the underside and `laneCeilingEdgeRise()` =
+    sin(tilt) is the top face's drop per metre of depth.
+  - `laneRidgeBeam()` — the level timber that closes the seam at the ridge
+    (y 3.931 m).
   - `laneCeilingClear({ strands, props })` — the guard: the eave must clear
     the tallest fixed thing and stay under the wall tops, and the lamp post
     must stay outside the span; refuses a post moved into the span or a strand
@@ -54,12 +60,14 @@ work was done directly as in rounds 247–250.
 
 ## Tests
 
-- `tests/laneceiling.test.mjs` (7): eave clears the tallest fixed thing and
+- `tests/laneceiling.test.mjs` (8): eave clears the tallest fixed thing and
   fits under the walls; the tallest is the highest strand dip, not the lamp
   post; the span leaves both ends open; the planes sit in the shingle frame
   with eaves at the wall sides and the ridge at the lane centre; the ridge
   beam lines up; the guard refuses a post in the span and a strand above the
-  walls; determinism and finiteness.
+  walls; the slab underside (not its top face) is what clears the bunting,
+  pinned with the sin(tilt) arithmetic and the helpers' junk-input totality;
+  determinism and finiteness.
 - `scripts/test-round251.mjs` (8 browser checks): the named canopy meshes
   exist; upward rays from the walkway hit a deck while the gate and far end
   stay open; the canopy's lowest point clears the bunting dips and stays

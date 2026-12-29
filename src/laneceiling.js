@@ -27,8 +27,12 @@
 //    awnings sit well below it. So the eave is derived as tallest + clearance =
 //    2.89 m, not authored, and the guard cannot be outrun by a change to the
 //    lane's own dressing. The clearance is measured from the lowest point of
-//    the roof -- the eave, not the ridge -- because the eave is what a tall
-//    player would actually hit.
+//    the roof -- the UNDERSIDE of the slab at the eave, not the plane's top
+//    face and not the ridge -- because the eave's underside is what a tall
+//    player would actually hit. The slab is a 0.12 m box tilted by atan(pitch),
+//    so its underside at the eave sits cos(tilt) below its top face there
+//    (laneCeilingSlabDrop) and its edges ride sin(tilt) per metre below the
+//    centre (laneCeilingEdgeRise).
 //
 // 2. The eaves ride under the wall tops the planes spring from. The wall tops
 //    are 3.0 m, so 2.59 + clearance <= 3.0 gives clearance <= 0.41 m; 0.3 m
@@ -118,10 +122,47 @@ export const LANE_GATE_GAP = 0.9;
 export const LANE_EAVE_OVERHANG = 0.3;
 
 /**
+ * Thickness of each canopy deck. The plane frame's `y` is the TOP face, so the
+ * clearance the guard measures is to the slab's UNDERSIDE: the bottom of the
+ * deck at the eave sits cos(tilt) below its top surface there. Without this
+ * the top face would be put at the eave and the slab would hang 0.12 m into
+ * the clearance it was supposed to keep (round 251's first browser check
+ * caught the lowest point at 2.782 m against a 2.89 m eave).
+ */
+export const LANE_CEILING_THICKNESS = 0.12;
+
+/**
+ * Vertical distance from the slab's top face to its underside at the same
+ * point: H*cos(t). A box of thickness H tilted by t = atan(p) about its own X
+ * axis has its underside H*cos(t) below its top face vertically (its two
+ * parallel faces are H apart perpendicular to the slope, and the vertical
+ * separation shrinks with the cosine of the tilt). cos(atan(p)) = 1/sqrt(1+p*p).
+ */
+export function laneCeilingSlabDrop(pitch = LANE_CEILING_PITCH) {
+  const p = Number.isFinite(pitch) ? Math.abs(pitch) : LANE_CEILING_PITCH;
+  return LANE_CEILING_THICKNESS / Math.sqrt(1 + p * p);
+}
+
+/**
+ * Vertical drop of the slab's top face per metre of v (the frame's depth
+ * axis): sin(t), not tan(t). The plane frame's `y - pitch*v` reads the slope
+ * as tan(t) = p, but the box itself is rotated by t, so its own eave edge sits
+ * sin(t) per metre below the centre -- a 0.01 m gap over the 2.15 m half-span
+ * at pitch 0.22, enough to break the underside-at-the-eave identity.
+ */
+export function laneCeilingEdgeRise(pitch = LANE_CEILING_PITCH) {
+  const p = Number.isFinite(pitch) ? Math.abs(pitch) : LANE_CEILING_PITCH;
+  return p / Math.sqrt(1 + p * p);
+}
+
+/**
  * The eave height every plane's low edge rides at, derived from the clearance
  * rule rather than authored: the measured tallest fixed thing plus the
  * clearance, capped at the wall tops. With the shipped lane that is
- * max(2.59) + 0.3 = 2.89 m, under the 3.0 m walls. Because the measurement
+ * max(2.59) + 0.3 = 2.89 m, under the 3.0 m walls. This is the height of the
+ * canopy's UNDERSIDE at the eave -- the lowest point of the built roof, and
+ * the surface a tall player would actually hit; the plane's top face sits
+ * laneCeilingSlabDrop() + sin(tilt)*depth/2 higher. Because the measurement
  * is live, a future strand hung lower than today's would raise the eave with
  * it instead of being silently clipped -- the guard cannot be outrun by a
  * change to the lane's own dressing. Total on junk: the floor constant.
@@ -212,9 +253,14 @@ export function laneCeilingPlanes() {
   const span = laneCeilingSpan();
   const half = (LANE.maxX - LANE.minX) / 2 + LANE_EAVE_OVERHANG;
   const depth = span.maxZ - span.minZ;
-  // The frame's y is the TOP face at the plane's CENTRE, and the centre sits
-  // half a run above the eave: y - pitch * (depth / 2) = eave.
-  const y = eave + LANE_CEILING_PITCH * (half / 2);
+  // The frame's y is the TOP face at the plane's CENTRE. The frame describes
+  // the dressed surface (shingles and trim sit on the top face), so it sits
+  // above the eave the guard measured by the slab's own geometry: the underside
+  // at the eave is `eave`, the top face at the eave is one slab drop above
+  // that, and the tilted box raises its centre by sin(tilt) over the half-span.
+  const drop = laneCeilingSlabDrop(LANE_CEILING_PITCH);
+  const rise = laneCeilingEdgeRise(LANE_CEILING_PITCH) * (half / 2);
+  const y = eave + drop + rise;
   const z = (span.minZ + span.maxZ) / 2;
   return [
     {
@@ -240,7 +286,8 @@ export function laneRidgeBeam() {
   const span = laneCeilingSpan();
   const eave = laneEaveHeight();
   const half = (LANE.maxX - LANE.minX) / 2 + LANE_EAVE_OVERHANG;
-  const top = eave + LANE_CEILING_PITCH * half;
+  const drop = laneCeilingSlabDrop(LANE_CEILING_PITCH);
+  const top = eave + drop + laneCeilingEdgeRise(LANE_CEILING_PITCH) * half;
   if (!Number.isFinite(top) || !Number.isFinite(span.minZ) || !Number.isFinite(span.maxZ)) return null;
   return {
     x: (LANE.minX + LANE.maxX) / 2,

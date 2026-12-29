@@ -1366,10 +1366,16 @@ export function buildWorld(renderer) {
       // placeRoofEdge apply, so the far edge (v = +depth/2) dips to the eave.
       const deck = new THREE.Mesh(new THREE.BoxGeometry(plane.width, 0.12, plane.depth), laneCanopyMat);
       deck.name = `lane-canopy-deck-${i === 0 ? 'west' : 'east'}`;
-      deck.position.set(plane.x, plane.y - 0.06, plane.z);
+      // The frame's `y` is the TOP face. A box of thickness H sits half its
+      // vertical thickness below the top face: the slab's own half-thickness
+      // along its tilted normal projects to (H/2)*cos(tilt) vertically
+      // (laneCeilingSlabDrop / 2), so the top face lands on the plane's
+      // surface and the underside sits H*cos(tilt) below it.
+      const deckTilt = Math.atan(plane.pitch);
+      deck.position.set(plane.x, plane.y - 0.06 * Math.cos(deckTilt), plane.z);
       deck.rotation.order = 'YXZ';
       deck.rotation.y = plane.yaw;
-      deck.rotation.x = Math.atan(plane.pitch);
+      deck.rotation.x = deckTilt;
       deck.castShadow = true;
       deck.receiveShadow = true;
       laneCanopyGroup.add(deck);
