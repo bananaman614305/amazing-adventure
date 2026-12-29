@@ -53,12 +53,15 @@ import {
   configureRenderer, applyPhaseLook, buildEnvironmentMap, ambientRoomFor, shadowSettings
 } from './graphics.js';
 import { createRecovery, shouldPanicShed } from './resilience.js';
-import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED } from './audio.js';
+import { createSoundscape, readPreference, createStepClock, STEP_MIN_SPEED, footstepSurface as surfaceEntry } from './audio.js';
 import { crowdMurmurGain, murmurPhaseGain } from './crowd-murmur.js';
 import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN, FOUNTAIN_MAX_HEAR_DISTANCE } from './fountain-water.js';
 import { murmurOcclusion } from './occlusion.js';
 // Round 247: the rain bed's pure gain rule, for the api.audio debug hook too.
 import { rainBedGain, rainCoverFactor } from './rainbed.js';
+// Round 248: the wet-step shift, for the api.audio debug hook.
+import { wetFootstep } from './wetstep.js';
+import { surfaceWetness } from './wetness.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { stepPan } from './step-pan.js';
 import {
@@ -2717,6 +2720,9 @@ function reportRain(seconds) {
   if (lastRainSecond !== null && Math.abs(seconds - lastRainSecond) < RAIN_REPORT_STEP) return;
   lastRainSecond = seconds;
   try { sound.setRain(seconds); } catch { /* audio is optional */ }
+  // Round 248: the ground's wetness rides the same clock, so footsteps on the
+  // soaked paving read wetter. Same quarter-second gate as the rain bed.
+  try { if (typeof sound.setStepWetness === 'function') sound.setStepWetness(surfaceWetness(seconds)); } catch { /* audio is optional */ }
 }
 
 let lastFrameMs = 16;
@@ -3423,6 +3429,21 @@ window.amazingAdventure = {
         try {
           return rainCoverFactor(areaAt(player.position.x, player.position.z) || 'plaza');
         } catch { return 1; }
+      }
+    },
+    // Round 248 debug hook: the wet-step shift the soundscape applies to a
+    // surface's filter at a given wetness, from the pure wetstep.js. Total:
+    // a broken surface or wetness reads as dry stone, never throws.
+    wetStep: {
+      shift: (surface, wetness) => {
+        try {
+          const base = surfaceEntry(surface);
+          const shift = wetFootstep(base, wetness === undefined ? surfaceWetness(lastRainSecond ?? clockSeconds) : wetness);
+          return { cutoff: Number.isFinite(shift.cutoff) ? shift.cutoff : 0, q: Number.isFinite(shift.q) ? shift.q : 0, gain: Number.isFinite(shift.gain) ? shift.gain : 0, wet: shift.wet };
+        } catch { return { cutoff: 0, q: 0, gain: 0, wet: 0 }; }
+      },
+      wetness: () => {
+        try { return surfaceWetness(lastRainSecond ?? clockSeconds); } catch { return 0; }
       }
     },
     // Debug hook: the plaza fountain's water bed gain at the player's spot, from

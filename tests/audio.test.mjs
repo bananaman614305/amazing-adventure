@@ -957,3 +957,30 @@ test('stop() tears down the rain bed too and the other beds keep their slots', (
   assert.equal(made.bufferSources[2].stopped, true, 'rain source stopped');
   assert.equal(sound.started, false);
 });
+
+test('Round 248: a wet step is brighter and louder than the dry step on the same surface', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  sound.step({ speed: 4.2, walkSpeed: 4.2, surface: 'plaza', wetness: 0 });
+  sound.step({ speed: 4.2, walkSpeed: 4.2, surface: 'plaza', wetness: 1 });
+  const [dry, wet] = sound.stepLog().entries;
+  assert.equal(dry.wetness, 0);
+  assert.equal(wet.wetness, 1);
+  assert.ok(wet.cutoff > dry.cutoff, `cutoff ${wet.cutoff} > ${dry.cutoff}`);
+  assert.ok(wet.gain > dry.gain, `gain ${wet.gain} > ${dry.gain}`);
+  assert.ok(wet.gain <= 0.14 + 1e-12, 'the wet gain stays under the cue ceiling');
+});
+
+test('Round 248: setStepWetness drives the default wetness and junk reads as dry', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.setStepWetness(0.8), 0.8);
+  sound.step({ speed: 4.2, walkSpeed: 4.2, surface: 'lane' });
+  assert.equal(sound.stepLog().entries[0].wetness, 0.8);
+  assert.equal(sound.setStepWetness(NaN), 0);
+  sound.step({ speed: 4.2, walkSpeed: 4.2, surface: 'lane' });
+  assert.equal(sound.stepLog().entries[1].wetness, 0);
+  assert.equal(sound.setStepWetness(9), 1, 'clamped');
+});
