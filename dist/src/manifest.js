@@ -131,6 +131,7 @@ export const REQUIRED_FILES = [
   // Round 248: the wet-step shift, so a step on soaked stone reads wetter.
   'src/wetstep.js',
   'src/weatherannounce.js',
+  'src/hudweather.js',
   'src/epilogue.js',
   'src/announce.js',
   // Round 217: the pure time sentence the describe key speaks.
