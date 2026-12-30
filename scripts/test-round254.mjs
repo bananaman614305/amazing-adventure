@@ -109,9 +109,10 @@ try {
         const has = want ? text.includes(want) : false;
         if (want && !has) bad.push({ area, t, want });
         if (!want && /rain/i.test(text)) bad.push({ area, t, unexpected: true });
-        // The roof phrase appears in the spoken sentence exactly when the HUD
-        // pill would say the rain is on the roof.
-        if ((weatherHUDPhrase(area) === 'on the roof') !== text.includes('on the roof')) {
+        // When it rains, the roof phrase appears in the spoken sentence
+        // exactly when the HUD pill would say the rain is on the roof. A dry
+        // sky speaks nothing, so there is nothing to compare.
+        if (want && (weatherHUDPhrase(area) === 'on the roof') !== text.includes('on the roof')) {
           bad.push({ area, t, hudDisagrees: true });
         }
       }
