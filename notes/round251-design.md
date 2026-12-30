@@ -82,3 +82,19 @@ work was done directly as in rounds 247–250.
   the seam would otherwise read as two edges butting in the air).
 - The rain field still does not spawn drops above the canopy at all (they
   already missed the lane box) — no change to the rain was needed.
+- The desktop suite's roof checks (`scripts/test-round2.mjs`, rounds 103 and
+  104) had been written when the only roofs were the four plaza planes, all
+  sloping along z. Appending the canopy planes to `roofPlanes` therefore
+  dressed the canopy with the existing passes *and* fed 218 canopy shingles
+  and 10 canopy trim boards into checks that had no canopy entry, so the
+  release browser verification failed 448/451 ("no roof under it"). The roof
+  lists now carry an `axis` field: the plaza roofs slope along z, the canopy
+  halves along x (yaw ∓π/2), with the sign folding the yaw so each eave lands
+  on the side the frame puts it; the fascia/drip/barge matching reads the
+  slope axis and the rake edge on the cross axis. Pinned counts are now 500
+  shingles, 12 boards, 4 drips, 4 fascias, 8 barges. Nothing in the game code
+  changed for this — the world had dressed the canopy exactly as designed;
+  the test was the stale party. The same run also hit a host-side abort after
+  a screenshot capture killed the browser target on this software-rendered
+  machine (`WARN screenshot round22-parapet.png skipped ... Target closed`),
+  which is the round-160/193 class of stall, not a game defect.
