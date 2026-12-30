@@ -479,3 +479,24 @@ test('describeState speaks the damp floor under the lane roof', () => {
   assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('damp under the roof'), false);
   assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'lane', null, NaN)), false);
 });
+
+test('describeState speaks the canopy eave drips in the lane', () => {
+  // Round 258: the drip field has drawn beads since round 252 and made sound
+  // since round 253; the describe key now names the dripping eaves after the
+  // roof and damp-floor sentences, exactly while the drip field is running.
+  const dusk = describeState(createInitialState(), 'lane', null, 75);
+  assert.match(dusk, /Water drips from the eaves of the roof\./);
+  assert.ok(dusk.indexOf('The cobbles are damp under the roof.') < dusk.indexOf('Water drips from the eaves of the roof.'),
+    'the eave sentence comes after the damp floor sentence');
+  const night = describeState(createInitialState(), 'lane', null, 135);
+  assert.match(night, /Water drips from the eaves of the roof\./);
+  const dry = describeState(createInitialState(), 'lane', null, 0);
+  assert.equal(/eaves/i.test(dry), false, `dry lane should not mention eaves: ${dry}`);
+  // t=90: the dusk shower has passed and only residue is left (below the drip
+  // threshold), so the visible field has stopped and the sentence with it.
+  const residue = describeState(createInitialState(), 'lane', null, 90);
+  assert.equal(/eaves/i.test(residue), false, `residue lane should not mention eaves: ${residue}`);
+  assert.equal(describeState(createInitialState(), 'plaza', null, 75).includes('eaves'), false);
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('eaves'), false);
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'lane', null, NaN)), false);
+});
