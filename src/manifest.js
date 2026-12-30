@@ -147,6 +147,7 @@ export const REQUIRED_FILES = [
   'src/eaveannounce.js',
   // Round 259: the spoken sentence for the soaked open paving on the plaza.
   'src/pavingannounce.js',
+  'src/puddleannounce.js',
   'src/weatherannounce.js',
   'src/hudweather.js',
   'src/epilogue.js',

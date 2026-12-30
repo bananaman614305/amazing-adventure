@@ -25,6 +25,9 @@ import { groundSentence } from './groundannounce.js';
 // Round 259: the spoken sentence for the soaked open paving on the plaza,
 // from the same open-sky wetness the plaza floor's finish is painted with.
 import { pavingSentence } from './pavingannounce.js';
+// Round 260: the spoken sentence for the standing rainwater in the plaza's
+// hollows, from the same open-sky wetness the puddle field reads.
+import { puddleSentence } from './puddleannounce.js';
 // Round 258: the spoken sentence for the lane canopy's dripping eaves, from
 // the same drip intensity the visible bead field draws from.
 import { eaveSentence } from './eaveannounce.js';
@@ -285,6 +288,22 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       paving = '';
     }
     if (typeof paving === 'string' && paving) parts.push(paving);
+    // Round 260: rounds 257-259 taught the key the lane's roofed floor, its
+    // eaves and the plaza's soaked paving, but the standing puddles the plaza
+    // shows once the rain passes its threshold were never named. The sentence
+    // is spoken exactly while the field's own wetness rule holds
+    // (surfaceWetness >= WETNESS_THRESHOLD, the same puddleRainActive reads),
+    // for the literal plaza area only where all the puddles lie; the spoken
+    // rule ignores the quality tier (a rendering budget, not a fact about the
+    // world), and a dry clock pushes nothing so earlier strings stay
+    // byte-identical.
+    let puddles = '';
+    try {
+      puddles = puddleSentence(clockSeconds, areaId);
+    } catch (e) {
+      puddles = '';
+    }
+    if (typeof puddles === 'string' && puddles) parts.push(puddles);
   }
   parts.push(standingSummary(state));
   return parts.join(' ');
