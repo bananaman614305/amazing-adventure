@@ -19,6 +19,9 @@ import { owedPerks } from './perks.js';
 // burning when the world has them lit; round 217 wires it into the describe key.
 import { timeSentence } from './timeannounce.js';
 import { weatherSentence } from './weatherannounce.js';
+// Round 257: the spoken sentence for the roofed lane floor, from the same
+// covered wetness the covered deck's finish is painted with (src/raincover.js).
+import { groundSentence } from './groundannounce.js';
 // Which phase the clock is in, so the lane-lit flag is read against the same
 // phase the world paints from, rather than trusting a bare "it is dark" test.
 import { phaseAt } from './daynight.js';
@@ -234,6 +237,21 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       weather = '';
     }
     if (typeof weather === 'string' && weather) parts.push(weather);
+    // Round 257: round 256 gave the covered lane floor its own damp finish
+    // (floorFinishForWetness(coveredFloorWetness(seconds))) while round 254
+    // taught this key the rain is on the roof, but a blind player standing
+    // under the canopy was still never told about the ground underfoot. The
+    // sentence comes from groundannounce.js, which asks the same covered
+    // wetness the covered deck's material is painted with, so the spoken
+    // damp and the visible damp cannot disagree. Open ground and a dry lane
+    // push nothing, so every existing describe string stays byte-identical.
+    let ground = '';
+    try {
+      ground = groundSentence(clockSeconds, areaId);
+    } catch (e) {
+      ground = '';
+    }
+    if (typeof ground === 'string' && ground) parts.push(ground);
   }
   parts.push(standingSummary(state));
   return parts.join(' ');
