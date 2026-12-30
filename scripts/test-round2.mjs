@@ -5621,7 +5621,9 @@ try {
   // InstancedMesh and checks it against the measured top faces of
   // assets/house.glb and assets/market_stall.glb, and it checks the strips are
   // TILTED to lie flush with the slope rather than left flat (a flat strip on a
-  // 28 degree roof is buried at one edge and hovering at the other).
+  // 28 degree roof is buried at one edge and hovering at the other). Round 251
+  // added the lane canopy's two planes, which slope along x, so the roof list
+  // here and the trim list below both gained an axis.
   const r103 = await page.evaluate(async () => {
     const api = window.amazingAdventure;
     const startTier = api.quality.tier;
@@ -5633,14 +5635,28 @@ try {
     if (!mesh) return { missing: true };
     const m = mesh.instanceMatrix.array;
     // Measured top faces: the two ends of the line the roof surface follows.
+    // Round 251 added the lane canopy's two halves, which slope along X (yaw
+    // ±PI/2) rather than z, so each roof names its slope axis. `axis: 'x'`
+    // reads the measured pair against x; `axis: 'z'` (the default) against z.
     const roofs = [
       { id: 'house-south', x: [-14.5, -6.5], z: [-5.9009, -9.0332], y: [3.0265, 4.6971], pitch: 0.533333 },
       { id: 'house-north', x: [-14.5, -6.5], z: [-12.0991, -8.9668], y: [3.0265, 4.6971], pitch: 0.533333 },
       { id: 'east-awning', x: [8.85, 13.15], z: [-2.6, -3.6], y: [0.84, 1.04], pitch: 0.2 },
-      { id: 'west-awning', x: [-12.6125, -9.3875], z: [6.3, 5.55], y: [0.756, 0.936], pitch: 0.24 }
+      { id: 'west-awning', x: [-12.6125, -9.3875], z: [6.3, 5.55], y: [0.756, 0.936], pitch: 0.24 },
+      // Lane canopy halves from laneceiling.js: frame surface at the centre is
+      // 3.469 m, pitch 0.22, half-span 2.15 m, so the eave (x 5.7 / 14.3) reads
+      // 3.469 - 0.22*2.15 = 2.99615 and the ridge (x 10) 3.469 + 0.473 = 3.94215.
+      // Like the base roofs, these are the surface without the 0.012 m
+      // SHINGLE_LIFT, so a strip reads 0.012 above it and the 0.03 tolerance
+      // accepts that lift the same way it does for the four plaza roofs.
+      { id: 'lane-canopy-west', axis: 'x', x: [5.7, 10], z: [-24.4, -18.4], y: [2.99615, 3.94215], pitch: 0.22 },
+      { id: 'lane-canopy-east', axis: 'x', x: [10, 14.3], z: [-24.4, -18.4], y: [3.94215, 2.99615], pitch: 0.22 }
     ];
-    const surfaceY = (roof, z) =>
-      roof.y[0] + ((z - roof.z[0]) / (roof.z[1] - roof.z[0])) * (roof.y[1] - roof.y[0]);
+    const surfaceY = (roof, x, z) => {
+      const a = roof.axis === 'x' ? x : z;
+      const [a0, a1] = roof.axis === 'x' ? roof.x : roof.z;
+      return roof.y[0] + ((a - a0) / (a1 - a0)) * (roof.y[1] - roof.y[0]);
+    };
     const failures = [];
     let worst = 0;
     let worstAt = null;
@@ -5655,15 +5671,15 @@ try {
       const y = m[o + 13];
       const z = m[o + 14];
       const roof = roofs.find((r) =>
-        x >= r.x[0] - 0.01 && x <= r.x[1] + 0.01 &&
+        x >= Math.min(r.x[0], r.x[1]) - 0.01 && x <= Math.max(r.x[0], r.x[1]) + 0.01 &&
         z >= Math.min(r.z[0], r.z[1]) - 0.02 && z <= Math.max(r.z[0], r.z[1]) + 0.02);
       if (!roof) {
         unroofed += 1;
         if (failures.length < 6) failures.push({ i, x, y, z, why: 'no roof under it' });
         continue;
       }
-      const dev = Math.abs(y - surfaceY(roof, z));
-      if (dev > worst) { worst = dev; worstAt = { i, roof: roof.id, x, y, z, surface: surfaceY(roof, z) }; }
+      const dev = Math.abs(y - surfaceY(roof, x, z));
+      if (dev > worst) { worst = dev; worstAt = { i, roof: roof.id, x, y, z, surface: surfaceY(roof, x, z) }; }
       if (dev > 0.03 && failures.length < 6) failures.push({ i, roof: roof.id, y, z, dev });
       if (roof.id.startsWith('house')) {
         if (y < houseYMin) houseYMin = y;
@@ -5696,7 +5712,7 @@ try {
     return result;
   });
   checks.check('every roof shingle lies on a modelled roof surface',
-    !r103.missing && r103.count === 282 && r103.unroofed === 0 &&
+    !r103.missing && r103.count === 500 && r103.unroofed === 0 &&
       r103.worst <= 0.03 && r103.failures.length === 0,
     JSON.stringify(r103));
   checks.check('the house shingles climb the gable and lie flush with the slope',
@@ -5732,24 +5748,31 @@ try {
         if (o.name === 'roof-edge-drips') drips = o;
       });
       if (!group || !boards || !drips) return { missing: true };
-      // The four modelled roofs: eave line and rake extents, plus the pitch, the
-      // top-face centre height and the yaw that says which way the slope runs.
-      // `planeY` is the value from `roofPlanes` in world.js; `yaw` PI on the
-      // north house roof flips the slope so its eave lies at a larger z.
+      // The modelled roofs: eave line and rake extents, plus the pitch, the
+      // top-face centre height and the direction the slope runs. `planeY` is
+      // the value from `roofPlanes` in world.js. Every roof names its slope
+      // axis: the four plaza roofs slope along z (`axis: 'z'`, `lo`/`hi` are
+      // their x span), and round 251's lane canopy halves slope along x
+      // (`axis: 'x'`, yaw ±PI/2, `lo`/`hi` their z span, eave/centre x lines).
+      // `sign` folds the yaw: with yaw 0 the far (eave) edge is at +z and the
+      // surface falls as z grows, so a positive pitch lowers y with +1; yaw PI
+      // flips it. On the canopy's yaw -PI/2 the far edge lands at low x (west
+      // half, sign -1); on yaw +PI/2 it lands at high x (east half, sign +1).
       const roofs = [
-        { id: 'house-south', eaveZ: -5.9009, eaveY: 3.0265, centreZ: -7.467059, x: [-14.5, -6.5], pitch: 0.533333, planeY: 3.861765, yaw: 0 },
-        { id: 'house-north', eaveZ: -12.0991, eaveY: 3.0265, centreZ: -10.532941, x: [-14.5, -6.5], pitch: 0.533333, planeY: 3.861765, yaw: Math.PI },
-        { id: 'east', eaveZ: -2.6, eaveY: 0.84, centreZ: -3.1, x: [8.85, 13.15], pitch: 0.2, planeY: 0.94, yaw: 0 },
-        { id: 'west', eaveZ: 6.3, eaveY: 0.756, centreZ: 5.925, x: [-12.6125, -9.3875], pitch: 0.24, planeY: 0.846, yaw: 0 }
+        { id: 'house-south', axis: 'z', eaveAt: -5.9009, centreAt: -7.467059, lo: -14.5, hi: -6.5, pitch: 0.533333, planeY: 3.861765, sign: 1 },
+        { id: 'house-north', axis: 'z', eaveAt: -12.0991, centreAt: -10.532941, lo: -14.5, hi: -6.5, pitch: 0.533333, planeY: 3.861765, sign: -1 },
+        { id: 'east', axis: 'z', eaveAt: -2.6, centreAt: -3.1, lo: 8.85, hi: 13.15, pitch: 0.2, planeY: 0.94, sign: 1 },
+        { id: 'west', axis: 'z', eaveAt: 6.3, centreAt: 5.925, lo: -12.6125, hi: -9.3875, pitch: 0.24, planeY: 0.846, sign: 1 },
+        // Lane canopy (laneceiling.js): centre x 7.85 / 12.15, half-span
+        // 2.15 m, pitch 0.22, frame top-face centre y 3.46915 -> eave surface
+        // 2.99615 at x 5.7 / 14.3, ridge 3.94215 at x 10.
+        { id: 'lane-canopy-west', axis: 'x', eaveAt: 5.7, centreAt: 7.85, lo: -24.4, hi: -18.4, pitch: 0.22, planeY: 3.469150168756118, sign: -1 },
+        { id: 'lane-canopy-east', axis: 'x', eaveAt: 14.3, centreAt: 12.15, lo: -24.4, hi: -18.4, pitch: 0.22, planeY: 3.469150168756118, sign: 1 }
       ];
-      // The roof surface height at a given z, as a function of the plane's
-      // centre height and pitch. The sign follows the yaw: with yaw 0 the far
-      // (eave) edge is at +z and the surface falls towards it, so a positive
-      // pitch lowers y as z grows; with yaw PI the slope runs the other way.
-      // Reproducing the eave heights already in the array pins the convention:
-      // house-south gives 3.02648 against eaveY 3.0265, house-north likewise.
-      const planeYAtZ = (r, z) =>
-        r.planeY - r.pitch * (z - r.centreZ) * (r.yaw === 0 ? 1 : -1);
+      // The roof surface height at coordinate a along the slope axis.
+      // Reproducing the eave heights pins the convention: house-south gives
+      // 3.0266 at its eave, the canopy 2.99615.
+      const surfaceAt = (r, a) => r.planeY - r.pitch * (a - r.centreAt) * r.sign;
       const m = boards.instanceMatrix.array;
       const failures = [];
       // Every fascia centre, so each drip can be matched to the board it hangs
@@ -5770,26 +5793,32 @@ try {
         // tilted downhill for a bargeboard.
         const down = -m[o + 9] / Math.max(1e-9, Math.hypot(m[o + 8], m[o + 9], m[o + 10]));
         // The two house roofs share an x range, so the roof is the nearest one in
-        // z among those whose x span holds the board. A board sits on its roof's
-        // eave line (a fascia) or at mid-slope (a barge), so the nearer of those
-        // two z values identifies the roof unambiguously.
+        // its slope coordinate among those whose cross span holds the board. A
+        // board sits on its roof's eave line (a fascia) or at mid-slope (a
+        // barge), so the nearer of those two lines identifies the roof; the
+        // canopy's two halves meet at the ridge x 10, so a board within 0.2 m
+        // of the other half's cross span is not considered for it.
         let roof = null;
         let best = Infinity;
         for (const r of roofs) {
-          if (x < r.x[0] - 0.2 || x > r.x[1] + 0.2) continue;
-          const d = Math.min(Math.abs(z - r.eaveZ), Math.abs(z - r.centreZ));
+          const along = r.axis === 'x' ? x : z;
+          const cross = r.axis === 'x' ? z : x;
+          if (cross < r.lo - 0.2 || cross > r.hi + 0.2) continue;
+          const d = Math.min(Math.abs(along - r.eaveAt), Math.abs(along - r.centreAt));
           if (d < best) { best = d; roof = r; }
         }
         if (!roof || best > 3) { if (failures.length < 6) failures.push({ i, x, y, z, why: 'no roof under it' }); continue; }
         if (Math.abs(down) < 0.02) {
           fascias += 1;
-          fasciaAt.push({ x, y, z });
+          fasciaAt.push({ x, y, z, axis: roof.axis });
           // A fascia's centre sits 6.5 cm under the eave surface (fasciaRise 0.02
-          // minus half its 0.17 m height) and on the eave line in z.
-          const dev = Math.abs(y - (roof.eaveY - 0.065));
+          // minus half its 0.17 m height) and on the eave line along the slope.
+          const eaveY = surfaceAt(roof, roof.eaveAt);
+          const dev = Math.abs(y - (eaveY - 0.065));
           if (dev > worstFascia) worstFascia = dev;
-          if (dev > 0.02 || Math.abs(z - roof.eaveZ) > 0.05) {
-            if (failures.length < 6) failures.push({ i, roof: roof.id, y, z, dev, why: 'fascia off the eave' });
+          const along = roof.axis === 'x' ? x : z;
+          if (dev > 0.02 || Math.abs(along - roof.eaveAt) > 0.05) {
+            if (failures.length < 6) failures.push({ i, roof: roof.id, y, along, eaveAt: roof.eaveAt, dev, why: 'fascia off the eave' });
           }
         } else {
           barges += 1;
@@ -5799,27 +5828,33 @@ try {
           if (dev > 0.02) {
             if (failures.length < 6) failures.push({ i, roof: roof.id, down, expected, why: 'barge not tilted with the roof' });
           }
-          // A barge is centred ON a rake, so its x is one of the roof's two rake
-          // x values, not merely somewhere inside the span. 5 cm catches a board
-          // on the wrong rake while leaving room for the plane's own rounding.
-          const rakeX = Math.min(Math.abs(x - roof.x[0]), Math.abs(x - roof.x[1]));
-          if (rakeX > worstBargeX) worstBargeX = rakeX;
-          if (rakeX > 0.05) {
-            if (failures.length < 6) failures.push({ i, roof: roof.id, x, rakes: roof.x, rakeX, why: 'barge off the rake' });
+          // A barge is centred ON a rake edge: x = lo/hi on the z-sloping
+          // roofs, z = lo/hi on the x-sloping canopy halves. 5 cm catches a
+          // board on the wrong rake while leaving room for the plane's rounding.
+          const along = roof.axis === 'x' ? x : z;
+          const cross = roof.axis === 'x' ? z : x;
+          const rakeOff = Math.min(Math.abs(cross - roof.lo), Math.abs(cross - roof.hi));
+          if (rakeOff > worstBargeX) worstBargeX = rakeOff;
+          if (rakeOff > 0.05) {
+            if (failures.length < 6) failures.push({ i, roof: roof.id, cross, rakes: [roof.lo, roof.hi], rakeOff, why: 'barge off the rake' });
           }
           // A barge runs from the eave to the ridge, so its centre is mid-slope.
-          if (Math.abs(z - roof.centreZ) > 0.15) {
-            if (failures.length < 6) failures.push({ i, roof: roof.id, z, centreZ: roof.centreZ, why: 'barge off mid-slope' });
+          // roofedge.js pushes the barge centre alongU * sinT^2 * along, i.e.
+          // pitch^2 * along toward the eave (0.0027 m at pitch 0.22, 0.0157 m
+          // on the house), which the 0.15 m allowance absorbs.
+          if (Math.abs(along - roof.centreAt) > 0.15) {
+            if (failures.length < 6) failures.push({ i, roof: roof.id, along, centreAt: roof.centreAt, why: 'barge off mid-slope' });
           }
           // The board is pushed `along = -bargeHeight/2 + bargeRise` (-0.055 m)
           // down the roof normal, so its centre y is the plane's height at its
-          // own z plus cos(atan(pitch)) * along. That surface term ignores the
-          // z the normal itself shifts the board by (sinT * along), which costs
-          // up to pitch * sinT * |along| = 1.4 cm on the 0.533 house roof; the
-          // 5 cm tolerance absorbs that while still rejecting a board sunk into
-          // the slope or floating a hand's width above it.
-          const along = -0.15 / 2 + 0.02;
-          const expectedY = planeYAtZ(roof, z) + Math.cos(Math.atan(roof.pitch)) * along;
+          // own coordinate along the slope plus cos(atan(pitch)) * along. That
+          // surface term ignores the slope-wise shift the normal itself gives
+          // the board (sinT * along), which costs up to pitch * sinT * |along|
+          // = 1.4 cm on the 0.533 house roof; the 5 cm tolerance absorbs that
+          // while still rejecting a board sunk into the slope or floating a
+          // hand's width above it.
+          const along2 = -0.15 / 2 + 0.02;
+          const expectedY = surfaceAt(roof, along) + Math.cos(Math.atan(roof.pitch)) * along2;
           const yDev = Math.abs(y - expectedY);
           if (yDev > worstBargeY) worstBargeY = yDev;
           if (yDev > 0.05) {
@@ -5828,12 +5863,14 @@ try {
         }
       }
       // The drips hang from the fascia, so each one's centre must be directly
-      // under the nearest fascia in x/z and at the height that fascia's own
-      // section dictates. The lip's centre is fasciaY - fasciaHeight/2 - lipGap
-      // - lipDrop/2: half the board below its centre, the gap under the board,
+      // under the nearest fascia and at the height that fascia's own section
+      // dictates. The lip's centre is fasciaY - fasciaHeight/2 - lipGap -
+      // lipDrop/2: half the board below its centre, the gap under the board,
       // then half the lip's own drop. With ROOF_EDGE's 0.17 / 0.02 / 0.04 that
-      // is fasciaY - 0.125. In z the lip sits lipSetback behind the fascia's
-      // outer face, which on an eave line is the same z to within 1.5 cm.
+      // is fasciaY - 0.125. Along the fascia the lip shares the board's
+      // centre; across it the lip sits lipSetback (1.5 mm) behind the outer
+      // face. On a z-sloping roof the fascia runs along x, so "across" is z;
+      // on the x-sloping canopy halves it runs along z, so "across" is x.
       const dm = drips.instanceMatrix.array;
       let worstDripY = 0;
       let worstDripZ = 0;
@@ -5854,7 +5891,7 @@ try {
         }
         const expectedY = fascia.y - 0.17 / 2 - 0.02 - 0.04 / 2;
         const yDev = Math.abs(dy - expectedY);
-        const zDev = Math.abs(dz - fascia.z);
+        const zDev = fascia.axis === 'z' ? Math.abs(dz - fascia.z) : Math.abs(dx - fascia.x);
         if (yDev > worstDripY) worstDripY = yDev;
         if (zDev > worstDripZ) worstDripZ = zDev;
         if (yDev > 0.01 || zDev > 0.05) {
@@ -5887,9 +5924,11 @@ try {
       api.quality.setAdaptive(startAdaptive);
     }
   });
+  // Round 251: the lane canopy adds 2 fascias (x 5.70 / 14.30), 2 drips and
+  // 4 barges (z -18.4 / -24.4 on each half) over the four plaza roofs' 2 + 2 + 4.
   checks.check('the rooflines carry a fascia, a drip apron and a bargeboard',
     !r104.missing && r104.groupVisible === true &&
-      r104.boards === 6 && r104.drips === 2 && r104.fascias === 2 && r104.barges === 4,
+      r104.boards === 12 && r104.drips === 4 && r104.fascias === 4 && r104.barges === 8,
     JSON.stringify(r104));
   checks.check('every fascia caps a modelled eave, every drip hangs from a fascia, and every barge sits centred on a rake in its roof plane',
     !r104.missing && r104.failures.length === 0 && r104.worstFascia <= 0.02 &&

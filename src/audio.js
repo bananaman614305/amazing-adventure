@@ -191,6 +191,22 @@ export const FOOTSTEP = {
 };
 
 /**
+ * Round 253: one tick of the canopy's eave drips. A very short, high sine plink
+ * -- not a pentatonic cue, like the footsteps, so a drip never sounds like the
+ * player doing something. `length` is in seconds; the gain is the caller's
+ * (eavedripsound.js folds distance, wall, phase and intensity into it), so this
+ * table is only the shape of the sound, not its loudness.
+ */
+export const DRIP = Object.freeze({
+  length: 0.07,
+  attack: 0.002,
+  release: 0.06,
+  minHz: 900,
+  maxHz: 1700,
+  defaultHz: 1200
+});
+
+/**
  * What the ground underfoot sounds like. Stone rings and scrapes, wood thuds and
  * warms, grass muffles: the same footstep impulse reads differently through each
  * surface, so a blind player and a sighted player both get a clearer sense of where
@@ -546,6 +562,11 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
   const CUE_LOG_CAP = 64;
   const cueEntries = [];
   let cueCount = 0;
+  // Round 253: the eave drip ticks actually scheduled, same ring reason as the
+  // step and cue logs. Only the real scheduled path records.
+  const DRIP_LOG_CAP = 32;
+  const dripEntries = [];
+  let dripCount = 0;
 
   /**
    * Stops the drone oscillators and both looping bed sources, and drops every
@@ -870,6 +891,65 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     /** Empties the visible step entries; the count keeps rising. */
     clearStepLog() {
       stepEntries.length = 0;
+    },
+
+    /**
+     * Round 253: one eave drip tick. A short high sine through a fast attack
+     * and exponential decay, panned when the context has a stereo panner.
+     * `gain` is the caller's (eavedripsound.js already folded distance, wall,
+     * phase and intensity in) and is clamped to the cue ceiling; a non-finite
+     * or non-positive gain is silence and returns false, as do muted, unstarted
+     * or pannerless contexts without a master. `pitch` is clamped to DRIP's
+     * range. Only the scheduled path records in the drip log.
+     */
+    drip({ gain = 0, pan = 0, pitch = 0 } = {}) {
+      if (!enabled || !ctx || !master || !started) return false;
+      const level = clampGain(Number(gain), MAX_CUE_GAIN);
+      if (level <= 0) return false;
+      if (ctx.state === 'suspended') ctx.resume?.();
+      const rawPitch = Number(pitch);
+      if (!Number.isFinite(rawPitch) || rawPitch <= 0) return false;
+      const hz = Math.max(DRIP.minHz, Math.min(DRIP.maxHz, rawPitch));
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = hz;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(level, now + DRIP.attack);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + DRIP.attack + DRIP.length + DRIP.release);
+      osc.connect(env);
+      const panRaw = Number(pan);
+      const panValue = Number.isFinite(panRaw) ? Math.max(-1, Math.min(1, panRaw)) : 0;
+      const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+      if (panner) {
+        panner.pan.value = panValue;
+        env.connect(panner);
+        panner.connect(master);
+      } else {
+        env.connect(master);
+      }
+      osc.start(now);
+      osc.stop(now + DRIP.attack + DRIP.length + DRIP.release + 0.02);
+      dripCount += 1;
+      dripEntries.push(Object.freeze({
+        at: finiteOrNull(now),
+        gain: level,
+        pan: panner ? panValue : 0,
+        pitch: hz
+      }));
+      if (dripEntries.length > DRIP_LOG_CAP) dripEntries.shift();
+      return true;
+    },
+
+    /** The eave drip ticks actually scheduled: count plus the latest entries. */
+    dripLog() {
+      return { count: dripCount, entries: dripEntries.slice() };
+    },
+
+    /** Empties the visible drip entries; the count keeps rising. */
+    clearDripLog() {
+      dripEntries.length = 0;
     },
 
     /** The soundscape's stored volume (0..1); debug read. */

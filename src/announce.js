@@ -226,7 +226,10 @@ export function describeState(state, areaId, interactable, clockSeconds, options
     // byte-identical to before.
     let weather = '';
     try {
-      weather = weatherSentence(clockSeconds);
+      // Round 254: the area name decides whether the rain is in the open or
+      // on the lane's canopy roof, the same rule hudweather.js uses for the
+      // HUD pill; open-ground strings are unchanged.
+      weather = weatherSentence(clockSeconds, areaId);
     } catch (e) {
       weather = '';
     }

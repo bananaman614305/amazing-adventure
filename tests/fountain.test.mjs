@@ -71,3 +71,28 @@ test('fountainLook is deterministic and never mentions the lane', () => {
     assert.doesNotMatch(trimmed(phase).line, /lane/i);
   }
 });
+
+test('the live rain is named last when a clock is passed and the sky is wet', () => {
+  for (const phase of ['day', 'dusk', 'night']) {
+    const base = fountainLook(fresh(), phase).line;
+    const steady = fountainLook(fresh(), phase, 75).line;
+    const light = fountainLook(fresh(), phase, 15).line;
+    assert.equal(steady, `${base} It is raining steadily.`);
+    assert.equal(light, `${base} Light rain is falling.`);
+    assert.equal(trimmed(phase).line.includes('rain'), false, 'the two-arg call is unchanged');
+  }
+});
+
+test('a dry, missing or junk clock adds no rain and never throws', () => {
+  const base = fountainLook(fresh(), 'day').line;
+  for (const clock of [0, 30, 60, undefined, null, NaN, Infinity, -Infinity, '75', {}, [], () => 1]) {
+    assert.equal(fountainLook(fresh(), 'day', clock).line, base, `clock ${String(clock)} is dry`);
+  }
+  const hostile = new Proxy({}, { get() { throw new Error('boom'); } });
+  for (const clock of [75, hostile]) {
+    const line = fountainLook(hostile, 'dusk', clock).line;
+    assert.equal(typeof line, 'string');
+    assert.doesNotMatch(line, /NaN|undefined/);
+  }
+  assert.ok(fountainLook(undefined, 'day', 75).line.endsWith('It is raining steadily.'));
+});

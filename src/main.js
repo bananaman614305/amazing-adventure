@@ -42,6 +42,8 @@ import {
   noteExchange,
   AMBIENT_CHANCE
 } from './ambient.js';
+// Round 253: the canopy's eave drip ticks, from the pure module.
+import { eaveDripEvents, eaveDripVoices, eaveDripGain, DRIP_SOUND_MAX_WINDOW } from './eavedripsound.js';
 import { phaseAt, clockLabel, wrapClock, nextPhaseStart, nightFraction } from './daynight.js';
 import { loadGlb } from './glb.js';
 import { createAdaptiveResolution, MIN_RATIO } from './perf.js';
@@ -59,9 +61,12 @@ import { fountainWaterGain, fountainWaterPhaseGain, FOUNTAIN_MAX_GAIN, FOUNTAIN_
 import { murmurOcclusion } from './occlusion.js';
 // Round 247: the rain bed's pure gain rule, for the api.audio debug hook too.
 import { rainBedGain, rainCoverFactor } from './rainbed.js';
+// Round 250: the HUD clock pill's weather slot, from the same schedule as the rain.
+import { weatherHUDText, weatherHUDVisible } from './hudweather.js';
 // Round 248: the wet-step shift, for the api.audio debug hook.
 import { wetFootstep } from './wetstep.js';
 import { surfaceWetness } from './wetness.js';
+import { groundWetness } from './raincover.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { stepPan } from './step-pan.js';
 import {
@@ -425,6 +430,7 @@ const hint = $('hint');
 const clockEl = $('clock');
 const clockTime = $('clock-time');
 const clockPhase = $('clock-phase');
+const clockWeather = $('clock-weather');
 const coinCount = $('coin-count');
 const tracker = $('quest-tracker');
 const questList = $('quest-list');
@@ -933,6 +939,16 @@ function syncGate() {
 
 function refreshHUD() {
   clockTime.textContent = clockLabel(clockSeconds);
+  // Round 250: the pill names the live weather from the same schedule the
+  // streaks, the sound and the describe key ride. The slot is hidden while the
+  // sky is dry, so the pill stays as quiet as it always was on a clear day, and
+  // inside the roofed lane it says where the rain is rather than pretending it
+  // falls on the player's head.
+  const hudWeather = weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza');
+  if (clockWeather) {
+    clockWeather.textContent = hudWeather;
+    clockWeather.hidden = !weatherHUDVisible(clockSeconds);
+  }
   coinCount.textContent = String(coins(state));
   // The gate is derived from quest state, so every HUD refresh re-applies it.
   // setGateOpen is idempotent, which keeps this safe to call often.
@@ -1450,7 +1466,7 @@ function interactables() {
         // Every other interactable speaks a cue; the look gets its own low
         // figure so the fountain is not the one silent interaction.
         cue('look');
-        const line = fountainLook(state, phaseAt(clockSeconds).id).line;
+        const line = fountainLook(state, phaseAt(clockSeconds).id, clockSeconds).line;
         toast(line);
         announce(line);
       }
@@ -1539,7 +1555,7 @@ function interactables() {
       label: terraceHint(state, phaseAt(clockSeconds).id),
       run: () => {
         cue('look');
-        const line = terraceLook(state, phaseAt(clockSeconds).id).line;
+        const line = terraceLook(state, phaseAt(clockSeconds).id, clockSeconds).line;
         toast(line);
         announce(line);
       }
@@ -2714,6 +2730,16 @@ const LISTENER_STEP = 0.3;
 // moved on by a quarter second (a forced setClock() jumps straight past that).
 let lastRainSecond = null;
 const RAIN_REPORT_STEP = 0.25;
+// Round 256: the wetness the player's own footsteps read. The ground at the
+// player's feet takes the open-sky wetness, except under the lane canopy where
+// raincover.js scales it by the covered factor -- the roof the sound, HUD and
+// describe key already name now reaches the steps and the saved step wetness.
+function playerGroundWetness(seconds) {
+  try {
+    const p = player && player.position;
+    return groundWetness(seconds, p ? p.x : NaN, p ? p.z : NaN);
+  } catch { return surfaceWetness(seconds); }
+}
 function reportRain(seconds) {
   if (!sound || typeof sound.setRain !== 'function') return;
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return;
@@ -2722,7 +2748,36 @@ function reportRain(seconds) {
   try { sound.setRain(seconds); } catch { /* audio is optional */ }
   // Round 248: the ground's wetness rides the same clock, so footsteps on the
   // soaked paving read wetter. Same quarter-second gate as the rain bed.
-  try { if (typeof sound.setStepWetness === 'function') sound.setStepWetness(surfaceWetness(seconds)); } catch { /* audio is optional */ }
+  // Round 256: reported for the player's spot, so the saved step wetness
+  // follows the roof when the player walks under the canopy. The per-step call
+  // below re-reads the position anyway; this keeps the debug hook honest too.
+  try { if (typeof sound.setStepWetness === 'function') sound.setStepWetness(playerGroundWetness(seconds)); } catch { /* audio is optional */ }
+}
+
+// Round 253: the canopy's eave drip ticks. Each frame reports the clock span
+// it just covered, and the pure module returns the few ticks due inside it; the
+// span is capped at DRIP_SOUND_MAX_WINDOW so a forced setClock() jump (or a
+// long pause) re-bases the pointer instead of bursting stale ticks at once.
+let lastDripSecond = null;
+const dripVoices = eaveDripVoices();
+function reportDripTicks(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return;
+  const from = lastDripSecond;
+  lastDripSecond = seconds;
+  if (from === null || !sound.started || !sound.enabled) return;
+  const d = seconds - from;
+  if (!(d > 0) || d > DRIP_SOUND_MAX_WINDOW) return;
+  let events = [];
+  try {
+    events = eaveDripEvents({
+      from, to: seconds, seconds, voices: dripVoices,
+      listener: { x: player.position.x, z: player.position.z },
+      yaw: player.yaw, muted: !sound.enabled, volume: sound.volume(), phase: sound.phase
+    });
+  } catch { events = []; }
+  for (const ev of events) {
+    try { sound.drip({ gain: ev.gain, pan: ev.pan, pitch: ev.pitch }); } catch { /* audio is optional */ }
+  }
 }
 
 let lastFrameMs = 16;
@@ -2758,7 +2813,10 @@ function frame() {
           walkSpeed: WALK_SPEED_EXPORT,
           variant: i % 2,
           stride: STEP_REFERENCE.stride,
-          surface: surfaceAt(player.position.x, player.position.z)
+          surface: surfaceAt(player.position.x, player.position.z),
+          // Round 256: the step's timbre follows the ground under the foot --
+          // soaked in the open, damp under the lane canopy (raincover.js).
+          wetness: playerGroundWetness(clockSeconds)
         });
       }
     }
@@ -2805,6 +2863,8 @@ function frame() {
   if (environment.paintWeather) environment.paintWeather(clockSeconds);
   // Round 247: what the player can see falling, they can hear too.
   reportRain(clockSeconds);
+  // Round 253: the eave drips' tick, paced by the same clock window.
+  reportDripTicks(clockSeconds);
   // Round 75: the fountain's ripples travel. One call, after the phase has
   // settled so a phase jump cannot leave the surface on the wrong tick.
   if (environment.updateWater) environment.updateWater(dt);
@@ -2855,6 +2915,8 @@ function frame() {
   if (environment.updatePuddles) environment.updatePuddles(dt);
   // Round 126: rain splash rings expand and fade from their impact sites.
   if (environment.updateSplashes) environment.updateSplashes(dt);
+  // Round 252: the lane canopy's eave drips run their bead clocks.
+  if (environment.updateDrips) environment.updateDrips(dt);
   // Round 95: the wildflower and reed clumps sway in the same wind field. Both
   // are per-frame instanced passes and both stop on the low tier.
   if (environment.updateWildflowers) environment.updateWildflowers(dt);
@@ -3266,6 +3328,20 @@ window.amazingAdventure = {
   WICKS_SPOT,
   TERRACE,
   areaAt: () => areaAt(player.position.x, player.position.z),
+  // Round 250: the HUD clock pill's weather slot as the player sees it --
+  // text, visibility and the area the phrase was picked for -- from the same
+  // hudweather.js rule refreshHUD paints with. Total: junk reads as dry.
+  weatherHUD: () => {
+    try {
+      return {
+        text: weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza'),
+        visible: weatherHUDVisible(clockSeconds),
+        area: areaAt(player.position.x, player.position.z) || 'plaza'
+      };
+    } catch {
+      return { text: '', visible: false, area: 'plaza' };
+    }
+  },
   describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }),
   compassTargets,
   announceNearby,
@@ -3369,6 +3445,47 @@ window.amazingAdventure = {
         if (typeof sound.clearCueLog === 'function') sound.clearCueLog();
       } catch { /* a broken hook must never break the caller */ }
     },
+    // Round 253: the eave drip ticks actually scheduled (count + latest entries)
+    // and the one-shot drip path, for checks that need a real schedule.
+    drip: (opts) => { try { return sound.drip(opts); } catch { return false; } },
+    dripLog: () => {
+      try {
+        return typeof sound.dripLog === 'function' ? sound.dripLog() : { count: 0, entries: [] };
+      } catch { return { count: 0, entries: [] }; }
+    },
+    clearDripLog: () => {
+      try {
+        if (typeof sound.clearDripLog === 'function') sound.clearDripLog();
+      } catch { /* a broken hook must never break the caller */ }
+    },
+    // Debug hook: the eave drip tick the pure module asks for at the player's
+    // spot, from eavedripsound.js's own voices and rules (no AudioContext). Total:
+    // junk reports 0 or [], never throws.
+    eaveDrip: {
+      voices: () => dripVoices.length,
+      gain: (seconds) => {
+        try {
+          const t = seconds === undefined ? (lastRainSecond ?? clockSeconds) : seconds;
+          let total = 0;
+          const listener = { x: player.position.x, z: player.position.z };
+          for (const v of dripVoices) {
+            total += eaveDripGain(v, listener, {
+              seconds: t, muted: !sound.enabled, volume: sound.volume(), phase: sound.phase
+            });
+          }
+          return total;
+        } catch { return 0; }
+      },
+      events: (from, to) => {
+        try {
+          return eaveDripEvents({
+            from, to, seconds: to, voices: dripVoices,
+            listener: { x: player.position.x, z: player.position.z },
+            yaw: player.yaw, muted: !sound.enabled, volume: sound.volume(), phase: sound.phase
+          });
+        } catch { return []; }
+      }
+    },
     // Debug hook: the crowd-bed gain the player's current spot asks for, from the
     // same pure modules audio.js drives its bed with. Lets a bug report or a
     // browser check read the number without starting audio (which needs a
@@ -3438,12 +3555,14 @@ window.amazingAdventure = {
       shift: (surface, wetness) => {
         try {
           const base = surfaceEntry(surface);
-          const shift = wetFootstep(base, wetness === undefined ? surfaceWetness(lastRainSecond ?? clockSeconds) : wetness);
+          const shift = wetFootstep(base, wetness === undefined ? playerGroundWetness(lastRainSecond ?? clockSeconds) : wetness);
           return { cutoff: Number.isFinite(shift.cutoff) ? shift.cutoff : 0, q: Number.isFinite(shift.q) ? shift.q : 0, gain: Number.isFinite(shift.gain) ? shift.gain : 0, wet: shift.wet };
         } catch { return { cutoff: 0, q: 0, gain: 0, wet: 0 }; }
       },
+      // Round 256: the wetness at the player's feet -- open-sky on the plaza,
+      // the covered damp under the lane canopy.
       wetness: () => {
-        try { return surfaceWetness(lastRainSecond ?? clockSeconds); } catch { return 0; }
+        try { return playerGroundWetness(lastRainSecond ?? clockSeconds); } catch { return 0; }
       }
     },
     // Debug hook: the plaza fountain's water bed gain at the player's spot, from

@@ -115,3 +115,66 @@ test('terraceLook is deterministic', () => {
     assert.deepEqual(terraceLook(fresh(), phase), terraceLook(fresh(), phase));
   }
 });
+
+test('the clock names the live rain as the last clause, after the lane and gate', () => {
+  // Clock 75 is the dusk pulse peak; the phase is the caller's, so the dusk
+  // peak still speaks while the line says day.
+  for (const phase of ['day', 'dusk']) {
+    const out = terraceLook(fresh(), phase, 75);
+    assert.ok(out.line.endsWith(' It is raining steadily.'), out.line);
+  }
+  const wet = withFlags({ laneLanternsLit: true });
+  wet.quests.key = 'done';
+  const full = terraceLook(wet, 'dusk', 75).line;
+  assert.ok(full.endsWith(' It is raining steadily.'), full);
+  assert.ok(full.indexOf('lane’s lanterns') < full.indexOf('north gate stands open'));
+  assert.ok(full.indexOf('north gate stands open') < full.indexOf('It is raining steadily.'));
+});
+
+test('light rain is named as light rain', () => {
+  const out = terraceLook(fresh(), 'day', 15);
+  assert.ok(out.line.endsWith(' Light rain is falling.'), out.line);
+  assert.ok(out.line.startsWith(terraceLook(fresh(), 'day').line));
+});
+
+test('a dry, missing or junk clock adds nothing', () => {
+  const dry = terraceLook(fresh(), 'day').line;
+  for (const clock of [0, undefined, null, NaN, Infinity, -Infinity, '75', {}, [], () => 75]) {
+    assert.equal(terraceLook(fresh(), 'day', clock).line, dry, String(clock));
+  }
+  // A hostile clock object that throws when probed is no clock either.
+  const hostile = new Proxy({}, { get() { throw new Error('boom'); } });
+  assert.equal(terraceLook(fresh(), 'day', hostile).line, dry);
+});
+
+test('a two-argument call is byte-identical to passing a dry clock', () => {
+  const done = withFlags({ wicksTrimmed: true, laneLanternsLit: true });
+  done.quests.key = 'done';
+  for (const phase of ['day', 'dusk', 'night']) {
+    for (const s of [fresh(), done]) {
+      assert.deepEqual(terraceLook(s, phase), terraceLook(s, phase, 0));
+    }
+  }
+});
+
+test('hostile state with a wet clock stays safe and still names the rain', () => {
+  const hostile = new Proxy({}, { get() { throw new Error('boom'); } });
+  for (const s of [hostile, undefined, null, 'flags', 42, []]) {
+    const out = terraceLook(s, 'dusk', 75);
+    assert.equal(typeof out.line, 'string');
+    assert.ok(out.line.endsWith(' It is raining steadily.'), out.line);
+    assert.doesNotMatch(out.line, /NaN|undefined/);
+    assert.doesNotMatch(out.line, /gate/i);
+    assert.doesNotMatch(out.line, /lane/i);
+  }
+});
+
+test('a wet clock is deterministic', () => {
+  const done = withFlags({ wicksTrimmed: true, laneLanternsLit: true });
+  done.quests.key = 'done';
+  for (const phase of ['day', 'dusk', 'night']) {
+    for (const clock of [0, 15, 75]) {
+      assert.deepEqual(terraceLook(done, phase, clock), terraceLook(done, phase, clock));
+    }
+  }
+});

@@ -31,11 +31,29 @@ export const WEATHER_RAIN_SPOKEN = 0.05;
 /** Intensity at which the rain is called steady rather than light. */
 export const WEATHER_STEADY = 0.45;
 
+// Round 254: the describe key was the last weather surface that ignored the
+// roof. The HUD pill (hudweather.js) already says "Rain on the roof" inside the
+// market lane and the rain bed (rainbed.js) already muffles the shower there,
+// but the spoken sentence still said "Light rain is falling." while the player
+// stood under a canopy, as if the rain were on their head. The sentence now
+// takes the same area name `areaAt` gives the describe key: in the covered
+// lane it names the roof, and on open ground it is byte-identical to before.
+// Only the literal area string 'lane' is covered, the same map hudweather and
+// rainbed keep, so a junk or hostile area is open ground and never throws.
+
+/** Areas whose rain the describe key names as falling on a roof. */
+const COVERED_AREAS = Object.freeze({ lane: true });
+
+/** The covered-area phrase appended to the spoken rain sentence. */
+export const WEATHER_ON_ROOF = ' on the roof.';
+
 /**
  * One spoken sentence describing the rain at this clock second, or '' when
- * the sky is dry (or the clock is junk). Total.
+ * the sky is dry (or the clock is junk). `area` names the player's area as the
+ * describe key passes it; inside the covered lane the sentence says the rain
+ * is on the roof. Total: a junk or throwing area is open ground.
  */
-export function weatherSentence(seconds) {
+export function weatherSentence(seconds, area) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '';
   let intensity = 0;
   try {
@@ -44,8 +62,15 @@ export function weatherSentence(seconds) {
   } catch (e) {
     intensity = 0;
   }
-  if (intensity >= WEATHER_STEADY) return 'It is raining steadily.';
-  if (intensity >= WEATHER_RAIN_SPOKEN) return 'Light rain is falling.';
+  let covered = false;
+  try {
+    covered = typeof area === 'string' && Object.prototype.hasOwnProperty.call(COVERED_AREAS, area);
+  } catch (e) {
+    covered = false;
+  }
+  const roof = covered ? WEATHER_ON_ROOF : '';
+  if (intensity >= WEATHER_STEADY) return `It is raining steadily${roof || '.'}`;
+  if (intensity >= WEATHER_RAIN_SPOKEN) return `Light rain is falling${roof || '.'}`;
   return '';
 }
 
@@ -53,6 +78,6 @@ export function weatherSentence(seconds) {
  * Whether the describe key would speak rain at this clock second. Same input
  * rule as weatherSentence: junk reads as no rain.
  */
-export function rainFalling(seconds) {
-  return weatherSentence(seconds) !== '';
+export function rainFalling(seconds, area) {
+  return weatherSentence(seconds, area) !== '';
 }

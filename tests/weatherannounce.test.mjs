@@ -3,7 +3,7 @@
 // silent when dry, and never throw or leak NaN on junk input.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weatherSentence, rainFalling, WEATHER_RAIN_SPOKEN, WEATHER_STEADY } from '../src/weatherannounce.js';
+import { weatherSentence, rainFalling, WEATHER_RAIN_SPOKEN, WEATHER_STEADY, WEATHER_ON_ROOF } from '../src/weatherannounce.js';
 import { weatherSchedule, WEATHER_RAIN_THRESHOLD } from '../src/weather.js';
 
 test('the spoken thresholds match the schedule the world rides', () => {
@@ -59,5 +59,34 @@ test('junk clocks are dry and never throw', () => {
 test('the module is deterministic', () => {
   for (const t of [0, 7.5, 15, 45, 75, 135]) {
     assert.equal(weatherSentence(t), weatherSentence(t));
+  }
+});
+
+test('inside the covered lane the sentence says the rain is on the roof', () => {
+  // Round 254: the HUD pill and the rain bed already treat the lane as roofed.
+  assert.equal(WEATHER_ON_ROOF, ' on the roof.');
+  assert.equal(weatherSentence(75, 'lane'), 'It is raining steadily on the roof.');
+  assert.equal(weatherSentence(15, 'lane'), 'Light rain is falling on the roof.');
+  assert.equal(weatherSentence(135, 'lane'), 'Light rain is falling on the roof.');
+  assert.equal(weatherSentence(0, 'lane'), '');
+  assert.equal(rainFalling(15, 'lane'), true);
+  assert.equal(rainFalling(0, 'lane'), false);
+  // Open ground and no area are byte-identical to the old sentence.
+  assert.equal(weatherSentence(75, 'plaza'), 'It is raining steadily.');
+  assert.equal(weatherSentence(15, 'outside'), 'Light rain is falling.');
+  assert.equal(weatherSentence(75), 'It is raining steadily.');
+  // A junk or hostile area reads as open ground and never throws.
+  for (const junk of ['Lane', 'lane ', '', 'road', 7, null, undefined, {}, ['lane'], true]) {
+    assert.equal(weatherSentence(75, junk), 'It is raining steadily.', `area ${String(junk)} is open`);
+  }
+  assert.equal(weatherSentence(75, new String('lane')), 'It is raining steadily.', 'boxed string is not the literal');
+  const hostile = { toString() { throw new Error('boom'); } };
+  assert.equal(weatherSentence(75, hostile), 'It is raining steadily.');
+  // The roof sentence still follows the same schedule: dry stays dry, steady only at dusk.
+  for (let t = 0; t <= 180; t += 0.5) {
+    const open = weatherSentence(t);
+    const roof = weatherSentence(t, 'lane');
+    if (open === '') assert.equal(roof, '', `t=${t} dry stays dry in the lane`);
+    else assert.equal(roof, open.slice(0, -1) + ' on the roof.');
   }
 });

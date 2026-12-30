@@ -117,6 +117,15 @@ export const REQUIRED_FILES = [
   'src/ambientplay.js',
   'src/lanecarries.js',
   'src/lanehelp.js',
+  // The lane's visible canopy: where the pitched decks and the ridge beam sit,
+  // in the same plane frame shingles.js and roofedge.js read.
+  'src/laneceiling.js',
+  // The canopy's rainy-day read: the eave drips the shower sheds, pure so the
+  // world's bead field and the tests share one seeded clock.
+  'src/lanecanopydrops.js',
+  // Round 253: the canopy's eave drips as sound -- sparse seeded drip ticks
+  // whose pitch, gain and pan come from the drip field and the listener's spot.
+  'src/eavedripsound.js',
   // The lane favour's consumer: Wren speaks for the player when handed the cord.
   'src/lanevouch.js',
   // The rule for which interactable the hint names when two are in reach: a
@@ -130,7 +139,10 @@ export const REQUIRED_FILES = [
   'src/rainbed.js',
   // Round 248: the wet-step shift, so a step on soaked stone reads wetter.
   'src/wetstep.js',
+  // Round 256: which ground stays dry under the lane canopy.
+  'src/raincover.js',
   'src/weatherannounce.js',
+  'src/hudweather.js',
   'src/epilogue.js',
   'src/announce.js',
   // Round 217: the pure time sentence the describe key speaks.

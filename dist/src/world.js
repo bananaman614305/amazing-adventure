@@ -75,7 +75,8 @@ import { bleedDecals, bleedStrength, bleedEnabled, BLEED_WALL_LIFT, BLEED_MIN_RA
 import { roomGlowDecals, roomGlowStrength, roomGlowEnabled, ROOMGLOW_RECESS } from './roomglow.js';
 import { roomToneFor, roomToneSpread as roomToneSpreadOf } from './roomtone.js';
 import { wetStreakDecals, wetStreakStrength, wetStreakEnabled, WETSTREAK_LIFT } from './wetstreak.js';
-import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive, wetStreakOpacity, wetStreakVisible } from './wetness.js';
+import { wetFloorFinish, floorFinishForWetness, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive, wetStreakOpacity, wetStreakVisible } from './wetness.js';
+import { coveredFloorWetness } from './raincover.js';
 import { nightFraction, phaseAt } from './daynight.js';
 import { lampHalos, lampHaloStrength, lampHaloEnabled, lampHaloSpread as lampHaloSpreadOf } from './lamphalo.js';
 import { plazaKerbSpec, lanePlinthSpec, kerbEnabled, plinthEnabled, PLAZA_KERB_MAJOR, PLAZA_KERB_TUBE, PLAZA_KERB_SEGMENTS, PLAZA_KERB_TUBE_SEGMENTS } from './kerb.js';
@@ -123,6 +124,15 @@ import {
   TERRAIN_V3_TEXTURE_FILES
 } from './assets.js';
 import { sceneryLayerFor } from './scenerylayers.js';
+import {
+  laneEaveHeight, laneCeilingPlanes, laneRidgeBeam, laneCeilingClear,
+  laneCeilingSpan, LANE_CEILING_PITCH
+} from './laneceiling.js';
+import {
+  DROPS_COUNT, DROPS_MAX_OPACITY, dropsGutterY, dropsDefaultKeepOuts,
+  dropsSpawns, dropsBead, dropsDensity, dropsGlowLevel, dropsIntensity,
+  dropsEnabled
+} from './lanecanopydrops.js';
 import {
   boardPaperFamilyFor, boardPaperParams, shouldDressBoardPaper, CAST_PAPER_TILE_METERS
 } from './paper.js';
@@ -1003,6 +1013,34 @@ export function buildWorld(renderer) {
   laneFloor.receiveShadow = true;
   scene.add(laneFloor);
 
+  // Round 256: the covered deck. The canopy (round 251) shelters the part of
+  // the lane between LANE_CEILING_Z_MIN and LANE_CEILING_Z_MAX; the gate
+  // approach and the far dark end stay open sky. One extra coplanar plane over
+  // the covered span (same cobble material family, its own material so
+  // paintWetFloor can give it the damp covered wetness while the whole lane
+  // floor keeps the open-sky wetness in the open ends) is enough to show the
+  // floor that stays dry -- the base plane is still there underneath and in
+  // the open ends. The covered plane sits 1 mm above the lane floor to win
+  // the depth test without z-fighting; it is one draw call on every tier,
+  // like the lane floor itself.
+  const laneCoverSpan = laneCeilingSpan();
+  const laneCoverMinZ = Math.max(LANE.minZ, Math.min(LANE.maxZ, laneCoverSpan.minZ));
+  const laneCoverMaxZ = Math.max(LANE.minZ, Math.min(LANE.maxZ, laneCoverSpan.maxZ));
+  const laneCoveredFloorMaterial = new THREE.MeshStandardMaterial({ color: 0x9d9182, roughness: 0.93 });
+  const laneCoveredFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(LANE.maxX - LANE.minX, Math.max(0.01, laneCoverMaxZ - laneCoverMinZ)),
+    laneCoveredFloorMaterial
+  );
+  laneCoveredFloor.rotation.x = -Math.PI / 2;
+  laneCoveredFloor.position.set(
+    (LANE.minX + LANE.maxX) / 2,
+    0.021,
+    (laneCoverMinZ + laneCoverMaxZ) / 2
+  );
+  laneCoveredFloor.name = 'lane-floor-covered';
+  laneCoveredFloor.receiveShadow = true;
+  scene.add(laneCoveredFloor);
+
   // Round 108: a stone plinth around the lane rectangle so the 2 cm step reads
   // as a plinth, not as a floating slab. Four mitred boxes (one per side) so
   // the straight edges stay straight; see src/kerb.js.
@@ -1332,6 +1370,136 @@ export function buildWorld(renderer) {
   for (const mesh of lanePropMeshes) {
     if (mesh.parent) mesh.parent.remove(mesh);
     lanePropsGroup.add(mesh);
+  }
+
+  // --- The lane canopy (round 251) ----------------------------------------
+  // The lane is the one corridor the game claims is roofed: the rain bed mutes
+  // it (rainbed.js COVERED_AREAS) and the HUD clock pill says "Rain on the
+  // roof" (hudweather.js), but until now the eye saw open sky and rain
+  // streaks through it. Two pitched planes slung between the 3 m walls close
+  // that gap, meeting at a ridge beam over the walkway; the gate approach and
+  // the far dark end (lamp post, barrel) stay open so the lane keeps its air
+  // and its one warm landmark. Geometry from laneceiling.js, in the same
+  // plane frame shingles.js/roofedge.js read (see that module's header).
+  const laneCanopyClear = laneCeilingClear();
+  const laneCanopyPlanes = laneCanopyClear.ok ? laneCeilingPlanes() : [];
+  const laneCanopyGroup = new THREE.Group();
+  laneCanopyGroup.name = 'lane-canopy';
+  scene.add(laneCanopyGroup);
+  if (laneCanopyPlanes.length) {
+    // One material for both decks: they are one roofline, and the family
+    // dressing pass keys off the material name, so the name declares the
+    // roof family the way LaneRoof does for the stall awnings.
+    const laneCanopyMat = new THREE.MeshStandardMaterial({
+      color: 0x6d3a2c, roughness: 0.78, metalness: 0
+    });
+    laneCanopyMat.name = 'LaneCanopyRoof';
+    for (const [i, plane] of laneCanopyPlanes.entries()) {
+      // A pitched deck: a thin box yawed about Y then tilted about its own
+      // local X by atan(pitch), the same composition placeShingles and
+      // placeRoofEdge apply, so the far edge (v = +depth/2) dips to the eave.
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(plane.width, 0.12, plane.depth), laneCanopyMat);
+      deck.name = `lane-canopy-deck-${i === 0 ? 'west' : 'east'}`;
+      // The frame's `y` is the TOP face. A box of thickness H sits half its
+      // vertical thickness below the top face: the slab's own half-thickness
+      // along its tilted normal projects to (H/2)*cos(tilt) vertically
+      // (laneCeilingSlabDrop / 2), so the top face lands on the plane's
+      // surface and the underside sits H*cos(tilt) below it.
+      const deckTilt = Math.atan(plane.pitch);
+      deck.position.set(plane.x, plane.y - 0.06 * Math.cos(deckTilt), plane.z);
+      deck.rotation.order = 'YXZ';
+      deck.rotation.y = plane.yaw;
+      deck.rotation.x = deckTilt;
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      laneCanopyGroup.add(deck);
+    }
+    // The ridge beam closes the seam where the two decks meet, so the
+    // roofline reads as one built thing rather than two edges butting in
+    // the air. It is level (no tilt): a ridge board is horizontal.
+    const beamSpec = laneRidgeBeam();
+    if (beamSpec) {
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(beamSpec.width, beamSpec.height, beamSpec.depth),
+        laneWood
+      );
+      beam.name = 'lane-canopy-ridge';
+      // The beam's own centre sits half its height below the deck tops so its
+      // top face flushes with the ridge rather than hovering over it.
+      beam.position.set(beamSpec.x, beamSpec.y - beamSpec.height / 2, beamSpec.z);
+      beam.castShadow = true;
+      laneCanopyGroup.add(beam);
+    }
+  }
+
+  // --- The lane canopy's eave drips (round 252) ----------------------------
+  // Round 251 gave the lane its roof; this is the roof's own duty made visible.
+  // When the shower comes the water runs to the two eaves and falls, so a field
+  // of short-lived beads hangs from the drip lip (lanecanopydrops.js owns the
+  // placement, the fall curve and the weather pacing). One InstancedMesh of
+  // quads covers both eave lines in a single draw call, and the whole field
+  // obeys the same weather clock as the streaks and the paving splashes.
+  const dropsSpawnsList = dropsSpawns({ count: DROPS_COUNT, keepOuts: dropsDefaultKeepOuts() });
+  const dropsGutter = dropsGutterY();
+  const dropsGeometry = new THREE.PlaneGeometry(1, 1);
+  const dropsMaterial = new THREE.MeshBasicMaterial({
+    color: 0xcfe2f0, transparent: true, opacity: DROPS_MAX_OPACITY,
+    depthWrite: false, side: THREE.DoubleSide, fog: true
+  });
+  dropsMaterial.name = 'LaneCanopyDrips';
+  const dropsMesh = new THREE.InstancedMesh(
+    dropsGeometry, dropsMaterial, Math.max(1, dropsSpawnsList.length)
+  );
+  dropsMesh.name = 'lane-canopy-drips';
+  dropsMesh.count = dropsSpawnsList.length;
+  dropsMesh.frustumCulled = false;
+  scene.add(dropsMesh);
+
+  const _dMatrix = new THREE.Matrix4();
+  const _dPos = new THREE.Vector3();
+  const _dScale = new THREE.Vector3();
+  const _dQuat = new THREE.Quaternion();
+  const _dColor = new THREE.Color();
+
+  function placeDrips(time, visibleCount) {
+    for (let i = 0; i < dropsSpawnsList.length; i += 1) {
+      const spawn = dropsSpawnsList[i];
+      const bead = dropsBead(spawn, time);
+      // dropsBead measures y as depth BELOW the gutter, so the world y is the
+      // gutter line minus that depth: the bead hangs under the fascia, never
+      // above the slab.
+      _dPos.set(bead.x, dropsGutter - bead.y, bead.z);
+      _dScale.setScalar(bead.size);
+      _dMatrix.compose(_dPos, _dQuat, _dScale);
+      dropsMesh.setMatrixAt(i, _dMatrix);
+      // Beads beyond the intensity-driven density are hidden by colour k=0, so
+      // one draw call still covers the whole authored field.
+      const k = i < visibleCount && bead.opacity > 0 ? bead.opacity / DROPS_MAX_OPACITY : 0;
+      _dColor.setRGB(k, k, k);
+      dropsMesh.setColorAt(i, _dColor);
+    }
+    dropsMesh.instanceMatrix.needsUpdate = true;
+    if (dropsMesh.instanceColor) dropsMesh.instanceColor.needsUpdate = true;
+  }
+  placeDrips(0, dropsSpawnsList.length);
+
+  let dripsTime = 0;
+  function paintDrips(seconds, tier = environment.quality, phaseId = environment.phase) {
+    const intensity = dropsIntensity(seconds);
+    const visible = dropsEnabled(intensity, tier) && dropsSpawnsList.length > 0;
+    dropsMaterial.opacity = DROPS_MAX_OPACITY * dropsGlowLevel(phaseId);
+    dropsMesh.visible = visible;
+    if (visible) placeDrips(dripsTime, dropsDensity(intensity, dropsSpawnsList.length));
+  }
+  paintDrips(0, 'full', 'day');
+
+  function updateDrips(dt) {
+    if (!dropsEnabled(dropsIntensity(environment.weatherClock), environment.quality)) return;
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    dripsTime += step;
+    if (!dropsMesh.visible) return;
+    const intensity = dropsIntensity(environment.weatherClock);
+    placeDrips(dripsTime, dropsDensity(intensity, dropsSpawnsList.length));
   }
 
   // A row of hanging lights so the lane is not a dark tunnel at dusk. Each
@@ -1880,6 +2048,10 @@ export function buildWorld(renderer) {
   // were collected into `lanePropsGroup` earlier in the build, before this
   // registry existed. Register them now so upgradePropFamilies() dresses them.
   propGroups.push({ group: lanePropsGroup, tile: 1.5 });
+  // Round 251: the lane canopy decks and ridge beam are built before this
+  // registry exists too. The deck material is named LaneCanopyRoof so the
+  // roof family's shingle map dresses it; the ridge beam shares laneWood.
+  propGroups.push({ group: laneCanopyGroup, tile: 1.1 });
   // Loaded maps keyed by PROP_FAMILIES id (leaf/roof/bark/wood). One fetch each,
   // shared by every mesh in the family; cloneTextureFamily() gives each mesh its
   // own sampler state.
@@ -3717,6 +3889,23 @@ export function buildWorld(renderer) {
       applyTextureFamily(laneFloorMaterial, textures, 4, 4.25, 2);
       laneFloorMaterial.userData.wetBaseRoughness = laneFloorMaterial.roughness;
       laneFloorMaterial.userData.wetBaseColor = laneFloorMaterial.color.clone();
+      // Round 256: the covered deck wears the same cobble family at the same
+      // world scale (the texture repeats over the vehicle's span, so each
+      // texture gets its own clone with the same repeat: the covered plane is
+      // a different size than the whole lane floor, but it must show the same
+      // tile density). The uv mapping is per-mesh, so the covered deck's map
+      // repeats across its own 8 x span metres.
+      if (laneCoveredFloorMaterial) {
+        const coveredTextures = {};
+        for (const [key, texture] of Object.entries(textures)) {
+          if (!texture || key === 'anyLoaded') continue;
+          coveredTextures[key] = texture.clone();
+          coveredTextures[key].needsUpdate = true;
+        }
+        applyTextureFamily(laneCoveredFloorMaterial, coveredTextures, 4, Math.max(0.01, laneCoverMaxZ - laneCoverMinZ), 2);
+        laneCoveredFloorMaterial.userData.wetBaseRoughness = laneCoveredFloorMaterial.roughness;
+        laneCoveredFloorMaterial.userData.wetBaseColor = laneCoveredFloorMaterial.color.clone();
+      }
       assetState.cobble = 'textured';
       assetState.cobbleDetail = {
         maps: ['map', 'normalMap', 'roughnessMap'].filter((k) => textures[k])
@@ -6398,6 +6587,20 @@ export function buildWorld(renderer) {
         plazaMaterial.color.copy(baseC).multiplyScalar(finish.tint);
       }
     }
+    // Round 256: the lane floor is two decks, not one flat. The covered deck
+    // (under the canopy planes, raincover.js) wears the damp covered wetness
+    // -- the same covered factor the rain bed applies -- while the open gate
+    // approach and the far dark end keep the open-sky wetness. The whole-mesh
+    // lane floor stays as the open-sky fallback if the covered deck is absent.
+    if (laneCoveredFloorMaterial) {
+      const baseR = wetBaseRoughness(laneCoveredFloorMaterial, 0.93);
+      const baseC = wetBaseColor(laneCoveredFloorMaterial, laneCoveredFloorMaterial.color.getHex());
+      const finish = floorFinishForWetness(coveredFloorWetness(seconds), baseR);
+      laneCoveredFloorMaterial.roughness = finish.roughness;
+      if (baseC.getHex() !== 0xffffff) {
+        laneCoveredFloorMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+      }
+    }
     if (laneFloorMaterial) {
       const baseR = wetBaseRoughness(laneFloorMaterial, 0.93);
       const baseC = wetBaseColor(laneFloorMaterial, laneFloorMaterial.color.getHex());
@@ -7633,7 +7836,12 @@ export function buildWorld(renderer) {
     // the trim measured intersecting by 0.020-0.025 m, so these two planes
     // opt out of fascia/drip/barge entirely.
     { x: 11, z: -3.1, y: 0.94, width: 4.3, depth: 1, yaw: 0, pitch: 0.2, trim: false },
-    { x: -11, z: 5.925, y: 0.846, width: 3.225, depth: 0.75, yaw: 0, pitch: 0.24, trim: false }
+    { x: -11, z: 5.925, y: 0.846, width: 3.225, depth: 0.75, yaw: 0, pitch: 0.24, trim: false },
+    // Round 251: the market lane's two canopy halves, from laneceiling.js in
+    // this same plane frame, so the shingle courses and the fascia/drip/barge
+    // trim dress the lane roof with the passes the plaza roofs already use.
+    // The ridge beam is not a plane and takes no shingles.
+    ...laneCanopyPlanes
   ];
   const shingleSpawnsList = shinglesEnabled('full')
     ? shingleSpawns({ planes: roofPlanes })
@@ -8224,6 +8432,10 @@ export function buildWorld(renderer) {
       paintWetStreak(environment.phase, nightFraction(environment.weatherClock), environment.quality, t);
       if (paintPuddles) paintPuddles(environment.phase, environment.quality, t);
       paintSplashes(t, environment.quality, environment.phase);
+      // Round 252: the eave drips are clock-shaped too -- a shower starts
+      // them and the drying residue winds them down, so they repaint from
+      // the exact seconds like the splashes do.
+      paintDrips(t, environment.quality, environment.phase);
     },
     get wetness() {
       return surfaceWetness(environment.weatherClock);
@@ -8259,6 +8471,19 @@ export function buildWorld(renderer) {
     },
     get splashesOn() {
       return splashMesh.visible;
+    },
+    // Round 252: the lane canopy's eave drips.
+    drips: dropsMesh,
+    dripCount: dropsSpawnsList.length,
+    paintDrips(seconds) {
+      paintDrips(Number.isFinite(seconds) ? seconds : environment.weatherClock,
+        environment.quality, environment.phase);
+    },
+    updateDrips(dt) {
+      updateDrips(dt);
+    },
+    get dripsOn() {
+      return dropsMesh.visible;
     },
     // Round 94: fountain ripples.
     ripples: rippleMesh,
@@ -8693,6 +8918,9 @@ export function buildWorld(renderer) {
       if (environment.paintMoths) environment.paintMoths(environment.phase);
       if (environment.paintPuddles) environment.paintPuddles(environment.phase);
       if (environment.paintSplashes) environment.paintSplashes(environment.weatherClock);
+      // Round 252: the eave drips re-derive with the same weather clock, so a
+      // tier flip cannot leave a hidden field shown or a shown field hidden.
+      if (environment.paintDrips) environment.paintDrips(environment.weatherClock);
       if (environment.paintShingles) environment.paintShingles(environment.phase);
       if (environment.paintRoofEdge) environment.paintRoofEdge();
       if (environment.paintWallsTrim) environment.paintWallsTrim();
