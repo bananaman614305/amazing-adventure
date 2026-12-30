@@ -6830,10 +6830,15 @@ try {
       end: { tier: api.quality.tier, adaptive: api.quality.adaptive }
     };
   });
+  // Round 261 widened the field from the default 80-drop, radius-18 disc (which
+  // never reached the lane canopy) to the lane-reaching RAIN_FIELD_RADIUS and a
+  // density-preserving count; derive the expected count from the same module
+  // world.js reads so the two cannot drift.
+  const { RAIN_FIELD_COUNT } = await import('../src/rainroof.js');
   checks.check('light rain field exists and falls',
-    r122.wet && r122.wet.count === 80 && r122.wet.materialName === 'RainField' &&
+    r122.wet && r122.wet.count === RAIN_FIELD_COUNT && r122.wet.materialName === 'RainField' &&
       r122.moved === true,
-    JSON.stringify({ wet: r122.wet, moved: r122.moved }));
+    JSON.stringify({ wet: r122.wet, expectedCount: RAIN_FIELD_COUNT, moved: r122.moved }));
   checks.check('rain follows the clock pulse and its schedule',
     r122.wet && r122.wet.visible === true && r122.wet.intensity > 0 &&
       r122.wet.schedule && r122.wet.schedule.raining === true &&

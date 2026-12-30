@@ -47,8 +47,9 @@ import { spraySpawns, sprayGlowLevel, sprayDrop, sprayEnabled, SPRAY_COUNT,
   SPRAY_MAX_OPACITY } from './spray.js';
 import { mistSpawns, mistOpacity, mistDrift, mistEnabled, MIST_COUNT,
   MIST_MAX_OPACITY } from './mist.js';
+import { rainDropVisible, RAIN_FIELD_RADIUS, RAIN_FIELD_COUNT } from './rainroof.js';
 import { raindropSpawns, raindropPosition, rainIntensityAt, weatherSchedule,
-  rainEnabled, WEATHER_COUNT } from './weather.js';
+  rainEnabled } from './weather.js';
 import { hazeSpawns, hazeOpacity, hazeDrift, hazeEnabled, HAZE_COUNT,
   HAZE_MAX_OPACITY } from './haze.js';
 import { rippleSpawns, rippleRing, rippleGlowLevel, ripplesEnabled,
@@ -6489,7 +6490,11 @@ export function buildWorld(renderer) {
   // --- Light rain (rain-field) -------------------------------------------
   // One instanced field of thin vertical streaks falling through the courtyard,
   // giving the world live weather rather than only the evidence of past rain.
-  const rainSpawnsList = rainEnabled('full') ? raindropSpawns({ count: WEATHER_COUNT }) : [];
+  // Round 261: the default radius-18 disc only reached the plaza and its
+  // rim; the lane (z down to -26) saw no direct rain at all, so the canopy
+  // had nothing to block. RAIN_FIELD_RADIUS covers the lane and its open
+  // ends; under the canopy the streaks are hidden by rainroof.js.
+  const rainSpawnsList = rainEnabled('full') ? raindropSpawns({ count: RAIN_FIELD_COUNT, maxRadius: RAIN_FIELD_RADIUS }) : [];
 
   // A soft vertical gradient for each drop: bright in the middle, fading at both
   // ends, so a streak reads as a drop in motion rather than a hard-edged line.
@@ -6537,12 +6542,16 @@ export function buildWorld(renderer) {
       const spawn = rainSpawnsList[i];
       const p = raindropPosition(spawn, time);
       _rnPos.set(p.x, p.y, p.z);
+      // Round 261: a drop inside the lane canopy's footprint is hidden once it
+      // sinks to the roof top (rainroof.js, the same covered box the damp
+      // floor reads); above the roof and over open ground it falls as before.
+      const shown = rainDropVisible(p.x, p.y, p.z);
       // Round 123: use the authored length instead of re-deriving it here. The
       // pure module already ties faster drops to shorter streaks (see
       // raindropSpawns), and the old copy had the sign backwards, so fast drops
       // drew the longest streaks -- the opposite of what the module documents.
       const length = spawn.size;
-      _rnScale.set(0.012, length, 1);
+      _rnScale.set(shown ? 0.012 : 0, length, shown ? 1 : 0);
       _rnMatrix.compose(_rnPos, _rnQuat, _rnScale);
       rainMesh.setMatrixAt(i, _rnMatrix);
     }
