@@ -120,6 +120,9 @@ export const REQUIRED_FILES = [
   // The lane's visible canopy: where the pitched decks and the ridge beam sit,
   // in the same plane frame shingles.js and roofedge.js read.
   'src/laneceiling.js',
+  // The canopy's rainy-day read: the eave drips the shower sheds, pure so the
+  // world's bead field and the tests share one seeded clock.
+  'src/lanecanopydrops.js',
   // The lane favour's consumer: Wren speaks for the player when handed the cord.
   'src/lanevouch.js',
   // The rule for which interactable the hint names when two are in reach: a
