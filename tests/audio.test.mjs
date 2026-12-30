@@ -1064,3 +1064,20 @@ test('Round 253: drip() works without a stereo panner and the log is a bounded r
   assert.equal(log.entries.length, 32, 'ring cap');
   sound.stop();
 });
+
+// Round 263: the rain bed's covered factor follows the listener position: the
+// lane's open ends are open sky, so the bed is not muffled there.
+test('round 263: the rain bed is muffled only under the canopy', () => {
+  const { Fake } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 1 } });
+  sound.setRain(75);
+  const open = sound.rainBedGain();
+  sound.setArea('lane');
+  sound.setListenerPosition(10, -21);
+  assert.ok(Math.abs(sound.rainBedGain() - open * RAIN_BED_COVERED_FACTOR) < 1e-12, 'under the canopy it is muffled');
+  sound.setListenerPosition(10, -17.8);
+  assert.ok(Math.abs(sound.rainBedGain() - open) < 1e-12, 'the gate approach hears the open bed');
+  sound.setListenerPosition(10, -25);
+  assert.ok(Math.abs(sound.rainBedGain() - open) < 1e-12, 'the far dark end hears the open bed');
+  sound.stop();
+});

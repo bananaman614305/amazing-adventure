@@ -3537,14 +3537,15 @@ window.amazingAdventure = {
           return rainBedGain(lastRainSecond ?? clockSeconds, {
             muted: !sound.enabled,
             volume: sound.volume(),
-            area: areaAt(player.position.x, player.position.z) || 'plaza'
+            area: areaAt(player.position.x, player.position.z) || 'plaza',
+            point: player.position
           });
         } catch { return 0; }
       },
       // Just the area's cover factor: 1 in the open, the covered factor in the lane.
       covered: () => {
         try {
-          return rainCoverFactor(areaAt(player.position.x, player.position.z) || 'plaza');
+          return rainCoverFactor(areaAt(player.position.x, player.position.z) || 'plaza', player.position);
         } catch { return 1; }
       }
     },

@@ -387,7 +387,9 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
    * pure rule in rainbed.js owns every clamp, so this stays finite.
    */
   function rainGain() {
-    return rainGainFor(rainClock, { muted: !enabled, volume, area: currentArea });
+    // Round 263: the listener position lets the covered factor follow the
+    // lane's open ends; without one the area rule stands.
+    return rainGainFor(rainClock, { muted: !enabled, volume, area: currentArea, point: listener });
   }
 
   /**
@@ -399,9 +401,14 @@ export function createSoundscape({ AudioContextClass, preference, persist = null
     const nx = Number(x);
     const nz = Number(z);
     if (!Number.isFinite(nx) || !Number.isFinite(nz)) return listener;
+    const rainBefore = rainGain();
     listener = { x: nx, z: nz };
     if (ctx && bed && started) fade(bed.gain, bedGain(), 0.3);
     if (ctx && fountainBed && started) fade(fountainBed.gain, fountainBedGain(), 0.3);
+    // Only fade the rain bed when the spot actually changes its cover (the
+    // canopy edge), so walking in the open never schedules a ramp per step.
+    const rainAfter = rainGain();
+    if (ctx && rainBed && started && rainAfter !== rainBefore) fade(rainBed.gain, rainAfter, 0.4);
     return listener;
   }
 
