@@ -37,6 +37,12 @@
 // a number) degrades to the defaults and nothing ever returns NaN.
 
 import { rainIntensityAt } from './weather.js';
+// Round 263: the lane's open ends are open sky, so the muffled factor follows
+// the player's spot there. The box is derived from the same constants
+// raincover.js uses (the ceiling span and the eave overhang) -- imported here
+// rather than from raincover.js, which itself imports this module's factor.
+import { LANE } from './areas.js';
+import { LANE_EAVE_OVERHANG, laneCeilingSpan } from './laneceiling.js';
 
 /** Loudest the rain bed may get, at the pulse's peak in the open plaza. */
 export const RAIN_BED_MAX_GAIN = 0.04;
@@ -51,11 +57,32 @@ const RAIN_BED_SILENCE_FLOOR = 1e-6;
 const COVERED_AREAS = Object.freeze({ lane: RAIN_BED_COVERED_FACTOR });
 
 /**
- * How much of the open-sky shower this area hears: 1 on open ground, the
- * covered factor inside the lane. Total: a junk area name is open ground.
+ * Whether a point lies under the canopy box (closed, the same box
+ * raincover.js rainCoverBox builds): lane span plus eave overhang across,
+ * the ceiling span along. Junk reads as covered, keeping the area rule.
  */
-export function rainCoverFactor(area) {
+function underCanopy(x, z) {
+  if (typeof x !== 'number' || !Number.isFinite(x) || typeof z !== 'number' || !Number.isFinite(z)) return true;
+  const overhang = Number.isFinite(LANE_EAVE_OVERHANG) ? Math.abs(LANE_EAVE_OVERHANG) : 0;
+  const span = laneCeilingSpan();
+  return x >= LANE.minX - overhang && x <= LANE.maxX + overhang && z >= span.minZ && z <= span.maxZ;
+}
+
+/**
+ * How much of the open-sky shower this area (and spot) hears: 1 on open
+ * ground or at the lane's open ends, the covered factor under the canopy.
+ * Without a point the area rule applies; a junk point keeps the area rule.
+ * Total: a junk area name is open ground.
+ */
+export function rainCoverFactor(area, point) {
   if (typeof area === 'string' && Object.prototype.hasOwnProperty.call(COVERED_AREAS, area)) {
+    let p = null;
+    try {
+      p = point && typeof point === 'object' ? point : null;
+      if (p && !underCanopy(p.x, p.z)) return 1;
+    } catch (e) {
+      p = null;
+    }
     return COVERED_AREAS[area];
   }
   return 1;
@@ -87,9 +114,10 @@ export function rainBedGain(seconds, options = {}) {
     : 0;
   if (volume <= 0) return 0;
   const area = readOption(options, 'area', 'plaza');
+  const point = readOption(options, 'point', null);
   const intensity = rainIntensityAt(seconds);
   if (typeof intensity !== 'number' || !Number.isFinite(intensity) || intensity <= 0) return 0;
-  const gain = intensity * RAIN_BED_MAX_GAIN * volume * rainCoverFactor(area);
+  const gain = intensity * RAIN_BED_MAX_GAIN * volume * rainCoverFactor(area, point);
   // sin(π) is not exactly zero in floating point, so the pulse's zero crossings
   // leave a crumb of around 1e-32 instead of a clean 0. A gain that far below
   // hearing is silence, and flooring it here keeps rainBedAudible() and the
