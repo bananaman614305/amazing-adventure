@@ -1465,7 +1465,7 @@ function interactables() {
         // Every other interactable speaks a cue; the look gets its own low
         // figure so the fountain is not the one silent interaction.
         cue('look');
-        const line = fountainLook(state, phaseAt(clockSeconds).id).line;
+        const line = fountainLook(state, phaseAt(clockSeconds).id, clockSeconds).line;
         toast(line);
         announce(line);
       }
@@ -1554,7 +1554,7 @@ function interactables() {
       label: terraceHint(state, phaseAt(clockSeconds).id),
       run: () => {
         cue('look');
-        const line = terraceLook(state, phaseAt(clockSeconds).id).line;
+        const line = terraceLook(state, phaseAt(clockSeconds).id, clockSeconds).line;
         toast(line);
         announce(line);
       }
