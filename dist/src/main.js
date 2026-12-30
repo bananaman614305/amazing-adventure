@@ -944,7 +944,7 @@ function refreshHUD() {
   // sky is dry, so the pill stays as quiet as it always was on a clear day, and
   // inside the roofed lane it says where the rain is rather than pretending it
   // falls on the player's head.
-  const hudWeather = weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza');
+  const hudWeather = weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza', player.position);
   if (clockWeather) {
     clockWeather.textContent = hudWeather;
     clockWeather.hidden = !weatherHUDVisible(clockSeconds);
@@ -2250,7 +2250,7 @@ touchInteract.addEventListener('click', (event) => {
 touchDescribe.addEventListener('click', (event) => {
   event.preventDefault();
   if (!started) return;
-  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }), { urgent: true });
+  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z), spot: player.position }), { urgent: true });
 });
 
 touchNearby.addEventListener('click', (event) => {
@@ -2325,7 +2325,7 @@ document.addEventListener('keydown', (event) => {
     // nearest thing to use, their money, and the hour and day phase.
     // Silent before the game starts, when there is genuinely nowhere to be.
     if (!started) return;
-    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }), { urgent: true });
+    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z), spot: player.position }), { urgent: true });
     event.preventDefault();
     return;
   }
@@ -3334,7 +3334,7 @@ window.amazingAdventure = {
   weatherHUD: () => {
     try {
       return {
-        text: weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza'),
+        text: weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza', player.position),
         visible: weatherHUDVisible(clockSeconds),
         area: areaAt(player.position.x, player.position.z) || 'plaza'
       };
@@ -3342,7 +3342,7 @@ window.amazingAdventure = {
       return { text: '', visible: false, area: 'plaza' };
     }
   },
-  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }),
+  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z), spot: player.position }),
   compassTargets,
   announceNearby,
   announceRouteTo,

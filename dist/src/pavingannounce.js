@@ -34,6 +34,9 @@
 // It imports only surfaceWetness and WETNESS_THRESHOLD from ./wetness.js
 // (itself pure). Every export is total -- it never throws, never yields NaN.
 import { surfaceWetness, WETNESS_THRESHOLD } from './wetness.js';
+// Round 262: the lane's open ends are open-sky paving too, so the soaked
+// sentence follows the player's spot there as well as the plaza.
+import { laneOpen } from './laneends.js';
 
 /** The sentence the describe key speaks for the soaked paving on the plaza. */
 export const PAVING_SOAKED = 'The paving is soaked with rain.';
@@ -47,11 +50,11 @@ export const PAVING_SOAKED_AREAS = Object.freeze({ plaza: true });
  * whose open-sky surface wetness is at or above WETNESS_THRESHOLD. A junk or
  * hostile area, or a non-finite clock, is false and never throws.
  */
-export function pavingSoaked(seconds, area) {
+export function pavingSoaked(seconds, area, point) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return false;
   let open = false;
   try {
-    open = typeof area === 'string' && Object.prototype.hasOwnProperty.call(PAVING_SOAKED_AREAS, area);
+    open = (typeof area === 'string' && Object.prototype.hasOwnProperty.call(PAVING_SOAKED_AREAS, area)) || laneOpen(area, point);
   } catch (e) {
     open = false;
   }
@@ -71,9 +74,9 @@ export function pavingSoaked(seconds, area) {
  * when the ground is dry, the player is not on the plaza or the input is junk.
  * Total: any throwing input reads as ''.
  */
-export function pavingSentence(seconds, area) {
+export function pavingSentence(seconds, area, point) {
   try {
-    return pavingSoaked(seconds, area) ? PAVING_SOAKED : '';
+    return pavingSoaked(seconds, area, point) ? PAVING_SOAKED : '';
   } catch (e) {
     return '';
   }

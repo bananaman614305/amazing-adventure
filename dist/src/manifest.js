@@ -143,6 +143,8 @@ export const REQUIRED_FILES = [
   'src/raincover.js',
   // Round 261: which rain streaks the lane canopy hides.
   'src/rainroof.js',
+  // Round 262: whether the lane spot is under the canopy or in an open end.
+  'src/laneends.js',
   // Round 257: the spoken sentence for the damp floor under the lane roof.
   'src/groundannounce.js',
   // Round 258: the spoken sentence for the lane canopy's dripping eaves.

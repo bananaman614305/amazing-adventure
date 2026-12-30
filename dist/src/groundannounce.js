@@ -30,6 +30,9 @@
 // export is total -- it never throws and never yields NaN or undefined.
 import { coveredFloorWetness } from './raincover.js';
 import { WETNESS_THRESHOLD } from './wetness.js';
+// Round 262: the damp sentence is for the spot under the canopy; the lane's
+// open ends are soaked like any open paving.
+import { laneCovered } from './laneends.js';
 
 /** The sentence the describe key speaks for the damp floor under the lane roof. */
 export const GROUND_DAMP = 'The cobbles are damp under the roof.';
@@ -43,11 +46,11 @@ export const GROUND_DAMP_AREAS = Object.freeze({ lane: true });
  * covered floor wetness is at or above the puddle threshold. A junk or hostile
  * area, or a non-finite clock, is false and never throws.
  */
-export function groundDamp(seconds, area) {
+export function groundDamp(seconds, area, point) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return false;
   let covered = false;
   try {
-    covered = typeof area === 'string' && Object.prototype.hasOwnProperty.call(GROUND_DAMP_AREAS, area);
+    covered = laneCovered(area, point);
   } catch (e) {
     covered = false;
   }
@@ -67,9 +70,9 @@ export function groundDamp(seconds, area) {
  * when the floor is dry, the player is on open ground or the input is junk.
  * Total: any throwing input reads as ''.
  */
-export function groundSentence(seconds, area) {
+export function groundSentence(seconds, area, point) {
   try {
-    return groundDamp(seconds, area) ? GROUND_DAMP : '';
+    return groundDamp(seconds, area, point) ? GROUND_DAMP : '';
   } catch (e) {
     return '';
   }
