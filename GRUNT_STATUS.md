@@ -1,16 +1,21 @@
 **Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** the lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) now follow the player's spot under the canopy instead of the whole lane rectangle; the open gate approach and far dark end read as open sky and soaked paving.** New pure module src/laneends.js (lanePoint, laneCovered, laneOpen reading rainCoveredPoint's box; no point or junk point keeps the old area-only answer, total). weatherSentence/groundDamp/eaveDrips/pavingSoaked/weatherHUDPhrase/weatherHUDText take an optional point; describeState takes options.spot; main.js passes player.position for Key C, touch describe, api.describe, refreshHUD and api.weatherHUD. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep, 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Rain bed cover factor / audio setArea stay area-only (next candidate).
 
+**Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** The lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) follow the player's spot under the canopy (src/laneends.js lanePoint/laneCovered/laneOpen reading rainCoveredPoint's box; sentences and describeState options.spot; main.js passes player.position); the open gate approach and far dark end read as open sky and soaked paving. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Previous: round 261 released to PR #90 (release ac4dacc6, head 5807a11).
+
 ## Current task
 
-Round 263: make the rain bed's covered factor follow the player's spot (the
-lane's open gate approach and far dark end are open sky, so the bed is not
-muffled there), via laneCoverFor(area, point) in laneends.js and a cover option
-in rainbedGain; audio.js and api.rainBed pass the listener/player position.
+Round 263 sources committed (4327160) and dist rebuilt (0620cb3, 262 files,
+digest b6a209f0): the rain sound bed's covered factor follows the player's
+spot (rainCoverFactor(area, point) in rainbed.js re-derives the canopy box
+from areas.js/laneceiling.js, avoiding the raincover.js import cycle;
+rainBedGain reads options.point; audio.js rainGain passes the stored listener
+and applyListener re-fades the bed only when the cover changes;
+api.audio.rainBed.gain/covered pass player.position).
 
 ## Next steps
 
-1. Round 263: laneends laneCoverFor + rainbed cover option (subagent A), audio.js rainGain listener + main.js api.rainBed (subagent B), scripts/test-round263.mjs + notes/round263-design.md (subagent C); then wire, test, dist, commit, release.
-2. Round 264 candidate: another audit of the lane/rain story (e.g. the eave drip sound at the open ends, or the puddle/lamp streaks near the canopy edge).
+1. Queue `grunt-release verify release tests|browser|mobile` on this checkpoint head, poll, then prepare/review/advance round 263 to PR #90.
+2. Round 264 candidate: another audit of the lane/rain story (e.g. the eave drip sound at the open ends, the canopy-edge splash rings, or the puddle/lamp streaks near the edge).
 3. After PR #90 merges, run `node scripts/check-pages.mjs` and report deployed only on matches:true (last check: matches:false, served 251-file preview 03264201 vs local 261-file ec9ff01d).
 
 ## Round 234 (released, phase pull_request, PR #86)
