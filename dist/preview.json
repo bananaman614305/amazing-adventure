@@ -5,8 +5,8 @@
   "entryPoint": "index.html",
   "workingTreeClean": true,
   "fileCount": 255,
-  "sourceDigest": "ddcf60f0f6afd0962fa1955a7fb021ea2926853975fef94c7d8b6c623b0c3499",
-  "digest": "ddcf60f0f6afd0962fa1955a7fb021ea2926853975fef94c7d8b6c623b0c3499",
+  "sourceDigest": "7a9120d2aa629211d7b949cb359374ee04dfb6df4e4a6e17eab862982015c106",
+  "digest": "7a9120d2aa629211d7b949cb359374ee04dfb6df4e4a6e17eab862982015c106",
   "files": [
     "assets/banner.glb",
     "assets/barrel.glb",

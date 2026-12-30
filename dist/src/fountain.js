@@ -14,11 +14,20 @@
 // never mentions the lane lanterns, which stay dark until the lamp round is
 // walked -- a fountain cannot be allowed to claim a lit lane.
 //
+// Round 255: the view also names the live rain. A player at the rim in a
+// shower was told about the lamps in the water but nothing about the sky over
+// their head, while the describe key and the HUD pill already spoke it. The
+// optional third argument is the clock second from the call site in
+// src/main.js; weatherSentence gives the one truth about the shower, asked for
+// open ground so the fountain never claims a roof. A dry, missing or junk
+// clock adds nothing, and a two-argument call is byte-identical to before.
+//
 // Pure by construction: no Three.js, no DOM, no clock reads, no Math.random.
 // Every export is total -- a hostile state is swallowed rather than thrown on,
 // and no result ever contains NaN.
 
 import { wickGlow } from './lamps.js';
+import { weatherSentence } from './weatherannounce.js';
 
 /**
  * Where the fountain is and how far its answer reaches. The collider keeps the
@@ -49,6 +58,17 @@ function safeGlow(state, phase) {
   }
 }
 
+/** The spoken rain sentence for this clock second, or '' when dry or junk. */
+function safeWeather(clockSeconds) {
+  if (typeof clockSeconds !== 'number' || !Number.isFinite(clockSeconds)) return '';
+  try {
+    const sentence = weatherSentence(clockSeconds);
+    return typeof sentence === 'string' ? sentence : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 /** The hint the E prompt shows beside the fountain. Always a string. */
 export function fountainHint(state, phase) {
   return HINT;
@@ -56,12 +76,20 @@ export function fountainHint(state, phase) {
 
 /**
  * What looking into the fountain says: `{ label, line }`. The line is the exact
- * toast and the exact announcement, so the two cannot drift apart.
+ * toast and the exact announcement, so the two cannot drift apart. The
+ * optional clock second adds the live rain as the last sentence when the sky
+ * is wet; omitting it leaves the line exactly as it was before round 255.
  */
-export function fountainLook(state, phase) {
+export function fountainLook(state, phase, clockSeconds) {
   const p = safePhase(phase);
-  if (p === 'day') return { label: LABEL, line: DAY_LINE };
-  const glow = safeGlow(state, p);
-  const lit = glow && Number.isFinite(glow.lightScale) && glow.lightScale > 1;
-  return { label: LABEL, line: lit ? DUSK_TRIMMED_LINE : DUSK_LINE };
+  let line;
+  if (p === 'day') {
+    line = DAY_LINE;
+  } else {
+    const glow = safeGlow(state, p);
+    const lit = glow && Number.isFinite(glow.lightScale) && glow.lightScale > 1;
+    line = lit ? DUSK_TRIMMED_LINE : DUSK_LINE;
+  }
+  const rain = safeWeather(clockSeconds);
+  return { label: LABEL, line: rain ? `${line} ${rain}` : line };
 }

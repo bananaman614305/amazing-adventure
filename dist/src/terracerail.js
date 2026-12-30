@@ -18,12 +18,21 @@
 // open only once the key quest is done, the same fact isGateOpen reads; the
 // railing never claims a locked gate is open or a dark lane is lit.
 //
+// Round 255: the view also names the live rain. A player stood on the terrace
+// in a shower was told about the lamps and the gate but nothing about the sky
+// over their head, while the describe key and the HUD pill already spoke it.
+// The optional third argument is the clock second from the call site in
+// src/main.js; weatherSentence gives the one truth about the shower,
+// asked for open ground so the terrace never claims a roof. A dry, missing or
+// junk clock adds nothing, and a two-argument call is byte-identical to before.
+//
 // Pure by construction: no Three.js, no DOM, no clock reads, no Math.random.
 // Every export is total -- a hostile state is swallowed rather than thrown on,
 // and no result ever contains NaN.
 
 import { wickGlow } from './lamps.js';
 import { isGateOpen, laneLanternsShouldGlow } from './areas.js';
+import { weatherSentence } from './weatherannounce.js';
 
 /**
  * Where the terrace answers and how far its reach goes.
@@ -80,6 +89,17 @@ function safeGateOpen(state) {
   }
 }
 
+/** The spoken rain sentence for this clock second, or '' when dry or junk. */
+function safeWeather(clockSeconds) {
+  if (typeof clockSeconds !== 'number' || !Number.isFinite(clockSeconds)) return '';
+  try {
+    const sentence = weatherSentence(clockSeconds);
+    return typeof sentence === 'string' ? sentence : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 /** The hint the E prompt shows beside the terrace railing. Always a string. */
 export function terraceHint(state, phase) {
   return HINT;
@@ -87,9 +107,11 @@ export function terraceHint(state, phase) {
 
 /**
  * What looking out over the plaza says: `{ label, line }`. The line is the
- * exact toast and the exact announcement, so the two cannot drift apart.
+ * exact toast and the exact announcement, so the two cannot drift apart. The
+ * optional clock second adds the live rain as the last clause when the sky is
+ * wet; omitting it leaves the line exactly as it was before round 255.
  */
-export function terraceLook(state, phase) {
+export function terraceLook(state, phase, clockSeconds) {
   const p = safePhase(phase);
   let line;
   if (p === 'day') {
@@ -102,5 +124,7 @@ export function terraceLook(state, phase) {
   const parts = [line];
   if (p !== 'day' && safeLaneLit(state, p)) parts.push(LANE_CLAUSE);
   if (safeGateOpen(state)) parts.push(GATE_CLAUSE);
+  const rain = safeWeather(clockSeconds);
+  if (rain) parts.push(rain);
   return { label: LABEL, line: parts.join(' ') };
 }
