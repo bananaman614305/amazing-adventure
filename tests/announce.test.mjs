@@ -443,6 +443,17 @@ test('describeState speaks the weather only while the pulse rains', () => {
   const lit = createInitialState();
   lit.flags.laneLanternsLit = true;
   assert.match(describeState(lit, 'plaza', null, 75), /It is 17:25 and the lane lanterns are burning\. It is raining steadily\./);
+  // Round 254: the describe key's weather sentence follows the area -- in the
+  // roofed lane it says the rain is on the roof, exactly as the HUD pill does.
+  const inLane = describeState(createInitialState(), 'lane', null, 75);
+  assert.match(inLane, /It is raining steadily on the roof\./);
+  assert.equal(inLane.includes('It is raining steadily. '), false);
+  assert.match(describeState(createInitialState(), 'lane', null, 15), /Light rain is falling on the roof\./);
+  assert.equal(/rain/i.test(describeState(createInitialState(), 'lane', null, 0)), false);
+  assert.equal(/rain/i.test(describeState(createInitialState(), 'lane', null)), false);
+  // On open ground the sentence is unchanged.
+  assert.match(describeState(createInitialState(), 'outside', null, 75), /It is raining steadily\./);
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('on the roof'), false);
   // A junk clock never leaks NaN into the describe string.
   assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, 75)), false);
 });
