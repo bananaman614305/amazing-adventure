@@ -139,6 +139,8 @@ export const REQUIRED_FILES = [
   'src/rainbed.js',
   // Round 248: the wet-step shift, so a step on soaked stone reads wetter.
   'src/wetstep.js',
+  // Round 256: which ground stays dry under the lane canopy.
+  'src/raincover.js',
   'src/weatherannounce.js',
   'src/hudweather.js',
   'src/epilogue.js',

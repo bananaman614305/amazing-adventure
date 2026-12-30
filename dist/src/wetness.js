@@ -134,7 +134,19 @@ export function surfaceWetness(seconds) {
  * The object is a plain value; callers write its fields onto their materials.
  */
 export function wetFloorFinish(seconds, baseRoughness) {
-  const wetness = surfaceWetness(seconds);
+  return floorFinishForWetness(surfaceWetness(seconds), baseRoughness);
+}
+
+/**
+ * The same finish from an already-chosen wetness rather than a clock second.
+ *
+ * Round 256: a floor does not have to take the open-sky wetness. The roofed
+ * lane floor (src/raincover.js) hands this its own covered wetness, so both
+ * floors share one recipe and cannot drift apart. The wetness is clamped into
+ * [0, 1] and junk reads as dry (wetness 0) with the base roughness fallback.
+ */
+export function floorFinishForWetness(rawWetness, baseRoughness) {
+  const wetness = finiteNumber(rawWetness) ? Math.min(1, Math.max(0, rawWetness)) : 0;
   const base = finiteNumber(baseRoughness) ? baseRoughness : 0.8;
   let roughness = base * (1 - WETNESS_ROUGHNESS_DROP * wetness);
   if (!Number.isFinite(roughness)) roughness = 0.8;

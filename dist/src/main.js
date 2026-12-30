@@ -66,6 +66,7 @@ import { weatherHUDText, weatherHUDVisible } from './hudweather.js';
 // Round 248: the wet-step shift, for the api.audio debug hook.
 import { wetFootstep } from './wetstep.js';
 import { surfaceWetness } from './wetness.js';
+import { groundWetness } from './raincover.js';
 import { createNpcStepState, collectNpcSteps, NPC_STEP_STRIDE, NPC_STEP_MIN_SPEED } from './npc-footsteps.js';
 import { stepPan } from './step-pan.js';
 import {
@@ -2729,6 +2730,16 @@ const LISTENER_STEP = 0.3;
 // moved on by a quarter second (a forced setClock() jumps straight past that).
 let lastRainSecond = null;
 const RAIN_REPORT_STEP = 0.25;
+// Round 256: the wetness the player's own footsteps read. The ground at the
+// player's feet takes the open-sky wetness, except under the lane canopy where
+// raincover.js scales it by the covered factor -- the roof the sound, HUD and
+// describe key already name now reaches the steps and the saved step wetness.
+function playerGroundWetness(seconds) {
+  try {
+    const p = player && player.position;
+    return groundWetness(seconds, p ? p.x : NaN, p ? p.z : NaN);
+  } catch { return surfaceWetness(seconds); }
+}
 function reportRain(seconds) {
   if (!sound || typeof sound.setRain !== 'function') return;
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return;
@@ -2737,7 +2748,10 @@ function reportRain(seconds) {
   try { sound.setRain(seconds); } catch { /* audio is optional */ }
   // Round 248: the ground's wetness rides the same clock, so footsteps on the
   // soaked paving read wetter. Same quarter-second gate as the rain bed.
-  try { if (typeof sound.setStepWetness === 'function') sound.setStepWetness(surfaceWetness(seconds)); } catch { /* audio is optional */ }
+  // Round 256: reported for the player's spot, so the saved step wetness
+  // follows the roof when the player walks under the canopy. The per-step call
+  // below re-reads the position anyway; this keeps the debug hook honest too.
+  try { if (typeof sound.setStepWetness === 'function') sound.setStepWetness(playerGroundWetness(seconds)); } catch { /* audio is optional */ }
 }
 
 // Round 253: the canopy's eave drip ticks. Each frame reports the clock span
@@ -2799,7 +2813,10 @@ function frame() {
           walkSpeed: WALK_SPEED_EXPORT,
           variant: i % 2,
           stride: STEP_REFERENCE.stride,
-          surface: surfaceAt(player.position.x, player.position.z)
+          surface: surfaceAt(player.position.x, player.position.z),
+          // Round 256: the step's timbre follows the ground under the foot --
+          // soaked in the open, damp under the lane canopy (raincover.js).
+          wetness: playerGroundWetness(clockSeconds)
         });
       }
     }
@@ -3538,12 +3555,14 @@ window.amazingAdventure = {
       shift: (surface, wetness) => {
         try {
           const base = surfaceEntry(surface);
-          const shift = wetFootstep(base, wetness === undefined ? surfaceWetness(lastRainSecond ?? clockSeconds) : wetness);
+          const shift = wetFootstep(base, wetness === undefined ? playerGroundWetness(lastRainSecond ?? clockSeconds) : wetness);
           return { cutoff: Number.isFinite(shift.cutoff) ? shift.cutoff : 0, q: Number.isFinite(shift.q) ? shift.q : 0, gain: Number.isFinite(shift.gain) ? shift.gain : 0, wet: shift.wet };
         } catch { return { cutoff: 0, q: 0, gain: 0, wet: 0 }; }
       },
+      // Round 256: the wetness at the player's feet -- open-sky on the plaza,
+      // the covered damp under the lane canopy.
       wetness: () => {
-        try { return surfaceWetness(lastRainSecond ?? clockSeconds); } catch { return 0; }
+        try { return playerGroundWetness(lastRainSecond ?? clockSeconds); } catch { return 0; }
       }
     },
     // Debug hook: the plaza fountain's water bed gain at the player's spot, from

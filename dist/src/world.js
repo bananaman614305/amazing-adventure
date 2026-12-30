@@ -75,7 +75,8 @@ import { bleedDecals, bleedStrength, bleedEnabled, BLEED_WALL_LIFT, BLEED_MIN_RA
 import { roomGlowDecals, roomGlowStrength, roomGlowEnabled, ROOMGLOW_RECESS } from './roomglow.js';
 import { roomToneFor, roomToneSpread as roomToneSpreadOf } from './roomtone.js';
 import { wetStreakDecals, wetStreakStrength, wetStreakEnabled, WETSTREAK_LIFT } from './wetstreak.js';
-import { wetFloorFinish, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive, wetStreakOpacity, wetStreakVisible } from './wetness.js';
+import { wetFloorFinish, floorFinishForWetness, wetnessEnabled, WETNESS_THRESHOLD, surfaceWetness, puddleOpacity, puddleSizeFactor, puddleRainActive, wetStreakOpacity, wetStreakVisible } from './wetness.js';
+import { coveredFloorWetness } from './raincover.js';
 import { nightFraction, phaseAt } from './daynight.js';
 import { lampHalos, lampHaloStrength, lampHaloEnabled, lampHaloSpread as lampHaloSpreadOf } from './lamphalo.js';
 import { plazaKerbSpec, lanePlinthSpec, kerbEnabled, plinthEnabled, PLAZA_KERB_MAJOR, PLAZA_KERB_TUBE, PLAZA_KERB_SEGMENTS, PLAZA_KERB_TUBE_SEGMENTS } from './kerb.js';
@@ -125,7 +126,7 @@ import {
 import { sceneryLayerFor } from './scenerylayers.js';
 import {
   laneEaveHeight, laneCeilingPlanes, laneRidgeBeam, laneCeilingClear,
-  LANE_CEILING_PITCH
+  laneCeilingSpan, LANE_CEILING_PITCH
 } from './laneceiling.js';
 import {
   DROPS_COUNT, DROPS_MAX_OPACITY, dropsGutterY, dropsDefaultKeepOuts,
@@ -1011,6 +1012,34 @@ export function buildWorld(renderer) {
   laneFloor.name = 'lane-floor';
   laneFloor.receiveShadow = true;
   scene.add(laneFloor);
+
+  // Round 256: the covered deck. The canopy (round 251) shelters the part of
+  // the lane between LANE_CEILING_Z_MIN and LANE_CEILING_Z_MAX; the gate
+  // approach and the far dark end stay open sky. One extra coplanar plane over
+  // the covered span (same cobble material family, its own material so
+  // paintWetFloor can give it the damp covered wetness while the whole lane
+  // floor keeps the open-sky wetness in the open ends) is enough to show the
+  // floor that stays dry -- the base plane is still there underneath and in
+  // the open ends. The covered plane sits 1 mm above the lane floor to win
+  // the depth test without z-fighting; it is one draw call on every tier,
+  // like the lane floor itself.
+  const laneCoverSpan = laneCeilingSpan();
+  const laneCoverMinZ = Math.max(LANE.minZ, Math.min(LANE.maxZ, laneCoverSpan.minZ));
+  const laneCoverMaxZ = Math.max(LANE.minZ, Math.min(LANE.maxZ, laneCoverSpan.maxZ));
+  const laneCoveredFloorMaterial = new THREE.MeshStandardMaterial({ color: 0x9d9182, roughness: 0.93 });
+  const laneCoveredFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(LANE.maxX - LANE.minX, Math.max(0.01, laneCoverMaxZ - laneCoverMinZ)),
+    laneCoveredFloorMaterial
+  );
+  laneCoveredFloor.rotation.x = -Math.PI / 2;
+  laneCoveredFloor.position.set(
+    (LANE.minX + LANE.maxX) / 2,
+    0.021,
+    (laneCoverMinZ + laneCoverMaxZ) / 2
+  );
+  laneCoveredFloor.name = 'lane-floor-covered';
+  laneCoveredFloor.receiveShadow = true;
+  scene.add(laneCoveredFloor);
 
   // Round 108: a stone plinth around the lane rectangle so the 2 cm step reads
   // as a plinth, not as a floating slab. Four mitred boxes (one per side) so
@@ -3860,6 +3889,23 @@ export function buildWorld(renderer) {
       applyTextureFamily(laneFloorMaterial, textures, 4, 4.25, 2);
       laneFloorMaterial.userData.wetBaseRoughness = laneFloorMaterial.roughness;
       laneFloorMaterial.userData.wetBaseColor = laneFloorMaterial.color.clone();
+      // Round 256: the covered deck wears the same cobble family at the same
+      // world scale (the texture repeats over the vehicle's span, so each
+      // texture gets its own clone with the same repeat: the covered plane is
+      // a different size than the whole lane floor, but it must show the same
+      // tile density). The uv mapping is per-mesh, so the covered deck's map
+      // repeats across its own 8 x span metres.
+      if (laneCoveredFloorMaterial) {
+        const coveredTextures = {};
+        for (const [key, texture] of Object.entries(textures)) {
+          if (!texture || key === 'anyLoaded') continue;
+          coveredTextures[key] = texture.clone();
+          coveredTextures[key].needsUpdate = true;
+        }
+        applyTextureFamily(laneCoveredFloorMaterial, coveredTextures, 4, Math.max(0.01, laneCoverMaxZ - laneCoverMinZ), 2);
+        laneCoveredFloorMaterial.userData.wetBaseRoughness = laneCoveredFloorMaterial.roughness;
+        laneCoveredFloorMaterial.userData.wetBaseColor = laneCoveredFloorMaterial.color.clone();
+      }
       assetState.cobble = 'textured';
       assetState.cobbleDetail = {
         maps: ['map', 'normalMap', 'roughnessMap'].filter((k) => textures[k])
@@ -6539,6 +6585,20 @@ export function buildWorld(renderer) {
       // wet darkening; textured stone shows wetness through roughness alone.
       if (baseC.getHex() !== 0xffffff) {
         plazaMaterial.color.copy(baseC).multiplyScalar(finish.tint);
+      }
+    }
+    // Round 256: the lane floor is two decks, not one flat. The covered deck
+    // (under the canopy planes, raincover.js) wears the damp covered wetness
+    // -- the same covered factor the rain bed applies -- while the open gate
+    // approach and the far dark end keep the open-sky wetness. The whole-mesh
+    // lane floor stays as the open-sky fallback if the covered deck is absent.
+    if (laneCoveredFloorMaterial) {
+      const baseR = wetBaseRoughness(laneCoveredFloorMaterial, 0.93);
+      const baseC = wetBaseColor(laneCoveredFloorMaterial, laneCoveredFloorMaterial.color.getHex());
+      const finish = floorFinishForWetness(coveredFloorWetness(seconds), baseR);
+      laneCoveredFloorMaterial.roughness = finish.roughness;
+      if (baseC.getHex() !== 0xffffff) {
+        laneCoveredFloorMaterial.color.copy(baseC).multiplyScalar(finish.tint);
       }
     }
     if (laneFloorMaterial) {
