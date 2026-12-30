@@ -1,21 +1,22 @@
+**Round 263 is released to PR #90 (release bc934b5b-3ede-4ce1-8648-1400a98ead71, phase pull_request, head 32a0657c44a527f5cb81cd258ed9de6aea41b7ce, receipts on 32a0657: tests 2cad20ee-feae-4709-9da4-602bda35dbe5, browser 1cf6464f-bfe3-492b-80bf-652a00e6e413, mobile 1470e14e-47d5-4a21-a313-55d0deac50cc all exit 0 unchanged; review approve /worker/state/outbox/round263-review-summary.txt, body /worker/state/outbox/round263-release.md).** The rain sound bed's covered factor follows the player's spot: under the canopy the lane hears the 0.35 bed, at the open gate approach and far dark end it hears the open bed (rainbed.js rainCoverFactor(area, point) re-derives the canopy box without the raincover.js import cycle; rainBedGain reads options.point; audio.js passes the stored listener and re-fades only on a cover change; api.audio.rainBed.gain/covered pass player.position). Evidence: rainbed+audio+... 162/162, scripts/test-round263.mjs 7/7 PASS (screenshot round263-rain-bed-ends.png 874888 B size-only, no page errors). Previous: round 262 released to PR #90 (release ffb8861c, head d897f1e).
+
 **Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** the lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) now follow the player's spot under the canopy instead of the whole lane rectangle; the open gate approach and far dark end read as open sky and soaked paving.** New pure module src/laneends.js (lanePoint, laneCovered, laneOpen reading rainCoveredPoint's box; no point or junk point keeps the old area-only answer, total). weatherSentence/groundDamp/eaveDrips/pavingSoaked/weatherHUDPhrase/weatherHUDText take an optional point; describeState takes options.spot; main.js passes player.position for Key C, touch describe, api.describe, refreshHUD and api.weatherHUD. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep, 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Rain bed cover factor / audio setArea stay area-only (next candidate).
 
 **Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** The lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) follow the player's spot under the canopy (src/laneends.js lanePoint/laneCovered/laneOpen reading rainCoveredPoint's box; sentences and describeState options.spot; main.js passes player.position); the open gate approach and far dark end read as open sky and soaked paving. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Previous: round 261 released to PR #90 (release ac4dacc6, head 5807a11).
 
 ## Current task
 
-Round 263 sources committed (4327160) and dist rebuilt (0620cb3, 262 files,
-digest b6a209f0): the rain sound bed's covered factor follows the player's
-spot (rainCoverFactor(area, point) in rainbed.js re-derives the canopy box
-from areas.js/laneceiling.js, avoiding the raincover.js import cycle;
-rainBedGain reads options.point; audio.js rainGain passes the stored listener
-and applyListener re-fades the bed only when the cover changes;
-api.audio.rainBed.gain/covered pass player.position).
+Round 263 is released to PR #90 (release bc934b5b, head 32a0657, phase
+pull_request, receipts tests 2cad20ee / browser 1cf6464f / mobile 1470e14e all
+exit 0 unchanged). Clean tree at 32a0657. Starting round 264: the rain splash
+rings (splash.js splashSpawns, ±17 plaza square) never reach the lane's open
+ends, so the soaked open-sky ends of the lane get no impact rings while the
+plaza does.
 
 ## Next steps
 
-1. Queue `grunt-release verify release tests|browser|mobile` on this checkpoint head, poll, then prepare/review/advance round 263 to PR #90.
-2. Round 264 candidate: another audit of the lane/rain story (e.g. the eave drip sound at the open ends, the canopy-edge splash rings, or the puddle/lamp streaks near the edge).
+1. Round 264: position-aware splash rings for the lane open ends (pure rule in splash.js: sites only in the open-sky strips; hidden under the canopy; world.js adds them to the rain-splash instanced mesh; unit + browser checks).
+2. Then another lane/rain audit candidate from the round-264 subagent report: puddles never appear in the lane (puddleSpawns samples the ±16.4 plaza square), so the open ends show soaked flooring with no standing water; puddleannounce says plaza-only.
 3. After PR #90 merges, run `node scripts/check-pages.mjs` and report deployed only on matches:true (last check: matches:false, served 251-file preview 03264201 vs local 261-file ec9ff01d).
 
 ## Round 234 (released, phase pull_request, PR #86)
