@@ -10,7 +10,7 @@ import {
   footstepGain, STEP_MIN_SPEED, laneBedGain, LANE_BED_GAIN, LANE_BED_CUTOFF,
   AUDIO_KEY, MAX_CUE_GAIN, MAX_AMBIENCE_GAIN,
   FOOTSTEP_SURFACES, footstepSurface, laneBedGainAt, MURMUR_OCCLUDED_GAIN,
-  RAIN_BED_MAX_GAIN
+  RAIN_BED_MAX_GAIN, DRIP
 } from '../src/audio.js';
 import { RAIN_BED_COVERED_FACTOR } from '../src/rainbed.js';
 import { crowdMurmurGain } from '../src/crowd-murmur.js';
@@ -983,4 +983,84 @@ test('Round 248: setStepWetness drives the default wetness and junk reads as dry
   sound.step({ speed: 4.2, walkSpeed: 4.2, surface: 'lane' });
   assert.equal(sound.stepLog().entries[1].wetness, 0);
   assert.equal(sound.setStepWetness(9), 1, 'clamped');
+});
+
+test('Round 253: DRIP is a short high plink within the cue ceiling', () => {
+  assert.ok(DRIP.length > 0 && DRIP.length <= 0.2);
+  assert.ok(DRIP.attack > 0 && DRIP.release > 0);
+  assert.ok(DRIP.minHz > 0 && DRIP.minHz < DRIP.maxHz);
+  assert.ok(DRIP.defaultHz >= DRIP.minHz && DRIP.defaultHz <= DRIP.maxHz);
+});
+
+test('Round 253: drip() is silent when muted, unstarted or given no gain', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  assert.equal(sound.drip({ gain: 0.05, pan: 0, pitch: 1200 }), false, 'not started yet');
+  sound.start();
+  const before = made.oscillators.length;
+  assert.equal(sound.drip({ gain: 0, pan: 0, pitch: 1200 }), false);
+  assert.equal(sound.drip({ gain: -1, pan: 0, pitch: 1200 }), false);
+  assert.equal(sound.drip({ gain: NaN, pan: 0, pitch: 1200 }), false);
+  assert.equal(sound.drip({ gain: 0.05, pan: 0, pitch: 0 }), false, 'no pitch is silence');
+  assert.equal(sound.drip({ gain: 0.05, pan: 0, pitch: NaN }), false);
+  assert.equal(sound.drip(), false);
+  assert.equal(sound.dripLog().count, 0, 'nothing recorded');
+  sound.setEnabled(false);
+  assert.equal(sound.drip({ gain: 0.05, pan: 0, pitch: 1200 }), false, 'muted');
+  assert.equal(made.oscillators.length, before, 'no oscillators made');
+  sound.stop();
+});
+
+test('Round 253: drip() schedules a panned sine and records it', () => {
+  const { Fake, made } = recordingContext();
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  const before = made.oscillators.length;
+  assert.equal(sound.drip({ gain: 0.05, pan: -0.4, pitch: 1200 }), true);
+  const osc = made.oscillators[made.oscillators.length - 1];
+  assert.equal(made.oscillators.length, before + 1);
+  assert.equal(osc.type, 'sine');
+  assert.equal(osc.frequency.value, 1200);
+  assert.ok(osc.startedAt !== undefined && osc.stoppedAt > osc.startedAt);
+  const panner = made.panners[made.panners.length - 1];
+  assert.ok(panner, 'a panner was used');
+  assert.equal(panner.pan.value, -0.4);
+  const log = sound.dripLog();
+  assert.equal(log.count, 1);
+  assert.equal(log.entries.length, 1);
+  assert.equal(log.entries[0].gain, 0.05);
+  assert.equal(log.entries[0].pan, -0.4);
+  assert.equal(log.entries[0].pitch, 1200);
+  assert.equal(Object.isFrozen(log.entries[0]), true);
+  // Gain clamps to the cue ceiling, pitch clamps to the drip range, pan clamps to [-1, 1].
+  sound.drip({ gain: 5, pan: 9, pitch: 99999 });
+  const hi = sound.dripLog().entries[1];
+  assert.equal(hi.gain, MAX_CUE_GAIN);
+  assert.equal(hi.pan, 1);
+  assert.equal(hi.pitch, DRIP.maxHz);
+  sound.drip({ gain: 0.01, pan: NaN, pitch: 1 });
+  const lo = sound.dripLog().entries[2];
+  assert.equal(lo.pan, 0, 'junk pan is centred');
+  assert.equal(lo.pitch, DRIP.minHz);
+  // Clearing empties the entries but the count keeps rising.
+  sound.clearDripLog();
+  assert.deepEqual(sound.dripLog(), { count: 3, entries: [] });
+  sound.drip({ gain: 0.02, pan: 0, pitch: 1000 });
+  assert.equal(sound.dripLog().count, 4);
+  assert.equal(sound.dripLog().entries.length, 1);
+  sound.stop();
+});
+
+test('Round 253: drip() works without a stereo panner and the log is a bounded ring', () => {
+  const { Fake, made } = recordingContext();
+  delete Fake.prototype.createStereoPanner;
+  const sound = createSoundscape({ AudioContextClass: Fake, preference: { enabled: true, volume: 0.7 } });
+  sound.start();
+  assert.equal(sound.drip({ gain: 0.03, pan: 0.8, pitch: 1000 }), true);
+  assert.equal(sound.dripLog().entries[0].pan, 0, 'no panner reads as centred');
+  for (let i = 0; i < 50; i += 1) sound.drip({ gain: 0.03, pan: 0, pitch: 1000 });
+  const log = sound.dripLog();
+  assert.equal(log.count, 51);
+  assert.equal(log.entries.length, 32, 'ring cap');
+  sound.stop();
 });

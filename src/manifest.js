@@ -123,6 +123,9 @@ export const REQUIRED_FILES = [
   // The canopy's rainy-day read: the eave drips the shower sheds, pure so the
   // world's bead field and the tests share one seeded clock.
   'src/lanecanopydrops.js',
+  // Round 253: the canopy's eave drips as sound -- sparse seeded drip ticks
+  // whose pitch, gain and pan come from the drip field and the listener's spot.
+  'src/eavedripsound.js',
   // The lane favour's consumer: Wren speaks for the player when handed the cord.
   'src/lanevouch.js',
   // The rule for which interactable the hint names when two are in reach: a
