@@ -143,6 +143,8 @@ export const REQUIRED_FILES = [
   'src/raincover.js',
   // Round 257: the spoken sentence for the damp floor under the lane roof.
   'src/groundannounce.js',
+  // Round 258: the spoken sentence for the lane canopy's dripping eaves.
+  'src/eaveannounce.js',
   'src/weatherannounce.js',
   'src/hudweather.js',
   'src/epilogue.js',

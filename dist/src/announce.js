@@ -22,6 +22,9 @@ import { weatherSentence } from './weatherannounce.js';
 // Round 257: the spoken sentence for the roofed lane floor, from the same
 // covered wetness the covered deck's finish is painted with (src/raincover.js).
 import { groundSentence } from './groundannounce.js';
+// Round 258: the spoken sentence for the lane canopy's dripping eaves, from
+// the same drip intensity the visible bead field draws from.
+import { eaveSentence } from './eaveannounce.js';
 // Which phase the clock is in, so the lane-lit flag is read against the same
 // phase the world paints from, rather than trusting a bare "it is dark" test.
 import { phaseAt } from './daynight.js';
@@ -252,6 +255,19 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       ground = '';
     }
     if (typeof ground === 'string' && ground) parts.push(ground);
+    // Round 258: the canopy's eave drips are visible (round 252) and audible
+    // (round 253) but the describe key never named them. The sentence is
+    // spoken exactly while the drip field draws beads (eaveannounce.js asks
+    // the same dropsIntensity threshold dropsEnabled uses), so a dry clock, a
+    // drying residue or open ground adds nothing and earlier strings stay
+    // byte-identical.
+    let eaves = '';
+    try {
+      eaves = eaveSentence(clockSeconds, areaId);
+    } catch (e) {
+      eaves = '';
+    }
+    if (typeof eaves === 'string' && eaves) parts.push(eaves);
   }
   parts.push(standingSummary(state));
   return parts.join(' ');
