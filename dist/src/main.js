@@ -42,6 +42,8 @@ import {
   noteExchange,
   AMBIENT_CHANCE
 } from './ambient.js';
+// Round 253: the canopy's eave drip ticks, from the pure module.
+import { eaveDripEvents, eaveDripVoices, eaveDripGain, DRIP_SOUND_MAX_WINDOW } from './eavedripsound.js';
 import { phaseAt, clockLabel, wrapClock, nextPhaseStart, nightFraction } from './daynight.js';
 import { loadGlb } from './glb.js';
 import { createAdaptiveResolution, MIN_RATIO } from './perf.js';
@@ -2738,6 +2740,32 @@ function reportRain(seconds) {
   try { if (typeof sound.setStepWetness === 'function') sound.setStepWetness(surfaceWetness(seconds)); } catch { /* audio is optional */ }
 }
 
+// Round 253: the canopy's eave drip ticks. Each frame reports the clock span
+// it just covered, and the pure module returns the few ticks due inside it; the
+// span is capped at DRIP_SOUND_MAX_WINDOW so a forced setClock() jump (or a
+// long pause) re-bases the pointer instead of bursting stale ticks at once.
+let lastDripSecond = null;
+const dripVoices = eaveDripVoices();
+function reportDripTicks(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return;
+  const from = lastDripSecond;
+  lastDripSecond = seconds;
+  if (from === null || !sound.started || !sound.enabled) return;
+  const d = seconds - from;
+  if (!(d > 0) || d > DRIP_SOUND_MAX_WINDOW) return;
+  let events = [];
+  try {
+    events = eaveDripEvents({
+      from, to: seconds, seconds, voices: dripVoices,
+      listener: { x: player.position.x, z: player.position.z },
+      yaw: player.yaw, muted: !sound.enabled, volume: sound.volume(), phase: sound.phase
+    });
+  } catch { events = []; }
+  for (const ev of events) {
+    try { sound.drip({ gain: ev.gain, pan: ev.pan, pitch: ev.pitch }); } catch { /* audio is optional */ }
+  }
+}
+
 let lastFrameMs = 16;
 function frame() {
   // Round 199: a frame no UI state can act on renders but does not advance the
@@ -2818,6 +2846,8 @@ function frame() {
   if (environment.paintWeather) environment.paintWeather(clockSeconds);
   // Round 247: what the player can see falling, they can hear too.
   reportRain(clockSeconds);
+  // Round 253: the eave drips' tick, paced by the same clock window.
+  reportDripTicks(clockSeconds);
   // Round 75: the fountain's ripples travel. One call, after the phase has
   // settled so a phase jump cannot leave the surface on the wrong tick.
   if (environment.updateWater) environment.updateWater(dt);
@@ -3397,6 +3427,47 @@ window.amazingAdventure = {
       try {
         if (typeof sound.clearCueLog === 'function') sound.clearCueLog();
       } catch { /* a broken hook must never break the caller */ }
+    },
+    // Round 253: the eave drip ticks actually scheduled (count + latest entries)
+    // and the one-shot drip path, for checks that need a real schedule.
+    drip: (opts) => { try { return sound.drip(opts); } catch { return false; } },
+    dripLog: () => {
+      try {
+        return typeof sound.dripLog === 'function' ? sound.dripLog() : { count: 0, entries: [] };
+      } catch { return { count: 0, entries: [] }; }
+    },
+    clearDripLog: () => {
+      try {
+        if (typeof sound.clearDripLog === 'function') sound.clearDripLog();
+      } catch { /* a broken hook must never break the caller */ }
+    },
+    // Debug hook: the eave drip tick the pure module asks for at the player's
+    // spot, from eavedripsound.js's own voices and rules (no AudioContext). Total:
+    // junk reports 0 or [], never throws.
+    eaveDrip: {
+      voices: () => dripVoices.length,
+      gain: (seconds) => {
+        try {
+          const t = seconds === undefined ? (lastRainSecond ?? clockSeconds) : seconds;
+          let total = 0;
+          const listener = { x: player.position.x, z: player.position.z };
+          for (const v of dripVoices) {
+            total += eaveDripGain(v, listener, {
+              seconds: t, muted: !sound.enabled, volume: sound.volume(), phase: sound.phase
+            });
+          }
+          return total;
+        } catch { return 0; }
+      },
+      events: (from, to) => {
+        try {
+          return eaveDripEvents({
+            from, to, seconds: to, voices: dripVoices,
+            listener: { x: player.position.x, z: player.position.z },
+            yaw: player.yaw, muted: !sound.enabled, volume: sound.volume(), phase: sound.phase
+          });
+        } catch { return []; }
+      }
     },
     // Debug hook: the crowd-bed gain the player's current spot asks for, from the
     // same pure modules audio.js drives its bed with. Lets a bug report or a
