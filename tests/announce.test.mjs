@@ -500,3 +500,26 @@ test('describeState speaks the canopy eave drips in the lane', () => {
   assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('eaves'), false);
   assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'lane', null, NaN)), false);
 });
+
+test('describeState speaks the soaked paving on the plaza', () => {
+  // Round 259: the open plaza floor's finish has read surfaceWetness since
+  // round 122; the describe key now names the soaked paving after the weather
+  // sentence. The lane is covered by the damp-under-the-roof sentence, so
+  // it never hears this one, and dry clocks stay byte-identical.
+  const dusk = describeState(createInitialState(), 'plaza', null, 75);
+  assert.match(dusk, /It is raining steadily\./);
+  assert.match(dusk, /The paving is soaked with rain\./);
+  assert.ok(dusk.indexOf('It is raining steadily.') < dusk.indexOf('The paving is soaked with rain.'),
+    'the weather sentence comes before the soaked paving one');
+  const night = describeState(createInitialState(), 'plaza', null, 135);
+  assert.match(night, /The paving is soaked with rain\./);
+  const dry = describeState(createInitialState(), 'plaza', null, 0);
+  assert.equal(/soaked/.test(dry), false, `dry plaza should be silent: ${dry}`);
+  // t=105: the night shower has passed and the residue is below the threshold.
+  const residue = describeState(createInitialState(), 'plaza', null, 105);
+  assert.equal(/soaked/.test(residue), false, `residue plaza should be silent: ${residue}`);
+  const lane = describeState(createInitialState(), 'lane', null, 75);
+  assert.equal(lane.includes('soaked with rain'), false, 'the lane has its own damp sentence');
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('soaked with rain'), false);
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, NaN)), false);
+});

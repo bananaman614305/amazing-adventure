@@ -22,6 +22,9 @@ import { weatherSentence } from './weatherannounce.js';
 // Round 257: the spoken sentence for the roofed lane floor, from the same
 // covered wetness the covered deck's finish is painted with (src/raincover.js).
 import { groundSentence } from './groundannounce.js';
+// Round 259: the spoken sentence for the soaked open paving on the plaza,
+// from the same open-sky wetness the plaza floor's finish is painted with.
+import { pavingSentence } from './pavingannounce.js';
 // Round 258: the spoken sentence for the lane canopy's dripping eaves, from
 // the same drip intensity the visible bead field draws from.
 import { eaveSentence } from './eaveannounce.js';
@@ -268,6 +271,20 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       eaves = '';
     }
     if (typeof eaves === 'string' && eaves) parts.push(eaves);
+    // Round 259: rounds 257 and 258 taught the key the lane's roofed floor
+    // and its eaves, but the plaza the rain actually falls on had no spoken
+    // line for its wet stone even though its floor finish has read
+    // surfaceWetness since round 122. pavingSentence asks the same wetness
+    // and threshold the finish does, for the literal plaza area only; the
+    // lane keeps its covered damp sentence and a dry plaza pushes nothing,
+    // so every existing describe string stays byte-identical.
+    let paving = '';
+    try {
+      paving = pavingSentence(clockSeconds, areaId);
+    } catch (e) {
+      paving = '';
+    }
+    if (typeof paving === 'string' && paving) parts.push(paving);
   }
   parts.push(standingSummary(state));
   return parts.join(' ');

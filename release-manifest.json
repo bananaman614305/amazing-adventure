@@ -89,6 +89,7 @@
     "src/raincover.js",
     "src/groundannounce.js",
     "src/eaveannounce.js",
+    "src/pavingannounce.js",
     "src/weatherannounce.js",
     "src/hudweather.js",
     "src/epilogue.js",
