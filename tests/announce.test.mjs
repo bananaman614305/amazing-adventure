@@ -457,3 +457,25 @@ test('describeState speaks the weather only while the pulse rains', () => {
   // A junk clock never leaks NaN into the describe string.
   assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, 75)), false);
 });
+
+test('describeState speaks the damp floor under the lane roof', () => {
+  // Round 257: the lane floor under the canopy is painted from the covered
+  // wetness (src/raincover.js); the describe key now names it too. The damp
+  // sentence follows the roofed weather sentence, on open ground and on a
+  // dry clock it is absent, and nothing can leak NaN.
+  const dusk = describeState(createInitialState(), 'lane', null, 75);
+  assert.match(dusk, /It is raining steadily on the roof\./);
+  assert.match(dusk, /The cobbles are damp under the roof\./);
+  assert.ok(dusk.indexOf('on the roof.') < dusk.indexOf('The cobbles are damp under the roof.'),
+    'the roof sentence comes before the damp one');
+  const day = describeState(createInitialState(), 'lane', null, 15);
+  assert.match(day, /Light rain is falling on the roof\./);
+  assert.match(day, /The cobbles are damp under the roof\./);
+  const dry = describeState(createInitialState(), 'lane', null, 0);
+  assert.equal(/damp|rain/i.test(dry), false, `dry lane should be silent: ${dry}`);
+  const noClock = describeState(createInitialState(), 'lane', null);
+  assert.equal(/damp|rain/i.test(noClock), false, 'no clock, no damp');
+  assert.equal(describeState(createInitialState(), 'plaza', null, 75).includes('damp under the roof'), false);
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('damp under the roof'), false);
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'lane', null, NaN)), false);
+});

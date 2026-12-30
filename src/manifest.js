@@ -141,6 +141,8 @@ export const REQUIRED_FILES = [
   'src/wetstep.js',
   // Round 256: which ground stays dry under the lane canopy.
   'src/raincover.js',
+  // Round 257: the spoken sentence for the damp floor under the lane roof.
+  'src/groundannounce.js',
   'src/weatherannounce.js',
   'src/hudweather.js',
   'src/epilogue.js',
