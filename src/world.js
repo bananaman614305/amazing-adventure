@@ -128,6 +128,11 @@ import {
   LANE_CEILING_PITCH
 } from './laneceiling.js';
 import {
+  DROPS_COUNT, DROPS_MAX_OPACITY, dropsGutterY, dropsDefaultKeepOuts,
+  dropsSpawns, dropsBead, dropsDensity, dropsGlowLevel, dropsIntensity,
+  dropsEnabled
+} from './lanecanopydrops.js';
+import {
   boardPaperFamilyFor, boardPaperParams, shouldDressBoardPaper, CAST_PAPER_TILE_METERS
 } from './paper.js';
 import { ROPE_TILE_METERS, ROPE_FAMILY } from './rope.js';
@@ -1396,6 +1401,76 @@ export function buildWorld(renderer) {
       beam.castShadow = true;
       laneCanopyGroup.add(beam);
     }
+  }
+
+  // --- The lane canopy's eave drips (round 252) ----------------------------
+  // Round 251 gave the lane its roof; this is the roof's own duty made visible.
+  // When the shower comes the water runs to the two eaves and falls, so a field
+  // of short-lived beads hangs from the drip lip (lanecanopydrops.js owns the
+  // placement, the fall curve and the weather pacing). One InstancedMesh of
+  // quads covers both eave lines in a single draw call, and the whole field
+  // obeys the same weather clock as the streaks and the paving splashes.
+  const dropsSpawnsList = dropsSpawns({ count: DROPS_COUNT, keepOuts: dropsDefaultKeepOuts() });
+  const dropsGutter = dropsGutterY();
+  const dropsGeometry = new THREE.PlaneGeometry(1, 1);
+  const dropsMaterial = new THREE.MeshBasicMaterial({
+    color: 0xcfe2f0, transparent: true, opacity: DROPS_MAX_OPACITY,
+    depthWrite: false, side: THREE.DoubleSide, fog: true
+  });
+  dropsMaterial.name = 'LaneCanopyDrips';
+  const dropsMesh = new THREE.InstancedMesh(
+    dropsGeometry, dropsMaterial, Math.max(1, dropsSpawnsList.length)
+  );
+  dropsMesh.name = 'lane-canopy-drips';
+  dropsMesh.count = dropsSpawnsList.length;
+  dropsMesh.frustumCulled = false;
+  scene.add(dropsMesh);
+
+  const _dMatrix = new THREE.Matrix4();
+  const _dPos = new THREE.Vector3();
+  const _dScale = new THREE.Vector3();
+  const _dQuat = new THREE.Quaternion();
+  const _dColor = new THREE.Color();
+
+  function placeDrips(time, visibleCount) {
+    for (let i = 0; i < dropsSpawnsList.length; i += 1) {
+      const spawn = dropsSpawnsList[i];
+      const bead = dropsBead(spawn, time);
+      // dropsBead measures y as depth BELOW the gutter, so the world y is the
+      // gutter line minus that depth: the bead hangs under the fascia, never
+      // above the slab.
+      _dPos.set(bead.x, dropsGutter - bead.y, bead.z);
+      _dScale.setScalar(bead.size);
+      _dMatrix.compose(_dPos, _dQuat, _dScale);
+      dropsMesh.setMatrixAt(i, _dMatrix);
+      // Beads beyond the intensity-driven density are hidden by colour k=0, so
+      // one draw call still covers the whole authored field.
+      const k = i < visibleCount && bead.opacity > 0 ? bead.opacity / DROPS_MAX_OPACITY : 0;
+      _dColor.setRGB(k, k, k);
+      dropsMesh.setColorAt(i, _dColor);
+    }
+    dropsMesh.instanceMatrix.needsUpdate = true;
+    if (dropsMesh.instanceColor) dropsMesh.instanceColor.needsUpdate = true;
+  }
+  placeDrips(0, dropsSpawnsList.length);
+
+  let dripsTime = 0;
+  function paintDrips(seconds, tier = environment.quality, phaseId = environment.phase) {
+    const intensity = dropsIntensity(seconds);
+    const visible = dropsEnabled(intensity, tier) && dropsSpawnsList.length > 0;
+    dropsMaterial.opacity = DROPS_MAX_OPACITY * dropsGlowLevel(phaseId);
+    dropsMesh.visible = visible;
+    if (visible) placeDrips(dripsTime, dropsDensity(intensity, dropsSpawnsList.length));
+  }
+  paintDrips(0, 'full', 'day');
+
+  function updateDrips(dt) {
+    if (!dropsEnabled(dropsIntensity(environment.weatherClock), environment.quality)) return;
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    dripsTime += step;
+    if (!dropsMesh.visible) return;
+    const intensity = dropsIntensity(environment.weatherClock);
+    placeDrips(dripsTime, dropsDensity(intensity, dropsSpawnsList.length));
   }
 
   // A row of hanging lights so the lane is not a dark tunnel at dusk. Each
@@ -8297,6 +8372,10 @@ export function buildWorld(renderer) {
       paintWetStreak(environment.phase, nightFraction(environment.weatherClock), environment.quality, t);
       if (paintPuddles) paintPuddles(environment.phase, environment.quality, t);
       paintSplashes(t, environment.quality, environment.phase);
+      // Round 252: the eave drips are clock-shaped too -- a shower starts
+      // them and the drying residue winds them down, so they repaint from
+      // the exact seconds like the splashes do.
+      paintDrips(t, environment.quality, environment.phase);
     },
     get wetness() {
       return surfaceWetness(environment.weatherClock);
@@ -8332,6 +8411,19 @@ export function buildWorld(renderer) {
     },
     get splashesOn() {
       return splashMesh.visible;
+    },
+    // Round 252: the lane canopy's eave drips.
+    drips: dropsMesh,
+    dripCount: dropsSpawnsList.length,
+    paintDrips(seconds) {
+      paintDrips(Number.isFinite(seconds) ? seconds : environment.weatherClock,
+        environment.quality, environment.phase);
+    },
+    updateDrips(dt) {
+      updateDrips(dt);
+    },
+    get dripsOn() {
+      return dropsMesh.visible;
     },
     // Round 94: fountain ripples.
     ripples: rippleMesh,
@@ -8766,6 +8858,9 @@ export function buildWorld(renderer) {
       if (environment.paintMoths) environment.paintMoths(environment.phase);
       if (environment.paintPuddles) environment.paintPuddles(environment.phase);
       if (environment.paintSplashes) environment.paintSplashes(environment.weatherClock);
+      // Round 252: the eave drips re-derive with the same weather clock, so a
+      // tier flip cannot leave a hidden field shown or a shown field hidden.
+      if (environment.paintDrips) environment.paintDrips(environment.weatherClock);
       if (environment.paintShingles) environment.paintShingles(environment.phase);
       if (environment.paintRoofEdge) environment.paintRoofEdge();
       if (environment.paintWallsTrim) environment.paintWallsTrim();
