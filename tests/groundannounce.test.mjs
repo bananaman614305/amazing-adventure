@@ -85,3 +85,17 @@ test('the sentence agrees with the lane wet finish rule', () => {
     assert.equal(groundSentence(t, 'lane') !== '', dampByFinish, `finish disagrees at t=${t}`);
   }
 });
+
+// Round 262: the damp-under-the-roof sentence belongs to the covered stretch;
+// at the lane's open ends the cobbles stand in the open rain.
+test('round 262: the damp sentence follows the covered spot', () => {
+  assert.equal(groundSentence(75, 'lane', { x: 10, z: -21 }), GROUND_DAMP);
+  assert.equal(groundDamp(75, 'lane', { x: 10, z: -21 }), true);
+  for (const point of [{ x: 10, z: -17.8 }, { x: 10, z: -25 }]) {
+    assert.equal(groundDamp(75, 'lane', point), false, `z=${point.z}`);
+    assert.equal(groundSentence(75, 'lane', point), '', `z=${point.z}`);
+  }
+  // A junk point falls back to the area-only answer.
+  assert.equal(groundDamp(75, 'lane', { x: NaN, z: -21 }), groundDamp(75, 'lane'));
+  assert.equal(groundDamp(75, 'lane', { x: 10, z: 'x' }), groundDamp(75, 'lane'));
+});

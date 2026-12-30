@@ -83,3 +83,15 @@ test('deterministic: repeated calls give identical answers', () => {
     assert.equal(eaveSentence(t, 'lane'), eaveSentence(t, 'lane'));
   }
 });
+
+// Round 262: the eaves drip over the covered stretch; at the open ends the
+// player is out from under them.
+test('round 262: the eave sentence follows the covered spot', () => {
+  const t = 75;
+  assert.equal(eaveDrips(t, 'lane', { x: 10, z: -21 }), eaveDrips(t, 'lane'));
+  for (const point of [{ x: 10, z: -17.8 }, { x: 10, z: -25 }]) {
+    assert.equal(eaveDrips(t, 'lane', point), false, `z=${point.z}`);
+    assert.equal(eaveSentence(t, 'lane', point), '', `z=${point.z}`);
+  }
+  assert.equal(eaveDrips(t, 'lane', { x: 10, z: Infinity }), eaveDrips(t, 'lane'));
+});

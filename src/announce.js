@@ -153,10 +153,20 @@ export function gateSentence(keyStep) {
 export function describeState(state, areaId, interactable, clockSeconds, options = {}) {
   const parts = [areaAnnouncement(state, areaId)];
   let onTerrace = false;
+  let spot = null;
   try {
     onTerrace = Boolean(options) && options.onTerrace === true;
   } catch (e) {
     onTerrace = false;
+  }
+  // Round 262: the lane's covered readings (rain on the roof, damp floor,
+  // dripping eaves) belong to the spot under the canopy, not the whole lane
+  // rectangle. The caller passes the player's position as options.spot; a
+  // missing or junk spot leaves every sentence's old area-only answer intact.
+  try {
+    spot = Boolean(options) && options.spot ? options.spot : null;
+  } catch (e) {
+    spot = null;
   }
   if (onTerrace) {
     parts.push('You are up on the north terrace, looking down over the plaza.');
@@ -241,7 +251,7 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       // Round 254: the area name decides whether the rain is in the open or
       // on the lane's canopy roof, the same rule hudweather.js uses for the
       // HUD pill; open-ground strings are unchanged.
-      weather = weatherSentence(clockSeconds, areaId);
+      weather = weatherSentence(clockSeconds, areaId, spot);
     } catch (e) {
       weather = '';
     }
@@ -256,7 +266,7 @@ export function describeState(state, areaId, interactable, clockSeconds, options
     // push nothing, so every existing describe string stays byte-identical.
     let ground = '';
     try {
-      ground = groundSentence(clockSeconds, areaId);
+      ground = groundSentence(clockSeconds, areaId, spot);
     } catch (e) {
       ground = '';
     }
@@ -269,7 +279,7 @@ export function describeState(state, areaId, interactable, clockSeconds, options
     // byte-identical.
     let eaves = '';
     try {
-      eaves = eaveSentence(clockSeconds, areaId);
+      eaves = eaveSentence(clockSeconds, areaId, spot);
     } catch (e) {
       eaves = '';
     }
@@ -283,7 +293,7 @@ export function describeState(state, areaId, interactable, clockSeconds, options
     // so every existing describe string stays byte-identical.
     let paving = '';
     try {
-      paving = pavingSentence(clockSeconds, areaId);
+      paving = pavingSentence(clockSeconds, areaId, spot);
     } catch (e) {
       paving = '';
     }

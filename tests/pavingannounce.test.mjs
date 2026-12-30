@@ -73,3 +73,20 @@ test('deterministic: repeated calls give identical answers', () => {
     assert.equal(pavingSentence(t, 'plaza'), pavingSentence(t, 'plaza'));
   }
 });
+
+// Round 262: the lane's open ends are open-sky paving, so the soaked sentence
+// follows the player's spot there; the covered stretch and junk keep the old rule.
+test('round 262: the soaked paving sentence follows the open lane ends', () => {
+  for (const point of [{ x: 10, z: -17.8 }, { x: 10, z: -25 }]) {
+    assert.equal(pavingSentence(75, 'lane', point), PAVING_SOAKED, `z=${point.z}`);
+    assert.equal(pavingSoaked(15, 'lane', point), pavingSoaked(15, 'plaza'), `t=15 z=${point.z}`);
+    assert.equal(pavingSentence(0, 'lane', point), '', `dry z=${point.z}`);
+  }
+  assert.equal(pavingSoaked(75, 'lane', { x: 10, z: -21 }), false);
+  assert.equal(pavingSentence(75, 'lane', { x: 10, z: -21 }), '');
+  // A junk point keeps the lane's old answer (not soaked).
+  assert.equal(pavingSoaked(75, 'lane', { x: NaN, z: -25 }), false);
+  // Other areas are untouched.
+  assert.equal(pavingSoaked(75, 'plaza', { x: 0, z: 0 }), true);
+  assert.equal(pavingSoaked(75, 'outside', { x: 10, z: -25 }), false);
+});

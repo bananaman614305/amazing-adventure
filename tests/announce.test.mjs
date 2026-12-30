@@ -546,3 +546,29 @@ test('describeState speaks the standing rainwater on the plaza', () => {
   assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('Rainwater'), false);
   assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, NaN)), false);
 });
+
+// Round 262: describeState's covered lane sentences follow options.spot; the
+// open ends read as open sky and wet paving, and no spot keeps the old strings.
+test('round 262: describeState follows the lane spot for covered sentences', () => {
+  const state = createInitialState();
+  const covered = describeState(state, 'lane', null, 75, { spot: { x: 10, z: -21 } });
+  assert.equal(covered.includes('It is raining steadily on the roof.'), true);
+  assert.equal(covered.includes('The cobbles are damp under the roof.'), true);
+  assert.equal(covered.includes('Water drips from the eaves of the roof.'), true);
+  assert.equal(covered.includes('The paving is soaked with rain.'), false);
+  for (const z of [-17.8, -25]) {
+    const open = describeState(state, 'lane', null, 75, { spot: { x: 10, z } });
+    assert.equal(open.includes('It is raining steadily.'), true, `z=${z}`);
+    assert.equal(open.includes(' on the roof'), false, `z=${z}`);
+    assert.equal(open.includes('damp under the roof'), false, `z=${z}`);
+    assert.equal(open.includes('eaves of the roof'), false, `z=${z}`);
+    assert.equal(open.includes('The paving is soaked with rain.'), true, `z=${z}`);
+  }
+  // No spot, a junk spot or a hostile options object keeps the old area-only string.
+  const old = describeState(state, 'lane', null, 75);
+  assert.equal(describeState(state, 'lane', null, 75, {}), old);
+  assert.equal(describeState(state, 'lane', null, 75, { spot: { x: NaN, z: -25 } }), old);
+  assert.equal(describeState(state, 'lane', null, 75, 7), old);
+  const hostile = { get spot() { throw new Error('boom'); } };
+  assert.equal(describeState(state, 'lane', null, 75, hostile), old);
+});

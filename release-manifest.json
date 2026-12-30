@@ -88,6 +88,7 @@
     "src/wetstep.js",
     "src/raincover.js",
     "src/rainroof.js",
+    "src/laneends.js",
     "src/groundannounce.js",
     "src/eaveannounce.js",
     "src/pavingannounce.js",

@@ -38,6 +38,9 @@
 // It imports only the drip intensity and threshold from ./lanecanopydrops.js
 // (itself pure). Every export is total -- it never throws, never yields NaN.
 import { dropsIntensity, DROPS_MIN_INTENSITY } from './lanecanopydrops.js';
+// Round 262: the eaves are over the covered stretch; at the lane's open ends
+// the player stands out from under them.
+import { laneCovered } from './laneends.js';
 
 /** The sentence the describe key speaks for the eave drips in the lane. */
 export const EAVE_DRIP = 'Water drips from the eaves of the roof.';
@@ -51,11 +54,11 @@ export const EAVE_DRIP_AREAS = Object.freeze({ lane: true });
  * intensity is at or above DROPS_MIN_INTENSITY. A junk or hostile area, or a
  * non-finite clock, is false and never throws.
  */
-export function eaveDrips(seconds, area) {
+export function eaveDrips(seconds, area, point) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return false;
   let covered = false;
   try {
-    covered = typeof area === 'string' && Object.prototype.hasOwnProperty.call(EAVE_DRIP_AREAS, area);
+    covered = laneCovered(area, point);
   } catch (e) {
     covered = false;
   }
@@ -75,9 +78,9 @@ export function eaveDrips(seconds, area) {
  * '' when the drip field is silent, the player is on open ground or the input
  * is junk. Total: any throwing input reads as ''.
  */
-export function eaveSentence(seconds, area) {
+export function eaveSentence(seconds, area, point) {
   try {
-    return eaveDrips(seconds, area) ? EAVE_DRIP : '';
+    return eaveDrips(seconds, area, point) ? EAVE_DRIP : '';
   } catch (e) {
     return '';
   }

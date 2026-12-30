@@ -77,3 +77,16 @@ test('the module is deterministic', () => {
     assert.equal(weatherHUDText(t, 'lane'), weatherHUDText(t, 'lane'));
   }
 });
+
+// Round 262: the pill's roof phrase follows the player's spot in the lane; the
+// open ends say the rain is falling, and a junk point keeps the old answer.
+test('round 262: the HUD phrase follows the covered spot', () => {
+  for (const point of [{ x: 10, z: -17.8 }, { x: 10, z: -25 }]) {
+    assert.equal(weatherHUDPhrase('lane', point), 'falling', `z=${point.z}`);
+    assert.equal(weatherHUDText(75, 'lane', point), 'Rain falling', `z=${point.z}`);
+  }
+  assert.equal(weatherHUDPhrase('lane', { x: 10, z: -21 }), 'on the roof');
+  assert.equal(weatherHUDText(75, 'lane', { x: 10, z: -21 }), 'Rain on the roof');
+  assert.equal(weatherHUDPhrase('lane', { x: NaN, z: -21 }), 'on the roof');
+  assert.equal(weatherHUDText(0, 'lane', { x: 10, z: -25 }), '');
+});
