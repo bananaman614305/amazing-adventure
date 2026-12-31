@@ -309,7 +309,7 @@ export function describeState(state, areaId, interactable, clockSeconds, options
     // byte-identical.
     let puddles = '';
     try {
-      puddles = puddleSentence(clockSeconds, areaId);
+      puddles = puddleSentence(clockSeconds, areaId, spot);
     } catch (e) {
       puddles = '';
     }

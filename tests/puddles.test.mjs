@@ -261,3 +261,64 @@ test('a long sweep over seeds and options never yields NaN or Infinity', () => {
     }
   }
 });
+
+// --- Round 265: lane puddles at the lane's open ends -----------------------
+
+test('the lane constants are pinned and the strips are the two open ends', async () => {
+  const { PUDDLE_LANE_COUNT: LC, PUDDLE_LANE_SEED: LS, puddleLaneStrips } = await import('../src/puddles.js');
+  const { LANE } = await import('../src/areas.js');
+  const { laneCeilingSpan } = await import('../src/laneceiling.js');
+  assert.equal(LC, 8);
+  assert.equal(LS, 0x51a7e3);
+  const span = laneCeilingSpan();
+  const strips = puddleLaneStrips();
+  assert.equal(strips.length, 2);
+  const gate = strips.find((s) => s.maxZ === LANE.maxZ);
+  const far = strips.find((s) => s.minZ === LANE.minZ);
+  assert.ok(gate && far, 'gate and far strips');
+  assert.equal(gate.minZ, span.maxZ);
+  assert.equal(far.maxZ, span.minZ);
+  for (const s of strips) { assert.equal(s.minX, LANE.minX); assert.equal(s.maxX, LANE.maxX); }
+});
+
+test('lane puddles lie in the open strips, clear of the canopy, finite, deterministic', async () => {
+  const { puddleLaneSpawns } = await import('../src/puddles.js');
+  const { rainCoveredPoint } = await import('../src/raincover.js');
+  const strips = (await import('../src/puddles.js')).puddleLaneStrips();
+  const spawns = puddleLaneSpawns();
+  assert.equal(spawns.length, 8);
+  for (const p of spawns) {
+    for (const k of ['x', 'z', 'radius', 'size', 'phase']) assert.ok(Number.isFinite(p[k]), k);
+    assert.ok(p.radius >= PUDDLE_MIN_RADIUS && p.radius <= PUDDLE_MAX_RADIUS);
+    assert.ok(p.size >= PUDDLE_MIN_SIZE && p.size <= PUDDLE_MAX_SIZE);
+    assert.ok(p.phase >= 0 && p.phase < 1);
+    const inside = strips.some((s) => p.x - p.radius >= s.minX && p.x + p.radius <= s.maxX && p.z - p.radius >= s.minZ && p.z + p.radius <= s.maxZ);
+    assert.ok(inside, `puddle ${JSON.stringify(p)} inside a strip`);
+    for (const [dx, dz] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      assert.equal(rainCoveredPoint(p.x + dx * p.radius, p.z + dz * p.radius), false, 'corner clear of the canopy');
+    }
+  }
+  assert.deepEqual(puddleLaneSpawns(), spawns);
+});
+
+test('lane puddles honour keep-outs, junk options and a fully blocked lane', async () => {
+  const { puddleLaneSpawns, PUDDLE_MAX_COUNT } = await import('../src/puddles.js');
+  const { rainCoveredPoint } = await import('../src/raincover.js');
+  const circles = [{ x: 10, z: -18, r: 5 }];
+  const spawns = puddleLaneSpawns({ count: 4, circles });
+  for (const p of spawns) {
+    const dx = p.x - 10, dz = p.z + 18;
+    assert.ok(dx * dx + dz * dz >= (5 + p.radius) ** 2, 'clear of the keep-out');
+    assert.equal(rainCoveredPoint(p.x, p.z), false);
+  }
+  // Block everything: the whole lane with huge circles.
+  const all = puddleLaneSpawns({ count: 4, circles: [{ x: 10, z: -18, r: 50 }] });
+  assert.equal(all.length, 0, 'a fully blocked lane yields no puddle');
+  assert.equal(puddleLaneSpawns({ count: 0 }).length, 0);
+  assert.equal(puddleLaneSpawns({ count: 1e9 }).length <= PUDDLE_MAX_COUNT, true);
+  for (const junk of [null, [], {}, 'x']) {
+    const out = puddleLaneSpawns({ count: junk });
+    assert.equal(out.length, 8, `junk count ${String(junk)} defaults`);
+  }
+  assert.equal(puddleLaneSpawns(null).length, 8);
+});

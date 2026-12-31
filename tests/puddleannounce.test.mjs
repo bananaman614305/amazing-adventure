@@ -74,3 +74,27 @@ test('deterministic: repeated calls give identical answers', () => {
     assert.equal(puddleSentence(t, 'plaza'), puddleSentence(t, 'plaza'));
   }
 });
+
+// --- Round 265: the lane's open ends hold the same standing water ---------
+
+test('the lane speaks the puddle sentence only at its open ends', () => {
+  assert.equal(puddleStanding(75, 'lane', { x: 10, z: -17.8 }), true, 'gate approach');
+  assert.equal(puddleSentence(75, 'lane', { x: 10, z: -17.8 }), PUDDLE_STANDING);
+  assert.equal(puddleStanding(75, 'lane', { x: 10, z: -25.2 }), true, 'far dark end');
+  assert.equal(puddleStanding(75, 'lane', { x: 10, z: -21 }), false, 'under the canopy');
+  assert.equal(puddleSentence(75, 'lane', { x: 10, z: -21 }), '');
+  assert.equal(puddleStanding(75, 'lane'), false, 'no point keeps the old answer');
+  assert.equal(puddleStanding(0, 'lane', { x: 10, z: -17.8 }), false, 'dry clock');
+  assert.equal(puddleStanding(75, 'plaza', { x: 10, z: -21 }), true, 'plaza unaffected');
+});
+
+test('lane points follow the wetness cycle and hostile points never throw', () => {
+  for (let t = 0; t <= 180; t += 5) {
+    assert.equal(puddleStanding(t, 'lane', { x: 10, z: -25.2 }), surfaceWetness(t) >= WETNESS_THRESHOLD, `t=${t}`);
+  }
+  const hostile = { get x() { throw new Error('boom'); }, z: 0 };
+  for (const point of [hostile, 'lane', 7, [], { x: NaN, z: -18 }]) {
+    assert.equal(puddleStanding(75, 'lane', point), false);
+    assert.equal(puddleSentence(75, 'lane', point), '');
+  }
+});
