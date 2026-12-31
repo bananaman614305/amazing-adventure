@@ -8,22 +8,29 @@
 ## Current task
 
 Round 267 (Oswin's rope strings the lane's middle bunting taut) is committed at
-ecf217a (sources) / 771881e (dist) / 3ec4bd9 (checkpoint). Verifications on
-771881e passed for tests (b5e4a2b6 exit 0 unchanged) and browser (713603fb exit
-0 unchanged); a post-verification checkpoint commit moved the head, so the
-three verifications are re-queued on the final head 3ec4bd9 and the release
-will be prepared against that head.
+ecf217a (sources) / 771881e (dist) / 3ec4bd9 (checkpoint) and the final head is
+5c7692f. The three release verifications are queued on 5c7692f: tests
+2f0100d2-3cfb-487a-bd31-216ff8436820, browser
+baaffd03-9ab9-4a26-b65f-9b756eacbd54, mobile
+4d8c19b9-9841-4cae-8a72-8698d33e4420 (record in
+/worker/state/outbox/round267-pending.json). Earlier ids on 771881e and 3ec4bd9
+were superseded by the checkpoint commits.
 
 ## Next steps
 
-1. Round 267 release: poll the three receipts queued on 3ec4bd9; when all are
-   exit 0 unchanged, `grunt-release prepare --head 3ec4bd9... --branch
-   grunt/round211 --body-file /worker/state/outbox/round267-release.md`, then
-   review approve and advance.
+1. Round 267 release: poll the three receipts queued on 5c7692f; when all are
+   exit 0 unchanged, `grunt-release prepare --head
+   5c7692f94d206357881a117f051cacd6e78d4420 --branch grunt/round211
+   --title "Round 267: Oswin's rope strings the lane's middle bunting taut"
+   --body-file /worker/state/outbox/round267-release.md --verification-id ...`
+   (all three ids), then when awaiting_review
+   `grunt-release review ID --head 5c7692f... --verdict approve --summary-file
+   FILE`, then `grunt-release advance ID`.
 2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
    only on matches:true.
 3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
-   ~2-minute window; run per file or in background.
+   ~2-minute window; run per file or in background. src/rope.js is the
+   Round 86 bunting rope material family (no overlap with buntingrepair.js).
 
 ## Round 234 (released, phase pull_request, PR #86)
 
