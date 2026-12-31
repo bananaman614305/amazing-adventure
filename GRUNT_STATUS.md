@@ -16,7 +16,7 @@ approve (/worker/state/outbox/round264-review-summary.txt), advance.
 
 ## Next steps
 
-1. Round 264: wait for mobile 7e332ebe, then `grunt-release prepare --head 3b246bf... (use the exact full tip SHA at prepare time) --branch grunt/round211 --title "Round 264: rain splash rings reach the lane's open ends" --body-file /worker/state/outbox/round264-release.md --verification-id` ×3, review approve, advance to PR.
+1. Round 264: wait for mobile 7e332ebe, then `grunt-release prepare --head d047a5a... (use the exact full tip SHA at prepare time) --branch grunt/round211 --title "Round 264: rain splash rings reach the lane's open ends" --body-file /worker/state/outbox/round264-release.md --verification-id` ×3, review approve, advance to PR.
 2. Round 265 candidate: lane puddles — puddleSpawns samples only the ±16.4 plaza square, so the lane's open ends show soaked paving with no standing water; puddleannounce/puddleSentence says plaza-only. Plan: puddleLaneSpawns in puddles.js (strips from LANE + laneCeilingSpan, never covered, keep-outs), world.js appends them to meadow-puddles (surfaceHeightAt already gives LANE_SURFACE_Y 0.02), puddleannounce takes an optional point via laneOpen like pavingannounce. Also flagged for round 265: the full unit suite keeps being interrupted by session ends; the reachability soft-lock test in tests/playthrough.test.mjs exceeds this host's ~2-minute foreground window (~540k states) — consider a lighter default cap or a separate slow-suite marker.
 3. After PR #90 merges, run `node scripts/check-pages.mjs` and report deployed only on matches:true (last check: matches:false).
 
