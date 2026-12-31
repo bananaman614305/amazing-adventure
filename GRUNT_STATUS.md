@@ -7,28 +7,27 @@
 
 ## Current task
 
-Round 268 (the repaired bunting becomes talk) is committed at f4e897ac — that is
-d529f28 plus a content-identical merge of origin/main 529646b (the host's
-round-267 release merge; `git diff d529f28 f4e897a` is empty). The merge was
-needed because the release gate blocked b826824d with "the head must contain
-the current base": main had moved to the 267 merge after our branch forked at
-dd9ea87. Receipts re-queued on f4e897a: tests 92a677a2-3934-4a47-8fb2-822ebb832cff,
-browser c79cd7e6-7701-4d85-b93d-ec0624a3a323, mobile
-1cea9be5-9fb5-4b2a-9c3b-1679db652814 (round268-pending.json). DO NOT COMMIT
-until all three complete. The d529f28 receipts (0f541cea/726017bf/d97311aa)
-were all green but are superseded by the merge commit, as is release record
-b826824d (blocked release_not_advanced). Release body
+Round 268 (the repaired bunting becomes talk) is committed and clean; the exact
+head and the three queued verification ids are in
+/worker/state/outbox/round268-pending.json (the head is d529f28 plus a
+content-identical merge of origin/main 529646b, then a status checkpoint). The
+merge was needed because the release gate blocked b826824d with "the head must
+contain the current base": main had moved to the round-267 merge 529646b after
+our branch forked at dd9ea87 (`git diff d529f28 f4e897a` is empty). All earlier
+receipts (0f541cea/726017bf/d97311aa on d529f28; 92a677a2/c79cd7e6/1cea9be5 on
+f4e897a) were green or invalidated by later commits and are superseded. DO NOT
+COMMIT until the pending receipts complete. Release body
 /worker/state/outbox/round268-release.md is current (dist aa9a90d, digest
 08542685, echo line wording fixed).
 
 ## Next steps
 
-1. Poll the three f4e897a receipt ids. When all completed exit 0 unchanged,
-   `grunt-release prepare --head f4e897ac8c112e2fba99492cf54f4e8fe30bf69d
-   --branch grunt/round211 --title "Round 268: the repaired bunting becomes
-   talk" --body-file /worker/state/outbox/round268-release.md
-   --verification-id <tests> --verification-id <browser> --verification-id
-   <mobile>`, then review approve (summary <= 2000 chars) and advance.
+1. Poll the three pending receipt ids. When all completed exit 0 unchanged,
+   `grunt-release prepare --head <pending head> --branch grunt/round211 --title
+   "Round 268: the repaired bunting becomes talk" --body-file
+   /worker/state/outbox/round268-release.md --verification-id <tests>
+   --verification-id <browser> --verification-id <mobile>`, then review approve
+   (summary <= 2000 chars) and advance.
 2. Recheck `node scripts/check-pages.mjs`; report deployed only on matches:true.
 3. Next round candidate: Halden waived-branch idle line or Sable's fifth toll
    choice (tests/sableidle.test.mjs and tests/dialogue.test.mjs pin 4-label
