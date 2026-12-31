@@ -7,29 +7,30 @@
 
 ## Current task
 
-Round 267 (Oswin's rope strings the lane's middle bunting taut) is released to
-PR #90 at phase pull_request (release 427e15f3-990b-463b-8249-3d14e2104b51,
-head dd9ea878e8906e1282c72aeae74710a1978aafbf; receipts on dd9ea87: tests
-68633531-7365-414c-9fe9-dc641da7ec8c, browser
-f92b104e-2a44-4a13-aaa7-6ce3e7ee1bf3, mobile
-6ca7c6b8-1af2-4bd5-90e0-5e226e216237 all exit 0 unchanged; review approve
-/worker/state/outbox/round267-review-summary.txt, body
-/worker/state/outbox/round267-release.md). Round 268 starting: the repaired
-bunting becomes talk (ambient script + Oswin goods reply), plan in
-/worker/state/outbox/round268-plan.md.
+Round 268 (the repaired bunting becomes talk) is committed as sources 3677796 /
+dist 4f0b1d4, pending release verification. `src/ambient.js` gains a day-time
+`bunting_taut` script read from the strict `laneBuntingHitched` flag (hostile
+flags getter read defensively), sitting above `beyond_gate` and below every
+errand and the dusk/night lane lines; `src/oswinidle.js` `goodsReply` returns a
+new `GOODS_HITCHED_REPLY` when the flag is set (outranks the rope-in-pack
+check). Tests: tests/ambient.test.mjs 26/26 (reachability via real hitchRope
+walk + new round-268 test), tests/oswinidle.test.mjs 44/44. Browser:
+scripts/test-round268.mjs 7/7 PASS (screenshot round268-bunting-talk.png 787313
+B size-only, no page errors). Full unit suite running in background
+(/worker/state/outbox/round268-units.log). Previous: round 267 released to
+PR #90 (release 427e15f3).
 
 ## Next steps
 
-1. Round 268: `src/ambient.js` new day-time `bunting_taut` script reading the
-   strict `laneBuntingHitched` flag (below lane dusk/night lines and errands,
-   above beyond_gate; reachability test via a real hitchRope walk) and
-   `src/oswinidle.js` goods reply mentioning the rope holding the bunting;
-   tests, browser check scripts/test-round268.mjs, dist rebuild, unit suite.
+1. Round 268 release: wait for the background unit suite to finish green, then
+   queue `grunt-release verify release tests|browser|mobile` on the clean
+   committed head; do not commit while receipts are queued. Poll, prepare,
+   review approve, advance.
 2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
    only on matches:true. Poll release 427e15f3 status if it leaves
    pull_request.
-3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
-   ~2-minute window; run per file or in background.
+3. Still flagged: tests/playthrough.test.mjs can exceed the ~2-minute window;
+   run per file or in background.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
