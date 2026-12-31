@@ -24,6 +24,9 @@
 // as no weather at all, and no call can produce NaN or undefined.
 
 import { weatherSchedule } from './weather.js';
+// Round 262: the lane's open ends are open sky, so the roof phrase follows the
+// player's spot (via laneends.js) rather than the area name alone.
+import { laneCovered } from './laneends.js';
 
 /** Intensity at which the spoken weather starts; matches weather.js. */
 export const WEATHER_RAIN_SPOKEN = 0.05;
@@ -41,9 +44,6 @@ export const WEATHER_STEADY = 0.45;
 // Only the literal area string 'lane' is covered, the same map hudweather and
 // rainbed keep, so a junk or hostile area is open ground and never throws.
 
-/** Areas whose rain the describe key names as falling on a roof. */
-const COVERED_AREAS = Object.freeze({ lane: true });
-
 /** The covered-area phrase appended to the spoken rain sentence. */
 export const WEATHER_ON_ROOF = ' on the roof.';
 
@@ -53,7 +53,7 @@ export const WEATHER_ON_ROOF = ' on the roof.';
  * describe key passes it; inside the covered lane the sentence says the rain
  * is on the roof. Total: a junk or throwing area is open ground.
  */
-export function weatherSentence(seconds, area) {
+export function weatherSentence(seconds, area, point) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '';
   let intensity = 0;
   try {
@@ -64,7 +64,7 @@ export function weatherSentence(seconds, area) {
   }
   let covered = false;
   try {
-    covered = typeof area === 'string' && Object.prototype.hasOwnProperty.call(COVERED_AREAS, area);
+    covered = laneCovered(area, point);
   } catch (e) {
     covered = false;
   }
@@ -78,6 +78,6 @@ export function weatherSentence(seconds, area) {
  * Whether the describe key would speak rain at this clock second. Same input
  * rule as weatherSentence: junk reads as no rain.
  */
-export function rainFalling(seconds, area) {
-  return weatherSentence(seconds, area) !== '';
+export function rainFalling(seconds, area, point) {
+  return weatherSentence(seconds, area, point) !== '';
 }

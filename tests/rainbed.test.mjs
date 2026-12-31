@@ -104,3 +104,24 @@ test('determinism: the same inputs give the identical number', () => {
     assert.equal(rainBedGain(t, { area: 'lane', volume: 0.8 }), rainBedGain(t, { area: 'lane', volume: 0.8 }));
   }
 });
+
+// Round 263: the muffled factor follows the player's spot in the lane -- the
+// open gate approach and far dark end hear the open-sky bed -- and a junk
+// point keeps the area rule.
+test('round 263: the cover factor follows the covered spot', () => {
+  const covered = { x: 10, z: -21 };
+  for (const point of [{ x: 10, z: -17.8 }, { x: 10, z: -25 }]) {
+    assert.equal(rainCoverFactor('lane', point), 1, `z=${point.z}`);
+    assert.equal(rainBedGain(75, { area: 'lane', point }), rainBedGain(75, { area: 'plaza' }), `z=${point.z}`);
+  }
+  assert.equal(rainCoverFactor('lane', covered), RAIN_BED_COVERED_FACTOR);
+  assert.equal(rainBedGain(75, { area: 'lane', point: covered }),
+    0.55 * RAIN_BED_MAX_GAIN * RAIN_BED_COVERED_FACTOR);
+  // A junk point (or none) keeps the old area-only answer.
+  for (const point of [undefined, null, { x: NaN, z: -25 }, { x: 10, z: 'x' }, 5]) {
+    assert.equal(rainCoverFactor('lane', point), RAIN_BED_COVERED_FACTOR);
+  }
+  const hostile = { get x() { throw new Error('boom'); } };
+  assert.equal(rainCoverFactor('lane', hostile), RAIN_BED_COVERED_FACTOR);
+  assert.equal(rainCoverFactor('plaza', { x: 10, z: -21 }), 1);
+});

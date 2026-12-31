@@ -62,6 +62,31 @@
 // saved courtyard match a fresh boot and lets the field be pinned by unit tests.
 // Every export is total -- it guards junk input, and no call can produce NaN or
 // Infinity.
+//
+// Round 265 adds the lane's open ends. The plaza scatter above samples only the
+// [-17, 17] square, so the market lane (areas.js LANE, x 6..14, z -26..-17.5)
+// had no standing water even though its two open-sky ends -- the gate approach
+// (z -18.4..-17.5) and the far dark end (z -26..-24.4) -- are rained on exactly
+// like the plaza. The canopy (laneceiling.js laneCeilingSpan) covers the lane's
+// middle, so a puddle may only lie in those two strips, never under the roof.
+// Lane puddles are the same descriptors as the plaza's and are appended to the
+// same instanced field by world.js, so they cost no draw call; puddleLaneStrips
+// and puddleLaneSpawns are the pure half of that.
+//
+// The gate approach is less than a metre deep, so the wall-margin inset that
+// guards the plaza's border (PUDDLE_MARGIN per side, 0.6 m) would erase it.
+// The lane strips are not inset by it: the sampler instead rejects any quad
+// that would cross the canopy line or the lane's own walls, and the lane's
+// props (LANE_PROPS) arrive as caller keep-out circles. A puddle can therefore
+// still lie within a hand's width of the gate mouth, where the paving is.
+//
+// Imports: LANE from ./areas.js, laneCeilingSpan from ./laneceiling.js and
+// rainCoveredPoint from ./raincover.js for the canopy check -- none of those
+// modules imports from here, so there is no cycle.
+
+import { LANE } from './areas.js';
+import { laneCeilingSpan } from './laneceiling.js';
+import { rainCoveredPoint } from './raincover.js';
 
 /** Seed for the puddle generator. Fixed so every run scatters the same water. */
 export const PUDDLE_SEED = 0x7b3e2a;
@@ -132,6 +157,15 @@ export const PUDDLE_SHIMMER_PERIOD = 3.7;
 /** Peak shimmer amplitude. 0.18 is a few percent of a scale or opacity swing --
  *  enough to catch the light, not enough to look like a blinking blob. */
 export const PUDDLE_SHIMMER_AMPLITUDE = 0.18;
+
+/** How many puddles the lane's open ends hold by default. The two open strips
+ *  are short (0.9 m and 1.6 m of paving), so eight is already dense: a walk out
+ *  of the canopy and across the gate approach passes several. */
+export const PUDDLE_LANE_COUNT = 8;
+
+/** Seed for the lane scatter, fixed and separate from the plaza's so changing
+ *  the lane never reshuffles the plaza field. */
+export const PUDDLE_LANE_SEED = 0x51a7e3;
 
 /** How many candidates each puddle may try before it is skipped. Twenty-four
  *  keeps a crowded keep-out set from spinning, while making it very unlikely
@@ -290,6 +324,169 @@ export function puddleSpawns(options = {}) {
       const phase = rng();
       spawns.push({ x, z, radius, size, phase });
       break;
+    }
+  }
+  return spawns;
+}
+
+/**
+ * The two open-sky strips of the market lane as `{ minX, maxX, minZ, maxZ }`
+ * rectangles: the gate approach (canopy's open south edge to LANE.maxZ) and the
+ * far dark end (LANE.minZ to the canopy's north edge), derived from the same
+ * areas.js LANE and laneceiling.js laneCeilingSpan the canopy geometry and the
+ * covered-rain rule read. Not inset by PUDDLE_MARGIN (see the header). Total:
+ * non-finite constants collapse to an empty list.
+ */
+export function puddleLaneStrips() {
+  let span;
+  try {
+    span = laneCeilingSpan();
+  } catch (e) {
+    return [];
+  }
+  const x0 = LANE.minX, x1 = LANE.maxX, z0 = LANE.minZ, z1 = LANE.maxZ;
+  if (!finiteNumber(x0) || !finiteNumber(x1) || !finiteNumber(z0) || !finiteNumber(z1)) return [];
+  if (x1 <= x0 || z1 <= z0) return [];
+  const c0 = finiteNumber(span && span.minZ) ? span.minZ : z0;
+  const c1 = finiteNumber(span && span.maxZ) ? span.maxZ : z1;
+  const strips = [];
+  if (c1 < z1) strips.push({ minX: x0, maxX: x1, minZ: Math.max(c1, z0), maxZ: z1 });
+  if (z0 < c0) strips.push({ minX: x0, maxX: x1, minZ: z0, maxZ: Math.min(c0, z1) });
+  return strips;
+}
+
+/** True when any corner of the quad (x, z, radius) is under the canopy box. */
+function quadCovered(x, z, radius) {
+  try {
+    if (rainCoveredPoint(x, z)) return true;
+    if (rainCoveredPoint(x - radius, z - radius)) return true;
+    if (rainCoveredPoint(x + radius, z - radius)) return true;
+    if (rainCoveredPoint(x - radius, z + radius)) return true;
+    if (rainCoveredPoint(x + radius, z + radius)) return true;
+    return false;
+  } catch (e) {
+    // A guard that throws reads as covered, so no puddle is placed under a
+    // roof whose rule we cannot evaluate.
+    return true;
+  }
+}
+
+/** A lane candidate: the whole quad must sit inside one strip (so its corners
+ *  clear the lane walls and the canopy line), clear every keep-out circle and
+ *  keep PUDDLE_SPACING_FACTOR * the larger radius from every placed puddle. */
+function lanePlaceable(x, z, radius, strips, circles, placed) {
+  if (!finiteNumber(x) || !finiteNumber(z) || !finiteNumber(radius)) return false;
+  let inside = false;
+  for (let i = 0; i < strips.length; i += 1) {
+    const s = strips[i];
+    if (x - radius >= s.minX && x + radius <= s.maxX && z - radius >= s.minZ && z + radius <= s.maxZ) {
+      inside = true;
+      break;
+    }
+  }
+  if (!inside) return false;
+  if (quadCovered(x, z, radius)) return false;
+  for (let i = 0; i < circles.length; i += 1) {
+    const c = circles[i];
+    const need = c.r + radius;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    if (dx * dx + dz * dz < need * need) return false;
+  }
+  for (let i = 0; i < placed.length; i += 1) {
+    const p = placed[i];
+    const need = PUDDLE_SPACING_FACTOR * Math.max(radius, p.radius);
+    const dx = x - p.x;
+    const dz = z - p.z;
+    if (dx * dx + dz * dz < need * need) return false;
+  }
+  return true;
+}
+
+/**
+ * The spawn descriptors for the puddles in the lane's open ends.
+ *
+ * Same descriptor shape as puddleSpawns (`{ x, z, radius, size, phase }`), but
+ * every puddle lies wholly inside one open strip (puddleLaneStrips), never
+ * under the canopy (rainCoveredPoint at the centre and the four quad corners),
+ * clear of every keep-out circle and spaced as on the plaza. Candidates are
+ * sampled across the strips weighted by area. A candidate that cannot be
+ * placed within PUDDLE_PLACEMENT_ATTEMPTS tries is skipped, so a crowded or
+ * fully blocked lane comes back short (possibly empty) rather than with a
+ * puddle under the roof. `options` may carry `count`, `seed` and `circles`.
+ * Junk options fall back to defaults, count clamps to [0, PUDDLE_MAX_COUNT],
+ * identical inputs are bit-identical, and it never throws or yields NaN.
+ */
+export function puddleLaneSpawns(options = {}) {
+  const opts = options != null && typeof options === 'object' && !Array.isArray(options) ? options : {};
+  const n = finiteNumber(opts.count)
+    ? Math.min(PUDDLE_MAX_COUNT, Math.max(0, Math.floor(opts.count)))
+    : PUDDLE_LANE_COUNT;
+  const base = finiteNumber(opts.seed) ? opts.seed : PUDDLE_LANE_SEED;
+  const strips = puddleLaneStrips();
+  const circles = [];
+  if (Array.isArray(opts.circles)) {
+    for (let i = 0; i < opts.circles.length; i += 1) {
+      const c = usableCircle(opts.circles[i]);
+      if (c != null) circles.push(c);
+    }
+  }
+  const spawns = [];
+  if (n === 0 || strips.length === 0) return spawns;
+  // Sample a strip weighted by the area a puddle centre can actually use:
+  // the strip shrunk by the largest radius on each side, so the wide far end
+  // (1.6 m) draws more candidates than the narrow gate approach (0.9 m).
+  const usable = strips.map((s) => ({
+    ...s,
+    w: Math.max(0, (s.maxX - s.minX) - 2 * PUDDLE_MAX_RADIUS) * Math.max(0, (s.maxZ - s.minZ) - 2 * PUDDLE_MAX_RADIUS)
+  }));
+  let total = 0;
+  for (const s of usable) total += s.w;
+
+  const rng = mulberry32(base >>> 0);
+  const pickStrip = () => {
+    if (total <= 0) return strips[Math.floor(rng() * strips.length) % strips.length];
+    let r = rng() * total;
+    for (let i = 0; i < usable.length; i += 1) {
+      r -= usable[i].w;
+      if (r <= 0) return usable[i];
+    }
+    return usable[usable.length - 1];
+  };
+  for (let i = 0; i < n; i += 1) {
+    let placedOne = false;
+    for (let attempt = 0; attempt < PUDDLE_PLACEMENT_ATTEMPTS && !placedOne; attempt += 1) {
+      const s = pickStrip();
+      // Sample the full strip, not just the shrunken area: the sampler keeps
+      // the PRNG stream simple and lanePlaceable rejects what does not fit.
+      const x = s.minX + rng() * (s.maxX - s.minX);
+      const z = s.minZ + rng() * (s.maxZ - s.minZ);
+      const radius = PUDDLE_MIN_RADIUS + rng() * (PUDDLE_MAX_RADIUS - PUDDLE_MIN_RADIUS);
+      if (!lanePlaceable(x, z, radius, strips, circles, spawns)) continue;
+      const size = PUDDLE_MIN_SIZE + rng() * (PUDDLE_MAX_SIZE - PUDDLE_MIN_SIZE);
+      const phase = rng();
+      spawns.push({ x, z, radius, size, phase });
+      placedOne = true;
+    }
+    // Deterministic grid-scan fallback: try a coarse grid over the strips with
+    // the smallest radius, taking the first clear cell. If nothing is clear,
+    // skip this puddle rather than force one under the roof.
+    if (!placedOne) {
+      const r = PUDDLE_MIN_RADIUS;
+      for (let si = 0; si < strips.length && !placedOne; si += 1) {
+        const s = strips[si];
+        for (let gx = 0; gx <= 8 && !placedOne; gx += 1) {
+          for (let gz = 0; gz <= 4 && !placedOne; gz += 1) {
+            const x = s.minX + r + (gx / 8) * Math.max(0, (s.maxX - s.minX) - 2 * r);
+            const z = s.minZ + r + (gz / 4) * Math.max(0, (s.maxZ - s.minZ) - 2 * r);
+            if (!lanePlaceable(x, z, r, strips, circles, spawns)) continue;
+            const size = PUDDLE_MIN_SIZE + rng() * (PUDDLE_MAX_SIZE - PUDDLE_MIN_SIZE);
+            const phase = rng();
+            spawns.push({ x, z, radius: r, size, phase });
+            placedOne = true;
+          }
+        }
+      }
     }
   }
   return spawns;

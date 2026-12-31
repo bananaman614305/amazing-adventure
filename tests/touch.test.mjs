@@ -112,6 +112,7 @@ test('the interact button never says E on a phone', () => {
   assert.equal(interactLabel('terrace'), 'Look');
   assert.equal(interactLabel('jobboard'), 'Read');
   assert.equal(interactLabel('wicks'), 'Trim');
+  assert.equal(interactLabel('bunting'), 'Tie');
   assert.equal(interactLabel(undefined), 'Use');
 });
 

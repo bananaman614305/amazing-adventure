@@ -1,14 +1,36 @@
-**Round 256 (built, pending release): the lane floor stays damp under the canopy.** New pure module src/raincover.js (canopy footprint box, closed-point test, coverFactorAt, groundWetness, coveredFloorWetness = surfaceWetness x the rain bed's 0.35 covered factor; added to REQUIRED_FILES). src/wetness.js gains floorFinishForWetness (shared recipe; wetFloorFinish now calls it). src/world.js adds a coplanar 'lane-floor-covered' plane over the canopy z span (same cobble family, y 0.021) that paintWetFloor paints with the covered wetness, leaving the whole lane-floor on open-sky wetness. src/main.js playerGroundWetness follows the player's spot for sound.step wetness, reportRain's setStepWetness and api.audio.wetStep.wetness()/default shift. Evidence: tests/raincover 12/12, wetness 25/25, audio 78/78, manifest 10/10 (256 files); scripts/test-round256.mjs 11/11 (covered deck spans the canopy, matte-er than open lane floor/plaza at t=75, dry returns to base, low tier keeps it, wetStep follows spot, real walk under canopy records damp lane steps, screenshot round256-covered-floor.png 747470 B, no page errors); scripts/test-round248.mjs 6/6 unchanged. Commits: e52aaea sources, 4adedb3 dist (+ notes/round256-design.md). Next: queue verify release tests/browser/mobile on the checkpoint head, prepare, review, advance.
+**Round 264 is committed at d0a2462 (sources) / 907de5d (dist rebuild, 262 files, digest a5334879), pending release verification: rain splash rings reach the lane's open ends.** splash.js gains splashLaneStrips (the two open-sky strips, from areas.js LANE and laneceiling.js laneCeilingSpan) and splashLaneSpawns (SPLASH_LANE_COUNT 10, same descriptor shape, never under the canopy via rainCoveredPoint, keep-out circles, deterministic grid-scan fallback); world.js adds a second instanced field 'rain-splash-lane' (count 20, shared RainSplash material, same intensity/tier gate) beside the unchanged plaza 'rain-splash' (56). Evidence: splash suite 36/36, splash+raincover+laneends+rainroof 63/63, scripts/test-round264.mjs 6/6 PASS (screenshot round264-lane-splash.png 883432 B size-only, no page errors); full unit suite interrupted twice by session end after ~2148 passing tests (0 failures), remainder re-run per file. Previous: round 263 released to PR #90 (release bc934b5b).
 
-**Round 254 is released to PR #89 (release 524c6285-1bfa-4dbd-83f1-06c9a61c77fd, phase pull_request, head 3b70b792012b15f111272207ccc6ec7495aa0fe8, approved after my direct review).** The describe key says the rain is on the roof in the covered lane (weatherSentence(seconds, area), announce.js passes areaId). Receipts on 3b70b79 all exit 0 unchanged: tests 573fedb9-977f-4c16-a294-8676ea1d8991, browser adbcad8d-6b87-4de4-b80d-28a3e38de72d, mobile 026acad3-b46a-4fa0-afdd-2763a0723dd8.
 
-**Round 253 is released to PR #89 (release bac1df4e-e7e0-45fd-bf58-b9348b3a3189, phase pull_request, head 2b8c817cbb1a9a5951523468b132416b6ef06a32).** The lane canopy's eave drips have a sound (src/eavedripsound.js, audio.js DRIP/drip()/dripLog(), main.js reportDripTicks + api.audio.eaveDrip).
+**Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** the lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) now follow the player's spot under the canopy instead of the whole lane rectangle; the open gate approach and far dark end read as open sky and soaked paving.** New pure module src/laneends.js (lanePoint, laneCovered, laneOpen reading rainCoveredPoint's box; no point or junk point keeps the old area-only answer, total). weatherSentence/groundDamp/eaveDrips/pavingSoaked/weatherHUDPhrase/weatherHUDText take an optional point; describeState takes options.spot; main.js passes player.position for Key C, touch describe, api.describe, refreshHUD and api.weatherHUD. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep, 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Rain bed cover factor / audio setArea stay area-only (next candidate).
+
+**Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** The lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) follow the player's spot under the canopy (src/laneends.js lanePoint/laneCovered/laneOpen reading rainCoveredPoint's box; sentences and describeState options.spot; main.js passes player.position); the open gate approach and far dark end read as open sky and soaked paving. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Previous: round 261 released to PR #90 (release ac4dacc6, head 5807a11).
+
+## Current task
+
+Round 267 (Oswin's rope strings the lane's middle bunting taut) is committed at
+ecf217a (sources) / 771881e (dist) / 3ec4bd9 (checkpoint) and the final head is
+5c7692f. The three release verifications are queued on 5c7692f: tests
+2f0100d2-3cfb-487a-bd31-216ff8436820, browser
+baaffd03-9ab9-4a26-b65f-9b756eacbd54, mobile
+4d8c19b9-9841-4cae-8a72-8698d33e4420 (record in
+/worker/state/outbox/round267-pending.json). Earlier ids on 771881e and 3ec4bd9
+were superseded by the checkpoint commits.
 
 ## Next steps
 
-1. Round 256 release: queue `grunt-release verify release tests|browser|mobile` on the clean checkpoint head, poll verify-status, prepare, review approve (summary file /worker/state/outbox/round256-review-summary.txt), advance.
-2. Round 257: pick the next useful chunk (candidates: a spoken surface for the roofed wet ground, e.g. describe/area line naming "the lane stays dry under the roof" in a shower; or extend raincover's covered-box idea to splash/puddle exclusion under the canopy -- note the current spawns already miss the lane).
-3. Watch PR #89 for rounds 252-256; run `node scripts/check-pages.mjs` and report deployed only on matches:true (last run: stale, served 251-file preview digest differs from local preview). Never edit any repo file while verifications are queued on the head they must match.
+1. Round 267 release: poll the three receipts queued on 5c7692f; when all are
+   exit 0 unchanged, `grunt-release prepare --head
+   5c7692f94d206357881a117f051cacd6e78d4420 --branch grunt/round211
+   --title "Round 267: Oswin's rope strings the lane's middle bunting taut"
+   --body-file /worker/state/outbox/round267-release.md --verification-id ...`
+   (all three ids), then when awaiting_review
+   `grunt-release review ID --head 5c7692f... --verdict approve --summary-file
+   FILE`, then `grunt-release advance ID`.
+2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
+   only on matches:true.
+3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
+   ~2-minute window; run per file or in background. src/rope.js is the
+   Round 86 bunting rope material family (no overlap with buntingrepair.js).
 
 ## Round 234 (released, phase pull_request, PR #86)
 

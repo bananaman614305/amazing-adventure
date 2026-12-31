@@ -108,6 +108,11 @@ import {
   canLendHand, lendHand, spendLaneFavour, laneHelpHint, laneHelpPoint
 } from './lanehelp.js';
 import { canVouchForYou, vouchReached, wrenVouchesForYou, LANE_VOUCH_REWARD, LANE_VOUCH_FLAG } from './lanevouch.js';
+import {
+  BUNTING_REPAIR_ITEM, BUNTING_REPAIR_FLAG, BUNTING_REPAIR_LINE,
+  buntingRepairPoint, buntingRepairAt, buntingRepairDone,
+  canHitchRope, hitchRope, buntingRepairHint
+} from './buntingrepair.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
@@ -370,7 +375,9 @@ function drainPoliteQueue() {
 function announceArea(areaId) {
   if (areaId === lastAnnouncedArea) return;
   lastAnnouncedArea = areaId;
-  announce(areaAnnouncement(state, areaId));
+  // Round 266: the lane's entry line names an open end when the player
+  // steps into the lane there (the gate approach is the usual case).
+  announce(areaAnnouncement(state, areaId, player.position));
 }
 
 function announceInteractable(interactable) {
@@ -944,7 +951,7 @@ function refreshHUD() {
   // sky is dry, so the pill stays as quiet as it always was on a clear day, and
   // inside the roofed lane it says where the rain is rather than pretending it
   // falls on the player's head.
-  const hudWeather = weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza');
+  const hudWeather = weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza', player.position);
   if (clockWeather) {
     clockWeather.textContent = hudWeather;
     clockWeather.hidden = !weatherHUDVisible(clockSeconds);
@@ -1511,6 +1518,23 @@ function interactables() {
     });
   }
 
+  // Round 267: the lane's middle bunting strand. Standing under it with
+  // Oswin's rope in the pack offers the one-time repair; once hitched, there
+  // is no hint and the strand simply hangs taut overhead.
+  const hitchPoint = buntingRepairPoint();
+  if (hitchPoint) {
+    const hitchAt = buntingRepairAt(player.position);
+    const hitchHint = buntingRepairHint(state, player.position);
+    if (hitchAt && hitchHint) {
+      list.push({
+        kind: 'bunting',
+        distance: hitchAt.distance,
+        label: hitchHint,
+        run: () => performHitchRope()
+      });
+    }
+  }
+
   // The lane's working places: the stall, the crates and the barrel. A hand is
   // lent once per place, ever, so the entry is pushed only when the player is
   // actually within reach of a workspot -- an area with no reachable spot must
@@ -1668,6 +1692,26 @@ function performLendHand() {
 }
 
 /**
+ * Round 267: string Oswin's rope across the middle bunting strand, from the
+ * interaction to the screen. Same shape as the other world actions: the
+ * interactable and the exposed test hook share this one function. The repair
+ * costs no time, so the clock is left alone; the strand hangs taut the moment
+ * the knot is tied, and the refusal speaks why nothing changed.
+ */
+function performHitchRope() {
+  const result = hitchRope(state, player.position);
+  toast(result.message);
+  announce(result.message);
+  if (result.changed) {
+    environment.setBuntingHitch(true);
+    cue('work');
+    refreshHUD();
+    autoSave();
+  }
+  return result;
+}
+
+/**
  * The lantern round and Oswin's night order, exposed for the browser checks so
  * they can prove the gate on the same code the player uses rather than a copy.
  */
@@ -1760,6 +1804,9 @@ function syncPickups() {
   environment.setLedgerVisible(
     questStatus(state, 'ledger') === 'booked' || ledgerCluesOpen(state)
   );
+  // Round 267: the hitched bunting follows the saved flag, so a reload keeps
+  // the strand taut. Idempotent, so running it every frame costs nothing.
+  if (environment.setBuntingHitch) environment.setBuntingHitch(buntingRepairDone(state));
 }
 
 /** The deduction flag: the barrels open without the rumour once a letter lands. */
@@ -2250,7 +2297,7 @@ touchInteract.addEventListener('click', (event) => {
 touchDescribe.addEventListener('click', (event) => {
   event.preventDefault();
   if (!started) return;
-  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }), { urgent: true });
+  announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z), spot: player.position }), { urgent: true });
 });
 
 touchNearby.addEventListener('click', (event) => {
@@ -2325,7 +2372,7 @@ document.addEventListener('keydown', (event) => {
     // nearest thing to use, their money, and the hour and day phase.
     // Silent before the game starts, when there is genuinely nowhere to be.
     if (!started) return;
-    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }), { urgent: true });
+    announce(describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z), spot: player.position }), { urgent: true });
     event.preventDefault();
     return;
   }
@@ -3208,6 +3255,21 @@ window.amazingAdventure = {
     laneHelpPoint,
     hint: () => laneHelpHint(state, player.position)
   },
+  // Round 267: the one-time use of Oswin's rope on the lane's middle bunting
+  // strand, exposed so a browser check drives the same functions the player does.
+  buntingRepair: {
+    BUNTING_REPAIR_ITEM,
+    BUNTING_REPAIR_FLAG,
+    BUNTING_REPAIR_LINE,
+    buntingRepairPoint,
+    buntingRepairAt,
+    buntingRepairDone,
+    canHitchRope,
+    hitchRope,
+    buntingRepairHint,
+    perform: () => performHitchRope(),
+    hint: () => buntingRepairHint(state, player.position)
+  },
   // Round 171: the lane-favour consumer, exposed for a browser check that drives
   // the same functions the dialogue choice runs rather than a copy.
   laneVouch: {
@@ -3334,7 +3396,7 @@ window.amazingAdventure = {
   weatherHUD: () => {
     try {
       return {
-        text: weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza'),
+        text: weatherHUDText(clockSeconds, areaAt(player.position.x, player.position.z) || 'plaza', player.position),
         visible: weatherHUDVisible(clockSeconds),
         area: areaAt(player.position.x, player.position.z) || 'plaza'
       };
@@ -3342,7 +3404,7 @@ window.amazingAdventure = {
       return { text: '', visible: false, area: 'plaza' };
     }
   },
-  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z) }),
+  describe: () => describeState(state, areaAt(player.position.x, player.position.z) || 'outside', nearestInteractable, clockSeconds, { onTerrace: onTerrace(player.position.x, player.position.z), spot: player.position }),
   compassTargets,
   announceNearby,
   announceRouteTo,
@@ -3537,14 +3599,15 @@ window.amazingAdventure = {
           return rainBedGain(lastRainSecond ?? clockSeconds, {
             muted: !sound.enabled,
             volume: sound.volume(),
-            area: areaAt(player.position.x, player.position.z) || 'plaza'
+            area: areaAt(player.position.x, player.position.z) || 'plaza',
+            point: player.position
           });
         } catch { return 0; }
       },
       // Just the area's cover factor: 1 in the open, the covered factor in the lane.
       covered: () => {
         try {
-          return rainCoverFactor(areaAt(player.position.x, player.position.z) || 'plaza');
+          return rainCoverFactor(areaAt(player.position.x, player.position.z) || 'plaza', player.position);
         } catch { return 1; }
       }
     },

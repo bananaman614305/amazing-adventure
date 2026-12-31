@@ -19,6 +19,21 @@ import { owedPerks } from './perks.js';
 // burning when the world has them lit; round 217 wires it into the describe key.
 import { timeSentence } from './timeannounce.js';
 import { weatherSentence } from './weatherannounce.js';
+// Round 257: the spoken sentence for the roofed lane floor, from the same
+// covered wetness the covered deck's finish is painted with (src/raincover.js).
+import { groundSentence } from './groundannounce.js';
+// Round 266: whether a lane position is under the canopy or in an open end,
+// the same rule the weather and ground sentences read.
+import { laneOpen } from './laneends.js';
+// Round 259: the spoken sentence for the soaked open paving on the plaza,
+// from the same open-sky wetness the plaza floor's finish is painted with.
+import { pavingSentence } from './pavingannounce.js';
+// Round 260: the spoken sentence for the standing rainwater in the plaza's
+// hollows, from the same open-sky wetness the puddle field reads.
+import { puddleSentence } from './puddleannounce.js';
+// Round 258: the spoken sentence for the lane canopy's dripping eaves, from
+// the same drip intensity the visible bead field draws from.
+import { eaveSentence } from './eaveannounce.js';
 // Which phase the clock is in, so the lane-lit flag is read against the same
 // phase the world paints from, rather than trusting a bare "it is dark" test.
 import { phaseAt } from './daynight.js';
@@ -36,13 +51,32 @@ export function areaName(areaId) {
 /**
  * The one line of context a blind player needs on entering an area: where they
  * are, and anything true about what is there.
+ *
+ * Round 266: the lane's entry line calls the whole lane "a covered corridor",
+ * but the canopy only spans its middle (laneceiling.js): the gate approach and
+ * the far dark end are open sky. A player entering through the gate is in fact
+ * standing on the open gate strip at that moment, so the entry line named a
+ * roof that is not over them. When the caller passes the player's position as
+ * `point`, a spot at an open end of the lane (laneends.js laneOpen, the same
+ * rule the rain, damp and eave readings use) says so after the corridor line;
+ * a spot under the canopy, a missing or junk point, and every other area keep
+ * the old string byte-identical.
  */
-export function areaAnnouncement(state, areaId) {
+export function areaAnnouncement(state, areaId, point) {
   const name = areaName(areaId);
   if (areaId === 'plaza') {
     return `${name}. An open courtyard with a fountain at the centre. Shops and people stand around it.`;
   }
   if (areaId === 'lane') {
+    let open = false;
+    try {
+      open = laneOpen(areaId, point);
+    } catch (e) {
+      open = false;
+    }
+    if (open) {
+      return `${name}. A corridor of stalls running north from the gate. Here you stand out in the open, with no canopy overhead.`;
+    }
     return `${name}. A covered corridor of stalls running north from the gate.`;
   }
   return `${name}. Beyond the walls, nothing is marked.`;
@@ -139,12 +173,28 @@ export function gateSentence(keyStep) {
  * still owed without opening the panel.
  */
 export function describeState(state, areaId, interactable, clockSeconds, options = {}) {
-  const parts = [areaAnnouncement(state, areaId)];
+  let firstSpot = null;
+  try {
+    firstSpot = Boolean(options) && options.spot ? options.spot : null;
+  } catch (e) {
+    firstSpot = null;
+  }
+  const parts = [areaAnnouncement(state, areaId, firstSpot)];
   let onTerrace = false;
+  let spot = null;
   try {
     onTerrace = Boolean(options) && options.onTerrace === true;
   } catch (e) {
     onTerrace = false;
+  }
+  // Round 262: the lane's covered readings (rain on the roof, damp floor,
+  // dripping eaves) belong to the spot under the canopy, not the whole lane
+  // rectangle. The caller passes the player's position as options.spot; a
+  // missing or junk spot leaves every sentence's old area-only answer intact.
+  try {
+    spot = Boolean(options) && options.spot ? options.spot : null;
+  } catch (e) {
+    spot = null;
   }
   if (onTerrace) {
     parts.push('You are up on the north terrace, looking down over the plaza.');
@@ -229,11 +279,69 @@ export function describeState(state, areaId, interactable, clockSeconds, options
       // Round 254: the area name decides whether the rain is in the open or
       // on the lane's canopy roof, the same rule hudweather.js uses for the
       // HUD pill; open-ground strings are unchanged.
-      weather = weatherSentence(clockSeconds, areaId);
+      weather = weatherSentence(clockSeconds, areaId, spot);
     } catch (e) {
       weather = '';
     }
     if (typeof weather === 'string' && weather) parts.push(weather);
+    // Round 257: round 256 gave the covered lane floor its own damp finish
+    // (floorFinishForWetness(coveredFloorWetness(seconds))) while round 254
+    // taught this key the rain is on the roof, but a blind player standing
+    // under the canopy was still never told about the ground underfoot. The
+    // sentence comes from groundannounce.js, which asks the same covered
+    // wetness the covered deck's material is painted with, so the spoken
+    // damp and the visible damp cannot disagree. Open ground and a dry lane
+    // push nothing, so every existing describe string stays byte-identical.
+    let ground = '';
+    try {
+      ground = groundSentence(clockSeconds, areaId, spot);
+    } catch (e) {
+      ground = '';
+    }
+    if (typeof ground === 'string' && ground) parts.push(ground);
+    // Round 258: the canopy's eave drips are visible (round 252) and audible
+    // (round 253) but the describe key never named them. The sentence is
+    // spoken exactly while the drip field draws beads (eaveannounce.js asks
+    // the same dropsIntensity threshold dropsEnabled uses), so a dry clock, a
+    // drying residue or open ground adds nothing and earlier strings stay
+    // byte-identical.
+    let eaves = '';
+    try {
+      eaves = eaveSentence(clockSeconds, areaId, spot);
+    } catch (e) {
+      eaves = '';
+    }
+    if (typeof eaves === 'string' && eaves) parts.push(eaves);
+    // Round 259: rounds 257 and 258 taught the key the lane's roofed floor
+    // and its eaves, but the plaza the rain actually falls on had no spoken
+    // line for its wet stone even though its floor finish has read
+    // surfaceWetness since round 122. pavingSentence asks the same wetness
+    // and threshold the finish does, for the literal plaza area only; the
+    // lane keeps its covered damp sentence and a dry plaza pushes nothing,
+    // so every existing describe string stays byte-identical.
+    let paving = '';
+    try {
+      paving = pavingSentence(clockSeconds, areaId, spot);
+    } catch (e) {
+      paving = '';
+    }
+    if (typeof paving === 'string' && paving) parts.push(paving);
+    // Round 260: rounds 257-259 taught the key the lane's roofed floor, its
+    // eaves and the plaza's soaked paving, but the standing puddles the plaza
+    // shows once the rain passes its threshold were never named. The sentence
+    // is spoken exactly while the field's own wetness rule holds
+    // (surfaceWetness >= WETNESS_THRESHOLD, the same puddleRainActive reads),
+    // for the literal plaza area only where all the puddles lie; the spoken
+    // rule ignores the quality tier (a rendering budget, not a fact about the
+    // world), and a dry clock pushes nothing so earlier strings stay
+    // byte-identical.
+    let puddles = '';
+    try {
+      puddles = puddleSentence(clockSeconds, areaId, spot);
+    } catch (e) {
+      puddles = '';
+    }
+    if (typeof puddles === 'string' && puddles) parts.push(puddles);
   }
   parts.push(standingSummary(state));
   return parts.join(' ');

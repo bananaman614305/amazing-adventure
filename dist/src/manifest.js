@@ -117,6 +117,7 @@ export const REQUIRED_FILES = [
   'src/ambientplay.js',
   'src/lanecarries.js',
   'src/lanehelp.js',
+  'src/buntingrepair.js',
   // The lane's visible canopy: where the pitched decks and the ridge beam sit,
   // in the same plane frame shingles.js and roofedge.js read.
   'src/laneceiling.js',
@@ -141,6 +142,17 @@ export const REQUIRED_FILES = [
   'src/wetstep.js',
   // Round 256: which ground stays dry under the lane canopy.
   'src/raincover.js',
+  // Round 261: which rain streaks the lane canopy hides.
+  'src/rainroof.js',
+  // Round 262: whether the lane spot is under the canopy or in an open end.
+  'src/laneends.js',
+  // Round 257: the spoken sentence for the damp floor under the lane roof.
+  'src/groundannounce.js',
+  // Round 258: the spoken sentence for the lane canopy's dripping eaves.
+  'src/eaveannounce.js',
+  // Round 259: the spoken sentence for the soaked open paving on the plaza.
+  'src/pavingannounce.js',
+  'src/puddleannounce.js',
   'src/weatherannounce.js',
   'src/hudweather.js',
   'src/epilogue.js',

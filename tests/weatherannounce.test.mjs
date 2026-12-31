@@ -90,3 +90,19 @@ test('inside the covered lane the sentence says the rain is on the roof', () => 
     else assert.equal(roof, open.slice(0, -1) + ' on the roof.');
   }
 });
+
+// Round 262: the roof phrase follows the player's spot in the lane -- the open
+// gate approach and the far dark end are open sky -- while a junk point keeps
+// the old area-only answer.
+test('round 262: the lane open ends are open sky, not on the roof', () => {
+  for (const t of [15, 75, 135]) {
+    for (const point of [{ x: 10, z: -17.8 }, { x: 10, z: -25 }]) {
+      assert.equal(weatherSentence(t, 'lane', point), weatherSentence(t, 'plaza'), `t=${t} z=${point.z}`);
+    }
+    assert.equal(weatherSentence(t, 'lane', { x: 10, z: -21 }), weatherSentence(t, 'lane'), `t=${t} covered`);
+  }
+  const junk = { x: NaN, z: -21 };
+  assert.equal(weatherSentence(75, 'lane', junk), weatherSentence(75, 'lane'));
+  assert.equal(weatherSentence(75, 'lane', { toString() { throw new Error('boom'); } }), weatherSentence(75, 'lane'));
+  assert.equal(rainFalling(75, 'lane', { x: 10, z: -25 }), true);
+});

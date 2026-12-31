@@ -32,6 +32,9 @@
 // NaN or undefined.
 
 import { weatherSchedule } from './weather.js';
+// Round 262: the pill's roof phrase follows the player's spot in the lane, so
+// the open ends say the rain is falling rather than on a roof overhead.
+import { laneCovered } from './laneends.js';
 
 /** Labels the pill shows, exported so tests can pin the exact wording. */
 export const HUD_WEATHER_LABELS = Object.freeze({
@@ -45,9 +48,6 @@ export const HUD_WEATHER_COVERED = 'on the roof';
 
 /** The open-ground phrase the pill shows under the same rain. */
 export const HUD_WEATHER_OPEN = 'falling';
-
-/** Areas the pill treats as covered. Anything else is open ground. */
-const COVERED_AREAS = Object.freeze({ lane: true });
 
 /** Reads a string field from a possibly hostile object. */
 function readString(value) {
@@ -85,9 +85,11 @@ export function weatherHUDVisible(seconds) {
  * Where the pill says the rain is: 'on the roof' in a covered area, 'falling'
  * on open ground. Junk areas are open ground. Total.
  */
-export function weatherHUDPhrase(area) {
-  if (typeof area === 'string' && Object.prototype.hasOwnProperty.call(COVERED_AREAS, area)) {
-    return HUD_WEATHER_COVERED;
+export function weatherHUDPhrase(area, point) {
+  try {
+    if (laneCovered(area, point)) return HUD_WEATHER_COVERED;
+  } catch (e) {
+    // fall through to the open phrase
   }
   return HUD_WEATHER_OPEN;
 }
@@ -97,8 +99,8 @@ export function weatherHUDPhrase(area) {
  * 'Rain falling' on open ground and 'Rain on the roof' in the lane. Junk
  * reads as ''. Total.
  */
-export function weatherHUDText(seconds, area) {
+export function weatherHUDText(seconds, area, point) {
   const label = weatherHUDLabel(seconds);
   if (label === HUD_WEATHER_LABELS.dry) return '';
-  return `${label} ${weatherHUDPhrase(area)}`.trim();
+  return `${label} ${weatherHUDPhrase(area, point)}`.trim();
 }

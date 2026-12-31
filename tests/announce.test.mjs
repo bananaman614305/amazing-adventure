@@ -457,3 +457,145 @@ test('describeState speaks the weather only while the pulse rains', () => {
   // A junk clock never leaks NaN into the describe string.
   assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, 75)), false);
 });
+
+test('describeState speaks the damp floor under the lane roof', () => {
+  // Round 257: the lane floor under the canopy is painted from the covered
+  // wetness (src/raincover.js); the describe key now names it too. The damp
+  // sentence follows the roofed weather sentence, on open ground and on a
+  // dry clock it is absent, and nothing can leak NaN.
+  const dusk = describeState(createInitialState(), 'lane', null, 75);
+  assert.match(dusk, /It is raining steadily on the roof\./);
+  assert.match(dusk, /The cobbles are damp under the roof\./);
+  assert.ok(dusk.indexOf('on the roof.') < dusk.indexOf('The cobbles are damp under the roof.'),
+    'the roof sentence comes before the damp one');
+  const day = describeState(createInitialState(), 'lane', null, 15);
+  assert.match(day, /Light rain is falling on the roof\./);
+  assert.match(day, /The cobbles are damp under the roof\./);
+  const dry = describeState(createInitialState(), 'lane', null, 0);
+  assert.equal(/damp|rain/i.test(dry), false, `dry lane should be silent: ${dry}`);
+  const noClock = describeState(createInitialState(), 'lane', null);
+  assert.equal(/damp|rain/i.test(noClock), false, 'no clock, no damp');
+  assert.equal(describeState(createInitialState(), 'plaza', null, 75).includes('damp under the roof'), false);
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('damp under the roof'), false);
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'lane', null, NaN)), false);
+});
+
+test('describeState speaks the canopy eave drips in the lane', () => {
+  // Round 258: the drip field has drawn beads since round 252 and made sound
+  // since round 253; the describe key now names the dripping eaves after the
+  // roof and damp-floor sentences, exactly while the drip field is running.
+  const dusk = describeState(createInitialState(), 'lane', null, 75);
+  assert.match(dusk, /Water drips from the eaves of the roof\./);
+  assert.ok(dusk.indexOf('The cobbles are damp under the roof.') < dusk.indexOf('Water drips from the eaves of the roof.'),
+    'the eave sentence comes after the damp floor sentence');
+  const night = describeState(createInitialState(), 'lane', null, 135);
+  assert.match(night, /Water drips from the eaves of the roof\./);
+  const dry = describeState(createInitialState(), 'lane', null, 0);
+  assert.equal(/eaves/i.test(dry), false, `dry lane should not mention eaves: ${dry}`);
+  // t=90: the dusk shower has passed and only residue is left (below the drip
+  // threshold), so the visible field has stopped and the sentence with it.
+  const residue = describeState(createInitialState(), 'lane', null, 90);
+  assert.equal(/eaves/i.test(residue), false, `residue lane should not mention eaves: ${residue}`);
+  assert.equal(describeState(createInitialState(), 'plaza', null, 75).includes('eaves'), false);
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('eaves'), false);
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'lane', null, NaN)), false);
+});
+
+test('describeState speaks the soaked paving on the plaza', () => {
+  // Round 259: the open plaza floor's finish has read surfaceWetness since
+  // round 122; the describe key now names the soaked paving after the weather
+  // sentence. The lane is covered by the damp-under-the-roof sentence, so
+  // it never hears this one, and dry clocks stay byte-identical.
+  const dusk = describeState(createInitialState(), 'plaza', null, 75);
+  assert.match(dusk, /It is raining steadily\./);
+  assert.match(dusk, /The paving is soaked with rain\./);
+  assert.ok(dusk.indexOf('It is raining steadily.') < dusk.indexOf('The paving is soaked with rain.'),
+    'the weather sentence comes before the soaked paving one');
+  const night = describeState(createInitialState(), 'plaza', null, 135);
+  assert.match(night, /The paving is soaked with rain\./);
+  const dry = describeState(createInitialState(), 'plaza', null, 0);
+  assert.equal(/soaked/.test(dry), false, `dry plaza should be silent: ${dry}`);
+  // t=105: the night shower has passed and the residue is below the threshold.
+  const residue = describeState(createInitialState(), 'plaza', null, 105);
+  assert.equal(/soaked/.test(residue), false, `residue plaza should be silent: ${residue}`);
+  const lane = describeState(createInitialState(), 'lane', null, 75);
+  assert.equal(lane.includes('soaked with rain'), false, 'the lane has its own damp sentence');
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('soaked with rain'), false);
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, NaN)), false);
+});
+
+test('describeState speaks the standing rainwater on the plaza', () => {
+  // Round 260: the puddle field is a separate thing from the soaked paving;
+  // the key now names the water in the hollows after the paving sentence, on
+  // the plaza only, and a dry clock stays byte-identical.
+  const dusk = describeState(createInitialState(), 'plaza', null, 75);
+  assert.match(dusk, /The paving is soaked with rain\./);
+  assert.match(dusk, /Rainwater stands in the hollows of the paving\./);
+  assert.ok(dusk.indexOf('The paving is soaked with rain.') < dusk.indexOf('Rainwater stands in the hollows'),
+    'the soaked paving sentence comes before the standing water one');
+  assert.equal(/  /.test(dusk), false, `no double space: ${dusk}`);
+  const night = describeState(createInitialState(), 'plaza', null, 135);
+  assert.match(night, /Rainwater stands in the hollows of the paving\./);
+  const dry = describeState(createInitialState(), 'plaza', null, 0);
+  assert.equal(/Rainwater/.test(dry), false, `dry plaza should be silent: ${dry}`);
+  // t=105: the night shower has passed and the residue is below the threshold.
+  const residue = describeState(createInitialState(), 'plaza', null, 105);
+  assert.equal(/Rainwater/.test(residue), false, `residue plaza should be silent: ${residue}`);
+  const lane = describeState(createInitialState(), 'lane', null, 75);
+  assert.equal(lane.includes('Rainwater'), false, 'the lane has no puddles');
+  assert.equal(describeState(createInitialState(), 'outside', null, 75).includes('Rainwater'), false);
+  assert.equal(/NaN|undefined/.test(describeState(createInitialState(), 'plaza', null, NaN)), false);
+});
+
+// Round 262: describeState's covered lane sentences follow options.spot; the
+// open ends read as open sky and wet paving, and no spot keeps the old strings.
+test('round 262: describeState follows the lane spot for covered sentences', () => {
+  const state = createInitialState();
+  const covered = describeState(state, 'lane', null, 75, { spot: { x: 10, z: -21 } });
+  assert.equal(covered.includes('It is raining steadily on the roof.'), true);
+  assert.equal(covered.includes('The cobbles are damp under the roof.'), true);
+  assert.equal(covered.includes('Water drips from the eaves of the roof.'), true);
+  assert.equal(covered.includes('The paving is soaked with rain.'), false);
+  for (const z of [-17.8, -25]) {
+    const open = describeState(state, 'lane', null, 75, { spot: { x: 10, z } });
+    assert.equal(open.includes('It is raining steadily.'), true, `z=${z}`);
+    assert.equal(open.includes(' on the roof'), false, `z=${z}`);
+    assert.equal(open.includes('damp under the roof'), false, `z=${z}`);
+    assert.equal(open.includes('eaves of the roof'), false, `z=${z}`);
+    assert.equal(open.includes('The paving is soaked with rain.'), true, `z=${z}`);
+  }
+  // No spot, a junk spot or a hostile options object keeps the old area-only string.
+  const old = describeState(state, 'lane', null, 75);
+  assert.equal(describeState(state, 'lane', null, 75, {}), old);
+  assert.equal(describeState(state, 'lane', null, 75, { spot: { x: NaN, z: -25 } }), old);
+  assert.equal(describeState(state, 'lane', null, 75, 7), old);
+  const hostile = { get spot() { throw new Error('boom'); } };
+  assert.equal(describeState(state, 'lane', null, 75, hostile), old);
+});
+
+test('round 266: the lane entry line names an open end when the player stands there', () => {
+  const state = createInitialState();
+  const covered = 'The Market Lane. A covered corridor of stalls running north from the gate.';
+  const open = 'The Market Lane. A corridor of stalls running north from the gate. Here you stand out in the open, with no canopy overhead.';
+  // No point, a covered point and junk all keep the old covered corridor line.
+  assert.equal(areaAnnouncement(state, 'lane'), covered);
+  assert.equal(areaAnnouncement(state, 'lane', { x: 10, z: -21 }), covered);
+  assert.equal(areaAnnouncement(state, 'lane', { x: NaN, z: -17.8 }), covered);
+  assert.equal(areaAnnouncement(state, 'lane', null), covered);
+  assert.equal(areaAnnouncement(state, 'lane', 7), covered);
+  const hostile = { get x() { throw new Error('boom'); }, z: -17.8 };
+  assert.equal(areaAnnouncement(state, 'lane', hostile), covered);
+  // Both open ends (gate approach and far dark end) say so.
+  for (const z of [-17.8, -25.2]) {
+    assert.equal(areaAnnouncement(state, 'lane', { x: 10, z }), open, `z=${z}`);
+  }
+  // The entry line still opens with the area's name and the plaza is untouched
+  // by a lane-like point.
+  assert.ok(areaAnnouncement(state, 'lane', { x: 10, z: -17.8 }).startsWith('The Market Lane'));
+  assert.equal(areaAnnouncement(state, 'plaza', { x: 10, z: -17.8 }),
+    'The Plaza. An open courtyard with a fountain at the centre. Shops and people stand around it.');
+  // describeState passes the spot through to the entry line as well.
+  assert.equal(describeState(state, 'lane', null, 10, { spot: { x: 10, z: -17.8 } }).startsWith(open), true);
+  assert.equal(describeState(state, 'lane', null, 10).startsWith(covered), true);
+  assert.equal(describeState(state, 'lane', null, 10, 7).startsWith(covered), true);
+});

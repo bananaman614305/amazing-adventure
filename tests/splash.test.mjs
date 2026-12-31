@@ -19,8 +19,11 @@ import {
   SPLASH_GROUND_LIFT, SPLASH_SPEED_MIN, SPLASH_SPEED_MAX,
   SPLASH_MIN_SIZE, SPLASH_MAX_SIZE,
   SPLASH_PHASE_GLOW, splashSpawns, splashRing, splashDensity, splashVisible,
-  splashGlowLevel
+  splashGlowLevel,
+  SPLASH_LANE_COUNT, SPLASH_LANE_SEED, splashLaneSpawns, splashLaneStrips
 } from '../src/splash.js';
+import { LANE } from '../src/areas.js';
+import { rainCoveredPoint } from '../src/raincover.js';
 
 // A crafted site with no seeded jitter, so the ring maths can be stated
 // plainly: phase 0 means a ring is born exactly at t = 0 for slot 0.
@@ -373,4 +376,95 @@ test('splashGlowLevel names every phase and falls back safely', () => {
   }
   assert.ok(SPLASH_PHASE_GLOW.dusk >= SPLASH_PHASE_GLOW.day);
   assert.ok(SPLASH_PHASE_GLOW.dusk >= SPLASH_PHASE_GLOW.night);
+});
+
+
+test('round 264: the lane strips are the two open ends, not the covered span', () => {
+  const strips = splashLaneStrips();
+  assert.equal(strips.length, 2);
+  const gate = strips.find((s) => s.maxZ === LANE.maxZ);
+  const far = strips.find((s) => s.minZ === LANE.minZ);
+  assert.ok(gate && far);
+  // The gate approach runs from the canopy's south edge (-18.4) to the gate.
+  assert.ok(Math.abs(gate.minZ - (-18.4)) < 1e-9 && Math.abs(gate.maxZ - (-17.5)) < 1e-9);
+  // The far dark end runs from the lane's deep end to the canopy's north edge (-24.4).
+  assert.ok(Math.abs(far.minZ - (-26)) < 1e-9 && Math.abs(far.maxZ - (-24.4)) < 1e-9);
+  for (const s of [...strips, ...splashLaneStrips()]) {
+    assert.equal(s.minX, LANE.minX);
+    assert.equal(s.maxX, LANE.maxX);
+  }
+});
+
+test('round 264: splashLaneSpawns lands only in the open-sky strips, never under the canopy', () => {
+  assert.equal(SPLASH_LANE_COUNT, 10);
+  assert.ok(Number.isFinite(SPLASH_LANE_SEED));
+  const strips = splashLaneStrips();
+  const spawns = splashLaneSpawns();
+  assert.equal(spawns.length, SPLASH_LANE_COUNT);
+  for (const s of spawns) {
+    for (const key of ['x', 'z', 'phase', 'speed', 'size']) assert.ok(Number.isFinite(s[key]), `${key} not finite`);
+    assert.ok(s.phase >= 0 && s.phase < 1);
+    assert.ok(s.speed >= SPLASH_SPEED_MIN - 1e-9 && s.speed <= SPLASH_SPEED_MAX + 1e-9);
+    assert.ok(s.size >= SPLASH_MIN_SIZE - 1e-9 && s.size <= SPLASH_MAX_SIZE + 1e-9);
+    assert.ok(s.x >= LANE.minX && s.x <= LANE.maxX, `x ${s.x} outside the lane`);
+    const inStrip = strips.some((r) => s.z >= r.minZ && s.z <= r.maxZ);
+    assert.ok(inStrip, `z ${s.z} not in an open strip`);
+    assert.equal(rainCoveredPoint(s.x, s.z), false, `spawn (${s.x}, ${s.z}) is under the canopy`);
+  }
+  // Both ends get sites across a large count (not just the gate approach).
+  const big = splashLaneSpawns({ count: SPLASH_MAX_COUNT });
+  const gate = strips[0];
+  const far = strips[1];
+  const inGate = big.filter((s) => s.z >= gate.minZ && s.z <= gate.maxZ).length;
+  const inFar = big.filter((s) => s.z >= far.minZ && s.z <= far.maxZ).length;
+  assert.ok(inGate > 10 && inFar > 10, `gate ${inGate}, far ${inFar}`);
+});
+
+test('round 264: splashLaneSpawns is deterministic and falls back to the defaults on junk', () => {
+  assert.deepEqual(splashLaneSpawns(), splashLaneSpawns());
+  assert.deepEqual(splashLaneSpawns({ count: 5, seed: 7 }), splashLaneSpawns({ count: 5, seed: 7 }));
+  assert.notDeepEqual(splashLaneSpawns({ seed: 1 }), splashLaneSpawns({ seed: 2 }));
+  for (const junk of [undefined, null, 7, 'x', [], NaN]) {
+    assert.deepEqual(splashLaneSpawns(junk), splashLaneSpawns());
+  }
+  assert.equal(splashLaneSpawns({ count: 0 }).length, 0);
+  assert.equal(splashLaneSpawns({ count: -3 }).length, 0);
+  assert.equal(splashLaneSpawns({ count: 1e9 }).length, SPLASH_MAX_COUNT);
+  assert.equal(splashLaneSpawns({ count: 3.9 }).length, 3);
+  assert.deepEqual(splashLaneSpawns({ count: 4, seed: NaN }), splashLaneSpawns({ count: 4 }));
+});
+
+test('round 264: lane keep-out circles are honoured, and a fully blocked lane still stays in the open', () => {
+  // Circles that cover part of each strip but leave room to place sites.
+  const circles = [{ x: 8, z: -25.5, radius: 2.2 }, { x: 11, z: -18, radius: 2 }];
+  for (const s of splashLaneSpawns({ count: 60, circles })) {
+    for (const c of circles) {
+      assert.ok(Math.hypot(s.x - c.x, s.z - c.z) >= c.radius - 1e-9, `site (${s.x}, ${s.z}) inside a keep-out`);
+    }
+    assert.equal(rainCoveredPoint(s.x, s.z), false);
+    assert.ok(s.z >= -26 && s.z <= -17.5);
+  }
+  // Blocking everything falls back to the gate-approach midpoint, which is
+  // open sky, never to the plaza centre or under the roof.
+  const everywhere = [{ x: 10, z: -21, radius: 100 }];
+  const blocked = splashLaneSpawns({ count: 6, circles: everywhere });
+  assert.equal(blocked.length, 6);
+  for (const s of blocked) {
+    assert.equal(rainCoveredPoint(s.x, s.z), false);
+    assert.ok(s.z <= -17.5 && s.z >= -18.4);
+  }
+  // Junk circles are skipped, matching splashSpawns.
+  assert.deepEqual(splashLaneSpawns({ count: 6, circles: [null, {}, { x: NaN, z: 0, r: 2 }] }),
+    splashLaneSpawns({ count: 6 }));
+});
+
+test('round 264: the lane field rings through splashRing with finite values', () => {
+  for (const s of splashLaneSpawns()) {
+    for (let i = 0; i < SPLASH_RINGS_PER_SITE; i += 1) {
+      for (const t of [-1, 0, 0.125, 0.5, 3.3, 1e9]) {
+        const r = splashRing(s, i, t);
+        for (const key of ['x', 'y', 'z', 'radius', 'band', 'alpha']) assert.ok(Number.isFinite(r[key]));
+      }
+    }
+  }
 });

@@ -43,10 +43,25 @@
 //    12 mm (PUDDLE_WATER_Y). Each layer is a distinct height, so none can share a
 //    plane and flicker.
 //
+// Round 264 adds the lane's open ends. splashSpawns samples only the plaza
+// square ([-17, 17]), and the lane box lies mostly outside it -- so the two
+// open-sky strips at the lane's ends (the gate approach z -18.4..-17.5 and the
+// far dark end z -26..-24.4, where rain is visibly falling) got no impact
+// rings at all while their ground was soaked. splashLaneSpawns scatters a few
+// sites only in those strips (never under the canopy, whose rain is hidden,
+// and never inside a prop's keep-out), and the world puts them in their own
+// instanced mesh that follows the same intensity and tier gates as the plaza
+// field. The strips are derived from areas.js LANE and laneceiling.js's
+// ceiling span, the same constants the canopy geometry and the covered-rain
+// rule read, so the rings cannot claim rain where the streaks are hidden.
+//
 // Everything here is seeded (mulberry32, copied rather than imported so the
 // module stands alone) and pure: no Three.js, no DOM, no clock, no Math.random.
 // Two identical calls produce bit-identical fields, and every export is total --
 // it guards junk input, and no call can produce NaN or Infinity.
+import { LANE } from './areas.js';
+import { LANE_EAVE_OVERHANG, laneCeilingSpan } from './laneceiling.js';
+import { rainCoveredPoint } from './raincover.js';
 
 /** Seed for the splash field. Fixed so every run wets the same stones. */
 export const SPLASH_SEED = 0x5a0c91;
@@ -67,6 +82,16 @@ export const SPLASH_MAX_COUNT = 96;
  *  roughly 34 m on a side, so a splash sampled inside [-17, 17] on both axes
  *  lands on the courtyard floor. */
 export const SPLASH_PLAZA_HALF = 17;
+
+/** How many splash sites the lane's open ends carry by default. The two open
+ *  strips together are about 11 m^2 of soaked floor, an eighth of the plaza's
+ *  paved area, and the plaza field is 28 sites over it, so ten gives the ends
+ *  the same ring density without a second full-size field. */
+export const SPLASH_LANE_COUNT = 10;
+
+/** Seed for the lane-end splash field, separate from the plaza seed so the
+ *  two fields never repeat the same jitter. */
+export const SPLASH_LANE_SEED = 0x3c1d5b;
 
 /** Seconds for one ring to expand from nothing to SPLASH_MAX_RADIUS and fade out.
  *  Short on purpose -- a splash is over before the eye finishes catching it. */
@@ -329,6 +354,142 @@ export function splashRing(spawn, index, time) {
     : clampNumber(SPLASH_MAX_OPACITY * (1 - progress), 0, SPLASH_MAX_OPACITY, 0);
 
   return { x: x0, y: SPLASH_GROUND_LIFT, z: z0, radius, band, alpha };
+}
+
+/**
+ * The open-sky strips at the lane's two ends, as `[{ minX, maxX, minZ, maxZ }]`:
+ * the gate approach (from the ceiling's south edge to LANE.maxZ) and the far
+ * dark end (from LANE.minZ to the ceiling's north edge). Derived from the same
+ * areas.js LANE box and laneceiling.js ceiling span the canopy and the covered
+ * rain rule read. Total: junk constants collapse to an empty list.
+ */
+export function splashLaneStrips() {
+  const span = laneCeilingSpan();
+  const x0 = finiteNumber(LANE.minX) ? LANE.minX : 0;
+  const x1 = finiteNumber(LANE.maxX) ? LANE.maxX : 0;
+  const z0 = finiteNumber(LANE.minZ) ? LANE.minZ : 0;
+  const z1 = finiteNumber(LANE.maxZ) ? LANE.maxZ : 0;
+  const c0 = finiteNumber(span.minZ) ? span.minZ : z0;
+  const c1 = finiteNumber(span.maxZ) ? span.maxZ : z1;
+  const strips = [];
+  // The gate approach: from the canopy's open south edge out to the lane's
+  // mouth. The overhang is left out of the ring strips on purpose -- the small
+  // lip beyond the ceiling line is still under the eave, where the drop has
+  // already hit the roof.
+  if (c1 < z1) strips.push({ minX: x0, maxX: x1, minZ: c1, maxZ: z1 });
+  if (z0 < c0) strips.push({ minX: x0, maxX: x1, minZ: z0, maxZ: c0 });
+  return strips;
+}
+
+/**
+ * The spawn descriptors for the splash sites in the lane's open ends.
+ *
+ * Same descriptor shape as splashSpawns (`{ x, z, phase, speed, size }`), but
+ * every site is sampled uniformly across the two open strips
+ * (splashLaneStrips: gate approach and far dark end), weighted by strip
+ * length, and rejected if it falls inside a keep-out circle or under the
+ * canopy box (raincover.js rainCoveredPoint) -- the same box the hidden rain
+ * streaks and the damp floor read. `options` may carry `count`, `seed` and
+ * `circles` like splashSpawns. A candidate that cannot be placed within
+ * SPLASH_PLACEMENT_ATTEMPTS tries falls back to the strip midpoint of the
+ * gate approach (open sky, clear of the props), never to the plaza centre,
+ * so a fully blocked lane can still never put a ring under the roof. Total:
+ * junk options fall back to the defaults and identical inputs are
+ * bit-identical.
+ */
+export function splashLaneSpawns(options = {}) {
+  const opts = isDescriptor(options) ? options : {};
+  const n = finiteNumber(opts.count)
+    ? Math.min(SPLASH_MAX_COUNT, Math.max(0, Math.floor(opts.count)))
+    : SPLASH_LANE_COUNT;
+  const base = finiteNumber(opts.seed) ? opts.seed : SPLASH_LANE_SEED;
+  const strips = splashLaneStrips();
+
+  const circles = [];
+  if (Array.isArray(opts.circles)) {
+    for (let i = 0; i < opts.circles.length; i += 1) {
+      const c = usableCircle(opts.circles[i]);
+      if (c != null) circles.push(c);
+    }
+  }
+
+  const spawns = [];
+  if (n === 0 || strips.length === 0) return spawns;
+
+  let total = 0;
+  for (const s of strips) total += Math.max(0, s.maxZ - s.minZ);
+
+  // The fallback used when every random attempt is rejected: a deterministic
+  // scan of a coarse grid over the strips, taking the first open, clear point
+  // so a fully blocked lane still prefers a spot off the props. Only if even
+  // the grid is blocked everywhere does it use the gate-approach midpoint.
+  // Prefer the gate-approach strip (the one touching LANE.maxZ) for the
+  // fallback midpoint; strips are ordered gate first, then far end.
+  const gate = strips.find((r) => r.maxZ === LANE.maxZ) || strips[strips.length - 1];
+  const blockedAt = (cx, cz) => {
+    if (rainCoveredPoint(cx, cz)) return true;
+    for (let k = 0; k < circles.length; k += 1) {
+      const c = circles[k];
+      const dx = cx - c.x;
+      const dz = cz - c.z;
+      if (dx * dx + dz * dz < c.r * c.r) return true;
+    }
+    return false;
+  };
+  let fallback = {
+    x: (gate.minX + gate.maxX) / 2,
+    z: (gate.minZ + gate.maxZ) / 2
+  };
+  let found = false;
+  for (let si = 0; si < strips.length && !found; si += 1) {
+    const s = strips[si];
+    for (let gx = 1; gx <= 7 && !found; gx += 1) {
+      for (let gz = 1; gz <= 3 && !found; gz += 1) {
+        const cx = s.minX + (gx / 8) * (s.maxX - s.minX);
+        const cz = s.minZ + (gz / 4) * (s.maxZ - s.minZ);
+        if (!blockedAt(cx, cz)) { fallback = { x: cx, z: cz }; found = true; }
+      }
+    }
+  }
+  if (!found) {
+    // Keep the gate midpoint only if it is genuinely open and clear; if even
+    // that is blocked, the caller asked for the impossible and the midpoint
+    // stays as the safe, still-uncovered answer (it is always in the open
+    // strip by construction, since the strips are the open ends).
+    fallback = {
+      x: (gate.minX + gate.maxX) / 2,
+      z: (gate.minZ + gate.maxZ) / 2
+    };
+  }
+
+  const rng = mulberry32(base >>> 0);
+  for (let i = 0; i < n; i += 1) {
+    let x = fallback.x;
+    let z = fallback.z;
+    // A rejected candidate still advances the PRNG, so the stream stays
+    // deterministic when a keep-out forces a redraw.
+    for (let attempt = 0; attempt < SPLASH_PLACEMENT_ATTEMPTS; attempt += 1) {
+      const ux = rng();
+      const uz = rng();
+      let pick = strips[0];
+      let acc = 0;
+      for (const s of strips) {
+        acc += Math.max(0, s.maxZ - s.minZ);
+        if (uz * total <= acc) { pick = s; break; }
+      }
+      const cx = pick.minX + ux * (pick.maxX - pick.minX);
+      const cz = pick.minZ + rng() * (pick.maxZ - pick.minZ);
+      if (blockedAt(cx, cz)) continue;
+      x = cx;
+      z = cz;
+      break;
+    }
+    const phase = rng();
+    const speed = SPLASH_SPEED_MIN + rng() * (SPLASH_SPEED_MAX - SPLASH_SPEED_MIN);
+    const size = SPLASH_MIN_SIZE + rng() * (SPLASH_MAX_SIZE - SPLASH_MIN_SIZE);
+    spawns.push({ x, z, phase, speed, size });
+  }
+  return spawns;
 }
 
 /**

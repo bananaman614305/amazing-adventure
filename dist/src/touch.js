@@ -94,6 +94,7 @@ export function interactLabel(kind) {
     case 'lanterns': return 'Light';
     case 'lend': return 'Help';
     case 'wicks': return 'Trim';
+    case 'bunting': return 'Tie';
     case 'fountain': return 'Look';
     case 'terrace': return 'Look';
     default: return 'Use';
