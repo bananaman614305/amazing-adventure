@@ -7,26 +7,23 @@
 
 ## Current task
 
-Round 269 was released: release 8fdba537-09e8-4f44-a02e-4f514a95e2af on head 8ca6e32
-(tests 208e5d7f, browser 7de763bf, mobile c5758713 all completed exit 0
-unchanged), review approved (/worker/state/outbox/round269-review-summary.txt),
-advanced to phase pull_request, PR #91.
-
-Round 270 (Sable's opening reaches the player, 69cd41f) and round 271 (the
-lane's notice board names the fourth-map errand) are both committed together
-now; the round-270 verifications were superseded by the round-271 commit
-(inputs_changed) and are re-queued on the new final head. Scripts: test-round270
-9/9, test-round271 6/6; areas suite 16/16. Release filing next.
+Round 272 (Oswin's fresh/default node opens on oswinIdle's ladder, the last
+hand-built opening in the cast) is implemented and uncommitted: src/dialogue.js,
+tests/dialogue.test.mjs (78/78), scripts/test-round272.mjs 7/7 PASS, notes/round272-design.md.
+The round 270+271 verifications on 46985b9 (tests 5c06c825 completed exit 0
+unchanged; browser 89aaabb8 and mobile b1a29c1b) failed unchanged:false because
+the round-272 edits landed on the tree mid-run, so all three must be re-queued
+on the new final head after round 272 is committed and dist rebuilt.
 
 ## Next steps
 
-1. Round 270+271 release: commit, rebuild dist, commit dist, queue
-   `grunt-release verify release tests|browser|mobile`, prepare, review,
-   advance.
-2. Recheck `node scripts/check-pages.mjs` after PR #91 and the combined PR
-   merge; report deployed only on matches:true.
-3. Then: next survey (e.g. flags.mapsPaid/errand surfaces, or the next
-   hand-built opening among NPCs).
+1. Round 272: commit sources, `node scripts/build-preview.mjs`, commit dist,
+   then queue `grunt-release verify release tests|browser|mobile` on the new
+   head (tests+browser+mobile) — the 270/271/272 rounds go in one release.
+2. Prepare/review/advance that release (body file
+   /worker/state/outbox/round270-271-release.md covers 270+271; add 272), then
+   `node scripts/check-pages.mjs` after merges.
+3. Next survey after that.
 
 ## Round 234 (released, phase pull_request, PR #86)
 

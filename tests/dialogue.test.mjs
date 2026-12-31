@@ -1338,15 +1338,64 @@ test('taking Oswin\'s lane idle choice remembers the topic and speaks the pure r
 });
 
 test('a live debt reaches Oswin\'s fresh node as the idle block\'s opening', () => {
-  // The fresh node keeps its hand-built greeting, so the live-fact opening is
-  // not observable there; it is observable once the debt is on, on the node the
-  // greeting and the block share. The nightlight-done node reads oswin_debt
-  // too, so it carries the debt line as well.
+  // Round 272: the fresh node opens on oswinIdle's own text, so the live-fact
+  // opening (the debt bank) is what the player reads there, not the old
+  // hand-built greeting. The nightlight-done node still opens on the debt line
+  // too.
   const state = createInitialState();
   addPerk(state, 'oswin_debt');
   const open = startConversation(state, 'oswin');
-  assert.ok(open.text.includes('Still browsing') || open.text.includes('Stall is open'),
-    'the fresh node keeps its hand-built greeting: ' + open.text);
+  assert.ok(open.text.startsWith('My ledger still has your name in it')
+    || open.text.startsWith('You owe me a promise and I have not forgotten it'),
+    'the fresh node opens on the debt bank: ' + open.text);
+  assert.ok(!open.text.includes('Still browsing') && !open.text.includes('Stall is open'),
+    'the old hand-built greeting is gone: ' + open.text);
+  assert.ok(open.choices.some((c) => /The debt/.test(typeof c === 'string' ? c : c.label)),
+    'the debt topic is still offered');
+});
+
+test('Oswin\'s fresh node opens on the idle ladder, tier by tier (round 272)', () => {
+  // Round 272 removed the last hand-built opening in the cast: the fresh node
+  // now opens on oswinIdle's ladder, so every fact the pure module ranks —
+  // favour, lit lane, remembered topic, the dusk light, the generic bank —
+  // is the sentence the player reads first. The old "Still browsing?" /
+  // "Stall is open" pair is gone at every tier, including the recall case its
+  // mem.talks > 0 arm used to own. A hostile Market still refuses before the
+  // ladder ever runs, so only warm/trusted are pinned here.
+  const ladder = [
+    ['generic', (st) => {}, /Everything worth having is worth haggling for|Bring me a problem/],
+    ['favour', (st) => { addPerk(st, 'oswin_favour'); }, /I owe you a favour|The ledger says I owe you/],
+    ['lit lane', (st) => { setFlag(st, 'laneEverLit', true); setFlag(st, 'laneLanternsLit', true); }, /A lit lane is a trading lane|the lane pays me/],
+    ['recall', (st) => { st.memory.oswin = { talks: 3, lastTopic: 'halden' }; }, /You asked about the guard the other day/],
+    ['dusk', (st) => {}, /lanterns|dusk|gold/i]
+  ];
+  for (const [name, setup, pattern] of ladder) {
+    const state = createInitialState();
+    setup(state);
+    const ctx = name === 'dusk' ? { phase: 'dusk' } : { phase: 'day' };
+    const open = startConversation(state, 'oswin', ctx);
+    assert.ok(open.text.length > 10, `the ${name} tier has an opening: ` + open.text);
+    assert.equal(/Still browsing|Stall is open/.test(open.text), false,
+      `the ${name} tier no longer shows the hand-built greeting: ` + open.text);
+    assert.ok(pattern.test(open.text), `the ${name} tier opens on the module's ladder: ` + open.text);
+  }
+  // The dusk tier differs from the day tier on the same fresh state, which is
+  // the one thing the old pair could never do.
+  const dayText = startConversation(createInitialState(), 'oswin', { phase: 'day' }).text;
+  const duskText = startConversation(createInitialState(), 'oswin', { phase: 'dusk' }).text;
+  assert.notEqual(dayText, duskText,
+    'the dusk light reaches the opening: day=' + dayText + ' dusk=' + duskText);
+  // The standing greeting still rides on the module's text as a suffix.
+  for (const [delta, suffix] of [[30, 'The Market are saying good things about you.'], [70, 'You have done enough for the market that nobody questions you now.']]) {
+    const warm = createInitialState();
+    changeReputation(warm, 'trade', delta);
+    const neutral = createInitialState();
+    const warmText = startConversation(warm, 'oswin').text;
+    const neutralText = startConversation(neutral, 'oswin').text;
+    assert.equal(warmText.startsWith(neutralText), true,
+      `the idle line stays in front of the ${delta > 40 ? 'trusted' : 'warm'} greeting: ${warmText}`);
+    assert.ok(warmText.endsWith(suffix), `the ${delta > 40 ? 'trusted' : 'warm'} greeting appends: ${warmText}`);
+  }
 });
 
 // --- Sable's idle block (round 203) ---------------------------------------

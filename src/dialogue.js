@@ -486,7 +486,6 @@ const oswin = {
   name: 'Oswin the Trader',
   talk(state, ctx) {
     const status = questStatus(state, 'lanterns');
-    const mem = memoryFor(state, 'oswin');
     const nightlight = questStatus(state, 'nightlight');
 
     // Reputation cuts both ways: a player the Market distrusts cannot shop.
@@ -626,11 +625,14 @@ const oswin = {
       );
     }
 
+    // Round 272: the fresh/default node opens on oswinIdle's own text, as
+    // Halden's and Sable's now do; the hand-built "Still browsing?" /
+    // "Stall is open" pair was the last node whose idle opening was computed
+    // and dropped. The single idle object feeds both the text and the choices.
+    const idle = oswinIdle(state, idleRng(state, 'oswin'), ctx.phase);
     return node(
       'Oswin the Trader',
-      mem.talks > 0
-        ? `Still browsing? Everything is for sale twice over.${standingGreeting(state, 'oswin')}`
-        : `Stall is open. Everything worth having is worth haggling for.${standingGreeting(state, 'oswin')}`,
+      `${idle.node.text}${standingGreeting(state, 'oswin')}`,
       [
         { label: 'Do you have lantern oil?', next: () => node('Oswin the Trader', 'Always. Bring Mara’s name and I will even be polite about the price.') },
         { label: 'Ask about Halden.', next: () => node('Oswin the Trader', haldenReply(state)) },
@@ -638,12 +640,7 @@ const oswin = {
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
         ...favourChoice(state),
-        // The idle small-talk block: the same live-fact-ordered opening the unit
-        // tests pin, with the five topic choices Oswin will remember. The
-        // greeting stays hand-built here, like Halden's and Pip's: the opening
-        // of Oswin's talk is pinned behaviour, and the block only needs to be
-        // offered, not to own the first word.
-        ...idleChoices(oswinIdle(state, idleRng(state, 'oswin'), ctx.phase), 'Oswin the Trader', true),
+        ...idleChoices(idle, 'Oswin the Trader', true),
         end('Leave')
       ]
     );
