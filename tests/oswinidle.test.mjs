@@ -283,6 +283,43 @@ test('the goods reply reads the rope in the pack', () => {
   assert.match(choiceFor(oswinIdle(bought, rng()), 'goods').reply, /coil|holds/i);
 });
 
+test('round 268: the goods reply mentions the rope holding the lane bunting once hitched', () => {
+  const hitched = createInitialState();
+  hitched.flags.laneBuntingHitched = true;
+  const reply = choiceFor(oswinIdle(hitched, rng()), 'goods').reply;
+  assert.match(reply, /bunting/i);
+  assert.match(reply, /lane/i);
+  assert.doesNotMatch(reply, /Nothing you need tonight/i);
+
+  // The flag outranks a rope still in the pack (a hand-edited save carrying both).
+  const both = createInitialState();
+  both.inventory.push('rope');
+  both.flags.laneBuntingHitched = true;
+  assert.equal(choiceFor(oswinIdle(both, rng()), 'goods').reply, reply);
+
+  // Strict read: only a true boolean counts; other shapes keep the old replies.
+  const bought = createInitialState();
+  bought.inventory.push('rope');
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.laneBuntingHitched = value;
+    assert.equal(choiceFor(oswinIdle(s, rng()), 'goods').reply,
+      choiceFor(oswinIdle(fresh(), rng()), 'goods').reply, `flag ${JSON.stringify(value)} is not a hitch`);
+    const withRope = createInitialState();
+    withRope.inventory.push('rope');
+    withRope.flags.laneBuntingHitched = value;
+    assert.equal(choiceFor(oswinIdle(withRope, rng()), 'goods').reply,
+      choiceFor(oswinIdle(bought, rng()), 'goods').reply, `flag ${JSON.stringify(value)} with rope keeps the coil reply`);
+  }
+
+  // A hostile flags getter falls back to the rope/empty replies without throwing.
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  let node;
+  assert.doesNotThrow(() => { node = oswinIdle(hostile, rng()); });
+  assert.equal(choiceFor(node, 'goods').reply, choiceFor(oswinIdle(fresh(), rng()), 'goods').reply);
+});
+
 // --- The guard answer (round 210): Oswin's Halden line reads the key quest --
 //
 // The standing "Ask about Halden." line used to guess the key quest and always

@@ -29,7 +29,10 @@
 // only while nightLightUnlocked would open the stall to it, which is the
 // same gate the night-order offer uses, so the idle line and the offer never
 // disagree about whether Oswin has work. The "what do you sell" reply reads
-// the rope in the pack, so a bought coil is remarked on only while carried.
+// the rope in the pack, so a bought coil is remarked on only while carried;
+// round 268 adds a third answer for once the coil has gone to the lane bunting
+// (`laneBuntingHitched`), which outranks the pack check because the hitch is
+// what consumed the rope.
 // A reply always matches the state the world is actually in, never the state
 // Oswin might wish for.
 //
@@ -137,6 +140,11 @@ const LANE_LIT_REPLY = 'Lit tonight and counting every flame. A dark lane is a s
 const LANE_DARK_REPLY = 'Dark, so far. Light it and I will have work for you -- a lit lane is a trading lane.';
 const GOODS_ROPE_REPLY = 'Rope, oil, and the odd thing worth more than it looks. The rope coil is the honest one: it holds, and it does not argue.';
 const GOODS_EMPTY_REPLY = 'Rope, oil, and the odd thing worth more than it looks. Nothing you need tonight, I think.';
+// Round 268: the rope went to the lane's middle bunting (the round-267 hitch,
+// `laneBuntingHitched`). Once the flag is set the coil is no longer in the
+// pack, so the goods answer says where it went instead of pretending a rope
+// is still for sale that the player is already wearing in the lane.
+const GOODS_HITCHED_REPLY = 'Rope, oil, and the odd thing worth more than it looks. My last coil is strung across the lane bunting now, holding it square -- money well tied.';
 
 // Round 227: the night round answer reads the night-light quest row. While the
 // order has not been given, the lane's own flag decides the words: a dark lane
@@ -360,8 +368,18 @@ function tollReply(state) {
   return TOLL_OWED_REPLY;
 }
 
-/** The goods answer, reading whether the rope coil is in the pack. */
+/** True when the lane bunting has been hitched taut, read behind a try/catch like hasRope. */
+function buntingHitched(state) {
+  try {
+    return isObject(state) && isObject(state.flags) && state.flags.laneBuntingHitched === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The goods answer, reading whether the rope coil is in the pack or already on the bunting. */
 function goodsReply(state) {
+  if (buntingHitched(state)) return GOODS_HITCHED_REPLY;
   return hasRope(state) ? GOODS_ROPE_REPLY : GOODS_EMPTY_REPLY;
 }
 

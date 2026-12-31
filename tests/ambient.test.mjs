@@ -21,6 +21,7 @@ import {
   startMaps, recordMapReading, drawMaps, finishMaps, drawnCount, allReadingsSeen
 } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
+import { buntingRepairPoint, hitchRope } from '../src/buntingrepair.js';
 
 /** A tidy NPC list with controllable positions. */
 function cast(overrides = {}) {
@@ -412,6 +413,19 @@ test('every script is reachable from some clock phase and state', () => {
   deliverArrears(arrearsPaid, 'pay');
   assert.equal(arrearsPaid.outcomes.arrears, 'pay');
   assert.ok(arrearsPaid.inventory.includes('keeper_receipt'));
+
+  // Round 268: the hitched bunting is reached through the real round-267 walk
+  // -- rope in the pack, stand under the middle strand, hitchRope sets the flag
+  // -- on a lane already walked once (so the day key proves it outranks the
+  // road beyond the gate).
+  const hitchedLane = createInitialState();
+  assert.equal(lightLaneLanterns(hitchedLane, 'dusk').changed, true, 'the lamp round must be walked');
+  hitchedLane.inventory.push('rope');
+  const hitch = hitchRope(hitchedLane, buntingRepairPoint());
+  assert.equal(hitch.changed, true, hitch.message);
+  assert.equal(hitchedLane.flags.laneBuntingHitched, true);
+  assert.equal(scriptKeyFor(hitchedLane, 'day'), 'bunting_taut', 'the hitch is day-time news over beyond_gate');
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(hitchedLane, phase));
 
   for (const key of Object.keys(SCRIPTS)) {
     assert.ok(reachable.has(key), `script '${key}' is unreachable from any phase or state`);
@@ -807,6 +821,65 @@ test('the beyond-gate fallback is chosen only for a lane that has been walked', 
   assert.equal(pick.key, 'beyond_gate');
   const freshPick = chooseAmbientPair({ npcs: cast(), state: fresh, phase: 'day', playerPosition: near });
   assert.equal(freshPick.key, 'default');
+});
+
+test('round 268: the hitched bunting is day-time talk above the road beyond the gate', () => {
+  const hitched = createInitialState();
+  hitched.flags.laneBuntingHitched = true;
+
+  // A fresh lane with the flag set is enough: the pair remark on the repair by day.
+  assert.equal(scriptKeyFor(hitched, 'day'), 'bunting_taut');
+  // Dusk and night keep the lane's lamp lines; the hitch is not night news.
+  assert.notEqual(scriptKeyFor(hitched, 'dusk'), 'bunting_taut');
+  assert.notEqual(scriptKeyFor(hitched, 'night'), 'bunting_taut');
+
+  // Outranks beyond_gate on a walked lane, but any errand still wins.
+  const walked = createInitialState();
+  walked.flags.laneEverLit = true;
+  walked.flags.laneBuntingHitched = true;
+  assert.equal(scriptKeyFor(walked, 'day'), 'bunting_taut');
+  const busy = createInitialState();
+  busy.flags.laneBuntingHitched = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+  const maps = createInitialState();
+  maps.flags.laneBuntingHitched = true;
+  visitTerrace(maps);
+  startMaps(maps);
+  recordMapReading(maps, 'day');
+  assert.equal(scriptKeyFor(maps, 'day'), 'maps_owed');
+
+  // Strict read: only a true boolean counts, and a hostile getter never throws.
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.laneBuntingHitched = value;
+    assert.equal(scriptKeyFor(s, 'day'), 'default', `flag ${JSON.stringify(value)} is not a hitch`);
+  }
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(hostile, 'day'));
+  assert.equal(scriptKeyFor(hostile, 'day'), 'default');
+
+  // The script is a real three-line exchange, distinct from the generic sky.
+  const lines = SCRIPTS.bunting_taut;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.beyond_gate[0][1]);
+
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const names = { mara: 'Mara', halden: 'Halden' };
+  const exchanged = buildExchange({ state: hitched, phase: 'day', a, b, names });
+  assert.equal(exchanged.length, 3);
+  assert.deepEqual(exchanged.map((l) => l.text), lines.map(([, text]) => text));
+  assert.equal(exchanged[0].speakerId, 'mara');
+  assert.equal(exchanged[1].speakerId, 'halden');
+  const pick = chooseAmbientPair({ npcs: cast(), state: hitched, phase: 'day', playerPosition: { x: 0, z: -8 } });
+  assert.equal(pick.key, 'bunting_taut');
+  const nightPick = chooseAmbientPair({ npcs: cast(), state: hitched, phase: 'night', playerPosition: { x: 0, z: -8 } });
+  assert.notEqual(nightPick.key, 'bunting_taut');
 });
 
 test('overhearing requires proximity', () => {

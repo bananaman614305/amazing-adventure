@@ -214,6 +214,17 @@ const SCRIPTS = {
     ['b', 'He paid for the light, then. That is rarer than a dry night.'],
     ['a', 'Rare enough he will remember who walked it.']
   ],
+  // Round 268: the lane's middle bunting hangs square now that Oswin's rope
+  // strings it taut (the round-267 hitch, `laneBuntingHitched`). It is day-time
+  // news, like the road beyond the gate: something the pair can see from the
+  // plaza the morning after, and stale by dusk when the lamps are the story.
+  // It sits above beyond_gate (a fresh repair is newer than rumour about the
+  // road) and below every errand, so a chore in flight still owns the floor.
+  bunting_taut: [
+    ['a', 'The middle of the lane bunting hangs square at last. Somebody tied it up proper.'],
+    ['b', 'A rope from Oswin’s stall, I would wager. He does not give rope away for nothing.'],
+    ['a', 'Whoever it was, the pennants stopped flapping in the wind. Small mercies.']
+  ],
   // Round 234: what the pair fall back on once the lane has been walked and no
   // errand is news — the road beyond the gate. It is the shared ladder's own
   // day-time hum, so it is written for any pair: rumour, a dry answer, and a
@@ -248,6 +259,15 @@ const SCRIPTS = {
 function laneEverLit(state) {
   try {
     return state?.flags?.laneEverLit === true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the player has hitched the lane bunting taut, read defensively like laneEverLit. */
+function laneBuntingHitched(state) {
+  try {
+    return state?.flags?.laneBuntingHitched === true;
   } catch {
     return false;
   }
@@ -333,6 +353,10 @@ export function scriptKeyFor(state, phase) {
   if (questStatus(state, 'nightlight') === 'done') return 'nightlight_done';
   if (questStatus(state, 'lanterns') === 'done') return 'lanterns_done';
   if (questStatus(state, 'lanterns') === 'started' || questStatus(state, 'lanterns') === 'oil_bought') return 'lanterns_pending';
+  // Round 268: the hitched bunting is day-time news, so it sits directly above
+  // the road beyond the gate and below every errand rung. A hostile flags
+  // getter is read behind its own try/catch so the conversation never wedges.
+  if (phase === 'day' && laneBuntingHitched(state)) return 'bunting_taut';
   // Round 234: the road beyond the gate is the day-time fallback once the lane
   // has been walked at least once (`laneEverLit`, set by the lamp round). It
   // sits above the returned key because a lit lane is fresher news than the
