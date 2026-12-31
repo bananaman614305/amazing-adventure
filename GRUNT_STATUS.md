@@ -7,24 +7,21 @@
 
 ## Current task
 
-Round 265 (lane puddles) is released to the PR (release 4cb552d5, phase
-pull_request, head 28c0685, verifications bc740c61 tests / 29f21ff9 browser /
-4a9dee4b mobile all exit 0 unchanged). Round 264 release 92f6ed63 is also at
-pull_request. Waiting on the host to merge; after merge run
-`node scripts/check-pages.mjs`.
+Round 266 (lane entry line names an open end) is committed: sources 4457787,
+dist 3d2c936 (digest c31a220f), focused suites 141/141, preview+manifest 21/21,
+scripts/test-round266.mjs 6/6 PASS (screenshot round266-lane-entry.png 961696 B).
+Next: queue the three verifications on the clean head and prepare the release.
+Round 265 (release 4cb552d5, head 28c0685) and round 264 (92f6ed63) are at
+pull_request.
 
 ## Next steps
 
-1. Next round candidate: the lane's open-end readings are now consistent
-   (weather, damp, eave, paving, puddles); the remaining area-only lane
-   consumer is the rain bed cover factor in rainbed.js which already follows
-   the spot (round 263). Look for the next playable gap: e.g. the crowd murmur
-   occlusion for lane open ends (occlusion.js is the north wall only) or a
-   HUD reading that ignores the spot.
+1. Run `grunt-release verify release tests|browser|mobile` on the clean HEAD
+   (after the checkpoint commit), poll, prepare, review, advance.
 2. After a merge, run `node scripts/check-pages.mjs` and report deployed only
    on matches:true.
 3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
-   ~2-minute foreground window; run the unit suite per file or in background.
+   ~2-minute foreground window; run per file or in background.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
