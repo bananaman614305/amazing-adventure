@@ -7,31 +7,26 @@
 
 ## Current task
 
-Round 268 (the repaired bunting becomes talk) is committed and clean; the exact
-head and the three queued verification ids are in
-/worker/state/outbox/round268-pending.json (the head is d529f28 plus a
-content-identical merge of origin/main 529646b, then a status checkpoint). The
-merge was needed because the release gate blocked b826824d with "the head must
-contain the current base": main had moved to the round-267 merge 529646b after
-our branch forked at dd9ea87 (`git diff d529f28 f4e897a` is empty). All earlier
-receipts (0f541cea/726017bf/d97311aa on d529f28; 92a677a2/c79cd7e6/1cea9be5 on
-f4e897a) were green or invalidated by later commits and are superseded. DO NOT
-COMMIT until the pending receipts complete. Release body
-/worker/state/outbox/round268-release.md is current (dist aa9a90d, digest
-08542685, echo line wording fixed).
+Round 268 (the repaired bunting becomes talk) is released: release
+8e9fadf3-3f03-453f-9f59-520eedf9c3c6, phase pull_request, PR #91, head
+ec730db82997637076346b059abc23167cf1c1c1 (d529f28 + content-identical merge of
+origin/main 529646b + status checkpoint; sources 4d63fbe with the review echo
+fix, dist aa9a90d digest 08542685). Receipts on ec730db: tests c90ea90c, browser
+285d891b, mobile 543ecca6 all completed exit 0 unchanged. Review approve:
+/worker/state/outbox/round268-review-summary.txt. Lessons from this round: the
+release gate needs the head to contain origin/main (merge it in when main
+moves); queue verifications only after the last status commit, never before.
 
 ## Next steps
 
-1. Poll the three pending receipt ids. When all completed exit 0 unchanged,
-   `grunt-release prepare --head <pending head> --branch grunt/round211 --title
-   "Round 268: the repaired bunting becomes talk" --body-file
-   /worker/state/outbox/round268-release.md --verification-id <tests>
-   --verification-id <browser> --verification-id <mobile>`, then review approve
-   (summary <= 2000 chars) and advance.
-2. Recheck `node scripts/check-pages.mjs`; report deployed only on matches:true.
-3. Next round candidate: Halden waived-branch idle line or Sable's fifth toll
-   choice (tests/sableidle.test.mjs and tests/dialogue.test.mjs pin 4-label
-   arrays). Playthrough suite still can exceed the ~2-minute window.
+1. Recheck `node scripts/check-pages.mjs` after PR #91 merges; report deployed
+   only on matches:true (the Pages build was still stale at the last check).
+2. Next round (269) candidate: Halden's opening idle line for the waived toll
+   branch (his toll *answer* already reads waived; the opening still falls to
+   the generic line), or Sable's fifth toll choice (would change the pinned
+   four-label arrays in tests/sableidle.test.mjs and tests/dialogue.test.mjs).
+3. Playthrough suite still can exceed the ~2-minute window; prefer per-file
+   runs when the full suite is cut off.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
