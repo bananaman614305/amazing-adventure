@@ -572,3 +572,30 @@ test('round 262: describeState follows the lane spot for covered sentences', () 
   const hostile = { get spot() { throw new Error('boom'); } };
   assert.equal(describeState(state, 'lane', null, 75, hostile), old);
 });
+
+test('round 266: the lane entry line names an open end when the player stands there', () => {
+  const state = createInitialState();
+  const covered = 'The Market Lane. A covered corridor of stalls running north from the gate.';
+  const open = 'The Market Lane. A corridor of stalls running north from the gate. Here you stand out in the open, with no canopy overhead.';
+  // No point, a covered point and junk all keep the old covered corridor line.
+  assert.equal(areaAnnouncement(state, 'lane'), covered);
+  assert.equal(areaAnnouncement(state, 'lane', { x: 10, z: -21 }), covered);
+  assert.equal(areaAnnouncement(state, 'lane', { x: NaN, z: -17.8 }), covered);
+  assert.equal(areaAnnouncement(state, 'lane', null), covered);
+  assert.equal(areaAnnouncement(state, 'lane', 7), covered);
+  const hostile = { get x() { throw new Error('boom'); }, z: -17.8 };
+  assert.equal(areaAnnouncement(state, 'lane', hostile), covered);
+  // Both open ends (gate approach and far dark end) say so.
+  for (const z of [-17.8, -25.2]) {
+    assert.equal(areaAnnouncement(state, 'lane', { x: 10, z }), open, `z=${z}`);
+  }
+  // The entry line still opens with the area's name and the plaza is untouched
+  // by a lane-like point.
+  assert.ok(areaAnnouncement(state, 'lane', { x: 10, z: -17.8 }).startsWith('The Market Lane'));
+  assert.equal(areaAnnouncement(state, 'plaza', { x: 10, z: -17.8 }),
+    'The Plaza. An open courtyard with a fountain at the centre. Shops and people stand around it.');
+  // describeState passes the spot through to the entry line as well.
+  assert.equal(describeState(state, 'lane', null, 10, { spot: { x: 10, z: -17.8 } }).startsWith(open), true);
+  assert.equal(describeState(state, 'lane', null, 10).startsWith(covered), true);
+  assert.equal(describeState(state, 'lane', null, 10, 7).startsWith(covered), true);
+});
