@@ -117,6 +117,7 @@ export const REQUIRED_FILES = [
   'src/ambientplay.js',
   'src/lanecarries.js',
   'src/lanehelp.js',
+  'src/buntingrepair.js',
   // The lane's visible canopy: where the pitched decks and the ridge beam sit,
   // in the same plane frame shingles.js and roofedge.js read.
   'src/laneceiling.js',

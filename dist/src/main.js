@@ -108,6 +108,11 @@ import {
   canLendHand, lendHand, spendLaneFavour, laneHelpHint, laneHelpPoint
 } from './lanehelp.js';
 import { canVouchForYou, vouchReached, wrenVouchesForYou, LANE_VOUCH_REWARD, LANE_VOUCH_FLAG } from './lanevouch.js';
+import {
+  BUNTING_REPAIR_ITEM, BUNTING_REPAIR_FLAG, BUNTING_REPAIR_LINE,
+  buntingRepairPoint, buntingRepairAt, buntingRepairDone,
+  canHitchRope, hitchRope, buntingRepairHint
+} from './buntingrepair.js';
 import { controlAnnouncement } from './controlannounce.js';
 import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
@@ -1513,6 +1518,23 @@ function interactables() {
     });
   }
 
+  // Round 267: the lane's middle bunting strand. Standing under it with
+  // Oswin's rope in the pack offers the one-time repair; once hitched, there
+  // is no hint and the strand simply hangs taut overhead.
+  const hitchPoint = buntingRepairPoint();
+  if (hitchPoint) {
+    const hitchAt = buntingRepairAt(player.position);
+    const hitchHint = buntingRepairHint(state, player.position);
+    if (hitchAt && hitchHint) {
+      list.push({
+        kind: 'bunting',
+        distance: hitchAt.distance,
+        label: hitchHint,
+        run: () => performHitchRope()
+      });
+    }
+  }
+
   // The lane's working places: the stall, the crates and the barrel. A hand is
   // lent once per place, ever, so the entry is pushed only when the player is
   // actually within reach of a workspot -- an area with no reachable spot must
@@ -1670,6 +1692,26 @@ function performLendHand() {
 }
 
 /**
+ * Round 267: string Oswin's rope across the middle bunting strand, from the
+ * interaction to the screen. Same shape as the other world actions: the
+ * interactable and the exposed test hook share this one function. The repair
+ * costs no time, so the clock is left alone; the strand hangs taut the moment
+ * the knot is tied, and the refusal speaks why nothing changed.
+ */
+function performHitchRope() {
+  const result = hitchRope(state, player.position);
+  toast(result.message);
+  announce(result.message);
+  if (result.changed) {
+    environment.setBuntingHitch(true);
+    cue('work');
+    refreshHUD();
+    autoSave();
+  }
+  return result;
+}
+
+/**
  * The lantern round and Oswin's night order, exposed for the browser checks so
  * they can prove the gate on the same code the player uses rather than a copy.
  */
@@ -1762,6 +1804,9 @@ function syncPickups() {
   environment.setLedgerVisible(
     questStatus(state, 'ledger') === 'booked' || ledgerCluesOpen(state)
   );
+  // Round 267: the hitched bunting follows the saved flag, so a reload keeps
+  // the strand taut. Idempotent, so running it every frame costs nothing.
+  if (environment.setBuntingHitch) environment.setBuntingHitch(buntingRepairDone(state));
 }
 
 /** The deduction flag: the barrels open without the rumour once a letter lands. */
@@ -3209,6 +3254,21 @@ window.amazingAdventure = {
     laneHelpHint,
     laneHelpPoint,
     hint: () => laneHelpHint(state, player.position)
+  },
+  // Round 267: the one-time use of Oswin's rope on the lane's middle bunting
+  // strand, exposed so a browser check drives the same functions the player does.
+  buntingRepair: {
+    BUNTING_REPAIR_ITEM,
+    BUNTING_REPAIR_FLAG,
+    BUNTING_REPAIR_LINE,
+    buntingRepairPoint,
+    buntingRepairAt,
+    buntingRepairDone,
+    canHitchRope,
+    hitchRope,
+    buntingRepairHint,
+    perform: () => performHitchRope(),
+    hint: () => buntingRepairHint(state, player.position)
   },
   // Round 171: the lane-favour consumer, exposed for a browser check that drives
   // the same functions the dialogue choice runs rather than a copy.
