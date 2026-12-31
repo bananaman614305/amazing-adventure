@@ -8,17 +8,18 @@
 ## Current task
 
 Round 267 (Oswin's rope strings the lane's middle bunting taut) is committed at
-ecf217a (sources) / 771881e (dist rebuild), pending release verification.
-Tests receipt b5e4a2b6 exit 0 unchanged and browser receipt 713603fb exit 0
-unchanged on 771881e; the first mobile run (8f4aff32) ended execution_failed,
-so mobile was re-queued as fd012ae8-2640-4ea2-a1fd-27a5bc140738. Next:
-prepare release + review + advance once mobile lands.
+ecf217a (sources) / 771881e (dist) / 3ec4bd9 (checkpoint). Verifications on
+771881e passed for tests (b5e4a2b6 exit 0 unchanged) and browser (713603fb exit
+0 unchanged); a post-verification checkpoint commit moved the head, so the
+three verifications are re-queued on the final head 3ec4bd9 and the release
+will be prepared against that head.
 
 ## Next steps
 
-1. Round 267 release: poll fd012ae8 (mobile); when all three receipts are
-   exit 0 unchanged on 771881e, `grunt-release prepare --head 771881e...`
-   with b5e4a2b6, 713603fb, fd012ae8, then review approve and advance.
+1. Round 267 release: poll the three receipts queued on 3ec4bd9; when all are
+   exit 0 unchanged, `grunt-release prepare --head 3ec4bd9... --branch
+   grunt/round211 --body-file /worker/state/outbox/round267-release.md`, then
+   review approve and advance.
 2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
    only on matches:true.
 3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
