@@ -7,13 +7,16 @@
 
 ## Current task
 
-Round 264 is committed (sources d0a2462, dist 907de5d, digest a5334879) and
-the tree is clean; the release has not been queued yet. Next: queue the three
-verifications on the checkpoint head, then prepare/review/advance round 264.
+Round 264 is committed (sources d0a2462, dist 907de5d, checkpoint 0f43590
+with this status) and the release is queued: verify release tests
+78e811f0 completed exit 0 unchanged, browser 567c046e completed exit 0
+unchanged, mobile 7e332ebe still running (~15-20 min). Next: prepare
+(body /worker/state/outbox/round264-release.md) once mobile lands, review
+approve (/worker/state/outbox/round264-review-summary.txt), advance.
 
 ## Next steps
 
-1. Round 264: queue `grunt-release verify release tests|browser|mobile` on the clean checkpoint head, poll, prepare (body /worker/state/outbox/round264-release.md), review approve (/worker/state/outbox/round264-review-summary.txt), advance to PR.
+1. Round 264: wait for mobile 7e332ebe, then `grunt-release prepare --head 0f4359043b9207b89f41d5a4b74d9c4e2f8a1b0 --branch grunt/round211 --title "Round 264: rain splash rings reach the lane's open ends" --body-file /worker/state/outbox/round264-release.md --verification-id` ×3, review approve, advance to PR.
 2. Round 265 candidate: lane puddles — puddleSpawns samples only the ±16.4 plaza square, so the lane's open ends show soaked paving with no standing water; puddleannounce/puddleSentence says plaza-only. Plan: puddleLaneSpawns in puddles.js (strips from LANE + laneCeilingSpan, never covered, keep-outs), world.js appends them to meadow-puddles (surfaceHeightAt already gives LANE_SURFACE_Y 0.02), puddleannounce takes an optional point via laneOpen like pavingannounce.
 3. After PR #90 merges, run `node scripts/check-pages.mjs` and report deployed only on matches:true (last check: matches:false).
 
