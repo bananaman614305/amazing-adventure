@@ -223,7 +223,7 @@ const SCRIPTS = {
   bunting_taut: [
     ['a', 'The middle of the lane bunting hangs square at last. Somebody tied it up proper.'],
     ['b', 'A rope from Oswin’s stall, I would wager. He does not give rope away for nothing.'],
-    ['a', 'Whoever it was, the pennants stopped flapping in the wind. Small mercies.']
+    ['a', 'Whoever it was, the pennants hang straight now instead of flapping at our heads. Small mercies.']
   ],
   // Round 234: what the pair fall back on once the lane has been walked and no
   // errand is news — the road beyond the gate. It is the shared ladder's own
