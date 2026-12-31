@@ -16,7 +16,7 @@ approve (/worker/state/outbox/round264-review-summary.txt), advance.
 
 ## Next steps
 
-1. Round 264: wait for mobile 7e332ebe, then `grunt-release prepare --head 0f4359043b9207b89f41d5a4b74d9c4e2f8a1b0 --branch grunt/round211 --title "Round 264: rain splash rings reach the lane's open ends" --body-file /worker/state/outbox/round264-release.md --verification-id` ×3, review approve, advance to PR.
+1. Round 264: wait for mobile 7e332ebe, then `grunt-release prepare --head 498a884ad9a661a7442a61f5ddc2492aa5623c6c --branch grunt/round211 --title "Round 264: rain splash rings reach the lane's open ends" --body-file /worker/state/outbox/round264-release.md --verification-id` ×3, review approve, advance to PR.
 2. Round 265 candidate: lane puddles — puddleSpawns samples only the ±16.4 plaza square, so the lane's open ends show soaked paving with no standing water; puddleannounce/puddleSentence says plaza-only. Plan: puddleLaneSpawns in puddles.js (strips from LANE + laneCeilingSpan, never covered, keep-outs), world.js appends them to meadow-puddles (surfaceHeightAt already gives LANE_SURFACE_Y 0.02), puddleannounce takes an optional point via laneOpen like pavingannounce.
 3. After PR #90 merges, run `node scripts/check-pages.mjs` and report deployed only on matches:true (last check: matches:false).
 
