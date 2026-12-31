@@ -7,17 +7,18 @@
 
 ## Current task
 
-Round 267 (Oswin's rope strings the lane's middle bunting taut) is built and
-tested, not yet released: src/buntingrepair.js (pure rule, 19 tests),
-world.js setBuntingHitch, main.js bunting interactable + syncPickups, touch
-'Tie' verb, scripts/test-round267.mjs 9/9 PASS. Committing sources, rebuilding
-dist and queuing release verifications next.
+Round 267 (Oswin's rope strings the lane's middle bunting taut) is committed at
+ecf217a (sources) / 771881e (dist rebuild), pending release verification.
+Tests receipt b5e4a2b6 exit 0 unchanged and browser receipt 713603fb exit 0
+unchanged on 771881e; the first mobile run (8f4aff32) ended execution_failed,
+so mobile was re-queued as fd012ae8-2640-4ea2-a1fd-27a5bc140738. Next:
+prepare release + review + advance once mobile lands.
 
 ## Next steps
 
-1. Round 267: commit sources + dist, run full unit suite, queue
-   `grunt-release verify release tests|browser|mobile` on the clean full SHA,
-   then prepare/review/advance.
+1. Round 267 release: poll fd012ae8 (mobile); when all three receipts are
+   exit 0 unchanged on 771881e, `grunt-release prepare --head 771881e...`
+   with b5e4a2b6, 713603fb, fd012ae8, then review approve and advance.
 2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
    only on matches:true.
 3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
