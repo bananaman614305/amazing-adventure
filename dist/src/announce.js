@@ -22,6 +22,9 @@ import { weatherSentence } from './weatherannounce.js';
 // Round 257: the spoken sentence for the roofed lane floor, from the same
 // covered wetness the covered deck's finish is painted with (src/raincover.js).
 import { groundSentence } from './groundannounce.js';
+// Round 266: whether a lane position is under the canopy or in an open end,
+// the same rule the weather and ground sentences read.
+import { laneOpen } from './laneends.js';
 // Round 259: the spoken sentence for the soaked open paving on the plaza,
 // from the same open-sky wetness the plaza floor's finish is painted with.
 import { pavingSentence } from './pavingannounce.js';
@@ -48,13 +51,32 @@ export function areaName(areaId) {
 /**
  * The one line of context a blind player needs on entering an area: where they
  * are, and anything true about what is there.
+ *
+ * Round 266: the lane's entry line calls the whole lane "a covered corridor",
+ * but the canopy only spans its middle (laneceiling.js): the gate approach and
+ * the far dark end are open sky. A player entering through the gate is in fact
+ * standing on the open gate strip at that moment, so the entry line named a
+ * roof that is not over them. When the caller passes the player's position as
+ * `point`, a spot at an open end of the lane (laneends.js laneOpen, the same
+ * rule the rain, damp and eave readings use) says so after the corridor line;
+ * a spot under the canopy, a missing or junk point, and every other area keep
+ * the old string byte-identical.
  */
-export function areaAnnouncement(state, areaId) {
+export function areaAnnouncement(state, areaId, point) {
   const name = areaName(areaId);
   if (areaId === 'plaza') {
     return `${name}. An open courtyard with a fountain at the centre. Shops and people stand around it.`;
   }
   if (areaId === 'lane') {
+    let open = false;
+    try {
+      open = laneOpen(areaId, point);
+    } catch (e) {
+      open = false;
+    }
+    if (open) {
+      return `${name}. A corridor of stalls running north from the gate. Here you stand out in the open, with no canopy overhead.`;
+    }
     return `${name}. A covered corridor of stalls running north from the gate.`;
   }
   return `${name}. Beyond the walls, nothing is marked.`;
@@ -151,7 +173,13 @@ export function gateSentence(keyStep) {
  * still owed without opening the panel.
  */
 export function describeState(state, areaId, interactable, clockSeconds, options = {}) {
-  const parts = [areaAnnouncement(state, areaId)];
+  let firstSpot = null;
+  try {
+    firstSpot = Boolean(options) && options.spot ? options.spot : null;
+  } catch (e) {
+    firstSpot = null;
+  }
+  const parts = [areaAnnouncement(state, areaId, firstSpot)];
   let onTerrace = false;
   let spot = null;
   try {

@@ -370,7 +370,9 @@ function drainPoliteQueue() {
 function announceArea(areaId) {
   if (areaId === lastAnnouncedArea) return;
   lastAnnouncedArea = areaId;
-  announce(areaAnnouncement(state, areaId));
+  // Round 266: the lane's entry line names an open end when the player
+  // steps into the lane there (the gate approach is the usual case).
+  announce(areaAnnouncement(state, areaId, player.position));
 }
 
 function announceInteractable(interactable) {
