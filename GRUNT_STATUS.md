@@ -7,35 +7,32 @@
 
 ## Current task
 
-Round 269 (Halden\'s opening names the settled toll, and his idle opening
-finally reaches the player) is implemented and committed: sources c26a57d, dist
-afc1028 (263 files, digest e4a017f8). The browser check was the round\'s own
-reviewer: its failed check 2 exposed that dialogue.js only consumed
-haldenIdle\'s choices and never its opening text, so the done node hard-coded
-"The gate stands open..." forever and the toll branch would never have been
-said. Fixed by opening both the done and default nodes on the idle text with the
-standing greeting (like Mara/Pip/Wren/Cob). Evidence: haldenidle 44/44,
-dialogue+ambient+idle suites 327/327, cast/factions/refusal/repair/saves 126/126,
-preview 11/11, scripts/test-round269.mjs 6/6 (screenshot round269-toll-opening.png
-532294 B size-only, no page errors); design note notes/round269-design.md.
-Round 269 sources c26a57d and dist afc1028 (263 files, digest e4a017f8) are
-committed; the branch contains origin/main 529646b. The release receipts on
-head 337b792 (tests 243adf14 completed exit 0 unchanged; browser 283a9a60 and
-mobile 54d36492) were invalidated by the status commit d0ad20a, which is the
-lesson again: commit the status text first, then queue. Fresh receipt ids and
-state live in /worker/state/outbox/round269-pending.json.
+Round 269 was released: release 8fdba537-09e8-4f44-a02e-4f514a95e2af on head 8ca6e32
+(tests 208e5d7f, browser 7de763bf, mobile c5758713 all completed exit 0
+unchanged), review approved (/worker/state/outbox/round269-review-summary.txt),
+advanced to phase pull_request, PR #91.
+
+Round 270 (Sable's opening reaches the player) is now in progress: Sable is the
+last cast member whose idle module text is computed and then dropped, because
+her three dialogue nodes (knowsKey/knowsLanterns, hasSeenTerrace, fresh) open
+on hand-built sentences and only take sableIdle's choices. The plan is the
+round-269 Halden pattern: open all three nodes on the idle text plus the
+standing greeting, teach sableidle.js the two pre-terrace notes the player has
+learned (lanterns / key) so the known-facts opening is not lost, and update the
+pinned tests (tests/dialogue.test.mjs "live errand stage" and "pre-terrace
+opening appends the Keepers standing greeting"; scripts/test-round214.mjs
+"pre-terrace Sable at neutral keeps the plain pre-terrace note").
 
 ## Next steps
 
-1. Poll the round-269 receipts (round269-pending.json) to completion, then
-   prepare on the current HEAD, record the review approve
-   (round269-review-summary.txt) and advance. Do not commit while receipts are
-   pending on that HEAD.
-2. Recheck `node scripts/check-pages.mjs` after the PR merges; report deployed
+1. Round 270: rewire Sable's three dialogue nodes, extend sableidle.js with the
+   pre-terrace notes, update pinned tests, add scripts/test-round270.mjs,
+   rebuild dist, commit, queue the three release verifications, prepare, review,
+   advance.
+2. Recheck `node scripts/check-pages.mjs` after PR #91 merges; report deployed
    only on matches:true.
-3. Next round candidate: Sable\'s fifth toll choice (would change the pinned
-   four-label arrays in tests/sableidle.test.mjs and tests/dialogue.test.mjs),
-   or the rain bed cover factor / audio setArea spot-awareness noted in round 262.
+3. Then: the notice board lacks a maps-errand line (areas.js noticeText never
+   reads the maps quest), and flags.mapsPaid is set but never read.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
