@@ -1268,8 +1268,15 @@ export function buildWorld(renderer) {
   // Round 86: the three rope strands are collected the same way, so
   // upgradeLaneRope() dresses exactly the `LaneRope` meshes and nothing else.
   const buntingRopes = [];
+  // Round 267: the middle strand's rope and pennants, so the hitched-taut state
+  // (the player strings Oswin's rope across it) can re-hang them without the
+  // other two strands moving. The authored sagged positions are kept beside
+  // each mesh so un-hitching would restore them exactly.
+  const buntingMid = { rope: null, flags: [] };
+  let buntingHitched = false;
   const flagGeometry = new THREE.ConeGeometry(0.09, 0.22, 3);
   for (const strand of LANE_BUNTING) {
+    const isMid = strand === LANE_BUNTING[1];
     // The rope: a thin box spanning the lane, dipping in the middle.
     const rope = new THREE.Mesh(
       new THREE.BoxGeometry(LANE.maxX - LANE.minX, 0.02, 0.02),
@@ -1279,6 +1286,7 @@ export function buildWorld(renderer) {
     rope.position.set((LANE.minX + LANE.maxX) / 2, strand.y - strand.sag / 2, strand.z);
     scene.add(rope);
     buntingRopes.push(rope);
+    if (isMid) buntingMid.rope = { mesh: rope, y: rope.position.y, tautY: strand.y };
     const span = LANE.maxX - LANE.minX;
     for (let i = 0; i < strand.flags; i += 1) {
       const t = (i + 0.5) / strand.flags;
@@ -1296,6 +1304,16 @@ export function buildWorld(renderer) {
       scene.add(flag);
       buntingFlags.push(flag);
       buntingFlutter.push({ mesh: flag, phase: flutterPhase(buntingFlutter.length) });
+      if (isMid) buntingMid.flags.push({ mesh: flag, y: flag.position.y, tautY: strand.y - 0.11 });
+    }
+  }
+  // Re-hangs the middle strand from the flag: taut when hitched, sagged as
+  // authored otherwise. Only the middle strand is touched; updateFlutter
+  // adjusts rotation, not position, so this survives the per-frame pass.
+  function applyBuntingHitch() {
+    if (buntingMid.rope) buntingMid.rope.mesh.position.y = buntingHitched ? buntingMid.rope.tautY : buntingMid.rope.y;
+    for (const entry of buntingMid.flags) {
+      entry.mesh.position.y = buntingHitched ? entry.tautY : entry.y;
     }
   }
 
@@ -9072,6 +9090,20 @@ export function buildWorld(renderer) {
     ledgerGroup,
     setLedgerVisible(visible) {
       ledgerGroup.visible = Boolean(visible);
+    },
+    /**
+     * Round 267: the lane's middle bunting strand hangs taut once the player
+     * has strung Oswin's rope across it, and otherwise sags as authored.
+     * Called on boot from the saved flag and after the repair, so a reload
+     * keeps the taut strand. Returns whether it is hitched now.
+     */
+    setBuntingHitch(on) {
+      buntingHitched = Boolean(on);
+      applyBuntingHitch();
+      return buntingHitched;
+    },
+    get buntingHitched() {
+      return buntingHitched;
     },
     fountainGroup,
     glassPanes,

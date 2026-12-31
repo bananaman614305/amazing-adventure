@@ -75,6 +75,7 @@
     "src/ambientplay.js",
     "src/lanecarries.js",
     "src/lanehelp.js",
+    "src/buntingrepair.js",
     "src/laneceiling.js",
     "src/lanecanopydrops.js",
     "src/eavedripsound.js",
