@@ -84,7 +84,7 @@ import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
 import { maraIdle } from './maraidle.js';
 import { oswinIdle, haldenReply } from './oswinidle.js';
-import { sableIdle } from './sableidle.js';
+import { sableIdle, sableNotes, KEY_NOTE_STARTED as SABLE_KEY_NOTE_STARTED, KEY_NOTE_FOUND as SABLE_KEY_NOTE_FOUND, KEY_NOTE_DONE as SABLE_KEY_NOTE_DONE } from './sableidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -951,47 +951,21 @@ function tollOptionsNode(state) {
 // the key is still on the grass and never claims the pack holds it (the player
 // may have dropped it again) or that the gate is open; the done line never
 // sends the player back to the grass to look for a key Halden already holds.
-export const KEY_NOTE_STARTED = 'Halden’s key will be in the grass. Small brass things always are.';
-export const KEY_NOTE_FOUND = 'Halden’s key is off the grass now — carry it to his post and he will open the gate.';
-export const KEY_NOTE_DONE = 'Halden has his key back and the gate stands open. The lane comes and goes through it.';
-
-/**
- * The key note Sable gives before the terrace is seen, read defensively: a
- * throwing getter or a non-object state reads as untouched (''), and only the
- * exact 'found' / 'done' steps replace the started sentence. Any other
- * non-empty value (junk, an unknown step) keeps the old "she knows" behaviour.
- */
-function sableKeyNote(state) {
-  let status;
-  try {
-    if (!state || typeof state !== 'object') return '';
-    const quests = state.quests;
-    if (!quests || typeof quests !== 'object') return '';
-    status = quests.key;
-  } catch (e) {
-    return '';
-  }
-  if (status == null || status === '' || status === 'none') return '';
-  if (status === 'found') return KEY_NOTE_FOUND;
-  if (status === 'done') return KEY_NOTE_DONE;
-  return KEY_NOTE_STARTED;
-}
+export const KEY_NOTE_STARTED = SABLE_KEY_NOTE_STARTED;
+export const KEY_NOTE_FOUND = SABLE_KEY_NOTE_FOUND;
+export const KEY_NOTE_DONE = SABLE_KEY_NOTE_DONE;
 
 const sable = {
   id: 'sable',
   name: 'Sable the Cartographer',
   talk(state, ctx) {
-    const mem = memoryFor(state, 'sable');
     const hasSeenTerrace = seenTerrace(state);
     // Round 241: Sable's pre-terrace note about Halden's key was a fixed
     // "it will be in the grass" line, said even when the key was already off
     // the grass or back with Halden. The note now follows the key errand the
     // same way Sable's terrace reaction does (round 240), read through a
     // guarded helper so a hostile quests table reads as untouched.
-    const keyNote = sableKeyNote(state);
-    const knowsKey = keyNote !== '';
-    let knowsLanterns = false;
-    try { knowsLanterns = questStatus(state, 'lanterns') !== 'none'; } catch (e) { knowsLanterns = false; }
+    const notes = sableNotes(state);
 
     // Sable's terrace reactions are the reward for coming back up with a task
     // in hand, so they must lead the choice list whenever the player has stood
@@ -1077,22 +1051,27 @@ const sable = {
       });
     }
 
-    if (knowsKey || knowsLanterns) {
-      const notes = [];
-      if (knowsLanterns) notes.push('Mara’s lantern is the north one. You can see the whole ring from up on the terrace.');
-      if (knowsKey) notes.push(keyNote);
-      const opening = hasSeenTerrace
-        ? mem.talks > 0
-          ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
-          : `So you made it up here. Now the whole ring is yours, and your errands read differently from this height.${standingGreeting(state, 'sable')}`
-        : `You have been busy. ${notes[0]}${standingGreeting(state, 'sable')}`;
+    // `notes` (sableNotes(state)) is the pre-terrace fact: empty before the
+    // terrace with neither errand known, so the fresh node below is taken;
+    // otherwise this node is Sable's pre-terrace opening.
+    if (notes.length > 0) {
+      // Round 270: the opening is the idle block's, like every other NPC
+      // (Mara, Pip, Halden, Wren, Cob). Before this the three Sable nodes each
+      // hand-built their opening and only took sableIdle's *choices*, so the
+      // live ladder the unit tests pin (the errand stage, the owed readings,
+      // the offer after the terrace, the recall, the dusk light, the
+      // pre-terrace notes) never reached the player's eyes. The standing
+      // greeting still rides on the text because the pure module does not
+      // know faction tiers. The key note stays replayable as its own question
+      // when Sable has two notes to say (both errands known).
+      const idle = sableIdle(state, idleRng(state, 'sable'), ctx.phase);
       return node(
         'Sable the Cartographer',
-        opening,
+        `${idle.node.text}${standingGreeting(state, 'sable')}`,
         [
           ...reactionChoices,
           ...mapChoices,
-          ...idleChoices(sableIdle(state, idleRng(state, 'sable'), ctx.phase), 'Sable the Cartographer'),
+          ...idleChoices(idle, 'Sable the Cartographer'),
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
           { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.') },
           { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
@@ -1102,16 +1081,18 @@ const sable = {
     }
 
     if (hasSeenTerrace) {
-      const opening = mem.talks > 0
-        ? `You again. Back up here, are you? You have the whole ring in your head now.${standingGreeting(state, 'sable')}`
-        : `So you made it up here. Now the whole ring is yours: all four lanterns, the gate, the lane beyond.${standingGreeting(state, 'sable')}`;
+      // Round 270: the terrace-seen node opens on the idle text too (the offer,
+      // the errand stage, the dusk light or the generic line all outrank the
+      // old fixed "So you made it up here" pair, which is kept only as the
+      // generic fallback inside the pure module's TERRACE_LINES).
+      const idle = sableIdle(state, idleRng(state, 'sable'), ctx.phase);
       return node(
         'Sable the Cartographer',
-        opening,
+        `${idle.node.text}${standingGreeting(state, 'sable')}`,
         [
           ...reactionChoices,
           ...mapChoices,
-          ...idleChoices(sableIdle(state, idleRng(state, 'sable'), ctx.phase), 'Sable the Cartographer'),
+          ...idleChoices(idle, 'Sable the Cartographer'),
           {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
@@ -1126,14 +1107,17 @@ const sable = {
       );
     }
 
+    // Round 270: the fresh node opens on the idle text. On a brand-new save
+    // that is the "Mind the ink" / "You have been busy, but you have not been
+    // up the terrace yet" pair from the pure module, and once a quest is known
+    // it is the "You have been busy. <note>" sentence the old opening built.
+    const idle = sableIdle(state, idleRng(state, 'sable'), ctx.phase);
     return node(
       'Sable the Cartographer',
-      mem.talks > 0
-        ? `You again. Still no map of your own, I notice.${standingGreeting(state, 'sable')}`
-        : `Mind the ink. This is the fourth map of this plaza I have drawn, and the only one that is right.${standingGreeting(state, 'sable')}`,
+      `${idle.node.text}${standingGreeting(state, 'sable')}`,
       [
         ...mapChoices,
-        ...idleChoices(sableIdle(state, idleRng(state, 'sable'), ctx.phase), 'Sable the Cartographer'),
+        ...idleChoices(idle, 'Sable the Cartographer'),
         {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),

@@ -139,6 +139,52 @@ const TERRACE_LINES = [
   'You have been busy, but you have not been up the terrace yet. That is where the plaza shows you all four lanterns at once.'
 ];
 
+// Round 270: before the terrace visit Sable's opening used to be two hand-built
+// sentences in dialogue.js — "You have been busy. <note>" once the player had a
+// lantern or key errand under way, and the "Mind the ink" / "You again" pair on
+// a fresh save. Those notes are live facts the player has actually learned, so
+// they belong in the one ladder that decides the opening; otherwise rewiring
+// the node to open on this module's text would drop the very hints the old
+// opening carried. The wording is the old wording verbatim.
+export const LANTERN_NOTE = 'Mara’s lantern is the north one. You can see the whole ring from up on the terrace.';
+
+// One key note per live state of the key errand (round 241). The started line
+// never claims the key is off the grass; the found line never claims the pack
+// holds it or that the gate is open; the done line never sends the player back
+// to the grass for a key Halden already holds.
+export const KEY_NOTE_STARTED = 'Halden’s key will be in the grass. Small brass things always are.';
+export const KEY_NOTE_FOUND = 'Halden’s key is off the grass now — carry it to his post and he will open the gate.';
+export const KEY_NOTE_DONE = 'Halden has his key back and the gate stands open. The lane comes and goes through it.';
+
+/**
+ * Sable's pre-terrace notes, in the order the old opening spoke them: the
+ * lantern note first when the lantern errand is known, then the key note when
+ * the key errand is known. Empty when the player knows neither, or has already
+ * stood on the terrace (the terrace branches say their own lines). Read behind
+ * guards so a malformed quests table reads as "knows nothing".
+ */
+export function sableNotes(state) {
+  const notes = [];
+  if (!isObject(state)) return notes;
+  if (safeQuestStatus(state, 'lanterns') !== 'none') notes.push(LANTERN_NOTE);
+  // The key row is read raw and a non-null, non-empty value of any type counts
+  // as "she knows", exactly as round 241's helper did: a hand-edited save
+  // holding a number or a word in the row falls back to the started note.
+  let key;
+  try {
+    const quests = read(state, 'quests');
+    key = isObject(quests) ? read(quests, 'key') : undefined;
+  } catch {
+    key = undefined;
+  }
+  if (key != null && key !== '' && key !== 'none') {
+    if (key === 'found') notes.push(KEY_NOTE_FOUND);
+    else if (key === 'done') notes.push(KEY_NOTE_DONE);
+    else notes.push(KEY_NOTE_STARTED);
+  }
+  return notes;
+}
+
 // The generic cartographer line, for a player Sable has nothing live to say
 // about: the map, its four hours, and the ink.
 const GENERIC_LINES = [
@@ -351,8 +397,15 @@ export function sableIdle(state, rng, phase) {
     // the terrace, not the errand, so an unknown row is never mislabelled.
     opening = pick(TERRACE_LINES, rng);
   } else {
+    const notes = sableNotes(state);
     const recalled = lastIdleTopic(state);
-    if (recalled && recalled !== 'errand' && recalled !== 'terrace') {
+    if (notes.length > 0) {
+      // Round 270: pre-terrace with a lantern or key errand under way. The old
+      // hand-built opening said the first note in this exact sentence; the
+      // second note (the key) stays reachable as its own question, which is
+      // dialogue.js's job, not this module's.
+      opening = `You have been busy. ${notes[0]}`;
+    } else if (recalled && recalled !== 'errand' && recalled !== 'terrace') {
       opening = `You asked about ${TOPIC_LABELS[recalled]} the other day.`;
     } else if (lanternsAlight(phase)) {
       // The dusk light is the plaza's one nightly event. When the phase says
