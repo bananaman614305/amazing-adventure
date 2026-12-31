@@ -7,21 +7,22 @@
 
 ## Current task
 
-Round 265 (lane puddles) is committed: sources 4402346, dist a5cdc91
-(262 files, digest ec1da37e), browser check scripts/test-round265.mjs 6/6
-PASS (puddle field 26 = 18 plaza + 8 lane, y 0.032, describe says
-'Rainwater' at the gate approach and not under the canopy). Next: commit this
-status, queue verify release tests/browser/mobile on the clean head, prepare,
-review approve, advance.
+Round 265 (lane puddles) is released to the PR (release 4cb552d5, phase
+pull_request, head 28c0685, verifications bc740c61 tests / 29f21ff9 browser /
+4a9dee4b mobile all exit 0 unchanged). Round 264 release 92f6ed63 is also at
+pull_request. Waiting on the host to merge; after merge run
+`node scripts/check-pages.mjs`.
 
 ## Next steps
 
-1. Round 265: queue `grunt-release verify release tests|browser|mobile` on
-   the clean tip, then prepare (body /worker/state/outbox/round265-release.md),
-   review approve (/worker/state/outbox/round265-review-summary.txt), advance.
-2. Round 264 release 92f6ed63 is at phase pull_request (PR #90/91); after a
-   merge run `node scripts/check-pages.mjs` and report deployed only on
-   matches:true.
+1. Next round candidate: the lane's open-end readings are now consistent
+   (weather, damp, eave, paving, puddles); the remaining area-only lane
+   consumer is the rain bed cover factor in rainbed.js which already follows
+   the spot (round 263). Look for the next playable gap: e.g. the crowd murmur
+   occlusion for lane open ends (occlusion.js is the north wall only) or a
+   HUD reading that ignores the spot.
+2. After a merge, run `node scripts/check-pages.mjs` and report deployed only
+   on matches:true.
 3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
    ~2-minute foreground window; run the unit suite per file or in background.
 
