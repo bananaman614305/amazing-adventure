@@ -751,7 +751,6 @@ const halden = {
   name: 'Halden the Guard',
   talk(state, ctx) {
     const status = questStatus(state, 'key');
-    const mem = memoryFor(state, 'halden');
 
     const refused = refusalNode(state, 'halden', 'Halden the Guard',
       'Halden plants his spear and does not move aside. “Not you.”',
@@ -777,6 +776,14 @@ const halden = {
 
     if (status === 'done') {
       const tally = questStatus(state, 'tally');
+      // Round 269: the done branch used to open on one fixed line forever and
+      // only append the idle block's *choices*, so the live-fact opening the
+      // pure module computes (the settled toll branch, the open gate, a
+      // recalled topic, the lanterns at dusk) never reached the player even
+      // though the unit tests pinned it. It now opens on the idle text like
+      // every other NPC's idle-opening node (Mara, Pip, Wren, Cob), with the
+      // standing greeting appended because the pure module does not know tiers.
+      const idle = haldenIdle(state, idleRng(state, 'halden'), ctx.phase);
       const choices = [
         {
           label: 'Who else has a key?',
@@ -810,12 +817,13 @@ const halden = {
       // returning the key is the first thing most players do, and after that
       // this branch is the only one they ever reach, so leaving the block out
       // would have given Halden idle chat for the first five minutes only.
-      choices.push(...idleChoices(haldenIdle(state, idleRng(state, 'halden'), ctx.phase), 'Halden the Guard'));
+      choices.push(...idleChoices(idle, 'Halden the Guard'));
       choices.push(end('Leave'));
-      // The gate opens the moment the key is returned, so by the time this
-      // branch runs it always stands open; the old 'locked proper again' line
+      // The gate opens the moment the key is returned, so the idle opening
+      // reads it as 'open' whenever nothing newer (a settled toll, a recall,
+      // the dusk lanterns) outranks it; the old 'locked proper again' line
       // contradicted the door the player had just walked through.
-      return node('Halden the Guard', 'The gate stands open, and the Watch is easier for it. Much obliged.', choices);
+      return node('Halden the Guard', `${idle.node.text}${standingGreeting(state, 'halden')}`, choices);
     }
 
     if (status === 'started') {
@@ -825,11 +833,12 @@ const halden = {
       ]);
     }
 
+    // Round 269: the default node opens on the idle block's text too, so the
+    // same live-fact ladder (key in pack, recall, dusk lanterns, generic)
+    // governs the first conversation as it does every later one.
     return node(
       'Halden the Guard',
-      mem.talks > 0
-        ? `Still here. Still guarding.${standingGreeting(state, 'halden')}`
-        : `Keep off the walls and we will get along fine.${standingGreeting(state, 'halden')}`,
+      `${haldenIdle(state, idleRng(state, 'halden'), ctx.phase).node.text}${standingGreeting(state, 'halden')}`,
       [
         {
           label: 'You look like you lost something.',
