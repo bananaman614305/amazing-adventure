@@ -10,7 +10,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { sableIdle, SHEET_ORDER } from '../src/sableidle.js';
+import {
+  sableIdle, sableNotes, SHEET_ORDER, LANTERN_NOTE,
+  KEY_NOTE_STARTED, KEY_NOTE_FOUND, KEY_NOTE_DONE
+} from '../src/sableidle.js';
 import { createInitialState } from '../src/state.js';
 import { visitTerrace } from '../src/terrace.js';
 import {
@@ -441,5 +444,77 @@ test('the dusk-light opening is total on a hostile rng', () => {
     const node = sableIdle(state, bad, 'dusk');
     assert.equal(typeof node.node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});
+
+// --- Round 270: the pre-terrace notes moved into the ladder -------------------
+test('sableNotes names the lantern note once the lantern errand is known', () => {
+  const state = fresh();
+  assert.deepEqual(sableNotes(state), []);
+  state.quests.lanterns = 'started';
+  assert.deepEqual(sableNotes(state), [LANTERN_NOTE]);
+});
+
+test('sableNotes speaks one key note per live key stage, and any junk row reads as started', () => {
+  for (const [value, expected] of [
+    ['started', KEY_NOTE_STARTED], ['found', KEY_NOTE_FOUND], ['done', KEY_NOTE_DONE],
+    [9, KEY_NOTE_STARTED], ['weird', KEY_NOTE_STARTED]
+  ]) {
+    const state = fresh();
+    state.quests.key = value;
+    assert.deepEqual(sableNotes(state), [expected], `key row ${JSON.stringify(value)}`);
+  }
+});
+
+test('sableNotes is empty for the unknown key row and total on hostile input', () => {
+  const state = fresh();
+  for (const none of [null, undefined, '', 'none']) {
+    state.quests.key = none;
+    assert.deepEqual(sableNotes(state), [], `key row ${String(none)} is not a note`);
+  }
+  for (const bad of [null, undefined, 7, 'x', () => {}]) {
+    assert.deepEqual(sableNotes(bad), []);
+  }
+  const throwing = { get quests() { throw new Error('boom'); } };
+  assert.deepEqual(sableNotes(throwing), []);
+});
+
+test('sableNotes lists the lantern note before the key note', () => {
+  const state = fresh();
+  state.quests.lanterns = 'started';
+  state.quests.key = 'found';
+  assert.deepEqual(sableNotes(state), [LANTERN_NOTE, KEY_NOTE_FOUND]);
+});
+
+test('pre-terrace Sable opens on the first note, outranking a recall and the dusk light', () => {
+  const state = fresh();
+  state.quests.lanterns = 'started';
+  state.memory.sable = { lastTopic: 'hours' };
+  for (const phase of ['day', 'dusk']) {
+    const text = sableIdle(state, rng(), phase).node.text;
+    assert.equal(text, `You have been busy. ${LANTERN_NOTE}`, `phase ${phase}`);
+  }
+  state.quests.key = 'found';
+  assert.equal(sableIdle(state, rng(), 'day').node.text, `You have been busy. ${LANTERN_NOTE}`,
+    'the first note stays the opening; dialogue.js offers the second as a question');
+});
+
+test('a key note alone opens the pre-terrace conversation, and the terrace still outranks notes', () => {
+  const state = fresh();
+  state.quests.key = 'done';
+  assert.equal(sableIdle(state, rng(), 'day').node.text, `You have been busy. ${KEY_NOTE_DONE}`);
+  // Once the terrace is seen the terrace branches own the opening, even with notes live.
+  state.flags.seen_terrace = true;
+  const text = sableIdle(state, rng(), 'day').node.text;
+  assert.match(text, /one more thing I could use|You came down from the terrace/);
+  assert.doesNotMatch(text, /You have been busy\./);
+});
+
+test('the pre-terrace notes opening is total on a hostile rng', () => {
+  const state = fresh();
+  state.quests.lanterns = 'started';
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = sableIdle(state, bad, 'day');
+    assert.equal(node.node.text, `You have been busy. ${LANTERN_NOTE}`);
   }
 });

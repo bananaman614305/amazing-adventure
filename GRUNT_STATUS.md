@@ -12,25 +12,19 @@ Round 269 was released: release 8fdba537-09e8-4f44-a02e-4f514a95e2af on head 8ca
 unchanged), review approved (/worker/state/outbox/round269-review-summary.txt),
 advanced to phase pull_request, PR #91.
 
-Round 270 (Sable's opening reaches the player) is now in progress: Sable is the
-last cast member whose idle module text is computed and then dropped, because
-her three dialogue nodes (knowsKey/knowsLanterns, hasSeenTerrace, fresh) open
-on hand-built sentences and only take sableIdle's choices. The plan is the
-round-269 Halden pattern: open all three nodes on the idle text plus the
-standing greeting, teach sableidle.js the two pre-terrace notes the player has
-learned (lanterns / key) so the known-facts opening is not lost, and update the
-pinned tests (tests/dialogue.test.mjs "live errand stage" and "pre-terrace
-opening appends the Keepers standing greeting"; scripts/test-round214.mjs
-"pre-terrace Sable at neutral keeps the plain pre-terrace note").
+Round 270 (Sable's opening reaches the player) is implemented and committed on
+the sources + dist rebuild: all three Sable dialogue nodes open on
+`sableIdle`'s text plus the standing greeting, `src/sableidle.js` now owns the
+pre-terrace lantern/key notes (`sableNotes`), pinned tests updated, new
+`scripts/test-round270.mjs` written. Release verification next.
 
 ## Next steps
 
-1. Round 270: rewire Sable's three dialogue nodes, extend sableidle.js with the
-   pre-terrace notes, update pinned tests, add scripts/test-round270.mjs,
-   rebuild dist, commit, queue the three release verifications, prepare, review,
+1. Round 270 release: run scripts/test-round270.mjs, queue
+   `grunt-release verify release tests|browser|mobile`, prepare, review,
    advance.
-2. Recheck `node scripts/check-pages.mjs` after PR #91 merges; report deployed
-   only on matches:true.
+2. Recheck `node scripts/check-pages.mjs` after PR #91 and the round-270 PR
+   merge; report deployed only on matches:true.
 3. Then: the notice board lacks a maps-errand line (areas.js noticeText never
    reads the maps quest), and flags.mapsPaid is set but never read.
 

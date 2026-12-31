@@ -1406,17 +1406,23 @@ test('taking a Sable idle choice remembers the topic and speaks the pure reply',
     'the wired reply matches sableIdle\'s hours answer: ' + reply.text);
 });
 
-test('the live errand stage speaks when the errand question is taken', () => {
-  // Sable's node text is hand-built, so the live stage is not observable in
-  // the opening — it is observable once the errand question is asked, the
-  // same limitation the Oswin test documented (the fresh node keeps its
-  // hand-built greeting; the idle block adds choices, not text).
+test('the live errand stage speaks in the opening and again when the errand question is taken', () => {
+  // Round 270: Sable's three nodes now open on sableIdle's text the way
+  // Halden's do (round 269), so the live errand stage is the opening itself —
+  // the owed readings sentence — and the errand question replays the same
+  // fact. Before this the node text was hand-built and only the reply spoke
+  // the stage.
   const state = createInitialState();
   visitTerrace(state);
   startMaps(state);
   const open = startConversation(state, 'sable');
-  assert.ok(open.text.includes('So you made it up here') || open.text.includes('have been up on the terrace'),
-    'the fresh node keeps its hand-built greeting: ' + open.text);
+  // sableIdle has two owed-readings variants ("You still owe me…" and "…are
+  // still missing"); either is the live stage, so the test pins the sheet list
+  // rather than one variant's wording.
+  assert.match(open.text, /day, dusk, night and dawn readings/,
+    'the opening itself names the readings owed, in sheet order: ' + open.text);
+  assert.equal(/So you made it up here|have been up on the terrace/.test(open.text), false,
+    'the old hand-built terrace greeting is no longer the opening: ' + open.text);
   const errand = open.choices.find((c) => c.label === 'How stands the fourth map?');
   assert.ok(errand, 'the errand question is offered');
   const reply = errand.next();
