@@ -18,13 +18,18 @@ standing greeting (like Mara/Pip/Wren/Cob). Evidence: haldenidle 44/44,
 dialogue+ambient+idle suites 327/327, cast/factions/refusal/repair/saves 126/126,
 preview 11/11, scripts/test-round269.mjs 6/6 (screenshot round269-toll-opening.png
 532294 B size-only, no page errors); design note notes/round269-design.md.
-Release filing is next on the clean head afc1028 (which contains origin/main
-529646b; check-pages still matches:false, served digest 03264201).
+Release verification is QUEUED on the clean head 337b792 (sources c26a57d, dist
+afc1028, checkpoint 337b792; contains origin/main 529646b): receipt ids and state
+live in /worker/state/outbox/round269-pending.json (tests 243adf14 completed
+exit 0 unchanged; browser 283a9a60 and mobile 54d36492 were still queued at the
+last poll). Do not commit until all three are in. check-pages still matches:false
+(served digest 03264201).
 
 ## Next steps
 
-1. Queue the three release verifications on afc1028 (tests, browser, mobile),
-   poll to completion, then prepare, review approve and advance round 269.
+1. Poll the three round-269 receipts (round269-pending.json) to completion, then
+   prepare on head 337b792, record the review approve (round269-review-summary.txt)
+   and advance. Never commit while receipts are pending on that head.
 2. Recheck `node scripts/check-pages.mjs` after the PR merges; report deployed
    only on matches:true.
 3. Next round candidate: Sable\'s fifth toll choice (would change the pinned
