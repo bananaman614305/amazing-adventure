@@ -5591,7 +5591,7 @@ try {
     return {
       ripples: ripples ? { count: ripples.count, visible: ripples.visible } : null,
       moths: moths ? { count: moths.count } : null,
-      puddles: puddles ? { count: puddles.count } : null,
+      puddles: puddles ? { count: puddles.count, lane: env.puddlesLane } : null,
       shingles: shingles ? { count: shingles.count } : null,
       rippleMoved,
       low: { ripples: lowRipples, moths: lowMoths, puddles: lowPuddles, shingles: lowShingles }
@@ -5603,8 +5603,10 @@ try {
   checks.check('night moths exist',
     r94.moths && r94.moths.count === 30,
     JSON.stringify(r94.moths));
+  // Round 265: the plaza's 18 default puddles plus the lane's open-end puddles
+  // in the same instanced field.
   checks.check('meadow puddles exist',
-    r94.puddles && r94.puddles.count === 18,
+    r94.puddles && r94.puddles.count === 18 + r94.puddles.lane && r94.puddles.lane === 8,
     JSON.stringify(r94.puddles));
   checks.check('roof shingles exist',
     r94.shingles && r94.shingles.count > 0,
