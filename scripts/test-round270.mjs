@@ -91,7 +91,6 @@ try {
     const recall = st.createInitialState();
     recall.memory.sable = { lastTopic: 'hours' };
     const junkKey = st.createInitialState();
-    junkKey.quests.lanterns = 'started';
     junkKey.quests.key = 9;
     const hostile = si.sableNotes(null);
     return {
