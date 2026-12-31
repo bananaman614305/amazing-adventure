@@ -7,26 +7,29 @@
 
 ## Current task
 
-Round 268 (the repaired bunting becomes talk) is released: release
-8e9fadf3-3f03-453f-9f59-520eedf9c3c6, phase pull_request, PR #91, head
-ec730db82997637076346b059abc23167cf1c1c1 (d529f28 + content-identical merge of
-origin/main 529646b + status checkpoint; sources 4d63fbe with the review echo
-fix, dist aa9a90d digest 08542685). Receipts on ec730db: tests c90ea90c, browser
-285d891b, mobile 543ecca6 all completed exit 0 unchanged. Review approve:
-/worker/state/outbox/round268-review-summary.txt. Lessons from this round: the
-release gate needs the head to contain origin/main (merge it in when main
-moves); queue verifications only after the last status commit, never before.
+Round 269 (Halden\'s opening names the settled toll, and his idle opening
+finally reaches the player) is implemented and committed: sources c26a57d, dist
+afc1028 (263 files, digest e4a017f8). The browser check was the round\'s own
+reviewer: its failed check 2 exposed that dialogue.js only consumed
+haldenIdle\'s choices and never its opening text, so the done node hard-coded
+"The gate stands open..." forever and the toll branch would never have been
+said. Fixed by opening both the done and default nodes on the idle text with the
+standing greeting (like Mara/Pip/Wren/Cob). Evidence: haldenidle 44/44,
+dialogue+ambient+idle suites 327/327, cast/factions/refusal/repair/saves 126/126,
+preview 11/11, scripts/test-round269.mjs 6/6 (screenshot round269-toll-opening.png
+532294 B size-only, no page errors); design note notes/round269-design.md.
+Release filing is next on the clean head afc1028 (which contains origin/main
+529646b; check-pages still matches:false, served digest 03264201).
 
 ## Next steps
 
-1. Recheck `node scripts/check-pages.mjs` after PR #91 merges; report deployed
-   only on matches:true (the Pages build was still stale at the last check).
-2. Next round (269) candidate: Halden's opening idle line for the waived toll
-   branch (his toll *answer* already reads waived; the opening still falls to
-   the generic line), or Sable's fifth toll choice (would change the pinned
-   four-label arrays in tests/sableidle.test.mjs and tests/dialogue.test.mjs).
-3. Playthrough suite still can exceed the ~2-minute window; prefer per-file
-   runs when the full suite is cut off.
+1. Queue the three release verifications on afc1028 (tests, browser, mobile),
+   poll to completion, then prepare, review approve and advance round 269.
+2. Recheck `node scripts/check-pages.mjs` after the PR merges; report deployed
+   only on matches:true.
+3. Next round candidate: Sable\'s fifth toll choice (would change the pinned
+   four-label arrays in tests/sableidle.test.mjs and tests/dialogue.test.mjs),
+   or the rain bed cover factor / audio setArea spot-awareness noted in round 262.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
