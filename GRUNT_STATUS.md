@@ -7,32 +7,33 @@
 
 ## Current task
 
-Round 268 (the repaired bunting becomes talk) is committed at sources 3677796 /
-dist 4f0b1d4, tree clean. Receipts queued on db164d91 (tests 8024d879, browser
-8805b018, mobile 722a25a5) were still queued when the checkpoint commit for
-this file moved the head, so they will report inputs_changed and must be
-re-queued on the new clean head (see /worker/state/outbox/round268-pending.json,
-updated to the new head). Release body drafted at
-/worker/state/outbox/round268-release.md. Targeted suites green: ambient 26/26,
-oswinidle 44/44, scripts/test-round268.mjs 7/7 PASS (screenshot
-round268-bunting-talk.png 787313 B size-only, no page errors). Round 267
-release 427e15f3 is at phase deploying (merge commit 529646b2) but the live
-Pages build is stale: scripts/check-pages.mjs matches:false (remote 251 files,
-old digest 03264201; local 263 files, 12a36f56). Recheck after deploy.
+Round 268 (the repaired bunting becomes talk) is committed at sources 4d63fbe /
+dist aa9a90d (clean; head aa9a90de562143b18c01674e61db4971f36ebd35). A small
+text fix after review: the ambient bunting_taut echo line no longer claims the
+pennants stop flapping (the flutter pass still moves them), it says they hang
+straight over the heads. Re-queued receipts fb31140b/38bcb623/ce7e77d4 failed
+inputs_changed because that fix moved the head; new receipts are queued on
+aa9a90d (see /worker/state/outbox/round268-pending.json). Release body at
+/worker/state/outbox/round268-release.md (update the dist digest to 08542685
+and the line's wording before prepare). Evidence so far: ambient 26/26 +
+oswinidle 44/44 (70/70), scripts/test-round268.mjs 7/7 PASS on the previous
+head, full unit suite detached to /worker/state/outbox/round268-units.log.
+Round 267 release 427e15f3 is at phase deploying (merge 529646b2) but
+scripts/check-pages.mjs still matches:false (remote 251 files old digest).
 
 ## Next steps
 
-1. Re-queue `grunt-release verify release tests|browser|mobile` on the clean
-   committed head; do not commit while receipts are queued. Poll with
-   `grunt-release verify-status ID` (detached poller log:
-   /worker/state/outbox/round268-poll.log). When all three report completed
-   exit 0 unchanged, `grunt-release prepare --head <full 40-hex HEAD> --branch
+1. After the detached unit suite finishes green on aa9a90d, `grunt-release
+   verify release tests|browser|mobile` on the clean head, poll
+   `grunt-release verify-status ID`, then prepare --head aa9a90de... --branch
    grunt/round211 --title "Round 268: the repaired bunting becomes talk"
-   --body-file /worker/state/outbox/round268-release.md --verification-id ...`,
-   then record review approve and advance.
+   --body-file ... --verification-id ...; review approve, advance. Do not
+   commit while receipts are queued.
 2. Recheck `node scripts/check-pages.mjs` for the round 267/268 Pages build;
    report deployed only on matches:true.
 3. Still flagged: tests/playthrough.test.mjs can exceed the ~2-minute window.
+   Next round candidate: Sable idle toll choice (pinned 4-label arrays) or a
+   Halden waived-branch line.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
