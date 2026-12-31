@@ -98,6 +98,36 @@ const GENERIC_LINES = [
   'Do not lean on the gate, do not climb the walls, and we will get along fine.'
 ];
 
+// Round 269: the toll's settled branch is the one thing Halden would still be
+// chewing on when the player comes back to the gate, so his opening names it.
+// It is a live fact read from the quest row (in flight) or state.outcomes
+// (finishToll collapses the row to 'done'), the same branch tollReply reads, so
+// the two can never disagree. It sits below the key and the open gate, which
+// are the stronger facts, and above a remembered topic.
+const WAIVED_OPENING_LINES = [
+  'That toll you waived on Oswin. I put it on my conscience, not my ledger, and it sits there still.',
+  'Oswin has not paid in three weeks and I am the one who let it go. Do not remind me of it.'
+];
+const COLLECTED_OPENING_LINES = [
+  'The toll is in. Oswin grumbled and paid, and the Watch has it logged.',
+  'The toll is squared and the count is right. I keep it that way.'
+];
+
+/** The recorded toll branch ('collected' | 'waived') or null, read defensively. */
+function tollBranch(state) {
+  const status = safeQuestStatus(state, 'toll');
+  if (status === 'collected' || status === 'waived') return status;
+  try {
+    if (isObject(state) && isObject(state.outcomes) && typeof state.outcomes.toll === 'string') {
+      const outcome = state.outcomes.toll;
+      if (outcome === 'collected' || outcome === 'waived') return outcome;
+    }
+  } catch {
+    // A malformed outcomes table reads as unsettled.
+  }
+  return null;
+}
+
 // Topic key to the wording Halden uses for the subject. The recall line reads
 // its X from this map so the four remembered subjects read alike, and the
 // choice topics are the same four keys so a remembered topic always matches a
@@ -346,9 +376,12 @@ function arrearsReply(state) {
  * The module never calls `remember`; it only labels what should be remembered.
  *
  * The opening rules are ordered and the first match wins: the key in the pack
- * (with the key quest 'found' or unknown), then the open gate ('done'), then a
- * remembered topic other than the gate, then the generic guard line. One rng
- * draw picks the opening variant, so the draw order the tests pin is fixed.
+ * (with the key quest 'found' or unknown), then the settled toll branch
+ * ('collected' or 'waived') once the gate is open, then the open gate itself,
+ * then a remembered topic other than the gate, then the generic guard line. The
+ * toll has to outrank the open gate because it can only be raised after the
+ * key is back, and it would otherwise never be said. One rng draw picks the
+ * opening variant, so the draw order the tests pin is fixed.
  */
 export function haldenIdle(state, rng, phase) {
   const usable = isObject(state);
@@ -366,6 +399,13 @@ export function haldenIdle(state, rng, phase) {
     // The key in the pack outranks everything: Halden would notice his own
     // key before he noticed anything else about you.
     opening = pick(KEY_LINES, rng);
+  } else if (keyState === 'done' && tollBranch(state) === 'waived') {
+    // Round 269: the toll can only be raised once the key is back, so the
+    // settled branch has to outrank the open-gate line or Halden could never
+    // mention it. It is the newer, more specific fact about the same visit.
+    opening = pick(WAIVED_OPENING_LINES, rng);
+  } else if (keyState === 'done' && tollBranch(state) === 'collected') {
+    opening = pick(COLLECTED_OPENING_LINES, rng);
   } else if (keyState === 'done') {
     opening = pick(GATE_LINES, rng);
   } else {

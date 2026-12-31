@@ -534,3 +534,63 @@ test('the gate reply follows the key errand step by step', () => {
   junk.quests = { key: 7 };
   assert.equal(choiceFor(haldenIdle(junk, rng()), 'gate').reply, none);
 });
+
+// Round 269: the toll can only be raised after the key is back, so once the
+// gate is done the settled toll branch is the freshest thing Halden has to say
+// about the player. It outranks the open-gate line and a stale recall, and the
+// waived wording stays distinct from the collected one.
+test('round 269: a settled toll branch is Halden’s opening once the gate is open', () => {
+  const gateOpen = () => {
+    const state = createInitialState();
+    state.quests.key = 'done';
+    return state;
+  };
+
+  const waived = gateOpen();
+  waived.outcomes = { toll: 'waived' };
+  for (const seed of [low, high, first]) {
+    const text = haldenIdle(waived, seed).node.text;
+    assert.match(text, /toll|Oswin/i);
+    assert.match(text, /waiv|let it go|conscience/i);
+    assert.doesNotMatch(text, /gate is open|will stay open/i);
+  }
+
+  const collected = gateOpen();
+  collected.outcomes = { toll: 'collected' };
+  const collectedText = haldenIdle(collected, low).node.text;
+  assert.match(collectedText, /toll/i);
+  assert.doesNotMatch(collectedText, /waiv/i);
+  assert.notEqual(collectedText, haldenIdle(waived, low).node.text);
+
+  // In flight: the urgent row wins before it is collapsed to done.
+  const inFlight = gateOpen();
+  inFlight.quests.toll = 'waived';
+  assert.match(haldenIdle(inFlight, low).node.text, /waiv|let it go|conscience/i);
+
+  // No settled branch: the open gate line stands.
+  assert.match(haldenIdle(gateOpen(), low).node.text, /gate/i);
+
+  // A junk outcomes table reads as unsettled, never throws.
+  const junk = gateOpen();
+  junk.outcomes = { toll: 7 };
+  assert.doesNotThrow(() => haldenIdle(junk, low));
+  assert.match(haldenIdle(junk, low).node.text, /gate/i);
+
+  const hostile = gateOpen();
+  Object.defineProperty(hostile, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => haldenIdle(hostile, low));
+  assert.match(haldenIdle(hostile, low).node.text, /gate/i);
+});
+
+test('round 269: the key in the pack and an unread key row still outrank a settled toll', () => {
+  const held = createInitialState();
+  held.inventory.push('brass_key');
+  held.outcomes = { toll: 'waived' };
+  assert.match(haldenIdle(held, low).node.text, /key/i);
+
+  const unread = createInitialState();
+  unread.outcomes = { toll: 'waived' };
+  const text = haldenIdle(unread, low).node.text;
+  assert.match(text, /gate|key/i);
+  assert.doesNotMatch(text, /conscience|let it go/i);
+});

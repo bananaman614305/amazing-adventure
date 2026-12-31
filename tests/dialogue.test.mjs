@@ -945,6 +945,63 @@ test('taking Halden\'s gate idle choice remembers the topic and speaks the pure 
   assert.match(reply.text, /[Ll]ocked/, 'a fresh game hears the locked gate: ' + reply.text);
 });
 
+// Round 269: Halden's done node used to open on one fixed line ("The gate
+// stands open...") and only append the idle block's choices, so the live-fact
+// opening haldenIdle computes -- the settled toll branch above all -- never
+// reached the player. The done node now opens on the idle text like every
+// other NPC's idle-opening node, and the default node does too.
+test('round 269: Halden\'s done node opens on the settled toll branch', () => {
+  const waived = createInitialState();
+  startKey(waived); pickUpKey(waived); returnKey(waived);
+  startToll(waived); waiveToll(waived, 'warm');
+  const waivedNode = startConversation(waived, 'halden');
+  assert.match(waivedNode.text, /waived|let it go|conscience/i,
+    'the waived toll is the opening: ' + waivedNode.text);
+  assert.doesNotMatch(waivedNode.text, /gate is open/i, 'the open-gate line does not outrank the toll');
+  assert.ok(waivedNode.choices.some((c) => /toll/i.test(c.label)),
+    'the toll choice survives the rewiring: ' + waivedNode.choices.map((c) => c.label).join(' | '));
+
+  const collected = createInitialState();
+  startKey(collected); pickUpKey(collected); returnKey(collected);
+  startToll(collected); addCoins(collected, 10); collectToll(collected);
+  const collectedNode = startConversation(collected, 'halden');
+  assert.match(collectedNode.text, /toll is in|toll is squared/i,
+    'the collected toll is the opening: ' + collectedNode.text);
+  assert.notEqual(collectedNode.text, waivedNode.text, 'the two branches read differently');
+
+  // The settled branch stays the opening after finishToll collapses the quest
+  // row to 'done' and records the branch in state.outcomes.
+  finishToll(waived);
+  const finished = startConversation(waived, 'halden');
+  assert.match(finished.text, /waived|let it go|conscience/i,
+    'a finished waived toll still opens on the branch: ' + finished.text);
+
+  // With the toll untouched, the done node still opens on the open gate.
+  const plain = createInitialState();
+  startKey(plain); pickUpKey(plain); returnKey(plain);
+  const plainNode = startConversation(plain, 'halden');
+  assert.match(plainNode.text, /gate/i, 'the open-gate opening when nothing newer: ' + plainNode.text);
+  assert.doesNotMatch(plainNode.text, /toll/i, 'no toll line before the toll exists: ' + plainNode.text);
+});
+
+test('round 269: Halden\'s default node opens on the idle text too', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'halden');
+  // The pure opening for a fresh game is one of the generic guard lines; the
+  // old hard-coded line is gone.
+  assert.match(open.text, /I keep the gate|Do not lean on the gate/,
+    'the fresh node opens on the idle opening: ' + open.text);
+  assert.ok(open.choices.some((c) => /lost something/.test(c.label)),
+    'the key hook survives: ' + open.choices.map((c) => c.label).join(' | '));
+
+  // A promised topic outranks the generic line on a later visit.
+  state.memory = state.memory || {};
+  state.memory.halden = { ...(state.memory.halden || {}), lastTopic: 'tally', talks: 0 };
+  const recalled = startConversation(state, 'halden');
+  assert.match(recalled.text, /You asked about the tally the other day\./,
+    'a remembered topic opens the fresh node: ' + recalled.text);
+});
+
 test('Halden\'s post-waive reply is honest about whether the favour is still owed', () => {
   // Round 189: the waived-toll reply is the epilogue of the whole faction
   // dilemma, so it must read the live ledger. Waiving adds the oswin_favour
