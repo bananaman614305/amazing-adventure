@@ -58,8 +58,8 @@ import { mothSpawns, mothFlight, mothGlowLevel, mothsEnabled, MOTH_COUNT } from 
 import { puddleSpawns, puddleGloss, puddleDarkness, puddleShimmer, puddlesEnabled,
   PUDDLE_COUNT, PUDDLE_WATER_Y, PUDDLE_CLEAR_RADIUS } from './puddles.js';
 import { puddleEdgeTexture, puddleEdgeEnabled, PUDDLE_EDGE_SIZE } from './puddleedge.js';
-import { splashSpawns, splashRing, splashDensity, splashVisible, splashGlowLevel,
-  SPLASH_COUNT, SPLASH_MAX_RADIUS, SPLASH_RINGS_PER_SITE, SPLASH_GROUND_LIFT,
+import { splashSpawns, splashLaneSpawns, splashRing, splashDensity, splashVisible, splashGlowLevel,
+  SPLASH_COUNT, SPLASH_LANE_COUNT, SPLASH_MAX_RADIUS, SPLASH_RINGS_PER_SITE, SPLASH_GROUND_LIFT,
   SPLASH_MAX_OPACITY } from './splash.js';
 import { shingleSpawns, shingleGlowLevel, shinglesEnabled } from './shingles.js';
 import { roofEdgeSpans, roofEdgeEnabled } from './roofedge.js';
@@ -6934,16 +6934,14 @@ export function buildWorld(renderer) {
       ...LANE_PROPS.map((prop) => ({ x: prop.x, z: prop.z, radius: Math.max(prop.width, prop.depth) / 2 + 0.6 }))
     ]
   });
-  const splashInstanceCount = splashSpawnsList.length * SPLASH_RINGS_PER_SITE;
-  const splashGeometry = new THREE.PlaneGeometry(1, 1);
-  const splashBandArray = new Float32Array(Math.max(1, splashInstanceCount));
-  const splashAlphaArray = new Float32Array(Math.max(1, splashInstanceCount));
-  const splashBandAttr = new THREE.InstancedBufferAttribute(splashBandArray, 1);
-  const splashAlphaAttr = new THREE.InstancedBufferAttribute(splashAlphaArray, 1);
-  splashBandAttr.setUsage(THREE.DynamicDrawUsage);
-  splashAlphaAttr.setUsage(THREE.DynamicDrawUsage);
-  splashGeometry.setAttribute('aBand', splashBandAttr);
-  splashGeometry.setAttribute('aAlpha', splashAlphaAttr);
+  // Round 264: the lane's two open-sky ends get their own small field, so the
+  // soaked floor at the gate approach and the far dark end ticks like the
+  // plaza paving while the canopy hides the rain above it. Same keep-outs as
+  // the plaza field (the lane props) so no ring lands on a crate or stall.
+  const splashLaneSpawnsList = splashLaneSpawns({
+    count: SPLASH_LANE_COUNT,
+    circles: LANE_PROPS.map((prop) => ({ x: prop.x, z: prop.z, radius: Math.max(prop.width, prop.depth) / 2 + 0.6 }))
+  });
 
   const SPLASH_RING_AT = 0.85;
   const splashMaterial = new THREE.ShaderMaterial({
@@ -6970,11 +6968,6 @@ export function buildWorld(renderer) {
     transparent: true, depthWrite: false, side: THREE.DoubleSide
   });
   splashMaterial.name = 'RainSplash';
-  const splashMesh = new THREE.InstancedMesh(splashGeometry, splashMaterial, Math.max(1, splashInstanceCount));
-  splashMesh.name = 'rain-splash';
-  splashMesh.count = splashInstanceCount;
-  splashMesh.frustumCulled = false;
-  scene.add(splashMesh);
 
   const _splMatrix = new THREE.Matrix4();
   const _splPos = new THREE.Vector3();
@@ -6982,35 +6975,67 @@ export function buildWorld(renderer) {
   const _splQuat = new THREE.Quaternion();
   _splQuat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 
-  const splashInstances = [];
-  for (let i = 0; i < splashSpawnsList.length; i += 1) {
-    for (let k = 0; k < SPLASH_RINGS_PER_SITE; k += 1) {
-      splashInstances.push({ spawn: splashSpawnsList[i], ring: k });
+  // One instanced field per spawn list, both drawn with the shared RainSplash
+  // material: the plaza square field and the lane-end field. Each owns its
+  // geometry (the band/alpha instanced attributes are per-instance) and its
+  // own place() pass, so neither side's count changes the other's stretch.
+  function buildSplashField(name, spawnsList) {
+    const instanceCount = spawnsList.length * SPLASH_RINGS_PER_SITE;
+    const geometry = new THREE.PlaneGeometry(1, 1);
+    const bands = new Float32Array(Math.max(1, instanceCount));
+    const alphas = new Float32Array(Math.max(1, instanceCount));
+    const bandAttr = new THREE.InstancedBufferAttribute(bands, 1);
+    const alphaAttr = new THREE.InstancedBufferAttribute(alphas, 1);
+    bandAttr.setUsage(THREE.DynamicDrawUsage);
+    alphaAttr.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('aBand', bandAttr);
+    geometry.setAttribute('aAlpha', alphaAttr);
+    const mesh = new THREE.InstancedMesh(geometry, splashMaterial, Math.max(1, instanceCount));
+    mesh.name = name;
+    mesh.count = instanceCount;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    const instances = [];
+    for (let i = 0; i < spawnsList.length; i += 1) {
+      for (let k = 0; k < SPLASH_RINGS_PER_SITE; k += 1) {
+        instances.push({ spawn: spawnsList[i], ring: k });
+      }
     }
+    function place(time, visibleCount) {
+      // A field with no sites is never drawn (visible=false in paint), so the
+      // zero-count fallback instance is never shown.
+      for (let i = 0; i < instances.length; i += 1) {
+        const { spawn, ring } = instances[i];
+        const r = splashRing(spawn, ring, time);
+        _splPos.set(r.x, surfaceHeightAt(r.x, r.z) + SPLASH_GROUND_LIFT, r.z);
+        const radius = r.radius > 0.0001 ? r.radius : 0.0001;
+        const half = radius / SPLASH_RING_AT;
+        _splScale.setScalar(half * 2);
+        _splMatrix.compose(_splPos, _splQuat, _splScale);
+        mesh.setMatrixAt(i, _splMatrix);
+        const span = radius / SPLASH_RING_AT;
+        bands[i] = Math.min(0.5, span > 0 ? (r.band * 0.5) / span : 0);
+        // Sites beyond the intensity-driven density are hidden by alpha=0, so
+        // one draw call still covers the whole authored field.
+        const site = Math.floor(i / SPLASH_RINGS_PER_SITE);
+        alphas[i] = site < visibleCount ? Math.min(1, r.alpha / SPLASH_MAX_OPACITY) : 0;
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      bandAttr.needsUpdate = true;
+      alphaAttr.needsUpdate = true;
+    }
+    return { mesh, place };
   }
 
-  function placeSplashes(time, visibleCount) {
-    for (let i = 0; i < splashInstances.length; i += 1) {
-      const { spawn, ring } = splashInstances[i];
-      const r = splashRing(spawn, ring, time);
-      _splPos.set(r.x, surfaceHeightAt(r.x, r.z) + SPLASH_GROUND_LIFT, r.z);
-      const radius = r.radius > 0.0001 ? r.radius : 0.0001;
-      const half = radius / SPLASH_RING_AT;
-      _splScale.setScalar(half * 2);
-      _splMatrix.compose(_splPos, _splQuat, _splScale);
-      splashMesh.setMatrixAt(i, _splMatrix);
-      const span = radius / SPLASH_RING_AT;
-      splashBandArray[i] = Math.min(0.5, span > 0 ? (r.band * 0.5) / span : 0);
-      // Sites beyond the intensity-driven density are hidden by alpha=0, so
-      // one draw call still covers the whole authored field.
-      const site = Math.floor(i / SPLASH_RINGS_PER_SITE);
-      splashAlphaArray[i] = site < visibleCount ? Math.min(1, r.alpha / SPLASH_MAX_OPACITY) : 0;
-    }
-    splashMesh.instanceMatrix.needsUpdate = true;
-    splashBandAttr.needsUpdate = true;
-    splashAlphaAttr.needsUpdate = true;
-  }
-  placeSplashes(0, splashSpawnsList.length);
+  const splashPlazaField = buildSplashField('rain-splash', splashSpawnsList);
+  const splashMesh = splashPlazaField.mesh;
+  const splashLaneField = buildSplashField('rain-splash-lane', splashLaneSpawnsList);
+  const splashLaneMesh = splashLaneField.mesh;
+  const splashFields = [
+    { mesh: splashMesh, place: splashPlazaField.place, count: splashSpawnsList.length },
+    { mesh: splashLaneMesh, place: splashLaneField.place, count: splashLaneSpawnsList.length }
+  ];
+  for (const f of splashFields) f.place(0, f.count);
 
   let splashTime = 0;
   function paintSplashes(seconds, tier = environment.quality, phaseId = environment.phase) {
@@ -7019,19 +7044,23 @@ export function buildWorld(renderer) {
     const intensity = Math.max(w, schedule.raining ? schedule.intensity : 0);
     const visible = splashVisible(intensity, tier);
     splashMaterial.uniforms.uGlow.value = splashGlowLevel(phaseId);
-    splashMesh.visible = visible && splashInstances.length > 0;
-    if (visible) placeSplashes(splashTime, splashDensity(intensity, splashSpawnsList.length));
+    for (const f of splashFields) {
+      f.mesh.visible = visible && f.count > 0;
+      if (f.mesh.visible) f.place(splashTime, splashDensity(intensity, f.count));
+    }
   }
   paintSplashes(0, 'full', 'day');
 
   function updateSplashes(dt) {
-    if (!splashMesh.visible) return;
+    if (!splashMesh.visible && !splashLaneMesh.visible) return;
     const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     splashTime += step;
     const w = surfaceWetness(environment.weatherClock);
     const schedule = weatherSchedule(environment.weatherClock);
     const intensity = Math.max(w, schedule.raining ? schedule.intensity : 0);
-    placeSplashes(splashTime, splashDensity(intensity, splashSpawnsList.length));
+    for (const f of splashFields) {
+      if (f.mesh.visible) f.place(splashTime, splashDensity(intensity, f.count));
+    }
   }
 
   // --- Meadow puddles after rain ---------------------------------------
@@ -8470,7 +8499,10 @@ export function buildWorld(renderer) {
     },
     // Round 126: rain splash rings on the paving.
     splashes: splashMesh,
-    splashCount: splashInstances.length,
+    splashCount: splashPlazaField.mesh.count,
+    // Round 264: the lane's open-end splash field.
+    splashesLane: splashLaneMesh,
+    splashLaneCount: splashLaneField.mesh.count,
     paintSplashes(seconds) {
       paintSplashes(Number.isFinite(seconds) ? seconds : environment.weatherClock,
         environment.quality, environment.phase);
