@@ -532,6 +532,29 @@ export function noticeText(state, standing) {
   if (arrearsStep === 'started') {
     return 'A trader’s notice: “The lane’s arrears pouch is on its way south to the fountain. Wren wants it signed for.” Someone has pinned it crooked.';
   }
+  // Round 271: the fourth-map errand was the one chore the lane's board never
+  // mentioned. Sable works out of the plaza, not the lane, so the board speaks
+  // in a customer's hand rather than a Watch or trader notice. The finished
+  // line (mapsPaid, the same flag finishMaps sets, with the quest row as a
+  // fallback) outranks the in-flight steps, which claim no outcome: the drawn
+  // line says the map is drawn and not yet paid for; the started line names
+  // the readings owed without claiming any were seen.
+  const mapsStep = questStep('maps');
+  let mapsPaid = false;
+  try {
+    mapsPaid = getFlag(state, 'mapsPaid') === true;
+  } catch {
+    mapsPaid = false;
+  }
+  if (mapsPaid || mapsStep === 'done') {
+    return 'A notice in a neat cartographer’s hand: “The fourth map is finished and paid for — the plaza seen at dawn, day, dusk and night.”';
+  }
+  if (mapsStep === 'drawn') {
+    return 'A notice in a neat cartographer’s hand: “The fourth map is drawn from four readings. Sable’s pen is down.”';
+  }
+  if (mapsStep === 'started') {
+    return 'A notice in a neat cartographer’s hand: “Four readings are wanted of the plaza — dawn, day, dusk and night. Ask on the terrace.”';
+  }
   const ledger = state?.outcomes?.ledger;
   if (ledger === 'name') return 'A watch notice: “The missing toll ledger is back in the lane, and the trader is named in it.”';
   if (ledger === 'cover') return 'A trader’s notice: “The toll ledger is back in the lane. No names were sold.” It is unsigned.';

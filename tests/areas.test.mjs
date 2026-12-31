@@ -273,3 +273,46 @@ test('the gate hint follows the key errand while the gate is shut', () => {
   junk.quests = { key: 7 };
   assert.equal(gateHint(junk), 'the north gate is locked. Halden keeps the key.');
 });
+
+test('the notice board reads the fourth-map errand', () => {
+  // Round 271: the maps errand was the one chore the lane board never named.
+  // The three in-flight steps each get their own line, the paid-for flag (or
+  // the done row) is the finished line, and a step claims no outcome.
+  const at = (patch) => {
+    const state = createInitialState();
+    Object.assign(state.quests, patch.quests || {});
+    Object.assign(state.flags, patch.flags || {});
+    return noticeText(state, 'warm');
+  };
+  const fresh = at({});
+  const started = at({ quests: { maps: 'started' } });
+  const drawn = at({ quests: { maps: 'drawn' } });
+  const paid = at({ flags: { mapsPaid: true } });
+  const done = at({ quests: { maps: 'done' } });
+  for (const line of [started, drawn, paid]) {
+    assert.notEqual(line, fresh);
+    assert.ok(line.length > 20);
+    assert.match(line, /[.!”]$/);
+  }
+  assert.notEqual(started, drawn);
+  assert.match(started, /dawn, day, dusk and night/);
+  assert.match(drawn, /drawn/i);
+  assert.match(paid, /paid for/i);
+  assert.doesNotMatch(started, /paid|drawn/i);
+  assert.doesNotMatch(drawn, /paid/i);
+  // The paid flag and the done row are the same finished news.
+  assert.equal(paid, done);
+  // A recorded toll outcome still outranks... no: the maps errand is the newer
+  // news, so the maps line sits above the toll lines.
+  const paidWithToll = at({ flags: { mapsPaid: true }, quests: { toll: 'collected' } });
+  assert.equal(paidWithToll, paid);
+  // Hostile standing still outranks the maps news.
+  assert.match(noticeText((() => { const st = createInitialState(); st.flags.mapsPaid = true; return st; })(), 'hostile'), /escorted/);
+  // A junk maps row and a throwing quests table still give a notice.
+  for (const bad of [7, null, 'weird']) {
+    assert.doesNotThrow(() => noticeText((() => { const st = createInitialState(); st.quests.maps = bad; return st; })(), 'warm'));
+  }
+  const throwing = createInitialState();
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => noticeText(throwing, 'warm'));
+});

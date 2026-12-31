@@ -12,21 +12,21 @@ Round 269 was released: release 8fdba537-09e8-4f44-a02e-4f514a95e2af on head 8ca
 unchanged), review approved (/worker/state/outbox/round269-review-summary.txt),
 advanced to phase pull_request, PR #91.
 
-Round 270 (Sable's opening reaches the player) is implemented and committed on
-the sources + dist rebuild: all three Sable dialogue nodes open on
-`sableIdle`'s text plus the standing greeting, `src/sableidle.js` now owns the
-pre-terrace lantern/key notes (`sableNotes`), pinned tests updated, new
-`scripts/test-round270.mjs` written. Release verification next.
+Round 270 (Sable's opening reaches the player, 69cd41f) and round 271 (the
+lane's notice board names the fourth-map errand) are both committed together
+now; the round-270 verifications were superseded by the round-271 commit
+(inputs_changed) and are re-queued on the new final head. Scripts: test-round270
+9/9, test-round271 6/6; areas suite 16/16. Release filing next.
 
 ## Next steps
 
-1. Round 270 release: run scripts/test-round270.mjs, queue
+1. Round 270+271 release: commit, rebuild dist, commit dist, queue
    `grunt-release verify release tests|browser|mobile`, prepare, review,
    advance.
-2. Recheck `node scripts/check-pages.mjs` after PR #91 and the round-270 PR
+2. Recheck `node scripts/check-pages.mjs` after PR #91 and the combined PR
    merge; report deployed only on matches:true.
-3. Then: the notice board lacks a maps-errand line (areas.js noticeText never
-   reads the maps quest), and flags.mapsPaid is set but never read.
+3. Then: next survey (e.g. flags.mapsPaid/errand surfaces, or the next
+   hand-built opening among NPCs).
 
 ## Round 234 (released, phase pull_request, PR #86)
 
