@@ -7,18 +7,23 @@
 
 ## Current task
 
-Round 264 is committed (sources d0a2462, dist 907de5d, checkpoint 0f43590
-with this status) and the release is queued: verify release tests
-78e811f0 completed exit 0 unchanged, browser 567c046e completed exit 0
-unchanged, mobile 7e332ebe still running (~15-20 min). Next: prepare
-(body /worker/state/outbox/round264-release.md) once mobile lands, review
-approve (/worker/state/outbox/round264-review-summary.txt), advance.
+Round 265 (lane puddles) is committed: sources 4402346, dist a5cdc91
+(262 files, digest ec1da37e), browser check scripts/test-round265.mjs 6/6
+PASS (puddle field 26 = 18 plaza + 8 lane, y 0.032, describe says
+'Rainwater' at the gate approach and not under the canopy). Next: commit this
+status, queue verify release tests/browser/mobile on the clean head, prepare,
+review approve, advance.
 
 ## Next steps
 
-1. Round 264: wait for mobile 7e332ebe, then `grunt-release prepare --head $(git rev-parse HEAD) --branch grunt/round211 --title "Round 264: rain splash rings reach the lane's open ends" --body-file /worker/state/outbox/round264-release.md --verification-id` ×3, review approve, advance to PR.
-2. Round 265 candidate: lane puddles — puddleSpawns samples only the ±16.4 plaza square, so the lane's open ends show soaked paving with no standing water; puddleannounce/puddleSentence says plaza-only. Plan: puddleLaneSpawns in puddles.js (strips from LANE + laneCeilingSpan, never covered, keep-outs), world.js appends them to meadow-puddles (surfaceHeightAt already gives LANE_SURFACE_Y 0.02), puddleannounce takes an optional point via laneOpen like pavingannounce. Also flagged for round 265: the full unit suite keeps being interrupted by session ends; the reachability soft-lock test in tests/playthrough.test.mjs exceeds this host's ~2-minute foreground window (~540k states) — consider a lighter default cap or a separate slow-suite marker.
-3. After PR #90 merges, run `node scripts/check-pages.mjs` and report deployed only on matches:true (last check: matches:false).
+1. Round 265: queue `grunt-release verify release tests|browser|mobile` on
+   the clean tip, then prepare (body /worker/state/outbox/round265-release.md),
+   review approve (/worker/state/outbox/round265-review-summary.txt), advance.
+2. Round 264 release 92f6ed63 is at phase pull_request (PR #90/91); after a
+   merge run `node scripts/check-pages.mjs` and report deployed only on
+   matches:true.
+3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
+   ~2-minute foreground window; run the unit suite per file or in background.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
