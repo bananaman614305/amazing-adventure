@@ -7,21 +7,20 @@
 
 ## Current task
 
-Round 266 (lane entry line names an open end) is committed: sources 4457787,
-dist 3d2c936 (digest c31a220f), focused suites 141/141, preview+manifest 21/21,
-scripts/test-round266.mjs 6/6 PASS (screenshot round266-lane-entry.png 961696 B).
-Next: queue the three verifications on the clean head and prepare the release.
-Round 265 (release 4cb552d5, head 28c0685) and round 264 (92f6ed63) are at
-pull_request.
+Round 266 (lane entry line names an open end) is released to PR #90: release
+e9fac767-fdf7-4516-a3b9-8202a74fb4dd, phase pull_request, head 6cd8f5c
+(verifications 2bc5592b tests / 6a6390fa browser / c44d02cf mobile, all exit 0
+unchanged; review approve). Rounds 264 (92f6ed63) and 265 (4cb552d5) remain at
+pull_request. Now choosing and building round 267.
 
 ## Next steps
 
-1. Run `grunt-release verify release tests|browser|mobile` on the clean HEAD
-   (after the checkpoint commit), poll, prepare, review, advance.
-2. After a merge, run `node scripts/check-pages.mjs` and report deployed only
-   on matches:true.
+1. Round 267: a playable/told improvement — candidate: the Halden toll outcome
+   (collected/waived) is never reflected in his idle line the way Cob's is.
+2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
+   only on matches:true.
 3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
-   ~2-minute foreground window; run per file or in background.
+   ~2-minute window; run per file or in background.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
