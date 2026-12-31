@@ -55,8 +55,8 @@ import { hazeSpawns, hazeOpacity, hazeDrift, hazeEnabled, HAZE_COUNT,
 import { rippleSpawns, rippleRing, rippleGlowLevel, ripplesEnabled,
   RIPPLE_COUNT, RIPPLE_RINGS_PER_SITE, RIPPLE_WATER_Y, RIPPLE_MAX_OPACITY } from './ripples.js';
 import { mothSpawns, mothFlight, mothGlowLevel, mothsEnabled, MOTH_COUNT } from './moths.js';
-import { puddleSpawns, puddleGloss, puddleDarkness, puddleShimmer, puddlesEnabled,
-  PUDDLE_COUNT, PUDDLE_WATER_Y, PUDDLE_CLEAR_RADIUS } from './puddles.js';
+import { puddleSpawns, puddleLaneSpawns, puddleGloss, puddleDarkness, puddleShimmer, puddlesEnabled,
+  PUDDLE_COUNT, PUDDLE_LANE_COUNT, PUDDLE_WATER_Y, PUDDLE_CLEAR_RADIUS } from './puddles.js';
 import { puddleEdgeTexture, puddleEdgeEnabled, PUDDLE_EDGE_SIZE } from './puddleedge.js';
 import { splashSpawns, splashLaneSpawns, splashRing, splashDensity, splashVisible, splashGlowLevel,
   SPLASH_COUNT, SPLASH_LANE_COUNT, SPLASH_MAX_RADIUS, SPLASH_RINGS_PER_SITE, SPLASH_GROUND_LIFT,
@@ -7068,8 +7068,14 @@ export function buildWorld(renderer) {
     { x: FOUNTAIN_SPOT.x, z: FOUNTAIN_SPOT.z, radius: PUDDLE_CLEAR_RADIUS },
     ...LANE_PROPS.map((prop) => ({ x: prop.x, z: prop.z, radius: Math.max(prop.width, prop.depth) / 2 + 0.6 }))
   ];
+  // Round 265: the lane's open ends (gate approach, far dark end) join the
+  // same instanced field, appended after the plaza puddles so the plaza's own
+  // indices never move. One draw call for both.
+  const puddleLaneSpawnsList = puddlesEnabled('full')
+    ? puddleLaneSpawns({ count: PUDDLE_LANE_COUNT, circles: puddleKeepOuts })
+    : [];
   const puddleSpawnsList = puddlesEnabled('full')
-    ? puddleSpawns({ count: PUDDLE_COUNT, circles: puddleKeepOuts })
+    ? [...puddleSpawns({ count: PUDDLE_COUNT, circles: puddleKeepOuts }), ...puddleLaneSpawnsList]
     : [];
   // Round 126: bake the pure edge profile onto a small canvas once. alphaMap
   // reads the GREEN channel, so write the profile into RGB (not the canvas
@@ -8553,6 +8559,7 @@ export function buildWorld(renderer) {
     // Round 94: meadow puddles.
     puddles: puddleMesh,
     puddleCount: puddleSpawnsList.length,
+    puddlesLane: puddleLaneSpawnsList.length,
     paintPuddles(phaseId) {
       paintPuddles(phaseId, environment.quality, environment.weatherClock);
     },

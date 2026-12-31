@@ -17,9 +17,10 @@
 //    the spoken water and the visible pools cannot disagree if the threshold
 //    or the lookback moves.
 //
-// 2. Only the literal area string 'plaza' carries the puddles: all 18 default
-//    puddles land inside the plaza rectangle (none in the lane, none outside),
-//    so a plaza-only sentence is truthful everywhere it is spoken. The own
+// 2. The literal area string 'plaza' carries the puddles (all 18 default
+//    puddles land inside the plaza square), and so does a 'lane' spot in one of
+//    the lane's open ends where the round-265 lane puddles lie (laneOpen);
+//    under the canopy, or without a position hint, the lane stays silent. The own
 //    property check is the same map and hasOwnProperty guard groundannounce,
 //    eaveannounce and pavingannounce keep, so a boxed String, a prototype key,
 //    a number or a hostile object whose toString throws is silent and never
@@ -40,6 +41,7 @@
 // It imports only surfaceWetness and WETNESS_THRESHOLD from ./wetness.js
 // (itself pure). Every export is total -- it never throws, never yields NaN.
 import { surfaceWetness, WETNESS_THRESHOLD } from './wetness.js';
+import { laneOpen } from './laneends.js';
 
 /** The sentence the describe key speaks for the standing water on the plaza. */
 export const PUDDLE_STANDING = 'Rainwater stands in the hollows of the paving.';
@@ -53,13 +55,23 @@ export const PUDDLE_STANDING_AREAS = Object.freeze({ plaza: true });
  * clock whose open-sky surface wetness is at or above WETNESS_THRESHOLD. A
  * junk or hostile area, or a non-finite clock, is false and never throws.
  */
-export function puddleStanding(seconds, area) {
+export function puddleStanding(seconds, area, point) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return false;
   let open = false;
   try {
     open = typeof area === 'string' && Object.prototype.hasOwnProperty.call(PUDDLE_STANDING_AREAS, area);
   } catch (e) {
     open = false;
+  }
+  // Round 265: the lane's open ends (gate approach, far dark end) hold puddles
+  // too, never its roofed middle; laneOpen is the same positional rule the
+  // paving sentence uses, and without a usable point it stays false.
+  if (!open) {
+    try {
+      open = laneOpen(area, point);
+    } catch (e) {
+      open = false;
+    }
   }
   if (!open) return false;
   let wetness = 0;
@@ -77,9 +89,9 @@ export function puddleStanding(seconds, area) {
  * the ground is dry, the player is not on the plaza or the input is junk.
  * Total: any throwing input reads as ''.
  */
-export function puddleSentence(seconds, area) {
+export function puddleSentence(seconds, area, point) {
   try {
-    return puddleStanding(seconds, area) ? PUDDLE_STANDING : '';
+    return puddleStanding(seconds, area, point) ? PUDDLE_STANDING : '';
   } catch (e) {
     return '';
   }
