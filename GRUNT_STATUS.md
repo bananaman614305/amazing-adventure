@@ -7,30 +7,32 @@
 
 ## Current task
 
-Round 268 (the repaired bunting becomes talk) is committed as sources 3677796 /
-dist 4f0b1d4, pending release verification. `src/ambient.js` gains a day-time
-`bunting_taut` script read from the strict `laneBuntingHitched` flag (hostile
-flags getter read defensively), sitting above `beyond_gate` and below every
-errand and the dusk/night lane lines; `src/oswinidle.js` `goodsReply` returns a
-new `GOODS_HITCHED_REPLY` when the flag is set (outranks the rope-in-pack
-check). Tests: tests/ambient.test.mjs 26/26 (reachability via real hitchRope
-walk + new round-268 test), tests/oswinidle.test.mjs 44/44. Browser:
-scripts/test-round268.mjs 7/7 PASS (screenshot round268-bunting-talk.png 787313
-B size-only, no page errors). Full unit suite running in background
-(/worker/state/outbox/round268-units.log). Previous: round 267 released to
-PR #90 (release 427e15f3).
+Round 268 (the repaired bunting becomes talk) is committed at sources 3677796 /
+dist 4f0b1d4, tree clean. Receipts queued on db164d91 (tests 8024d879, browser
+8805b018, mobile 722a25a5) were still queued when the checkpoint commit for
+this file moved the head, so they will report inputs_changed and must be
+re-queued on the new clean head (see /worker/state/outbox/round268-pending.json,
+updated to the new head). Release body drafted at
+/worker/state/outbox/round268-release.md. Targeted suites green: ambient 26/26,
+oswinidle 44/44, scripts/test-round268.mjs 7/7 PASS (screenshot
+round268-bunting-talk.png 787313 B size-only, no page errors). Round 267
+release 427e15f3 is at phase deploying (merge commit 529646b2) but the live
+Pages build is stale: scripts/check-pages.mjs matches:false (remote 251 files,
+old digest 03264201; local 263 files, 12a36f56). Recheck after deploy.
 
 ## Next steps
 
-1. Round 268 release: wait for the background unit suite to finish green, then
-   queue `grunt-release verify release tests|browser|mobile` on the clean
-   committed head; do not commit while receipts are queued. Poll, prepare,
-   review approve, advance.
-2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
-   only on matches:true. Poll release 427e15f3 status if it leaves
-   pull_request.
-3. Still flagged: tests/playthrough.test.mjs can exceed the ~2-minute window;
-   run per file or in background.
+1. Re-queue `grunt-release verify release tests|browser|mobile` on the clean
+   committed head; do not commit while receipts are queued. Poll with
+   `grunt-release verify-status ID` (detached poller log:
+   /worker/state/outbox/round268-poll.log). When all three report completed
+   exit 0 unchanged, `grunt-release prepare --head <full 40-hex HEAD> --branch
+   grunt/round211 --title "Round 268: the repaired bunting becomes talk"
+   --body-file /worker/state/outbox/round268-release.md --verification-id ...`,
+   then record review approve and advance.
+2. Recheck `node scripts/check-pages.mjs` for the round 267/268 Pages build;
+   report deployed only on matches:true.
+3. Still flagged: tests/playthrough.test.mjs can exceed the ~2-minute window.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
