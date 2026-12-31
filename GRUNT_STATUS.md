@@ -7,34 +7,32 @@
 
 ## Current task
 
-Round 268 (the repaired bunting becomes talk) is committed and clean at head
-d33102b45f8293318cf03542289dbda3de3bb6f1 (sources 4d63fbe, dist aa9a90d with
-digest 08542685, status d33102b). Receipts queued on that head: tests
-b628869b-2df0-4eeb-ba8e-7b8ccd7b7cd8, browser
-9f4e6b66-3fc0-4488-979f-3d32be863265, mobile
-3b3ecc96-74cc-4b6e-8027-06e4e3b564ea (all queued; see
-/worker/state/outbox/round268-pending.json and poller log round268-poll-b.log).
-DO NOT COMMIT until they complete. Release body
-/worker/state/outbox/round268-release.md (update dist digest to 08542685 and
-the echo line before prepare). Review fix already in: the bunting_taut echo says
-the pennants hang straight instead of claiming the flutter stops. Evidence:
-ambient 26/26 + oswinidle 44/44, scripts/test-round268.mjs 7/7 PASS (pre-fix
-head), full unit suite detached to /worker/state/outbox/round268-units.log.
-Round 267 release 427e15f3 is at phase deploying (merge 529646b2) but
-scripts/check-pages.mjs still matches:false.
+Round 268 (the repaired bunting becomes talk) is committed at f4e897ac — that is
+d529f28 plus a content-identical merge of origin/main 529646b (the host's
+round-267 release merge; `git diff d529f28 f4e897a` is empty). The merge was
+needed because the release gate blocked b826824d with "the head must contain
+the current base": main had moved to the 267 merge after our branch forked at
+dd9ea87. Receipts re-queued on f4e897a: tests 92a677a2-3934-4a47-8fb2-822ebb832cff,
+browser c79cd7e6-7701-4d85-b93d-ec0624a3a323, mobile
+1cea9be5-9fb5-4b2a-9c3b-1679db652814 (round268-pending.json). DO NOT COMMIT
+until all three complete. The d529f28 receipts (0f541cea/726017bf/d97311aa)
+were all green but are superseded by the merge commit, as is release record
+b826824d (blocked release_not_advanced). Release body
+/worker/state/outbox/round268-release.md is current (dist aa9a90d, digest
+08542685, echo line wording fixed).
 
 ## Next steps
 
-1. Poll the three receipt ids with `grunt-release verify-status ID`. When all
-   completed exit 0 unchanged, `grunt-release prepare --head
-   d33102b45f8293318cf03542289dbda3de3bb6f1 --branch grunt/round211 --title
-   "Round 268: the repaired bunting becomes talk" --body-file
-   /worker/state/outbox/round268-release.md --verification-id ...`, then review
-   approve and advance.
-2. Recheck `node scripts/check-pages.mjs` for the round 267/268 Pages build;
-   report deployed only on matches:true.
-3. Still flagged: tests/playthrough.test.mjs can exceed the ~2-minute window.
-   Next candidate: Halden waived-branch idle line or Sable's fifth toll choice.
+1. Poll the three f4e897a receipt ids. When all completed exit 0 unchanged,
+   `grunt-release prepare --head f4e897ac8c112e2fba99492cf54f4e8fe30bf69d
+   --branch grunt/round211 --title "Round 268: the repaired bunting becomes
+   talk" --body-file /worker/state/outbox/round268-release.md
+   --verification-id <tests> --verification-id <browser> --verification-id
+   <mobile>`, then review approve (summary <= 2000 chars) and advance.
+2. Recheck `node scripts/check-pages.mjs`; report deployed only on matches:true.
+3. Next round candidate: Halden waived-branch idle line or Sable's fifth toll
+   choice (tests/sableidle.test.mjs and tests/dialogue.test.mjs pin 4-label
+   arrays). Playthrough suite still can exceed the ~2-minute window.
 
 ## Round 234 (released, phase pull_request, PR #86)
 
