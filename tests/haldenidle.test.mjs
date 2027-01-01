@@ -653,3 +653,16 @@ test('round 277: Halden banks are total on a hostile rng', () => {
     }
   }
 });
+
+import { haldenRefusalFlavour } from '../src/haldenidle.js';
+import { mulberry32 as mulberry32h } from '../src/canopysway.js';
+test('round 282 Halden refusal flavour: original first, alternate at high draw, total on hostile rng', () => {
+  assert.equal(haldenRefusalFlavour(() => 0.1), 'Halden plants his spear and does not move aside. “Not you.”');
+  assert.equal(haldenRefusalFlavour(() => 0.9), 'Halden sets his spear across the way and stays where he stands. “Not you.”');
+  for (const rng of [() => { throw new Error('bad'); }, () => NaN, null, undefined, 0, 'x']) {
+    const text = haldenRefusalFlavour(rng);
+    assert.equal(typeof text, 'string');
+    assert.ok(text.length > 10 && !/NaN|undefined/.test(text));
+  }
+  assert.equal(haldenRefusalFlavour(mulberry32h(5)), haldenRefusalFlavour(mulberry32h(5)));
+});

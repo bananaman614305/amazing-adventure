@@ -746,3 +746,15 @@ test('round 280 Oswin banks: hostile rng yields a non-empty string, determinism 
     assert.equal(fn(middle), fn(high), `${name} a 0.5 draw lands on the second variant`);
   }
 });
+
+import { oswinRefusalFlavour } from '../src/oswinidle.js';
+test('round 282 Oswin refusal flavour: original first, alternate at high draw, total on hostile rng', () => {
+  assert.equal(oswinRefusalFlavour(() => 0.1), 'Oswin looks up, recognises you, and goes back to folding cloth. “I have nothing for you.”');
+  assert.equal(oswinRefusalFlavour(() => 0.9), 'Oswin glances up, knows your face, and turns back to his folded cloth. “I have nothing for you.”');
+  for (const rng of [() => { throw new Error('bad'); }, () => NaN, null, undefined, 0, 'x']) {
+    const text = oswinRefusalFlavour(rng);
+    assert.equal(typeof text, 'string');
+    assert.ok(text.length > 10 && !/NaN|undefined/.test(text));
+  }
+  assert.equal(oswinRefusalFlavour(rng()), oswinRefusalFlavour(rng()));
+});

@@ -648,3 +648,15 @@ export function oswinIdle(state, rng, phase) {
     }
   };
 }
+
+// The flavour sentence the refusal node prefixes to the standing hint when
+// Oswin will not deal with the player. First entry is the original literal.
+const REFUSAL_FLAVOUR_LINES = [
+  'Oswin looks up, recognises you, and goes back to folding cloth. “I have nothing for you.”',
+  'Oswin glances up, knows your face, and turns back to his folded cloth. “I have nothing for you.”'
+];
+
+/** Oswin's refusal flavour line, chosen by one seeded draw. */
+export function oswinRefusalFlavour(rng) {
+  return pick(REFUSAL_FLAVOUR_LINES, rng);
+}

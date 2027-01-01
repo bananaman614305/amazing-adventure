@@ -61,3 +61,17 @@ test('round 281 toll prompt: total on hostile input', () => {
   assert.equal(tollPromptLine(NaN, () => 0), 'The toll. 0 coins, or a good reason why not.');
   assert.equal(tollPromptLine(4, mulberry32(3)), tollPromptLine(4, mulberry32(3)), 'same seed, same prompt');
 });
+
+import { workMenuIntro } from '../src/joblines.js';
+
+test('round 282 work menu intro: original first, exact alternate at high draw, total on hostile rng', () => {
+  assert.equal(workMenuIntro(() => 0.1), '“Work is work. Pick something.”');
+  assert.equal(workMenuIntro(() => 0.9), '“Work is work. Choose a job.”');
+  assert.notEqual(workMenuIntro(() => 0.1), workMenuIntro(() => 0.9));
+  for (const rng of [() => { throw new Error('bad'); }, () => NaN, null, undefined, 0, 'x']) {
+    const text = workMenuIntro(rng);
+    assert.equal(typeof text, 'string');
+    assert.ok(text.length > 10 && !/NaN|undefined/.test(text));
+  }
+  assert.equal(workMenuIntro(mulberry32(5)), workMenuIntro(mulberry32(5)));
+});

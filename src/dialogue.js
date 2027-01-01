@@ -62,7 +62,7 @@ import { pipnoteEligible, startPipnote, deliverPipnote, finishPipnote } from './
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint, refusalShortfallReply } from './refusal.js';
 import { JOBS, work } from './repair.js';
-import { jobDoneReply, tollPromptLine } from './joblines.js';
+import { jobDoneReply, tollPromptLine, workMenuIntro } from './joblines.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, vouchGain, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { standingLabel } from './choicelabel.js';
@@ -95,7 +95,7 @@ import {
   haldenPlazaReply, haldenNoOtherKeyReply, haldenTallyOfferReply, haldenTallyStartedReply,
   haldenTallyWalkedDoneReply, haldenTallyWalkedNotYetReply, haldenTollPitch,
   haldenTollCollectedReply, haldenTollWaivedFavourReply, haldenTollWaivedNoFavourReply,
-  haldenTollSettledReply, haldenTollWaiveReply
+  haldenTollSettledReply, haldenTollWaiveReply, haldenRefusalFlavour
 } from './haldenidle.js';
 import {
   maraIdle, maraOilOpening, maraArrearsPouchOpening, maraArrearsPaidReply, maraArrearsForgivenReply,
@@ -111,7 +111,7 @@ import {
   oswinNightDoneOpening, oswinLanternDoneOpening,
   oswinSellOpening, oswinAlreadyOwnedReply, oswinBoughtReply, oswinCannotAffordReply,
   oswinWherePostReply, oswinOilPitchReply, oswinNightOfferOpening, oswinNightOfferReply,
-  oswinNightAgainReply, oswinNightSettledReply, oswinNightNotYetReply
+  oswinNightAgainReply, oswinNightSettledReply, oswinNightNotYetReply, oswinRefusalFlavour
 } from './oswinidle.js';
 import {
   sableIdle, sableNotes, KEY_NOTE_STARTED as SABLE_KEY_NOTE_STARTED, KEY_NOTE_FOUND as SABLE_KEY_NOTE_FOUND, KEY_NOTE_DONE as SABLE_KEY_NOTE_DONE,
@@ -176,7 +176,10 @@ function refusalNode(state, npcId, name, flavour, clock = null) {
  * one place. Each job also nudges a rival faction down, which is what keeps the
  * choice of who to work for meaningful.
  */
-export function workMenu(state, npcId, name, intro = '“Work is work. Pick something.”', clock = null) {
+export function workMenu(state, npcId, name, intro = null, clock = null) {
+  // No caller-supplied intro means an NPC's own work menu: draw the default
+  // greeting from the seeded bank instead of a fixed literal.
+  const opening = intro === null || intro === undefined ? workMenuIntro(idleRng(state, npcId)) : intro;
   // The board and the NPCs read the same slips, so a job's price and pay can
   // never drift between the two. The board posts in reading order; an NPC
   // offers whatever JOBS contains, which is the same set today. The clock is
@@ -203,7 +206,7 @@ export function workMenu(state, npcId, name, intro = '“Work is work. Pick some
           ]))
     };
   });
-  return node(name, intro, [...choices, end('Leave')]);
+  return node(name, opening, [...choices, end('Leave')]);
 }
 
 /** Runs a job and folds in its time cost, which only the caller can apply. */
@@ -517,7 +520,7 @@ const oswin = {
 
     // Reputation cuts both ways: a player the Market distrusts cannot shop.
     const refused = refusalNode(state, 'oswin', 'Oswin the Trader',
-      'Oswin looks up, recognises you, and goes back to folding cloth. “I have nothing for you.”',
+      oswinRefusalFlavour(idleRng(state, 'oswin')),
       ctx?.clock ?? null);
     if (refused) return refused;
 
@@ -774,7 +777,7 @@ const halden = {
     const hr = () => idleRng(state, 'halden');
 
     const refused = refusalNode(state, 'halden', 'Halden the Guard',
-      'Halden plants his spear and does not move aside. “Not you.”',
+      haldenRefusalFlavour(idleRng(state, 'halden')),
       ctx?.clock ?? null);
     if (refused) return refused;
 
