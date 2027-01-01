@@ -438,3 +438,181 @@ export function haldenIdle(state, rng, phase) {
     }
   };
 }
+
+// Round 277: Halden's remaining wording from the talk block and the toll
+// nodes in dialogue.js lives here now, for the same reason as the round-275
+// and round-276 banks: a literal string could only be read through a booted
+// browser. The first variant of every bank is the original line verbatim, so
+// the existing dialogue tests keep holding; the second is an alternate
+// phrasing. Each bank is drawn with the caller's seeded rng through `pick`.
+const KEY_FOUND_OPENING_LINES = [
+  'That is my key. Where — never mind. Hand it here.',
+  'That is my key. Where — no, never mind. Hand it here.'
+];
+const KEY_RETURNED_REPLY_LINES = [
+  'You are a better finder than I am a keeper. If Oswin gives you trouble, tell him I said you are square with the watch.',
+  'You are a better finder than I am a keeper. If Oswin gives you trouble, tell him I said you are square with the Watch.'
+];
+const KEY_WORTH_REPLY_LINES = [
+  'A guard’s goodwill. Which is worth more than it sounds.',
+  'A guard’s goodwill. Which is worth more than it sounds, and it lasts longer.'
+];
+const KEY_STARTED_OPENING_LINES = [
+  'Any luck? I dropped it this morning, on my rounds. South-east, by the crates.',
+  'Any luck? I dropped it this morning, on my rounds. South-east, near the crates.'
+];
+const WHY_NOT_SEARCH_REPLY_LINES = [
+  'Because I am standing here guarding. That is the whole job.',
+  'Because I am standing here guarding. That is the whole job, and the whole job is standing here.'
+];
+const KEY_LOST_REPLY_LINES = [
+  'The brass gate key. Dropped it somewhere on my rounds this morning. Find it and I will owe you.',
+  'The brass gate key. Dropped it somewhere on my rounds this morning. Find it and I will owe you a favour.'
+];
+const KEY_CRATES_REPLY_LINES = [
+  'South-east crates. That is the last place I remember having it.',
+  'South-east, by the crates. That is the last place I remember having it.'
+];
+const PLAZA_REPLY_LINES = [
+  'Walls are for keeping the weather out. Mostly. The rest they keep out too.',
+  'Walls are for keeping the weather out. Mostly. The rest, they keep out as well.'
+];
+const NO_OTHER_KEY_REPLY_LINES = [
+  'No one, now. You found my key and brought it back — that is the only key to the gate, and it stays at my belt. But the Watch remembers what you carried it through. If Oswin has been weighing your debt or owing you a favour, that is yours to call in, not mine.',
+  'No one, now. You found my key and brought it back — that is the only key to the gate, and it stays at my belt. But the Watch remembers what you carried it through. If Oswin has been weighing your debt or owing you a favour, that is for you to call in, not me.'
+];
+const TALLY_OFFER_REPLY_LINES = [
+  '“The open gate wants a count. Walk out through it and back, and I will pay for the tally. Two coins, and the Watch remembers.”',
+  '“The open gate wants a count. Walk out through it and back, and I will pay for the tally. Two coins, and the Watch remembers your name.”'
+];
+const TALLY_STARTED_REPLY_LINES = [
+  'Walk out through the gate and back. I will be here with the coin.',
+  'Walk out through the gate and back again. I will be here with the coin.'
+];
+const TALLY_WALKED_DONE_LINES = [
+  '“Counted and logged. The Watch stands easier.”',
+  '“Counted and logged. The Watch stands a little easier.”'
+];
+const TALLY_WALKED_NOT_YET_LINES = [
+  '“Not yet. Walk it first.”',
+  '“Not yet. Walk the tally first.”'
+];
+const TOLL_PITCH_LINES = [
+  'Oswin has not paid the gate toll in three weeks. Fetch the money, or talk me into letting it go. Your choice.',
+  'Oswin has not paid the gate toll in three weeks. Fetch the money, or talk me into letting it go. Your call.'
+];
+const TOLL_COLLECTED_REPLY_LINES = [
+  'Counted and logged. The Watch remembers who squares up.',
+  'Counted and logged. The Watch remembers who squares up and who does not.'
+];
+const TOLL_WAIVED_FAVOUR_LINES = [
+  'Waived and witnessed. You are collecting favours like a trader. Be careful whose.',
+  'Waived and witnessed. You are collecting favours like a trader now. Be careful whose.'
+];
+const TOLL_WAIVED_NO_FAVOUR_LINES = [
+  'Waived and witnessed. You collected a favour like a trader — be careful whose.',
+  'Waived and witnessed. You collected a favour like a trader — mind whose you collect next.'
+];
+const TOLL_SETTLED_REPLY_LINES = [
+  'The toll is settled. Do not expect me to forget which way you settled it.',
+  'The toll is settled. Do not expect me to forget which way you settled it, either.'
+];
+const TOLL_WAIVE_REPLY_LINES = [
+  '...Fine. Put it on my conscience, not my ledger. Do not make me regret it.',
+  '...Fine. Put it on my conscience, not my ledger. Do not make me regret this.'
+];
+
+/** Opening when the player has found Halden’s key and carries it. */
+export function haldenKeyFoundOpening(rng) {
+  return pick(KEY_FOUND_OPENING_LINES, rng);
+}
+
+/** Halden’s thanks after the key comes home. */
+export function haldenKeyReturnedReply(rng) {
+  return pick(KEY_RETURNED_REPLY_LINES, rng);
+}
+
+/** Halden’s answer to “What is it worth to you?” */
+export function haldenKeyWorthReply(rng) {
+  return pick(KEY_WORTH_REPLY_LINES, rng);
+}
+
+/** Opening while the key errand is started. */
+export function haldenKeyStartedOpening(rng) {
+  return pick(KEY_STARTED_OPENING_LINES, rng);
+}
+
+/** Answer to “Why not search yourself?” */
+export function haldenWhyNotSearchReply(rng) {
+  return pick(WHY_NOT_SEARCH_REPLY_LINES, rng);
+}
+
+/** The key errand started: Halden says what he lost. */
+export function haldenKeyLostReply(rng) {
+  return pick(KEY_LOST_REPLY_LINES, rng);
+}
+
+/** Answer to “Have you checked by the crates?” */
+export function haldenKeyCratesReply(rng) {
+  return pick(KEY_CRATES_REPLY_LINES, rng);
+}
+
+/** Answer to “Tell me about the plaza.” */
+export function haldenPlazaReply(rng) {
+  return pick(PLAZA_REPLY_LINES, rng);
+}
+
+/** Answer to “Who else has a key?” after the errand is done. */
+export function haldenNoOtherKeyReply(rng) {
+  return pick(NO_OTHER_KEY_REPLY_LINES, rng);
+}
+
+/** The gate-tally offer after the key comes home. */
+export function haldenTallyOfferReply(rng) {
+  return pick(TALLY_OFFER_REPLY_LINES, rng);
+}
+
+/** Reminder while the tally is started. */
+export function haldenTallyStartedReply(rng) {
+  return pick(TALLY_STARTED_REPLY_LINES, rng);
+}
+
+/** Reply once the tally is walked and logged. */
+export function haldenTallyWalkedDoneReply(rng) {
+  return pick(TALLY_WALKED_DONE_LINES, rng);
+}
+
+/** Reply when the tally was not walked before hand-in. */
+export function haldenTallyWalkedNotYetReply(rng) {
+  return pick(TALLY_WALKED_NOT_YET_LINES, rng);
+}
+
+/** The gate-toll pitch: pay or argue. */
+export function haldenTollPitch(rng) {
+  return pick(TOLL_PITCH_LINES, rng);
+}
+
+/** Reply when the toll money is handed over. */
+export function haldenTollCollectedReply(rng) {
+  return pick(TOLL_COLLECTED_REPLY_LINES, rng);
+}
+
+/** Toll waived, with Oswin’s favour still owed. */
+export function haldenTollWaivedFavourReply(rng) {
+  return pick(TOLL_WAIVED_FAVOUR_LINES, rng);
+}
+
+/** Toll waived, no favour owed. */
+export function haldenTollWaivedNoFavourReply(rng) {
+  return pick(TOLL_WAIVED_NO_FAVOUR_LINES, rng);
+}
+
+/** “About the toll.” once it is settled. */
+export function haldenTollSettledReply(rng) {
+  return pick(TOLL_SETTLED_REPLY_LINES, rng);
+}
+
+/** Halden’s answer when the player chooses to waive the toll. */
+export function haldenTollWaiveReply(rng) {
+  return pick(TOLL_WAIVE_REPLY_LINES, rng);
+}

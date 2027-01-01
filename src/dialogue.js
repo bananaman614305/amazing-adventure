@@ -73,7 +73,7 @@ import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 // read the same two live facts (cheer seen, gate open) the idle block honours,
 // instead of a fixed line denying the climb the node itself celebrated.
 import { seenTerrace, terraceReactions } from './terrace.js';
-import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
+import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings } from './fourthmap.js';
 import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
 import { wrenIdle, wrenMissingLedger } from './wrenidle.js';
 import { cobIdle } from './cobidle.js';
@@ -82,7 +82,14 @@ import {
   pipNoteReminderReply, pipNoteDoneReply, pipWhoLightsReply, pipStartedOpening,
   pipWhyWallReply, pipHookReply, pipHookPleaseReply
 } from './pipidle.js';
-import { haldenIdle } from './haldenidle.js';
+import {
+  haldenIdle, haldenKeyFoundOpening, haldenKeyReturnedReply, haldenKeyWorthReply,
+  haldenKeyStartedOpening, haldenWhyNotSearchReply, haldenKeyLostReply, haldenKeyCratesReply,
+  haldenPlazaReply, haldenNoOtherKeyReply, haldenTallyOfferReply, haldenTallyStartedReply,
+  haldenTallyWalkedDoneReply, haldenTallyWalkedNotYetReply, haldenTollPitch,
+  haldenTollCollectedReply, haldenTollWaivedFavourReply, haldenTollWaivedNoFavourReply,
+  haldenTollSettledReply, haldenTollWaiveReply
+} from './haldenidle.js';
 import { maraIdle, maraOilOpening } from './maraidle.js';
 import {
   oswinIdle, haldenReply, oswinOilTradeOpening, oswinOilCarriedOpening,
@@ -90,7 +97,13 @@ import {
   oswinNightDoneOpening, oswinLanternDoneOpening,
   oswinSellOpening, oswinAlreadyOwnedReply, oswinBoughtReply, oswinCannotAffordReply
 } from './oswinidle.js';
-import { sableIdle, sableNotes, KEY_NOTE_STARTED as SABLE_KEY_NOTE_STARTED, KEY_NOTE_FOUND as SABLE_KEY_NOTE_FOUND, KEY_NOTE_DONE as SABLE_KEY_NOTE_DONE } from './sableidle.js';
+import {
+  sableIdle, sableNotes, KEY_NOTE_STARTED as SABLE_KEY_NOTE_STARTED, KEY_NOTE_FOUND as SABLE_KEY_NOTE_FOUND, KEY_NOTE_DONE as SABLE_KEY_NOTE_DONE,
+  sableMapsOfferOpening, sableMapsStartedReply, sableMapsDoneReply, sableMapsNotYetReply,
+  sableMapsOwedReply, sableMapsAllInReply, sableMapsProgressReply, sableTerraceReply,
+  sableDrawingReply, sableWhyFourMapsReply, sableWhereSeeAllReply, sableFavouriteHourReply,
+  sablePeopleReply
+} from './sableidle.js';
 
 /**
  * A one-line greeting suffix that reflects how the NPC's faction currently
@@ -754,6 +767,8 @@ const halden = {
   name: 'Halden the Guard',
   talk(state, ctx) {
     const status = questStatus(state, 'key');
+    // Round 277: Halden's reply wording is drawn from seeded banks per visit.
+    const hr = () => idleRng(state, 'halden');
 
     const refused = refusalNode(state, 'halden', 'Halden the Guard',
       'Halden plants his spear and does not move aside. “Not you.”',
@@ -761,13 +776,13 @@ const halden = {
     if (refused) return refused;
 
     if (status === 'found' && hasItem(state, 'brass_key')) {
-      return node('Halden the Guard', 'That is my key. Where — never mind. Hand it here.', [
+      return node('Halden the Guard', haldenKeyFoundOpening(hr()), [
         {
           label: 'Here it is.',
           do: () => ({ ...returnKey(state), topic: 'key_returned', opinion: 2 }),
-          next: () => node('Halden the Guard', 'You are a better finder than I am a keeper. If Oswin gives you trouble, tell him I said you are square with the watch.')
+          next: () => node('Halden the Guard', haldenKeyReturnedReply(hr()))
         },
-        { label: 'What is it worth to you?', next: () => node('Halden the Guard', 'A guard’s goodwill. Which is worth more than it sounds.', [
+        { label: 'What is it worth to you?', next: () => node('Halden the Guard', haldenKeyWorthReply(hr()), [
           {
             label: 'Fine. Here.',
             do: () => ({ ...returnKey(state), topic: 'key_returned', opinion: 1 })
@@ -790,7 +805,7 @@ const halden = {
       const choices = [
         {
           label: 'Who else has a key?',
-          next: () => node('Halden the Guard', 'No one, now. You found my key and brought it back — that is the only key to the gate, and it stays at my belt. But the Watch remembers what you carried it through. If Oswin has been weighing your debt or owing you a favour, that is yours to call in, not mine.', [...markerChoice(state), ...favourChoice(state)])
+          next: () => node('Halden the Guard', haldenNoOtherKeyReply(hr()), [...markerChoice(state), ...favourChoice(state)])
         },
         tollChoice(state)
       ];
@@ -798,13 +813,13 @@ const halden = {
         choices.push({
           label: 'Anything else need doing?',
           do: () => startTally(state),
-          next: () => node('Halden the Guard', '“The open gate wants a count. Walk out through it and back, and I will pay for the tally. Two coins, and the Watch remembers.”')
+          next: () => node('Halden the Guard', haldenTallyOfferReply(hr()))
         });
       }
       if (tally === 'started') {
         choices.push({
           label: 'About the gate tally.',
-          next: () => node('Halden the Guard', 'Walk out through the gate and back. I will be here with the coin.')
+          next: () => node('Halden the Guard', haldenTallyStartedReply(hr()))
         });
       }
       if (tally === 'walked') {
@@ -812,8 +827,8 @@ const halden = {
           label: 'The tally is walked.',
           do: () => finishTally(state),
           next: () => node('Halden the Guard', questStatus(state, 'tally') === 'done'
-            ? '“Counted and logged. The Watch stands easier.”'
-            : '“Not yet. Walk it first.”')
+            ? haldenTallyWalkedDoneReply(hr())
+            : haldenTallyWalkedNotYetReply(hr()))
         });
       }
       // The idle small-talk block lives here too, not only on the default node:
@@ -830,8 +845,8 @@ const halden = {
     }
 
     if (status === 'started') {
-      return node('Halden the Guard', 'Any luck? I dropped it this morning, on my rounds. South-east, by the crates.', [
-        { label: 'Why not search yourself?', next: () => node('Halden the Guard', 'Because I am standing here guarding. That is the whole job.') },
+      return node('Halden the Guard', haldenKeyStartedOpening(hr()), [
+        { label: 'Why not search yourself?', next: () => node('Halden the Guard', haldenWhyNotSearchReply(hr())) },
         end('Leave')
       ]);
     }
@@ -846,12 +861,12 @@ const halden = {
         {
           label: 'You look like you lost something.',
           do: () => ({ ...startKey(state), topic: 'key_lost', opinion: 1 }),
-          next: () => node('Halden the Guard', 'The brass gate key. Dropped it somewhere on my rounds this morning. Find it and I will owe you.', [
+          next: () => node('Halden the Guard', haldenKeyLostReply(hr()), [
             { label: 'I will look.', end: true },
-            { label: 'Have you checked by the crates?', next: () => node('Halden the Guard', 'South-east crates. That is the last place I remember having it.') }
+            { label: 'Have you checked by the crates?', next: () => node('Halden the Guard', haldenKeyCratesReply(hr())) }
           ])
         },
-        { label: 'Tell me about the plaza.', next: () => node('Halden the Guard', 'Walls are for keeping the weather out. Mostly. The rest they keep out too.') },
+        { label: 'Tell me about the plaza.', next: () => node('Halden the Guard', haldenPlazaReply(hr())) },
         // The idle small-talk block: the same live-fact-ordered opening the unit
         // tests pin, with the four topic choices Halden will remember.
         ...idleChoices(haldenIdle(state, idleRng(state, 'halden'), ctx.phase), 'Halden the Guard'),
@@ -867,13 +882,14 @@ const halden = {
 
 function tollChoice(state) {
   const status = questStatus(state, 'toll');
+  const hr = () => idleRng(state, 'halden');
 
   if (status === 'none') {
     return {
       label: 'Ask about the gate toll.',
       next: () => node(
         'Halden the Guard',
-        'Oswin has not paid the gate toll in three weeks. Fetch the money, or talk me into letting it go. Your choice.',
+        haldenTollPitch(hr()),
         [
           {
             label: 'I will get your toll.',
@@ -900,7 +916,7 @@ function tollChoice(state) {
     return {
       label: 'Hand over the toll money.',
       do: () => ({ ...finishToll(state), topic: 'toll_paid', opinion: 1 }),
-      next: () => node('Halden the Guard', 'Counted and logged. The Watch remembers who squares up.')
+      next: () => node('Halden the Guard', haldenTollCollectedReply(hr()))
     };
   }
 
@@ -909,8 +925,8 @@ function tollChoice(state) {
       label: 'Tell Halden the toll is settled.',
       do: () => ({ ...finishToll(state), topic: 'toll_settled', opinion: 0 }),
       next: () => node('Halden the Guard', hasPerk(state, 'oswin_favour')
-        ? 'Waived and witnessed. You are collecting favours like a trader. Be careful whose.'
-        : 'Waived and witnessed. You collected a favour like a trader — be careful whose.')
+        ? haldenTollWaivedFavourReply(hr())
+        : haldenTollWaivedNoFavourReply(hr()))
     };
   }
 
@@ -918,7 +934,7 @@ function tollChoice(state) {
     label: 'About the toll.',
     next: () => node(
       'Halden the Guard',
-      'The toll is settled. Do not expect me to forget which way you settled it.'
+      haldenTollSettledReply(hr())
     )
   };
 }
@@ -940,7 +956,7 @@ function tollOptionsNode(state) {
           const result = waiveToll(state, npcTier(state, 'halden').id);
           return { ...result, topic: result.changed ? 'toll_waived' : 'toll_refused', opinion: result.changed ? 1 : 0 };
         },
-        next: () => node('Halden the Guard', '...Fine. Put it on my conscience, not my ledger. Do not make me regret it.')
+        next: () => node('Halden the Guard', haldenTollWaiveReply(idleRng(state, 'halden')))
       },
       end('Not yet')
     ]
@@ -963,6 +979,8 @@ const sable = {
   name: 'Sable the Cartographer',
   talk(state, ctx) {
     const hasSeenTerrace = seenTerrace(state);
+    // Round 277: Sable's reply wording is drawn from seeded banks per visit.
+    const sr = () => idleRng(state, 'sable');
     // Round 241: Sable's pre-terrace note about Halden's key was a fixed
     // "it will be in the grass" line, said even when the key was already off
     // the grass or back with Halden. The note now follows the key errand the
@@ -997,11 +1015,11 @@ const sable = {
     if (mapStatus === 'none' && mapsUnlocked(state)) {
       mapChoices.push({
         label: 'Anything you need seen?',
-        next: () => node('Sable the Cartographer', 'Sable sets her pen down. “You have been up on the terrace. Then you can do something no one else here has: watch the plaza at dawn, at day, at dusk and at night, and come back and tell me what changed. Four readings, and I will draw the fourth map from them.”', [
+        next: () => node('Sable the Cartographer', sableMapsOfferOpening(sr()), [
           {
             label: 'I will watch them.',
             do: () => startMaps(state),
-            next: () => node('Sable the Cartographer', '“Then go up at each hour. Dawn is the one you will have to wait for — the sky has to come up while you are watching it, or it does not count.”')
+            next: () => node('Sable the Cartographer', sableMapsStartedReply(sr()))
           },
           end('Not yet')
         ])
@@ -1024,33 +1042,30 @@ const sable = {
             return finishMaps(state);
           },
           next: () => node('Sable the Cartographer', questStatus(state, 'maps') === 'done'
-            ? '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is yours as much as mine.”'
-            : '“Not yet. Watch the plaza through every reading first.”')
+            ? sableMapsDoneReply(sr())
+            : sableMapsNotYetReply(sr()))
         });
       }
-      // `joinList` so Sable names the owed readings the same way the terrace
-      // hint, the recording toast and the journal do: "day, dusk, night and
-      // dawn", not a bare comma list. A player who reads the journal and then
-      // hears Sable should not have to work out whether the two lists match.
-      const owedLine = owed.length
-        ? `“You still owe me the ${joinList(owed)} reading${owed.length === 1 ? '' : 's'}. Watch it from the terrace and bring it back.”`
-        : '“You have all four readings. Come down and tell me what changed between them.”';
+      // `sableMapsOwedReply` names the owed readings through `joinList`, the
+      // same way the terrace hint, the recording toast and the journal do, so
+      // a player who reads the journal and then hears Sable does not have to
+      // work out whether the two lists match.
       mapChoices.push({
         label: 'About the fourth map.',
-        next: () => node('Sable the Cartographer', owedLine)
+        next: () => node('Sable the Cartographer', owed.length ? sableMapsOwedReply(owed, sr()) : sableMapsAllInReply(sr()))
       });
     } else if (mapStatus === 'drawn') {
       mapChoices.push({
         label: 'I have all four readings.',
         do: () => finishMaps(state),
         next: () => node('Sable the Cartographer', questStatus(state, 'maps') === 'done'
-          ? '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is yours as much as mine.”'
-          : '“Not yet. Watch the plaza through every reading first.”')
+          ? sableMapsDoneReply(sr())
+          : sableMapsNotYetReply(sr()))
       });
     } else if (mapStatus === 'done') {
       mapChoices.push({
         label: 'How is the fourth map coming?',
-        next: () => node('Sable the Cartographer', '“Better than the last three. You watched the light change; most people only look at it.”')
+        next: () => node('Sable the Cartographer', sableMapsProgressReply(sr()))
       });
     }
 
@@ -1076,8 +1091,8 @@ const sable = {
           ...mapChoices,
           ...idleChoices(idle, 'Sable the Cartographer'),
           ...(notes.length > 1 ? [{ label: 'What did you say about the key?', next: () => node('Sable the Cartographer', notes[1]) }] : []),
-          { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.') },
-          { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.') },
+          { label: 'How do I get up on the terrace?', next: () => node('Sable the Cartographer', sableTerraceReply(sr())) },
+          { label: 'Show me what you are drawing.', next: () => node('Sable the Cartographer', sableDrawingReply(sr())) },
           end('Leave')
         ]
       );
@@ -1099,12 +1114,12 @@ const sable = {
           {
             label: 'Why four maps?',
             do: () => ({ topic: 'maps', opinion: 1 }),
-            next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
-              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.') },
-              { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
+            next: () => node('Sable the Cartographer', sableWhyFourMapsReply(sr()), [
+              { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', sableWhereSeeAllReply(sr())) },
+              { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', sableFavouriteHourReply(sr())) }
             ])
           },
-          { label: 'What do you know about the people here?', next: () => node('Sable the Cartographer', 'Mara keeps the light. Halden keeps the gate. Oswin keeps accounts of everyone. Pip keeps secrets badly.') },
+          { label: 'What do you know about the people here?', next: () => node('Sable the Cartographer', sablePeopleReply(sr())) },
           end('Leave')
         ]
       );
@@ -1124,12 +1139,12 @@ const sable = {
         {
           label: 'Why four maps?',
           do: () => ({ topic: 'maps', opinion: 1 }),
-          next: () => node('Sable the Cartographer', 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', [
-            { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', 'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.') },
-            { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.') }
+          next: () => node('Sable the Cartographer', sableWhyFourMapsReply(sr()), [
+            { label: 'Where can I see all of it at once?', next: () => node('Sable the Cartographer', sableWhereSeeAllReply(sr())) },
+            { label: 'Which hour do you like best?', next: () => node('Sable the Cartographer', sableFavouriteHourReply(sr())) }
           ])
         },
-        { label: 'What do you know about the people here?', next: () => node('Sable the Cartographer', 'Mara keeps the light. Halden keeps the gate. Oswin keeps accounts of everyone. Pip keeps secrets badly.') },
+        { label: 'What do you know about the people here?', next: () => node('Sable the Cartographer', sablePeopleReply(sr())) },
         end('Leave')
       ]
     );

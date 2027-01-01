@@ -594,3 +594,62 @@ test('round 269: the key in the pack and an unread key row still outrank a settl
   assert.match(text, /gate|key/i);
   assert.doesNotMatch(text, /conscience|let it go/i);
 });
+
+// Round 277: Halden's reply and toll wording banks that moved out of
+// dialogue.js. Each bank's first variant is the original literal (rng 0.1 →
+// index 0); the alternate is reachable at 0.9; a hostile rng still returns a
+// clean string.
+import {
+  haldenKeyFoundOpening, haldenKeyReturnedReply, haldenKeyWorthReply, haldenKeyStartedOpening,
+  haldenWhyNotSearchReply, haldenKeyLostReply, haldenKeyCratesReply, haldenPlazaReply,
+  haldenNoOtherKeyReply, haldenTallyOfferReply, haldenTallyStartedReply, haldenTallyWalkedDoneReply,
+  haldenTallyWalkedNotYetReply, haldenTollPitch, haldenTollCollectedReply, haldenTollWaivedFavourReply,
+  haldenTollWaivedNoFavourReply, haldenTollSettledReply, haldenTollWaiveReply
+} from '../src/haldenidle.js';
+
+const HALDEN_BANKS = [
+  [haldenKeyFoundOpening, 'That is my key. Where — never mind. Hand it here.', /That is my key/],
+  [haldenKeyReturnedReply, 'You are a better finder than I am a keeper. If Oswin gives you trouble, tell him I said you are square with the watch.', /better finder/],
+  [haldenKeyWorthReply, 'A guard’s goodwill. Which is worth more than it sounds.', /goodwill/],
+  [haldenKeyStartedOpening, 'Any luck? I dropped it this morning, on my rounds. South-east, by the crates.', /Any luck\?/],
+  [haldenWhyNotSearchReply, 'Because I am standing here guarding. That is the whole job.', /guarding/],
+  [haldenKeyLostReply, 'The brass gate key. Dropped it somewhere on my rounds this morning. Find it and I will owe you.', /brass gate key/],
+  [haldenKeyCratesReply, 'South-east crates. That is the last place I remember having it.', /South-east/],
+  [haldenPlazaReply, 'Walls are for keeping the weather out. Mostly. The rest they keep out too.', /Walls are for/],
+  [haldenNoOtherKeyReply, 'No one, now. You found my key and brought it back — that is the only key to the gate, and it stays at my belt. But the Watch remembers what you carried it through. If Oswin has been weighing your debt or owing you a favour, that is yours to call in, not mine.', /No one, now/],
+  [haldenTallyOfferReply, '“The open gate wants a count. Walk out through it and back, and I will pay for the tally. Two coins, and the Watch remembers.”', /open gate wants a count/],
+  [haldenTallyStartedReply, 'Walk out through the gate and back. I will be here with the coin.', /Walk out through/],
+  [haldenTallyWalkedDoneReply, '“Counted and logged. The Watch stands easier.”', /Counted and logged/],
+  [haldenTallyWalkedNotYetReply, '“Not yet. Walk it first.”', /Not yet/],
+  [haldenTollPitch, 'Oswin has not paid the gate toll in three weeks. Fetch the money, or talk me into letting it go. Your choice.', /three weeks/],
+  [haldenTollCollectedReply, 'Counted and logged. The Watch remembers who squares up.', /squares up/],
+  [haldenTollWaivedFavourReply, 'Waived and witnessed. You are collecting favours like a trader. Be careful whose.', /Waived and witnessed/],
+  [haldenTollWaivedNoFavourReply, 'Waived and witnessed. You collected a favour like a trader — be careful whose.', /Waived and witnessed/],
+  [haldenTollSettledReply, 'The toll is settled. Do not expect me to forget which way you settled it.', /toll is settled/],
+  [haldenTollWaiveReply, '...Fine. Put it on my conscience, not my ledger. Do not make me regret it.', /conscience/]
+];
+
+test('round 277: Halden banks keep the original first variant and reach an alternate', () => {
+  const first = () => 0.1;
+  const high = () => 0.9;
+  for (const [fn, original, contract] of HALDEN_BANKS) {
+    assert.equal(fn(first), original, fn.name + ' first variant is the original line');
+    const alt = fn(high);
+    assert.equal(typeof alt, 'string');
+    assert.notEqual(alt, original, fn.name + ' alternate differs from the original');
+    assert.match(fn(first), contract);
+    assert.match(alt, contract, fn.name + ' alternate keeps the contract');
+    assert.equal(fn(high), alt, fn.name + ' is deterministic');
+  }
+});
+
+test('round 277: Halden banks are total on a hostile rng', () => {
+  for (const [fn] of HALDEN_BANKS) {
+    for (const bad of [undefined, null, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+      const out = fn(bad);
+      assert.equal(typeof out, 'string', fn.name + ' returns a string');
+      assert.ok(out.length > 0);
+      assert.ok(!/NaN|undefined|null/.test(out), fn.name + ' leaks no bad value');
+    }
+  }
+});
