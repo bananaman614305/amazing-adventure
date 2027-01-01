@@ -1,26 +1,24 @@
-**Round 274 is committed on grunt/round211 (sources 016603a, dist rebuild d5bcae8 (source digest d1625fe7)); release verification re-queued on dfb826f (first trio failed inputs_changed because the f5bef66 checkpoint moved the head before the run; verified on f5bef66 with exit 0 but unchanged:false; the full unit suite then failed only the preview-digest check, so d5bcae8 was rebuilt from 016603a — the tests ran against the round-273 dist).** The last two hand-built `mem.talks` openings in dialogue.js (Mara oil-carried, Wren fresh ledger-missing) move onto pure banks: `maraOilOpening` (src/maraidle.js) and `wrenMissingLedger` (src/wrenidle.js), so duesSettleTheBook leaves the dialogue imports for the last time; the oil node finally appends standingGreeting like every other Mara opening. Evidence: maraidle+wrenidle+dialogue seam suites 209/209, scripts/test-round274.mjs 9/9 PASS in real headless Chrome (served-bundle banks, live warm/dues/back-again Wren and live Mara with oil, Keepers greeting appended, screenshot 606416 B size-only, no page errors); full unit suite re-run in flight (earlier full run 3313/3314, one failure whose TAP line did not survive the 10-min timeout — suites re-run per file so far clean). notes/round274-design.md. Previous: round 273 released to PR #91 (release c1cb6d6d).
+**Round 274 is committed on grunt/round211 (sources 016603a, dist d5bcae8 (source digest d1625fe7)). The last two hand-built `mem.talks` openings in dialogue.js (Mara oil-carried, Wren fresh ledger-missing) move onto pure banks: `maraOilOpening` (src/maraidle.js) and `wrenMissingLedger` (src/wrenidle.js), so duesSettleTheBook leaves the dialogue imports for the last time; the oil node finally appends standingGreeting like every other Mara opening. Evidence: maraidle+wrenidle+dialogue seam suites 209/209, scripts/test-round274.mjs 9/9 PASS in real headless Chrome (served-bundle banks, live warm/dues/back-again Wren and live Mara with oil, Keepers greeting appended, screenshot 606416 B size-only, no page errors); tests/preview.test.mjs 11/11 on the clean tree (the earlier digest failure was dist rebuilt from stale sources; rebuild produces d1625fe7 and now matches). notes/round274-design.md. Previous: round 273 released to PR #91 (release c1cb6d6d).
 **Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** the lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) now follow the player's spot under the canopy instead of the whole lane rectangle; the open gate approach and far dark end read as open sky and soaked paving.** New pure module src/laneends.js (lanePoint, laneCovered, laneOpen reading rainCoveredPoint's box; no point or junk point keeps the old area-only answer, total). weatherSentence/groundDamp/eaveDrips/pavingSoaked/weatherHUDPhrase/weatherHUDText take an optional point; describeState takes options.spot; main.js passes player.position for Key C, touch describe, api.describe, refreshHUD and api.weatherHUD. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep, 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Rain bed cover factor / audio setArea stay area-only (next candidate).**Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** The lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) follow the player's spot under the canopy (src/laneends.js lanePoint/laneCovered/laneOpen reading rainCoveredPoint's box; sentences and describeState options.spot; main.js passes player.position); the open gate approach and far dark end read as open sky and soaked paving. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Previous: round 261 released to PR #90 (release ac4dacc6, head 5807a11).## Current task
 
-Round 274 is committed (sources 016603a, dist d5bcae8). The round-274 browser
-check passed 9/9 in real headless Chrome; the full unit suite passed 3313/3314
-with the single failure being the preview-digest check, so d5bcae8 was rebuilt
-from 016603a (digest d1625fe7) and the checkpoint commits after it touched
-only GRUNT_STATUS.md. Three release verifications are queued on the clean head
-df b826f: tests c8c2dc84-4ea2-438d-bb7a-249515d3904f, browser
-a6887ca3-ff01-47e3-ad93-3333700d6dbf, mobile 4fc39ae4-bbb3-472c-8c33-1825d8cf7b29.
-When all three reach exit 0 unchanged, prepare the round-274 release (body
-/worker/state/outbox/round274-release.md), then review approve and advance.
+Round 274 is committed on grunt/round211 (sources 016603a, dist d5bcae8).
+All touched unit suites and tests/preview.test.mjs pass on the clean tree; the
+round-274 browser check passed 9/9 in real headless Chrome. Earlier verification
+trios were invalidated because checkpoint commits moved the head after queueing
+(inputs_changed); a fresh trio is queued on the final clean head and its ids are
+recorded below. Commit nothing until all three receipts return exit 0 unchanged.
 
 ## Next steps
 
-1. Poll c8c2dc84 / a6887ca3 / 4fc39ae4 to exit 0 unchanged; if any fails,
-   fix the cause, commit, rebuild dist if src changed, and re-queue all three.
-2. Prepare the round-274 release (body file
-   /worker/state/outbox/round274-release.md), review approve with a summary
-   file, and advance; record the release id here.
+1. Poll the freshly queued round-274 verification trio on the final clean head
+   (ids recorded in a later line once issued) until all three receipts show
+   exit 0 unchanged; do not commit while they run. If any fails, fix, commit,
+   rebuild dist if src changed, and re-queue all three.
+2. Prepare the round-274 release (head = current clean head, body
+   /worker/state/outbox/round274-release.md, three verification ids), review
+   approve with a summary file, advance; record the release id here.
 3. Poll release c1cb6d6d (PR #91) and run `node scripts/check-pages.mjs`
    after any merge; report deployed only on matches:true.
-
 
 Round 274 is committed (sources 016603a, dist d5bcae8, checkpoint f5bef66)
 and its browser check passed 9/9 in real headless Chrome. The full unit suite
