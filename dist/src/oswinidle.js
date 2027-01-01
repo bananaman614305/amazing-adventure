@@ -383,6 +383,93 @@ function goodsReply(state) {
   return hasRope(state) ? GOODS_ROPE_REPLY : GOODS_EMPTY_REPLY;
 }
 
+// Round 275: Oswin's six hand-built opening lines in dialogue.js move here.
+// dialogue.js used to write each of these as a literal string, so the wording
+// was only testable through the browser; the banks below put every line Oswin
+// opens with in the pure module, next to the idle block. dialogue.js keeps the
+// branch order and appends standingGreeting itself (the greeting depends on
+// standing, which this module does not read). Each bank keeps the original
+// line verbatim as its first variant; the second is an alternate phrasing, so
+// two talks in the same state do not always read alike. Every variant keeps
+// the words the dialogue tests and the round-216/275 checks match on: the
+// no-debt oil line has "Four coins" and never "another promise", and the paid
+// night-done line always starts "Paid in full.".
+const OIL_TRADE_LINES = [
+  'Lantern oil? The good stuff. Four coins — or a promise I can call in later.',
+  'Lantern oil, then? The good stuff. Four coins, or your word on it.'
+];
+const OIL_TRADE_DEBT_LINES = [
+  'Lantern oil? The good stuff. Four coins, or another promise.',
+  'Lantern oil? The good stuff. Four coins, or another promise I can add to the column.'
+];
+const OIL_CARRIED_LINES = [
+  'The oil is yours to carry. You are paying for it one way or another.',
+  'The oil is yours to carry, and you will pay for it one way or another.'
+];
+const NIGHT_LIT_LINES = [
+  'Oswin nods at the lit lane. “Go on then — the post is at the far end. Light them and the round is yours to finish.”',
+  'Oswin glances down the lit lane. “The post is at the far end. Light them and the round is yours to finish.”'
+];
+const NIGHT_DARK_LINES = [
+  '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”',
+  '“Dawn put your lanterns out, but the night order stands. Walk the round again after sundown.”'
+];
+const WALKED_LINES = [
+  '“You walked the round and the lane is lit. A deal is a deal.”',
+  '“You walked the round and the lane is lit. A deal is a deal — I always honour one.”'
+];
+const NIGHT_TRADE_LINES = [
+  'The night trade is good this week. You made it good.',
+  'The night trade is good this week — and you are why. You made it good.'
+];
+const NIGHT_DONE_PAID_LINES = [
+  'Paid in full. Mara’s lanterns and my purse both thank you.',
+  'Paid in full. The lane is lit and my purse thanks you.'
+];
+const NIGHT_DONE_DEBT_LINES = [
+  'There you are. My ledger still has your name in it. One favour, whenever I ask.',
+  'There you are. My ledger still has your name in it. You will owe me one favour, whenever I ask.'
+];
+
+/**
+ * Opening for the oil trade (lanterns 'started'): the debt arm appends the
+ * "another promise" clause; the no-debt arm closes with the period. One rng
+ * draw picks a variant; junk state reads as no debt.
+ */
+export function oswinOilTradeOpening(state, rng) {
+  return pick(hasPerk(state, 'oswin_debt') ? OIL_TRADE_DEBT_LINES : OIL_TRADE_LINES, rng);
+}
+
+/** Opening for the carried-oil node (lanterns 'oil_bought'). */
+export function oswinOilCarriedOpening(state, rng) {
+  return pick(OIL_CARRIED_LINES, rng);
+}
+
+/** Opening for the night order taken and the lane lit: points at the post. */
+export function oswinNightLitOpening(state, rng) {
+  return pick(NIGHT_LIT_LINES, rng);
+}
+
+/** Opening for the night order taken but the lane dark again after dawn. */
+export function oswinNightDarkOpening(state, rng) {
+  return pick(NIGHT_DARK_LINES, rng);
+}
+
+/** Opening for the walked night round awaiting its payout. */
+export function oswinWalkedOpening(state, rng) {
+  return pick(WALKED_LINES, rng);
+}
+
+/** Opening for the nightlight-done node: the night trade remark, one draw picks a variant. */
+export function oswinNightDoneOpening(state, rng) {
+  return pick(NIGHT_TRADE_LINES, rng);
+}
+
+/** Opening for the lanterns-done node: the promise debt still open, or paid in full. */
+export function oswinLanternDoneOpening(state, rng) {
+  return pick(hasPerk(state, 'oswin_debt') ? NIGHT_DONE_DEBT_LINES : NIGHT_DONE_PAID_LINES, rng);
+}
+
 /**
  * Builds Oswin's idle node for the current world. Returns `{ changed, node }`:
  * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
