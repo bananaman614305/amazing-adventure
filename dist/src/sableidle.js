@@ -72,6 +72,7 @@
 const SABLE = 'Sable the Cartographer';
 
 import { lanternsAlight, lanternOpening } from './duskidle.js';
+import { joinList } from './fourthmap.js';
 
 // The sheet order is fourthmap.js's MAP_PHASES, copied here only because this
 // module must stay free of dialogue.js imports. tests/sableidle.test.mjs imports both and pins
@@ -430,4 +431,117 @@ export function sableIdle(state, rng, phase) {
       ]
     }
   };
+}
+// Round 277: Sable's hand-built reply wording moves here from dialogue.js for
+// the same reason as the round-275/276 Oswin and Pip banks — a literal string
+// in the talk block could only be read through a booted browser. The first
+// variant of every bank is the original line verbatim, so the dialogue tests
+// that match on these replies keep holding; the second is an alternate.
+const MAPS_OFFER_LINES = [
+  'Sable sets her pen down. “You have been up on the terrace. Then you can do something no one else here has: watch the plaza at dawn, at day, at dusk and at night, and come back and tell me what changed. Four readings, and I will draw the fourth map from them.”',
+  'Sable sets her pen down. “You have been up on the terrace. Then you can do something no one else here has: watch the plaza at dawn, at day, at dusk and at night, then come back and tell me what changed. Four readings, and I will draw the fourth map from them.”'
+];
+const MAPS_STARTED_LINES = [
+  '“Then go up at each hour. Dawn is the one you will have to wait for — the sky has to come up while you are watching it, or it does not count.”',
+  '“Then go up at each hour. Dawn is the one you must wait for — the sky has to come up while you are watching it, or it does not count.”'
+];
+const MAPS_DONE_LINES = [
+  '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is yours as much as mine.”',
+  '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is as much yours as mine.”'
+];
+const MAPS_NOT_YET_LINES = [
+  '“Not yet. Watch the plaza through every reading first.”',
+  '“Not yet. Watch the plaza through every reading first, then come back.”'
+];
+const MAPS_ALL_IN_LINES = [
+  '“You have all four readings. Come down and tell me what changed between them.”',
+  '“You have all four readings. Come down and tell me what changed from one to the next.”'
+];
+const MAPS_PROGRESS_LINES = [
+  '“Better than the last three. You watched the light change; most people only look at it.”',
+  '“Better than the last three. You watched the light change; most people only ever look at it.”'
+];
+const TERRACE_LINES_REPLY = [
+  'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.',
+  'The ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.'
+];
+const DRAWING_LINES_REPLY = [
+  'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.',
+  'The plaza, four times over — one for each hour the light changes. The dusk sheet is the one I keep redrawing.'
+];
+const WHY_FOUR_LINES = [
+  'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.',
+  'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening, every night.'
+];
+const WHERE_ALL_LINES = [
+  'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.',
+  'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns light together.'
+];
+const FAVOURITE_HOUR_LINES = [
+  'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.',
+  'Dusk. Always dusk. Everything goes gold for a minute and then it is over.'
+];
+const PEOPLE_LINES = [
+  'Mara keeps the light. Halden keeps the gate. Oswin keeps accounts of everyone. Pip keeps secrets badly.',
+  'Mara keeps the light. Halden keeps the gate. Oswin keeps everyone’s accounts. Pip keeps secrets badly.'
+];
+
+/** The fourth-map offer after the terrace visit. */
+export function sableMapsOfferOpening(rng) {
+  return pick(MAPS_OFFER_LINES, rng);
+}
+/** Sable accepts the fourth-map errand. */
+export function sableMapsStartedReply(rng) {
+  return pick(MAPS_STARTED_LINES, rng);
+}
+/** Sable pays out the fourth map. */
+export function sableMapsDoneReply(rng) {
+  return pick(MAPS_DONE_LINES, rng);
+}
+/** Sable refuses the hand-in while readings are owed. */
+export function sableMapsNotYetReply(rng) {
+  return pick(MAPS_NOT_YET_LINES, rng);
+}
+/** Sable names the readings still owed; a hostile owed list reads as none. */
+export function sableMapsOwedReply(owed, rng) {
+  const list = Array.isArray(owed) ? owed : [];
+  if (list.length === 0) return sableMapsAllInReply(rng);
+  const joined = joinList(list);
+  const lines = [
+    `“You still owe me the ${joined} reading${list.length === 1 ? '' : 's'}. Watch it from the terrace and bring it back.”`,
+    `“You still owe me the ${joined} reading${list.length === 1 ? '' : 's'}. Watch from the terrace and bring it back.”`
+  ];
+  return pick(lines, rng);
+}
+/** Sable has all four readings in hand. */
+export function sableMapsAllInReply(rng) {
+  return pick(MAPS_ALL_IN_LINES, rng);
+}
+/** Sable on the fourth map as it is coming along. */
+export function sableMapsProgressReply(rng) {
+  return pick(MAPS_PROGRESS_LINES, rng);
+}
+/** How to get up on the terrace. */
+export function sableTerraceReply(rng) {
+  return pick(TERRACE_LINES_REPLY, rng);
+}
+/** What Sable is drawing. */
+export function sableDrawingReply(rng) {
+  return pick(DRAWING_LINES_REPLY, rng);
+}
+/** Why four maps. */
+export function sableWhyFourMapsReply(rng) {
+  return pick(WHY_FOUR_LINES, rng);
+}
+/** Where all four readings can be seen at once. */
+export function sableWhereSeeAllReply(rng) {
+  return pick(WHERE_ALL_LINES, rng);
+}
+/** Sable's favourite hour. */
+export function sableFavouriteHourReply(rng) {
+  return pick(FAVOURITE_HOUR_LINES, rng);
+}
+/** The cast, in one line each. */
+export function sablePeopleReply(rng) {
+  return pick(PEOPLE_LINES, rng);
 }
