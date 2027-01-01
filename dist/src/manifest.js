@@ -95,6 +95,9 @@ export const REQUIRED_FILES = [
   'src/refusal.js',
   'src/repair.js',
   'src/workboard.js',
+  // Round 281: the work-board outcome lines and Halden's toll prompt as seeded
+  // two-entry banks, pure so each pair is held to the original literal.
+  'src/joblines.js',
   // The sentences priced-choice actions quote, derived from the same clamps the
   // actions apply so a label can never promise what the action cannot pay.
   'src/choicelabel.js',
