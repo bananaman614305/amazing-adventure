@@ -722,3 +722,52 @@ export function wrenVouchKnotOpening(rng) {
 export function wrenVouchSpentReply(rng) {
   return pick(WREN_VOUCH_SPENT_REPLY_LINES, rng);
 }
+
+// --- Round 284: The Lane Wake offer -----------------------------------------
+// Wren's dawn-errand banks live here beside the arrears banks, because the
+// offer, the reminder and the thanks are the same kind of spoken reply: pure
+// text the unit suite can hold to a contract, one canonical line and one close
+// variant that keeps every fact the player has to act on.
+const WREN_WAKE_OFFER_OPENING_LINES = [
+  'Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see it for me, in the first light, and come back and tell me.”',
+  'Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see for me, in the first light, and come back and tell me what you find.”'
+];
+const WREN_WAKE_REPLY_LINES = [
+  '“First light, then. Not noon, not dusk. When the sky turns, walk the lane and look at the shutters.”',
+  '“First light, then. Not noon, and not dusk. When the sky turns, walk the lane and watch the shutters.”'
+];
+const WREN_WAKE_STARTED_OPENING_LINES = [
+  '“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you saw.”',
+  '“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you see.”'
+];
+const WREN_WAKE_DONE_REPLY_LINES = [
+  '“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board is not lying. Good.”',
+  '“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board does not lie. Good.”'
+];
+
+/** The Lane Wake offer once the arrears are settled. */
+export function wrenWakeOfferOpening(rng) {
+  return pick(WREN_WAKE_OFFER_OPENING_LINES, rng);
+}
+/** Wren's reply when the player accepts the dawn walk. */
+export function wrenWakeReply(rng) {
+  return pick(WREN_WAKE_REPLY_LINES, rng);
+}
+/** Reminder while the wake round is started but the lane is not yet walked. */
+export function wrenWakeStartedOpening(rng) {
+  return pick(WREN_WAKE_STARTED_OPENING_LINES, rng);
+}
+// The opening once the lane has been walked and the report is due: the player
+// arrives with the news, so this is Wren waiting for it, not asking for it.
+const WREN_WAKE_WALKED_OPENING_LINES = [
+  'Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing.”',
+  'Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing when you got there.”'
+];
+/** Opening once the dawn lane has been walked and the report is owed. */
+export function wrenWakeWalkedOpening(rng) {
+  return pick(WREN_WAKE_WALKED_OPENING_LINES, rng);
+}
+/** Wren's thanks after the walked round is handed in. */
+export function wrenWakeDoneReply(rng) {
+  return pick(WREN_WAKE_DONE_REPLY_LINES, rng);
+}

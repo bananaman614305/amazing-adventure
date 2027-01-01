@@ -78,7 +78,8 @@ const SIDE_WORK_LINES = {
   wicks: `You walked Mara’s wick round ${WICK_WINDOW_PHRASE}, and the plaza lanterns have burned steadier for it.`,
   tally: 'You gave Halden his gate count, and the open gate has a tally behind it now.',
   maps: 'You brought Sable the fourth map: the plaza at dawn, at day, at dusk and at night, seen through your own eyes from the terrace.',
-  pipnote: 'You carried Pip’s note to Mara by the fountain, and brought her laughing reply back to its author.'
+  pipnote: 'You carried Pip’s note to Mara by the fountain, and brought her laughing reply back to its author.',
+  laneWake: 'You walked Wren’s dawn wake and found the lane stalls opening on time, and the Market had its thanks for it.'
 };
 
 /** One line per late chore actually finished, in CHORE_ORDER. */

@@ -13,9 +13,11 @@ import {
   startArrears, deliverArrears, startWicks, trimWicks,
   startCheer, watchLanterns, tellPipAboutLanterns,
   startTally, walkTally, finishTally,
-  startNightLight, walkNightLight, finishNightLight
+  startNightLight, walkNightLight, finishNightLight,
+  finishArrears
 } from '../src/state.js';
 import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
+import { startLanewake, walkLanewake, finishLanewake } from '../src/lanewake.js';
 import { lightLaneLanterns } from '../src/areas.js';
 import {
   startMaps, recordMapReading, drawMaps, finishMaps, drawnCount, allReadingsSeen
@@ -370,6 +372,24 @@ test('every script is reachable from some clock phase and state', () => {
     assert.equal(scriptKeyFor(s, 'day'), expected);
     reachable.add(scriptKeyFor(s, 'day'));
   }
+  // Round 284: the lane wake's done script, through the real errand, which
+  // only Wren offers once the arrears are closed.
+  const laneWakeDone = createInitialState();
+  ledgerDone(laneWakeDone, 'name');
+  startArrears(laneWakeDone);
+  deliverArrears(laneWakeDone, 'pay');
+  assert.equal(finishArrears(laneWakeDone).changed, true, 'the arrears walk must close the arrears');
+  assert.equal(startLanewake(laneWakeDone).changed, true);
+  assert.equal(walkLanewake(laneWakeDone, 'dawn', 'night').changed, true);
+  assert.equal(finishLanewake(laneWakeDone).changed, true);
+  assert.equal(laneWakeDone.quests.laneWake, 'done');
+  // The recorded spine outcomes are the louder gossip and sit above the chore
+  // ladder (as they do for nightlight_done), so the done script is reached by
+  // the shape whose outcome rows were lost.
+  delete laneWakeDone.outcomes.arrears;
+  delete laneWakeDone.outcomes.ledger;
+  assert.equal(scriptKeyFor(laneWakeDone, 'day'), 'lanewake_done');
+  reachable.add(scriptKeyFor(laneWakeDone, 'day'));
 
   // The round-206 lane pair has its own script, so it is reachable via the
   // wren/cob proximity rather than from any quest outcome.
@@ -704,9 +724,39 @@ test('the last four done errands are gossiped about by day and never over the ni
     return s;
   };
 
+  // Round 284: the lane wake is the last chore, so its done script outranks
+  // pipnote on the same day-time ladder rung. Walked through the real errand
+  // functions, which need the arrears closed first.
+  const lanewake = () => {
+    const s = createInitialState();
+    startLedger(s, 'warm'); hearLedgerRumour(s); recoverLedger(s); returnLedger(s, 'name');
+    startArrears(s); deliverArrears(s, 'pay'); finishArrears(s);
+    startLanewake(s); walkLanewake(s, 'dawn', 'night'); finishLanewake(s);
+    assert.equal(s.quests.laneWake, 'done');
+    // The spine outcomes outrank the chore ladder, so the laneWake rung is
+    // reached by the shape that lost its outcome rows.
+    delete s.outcomes.arrears;
+    delete s.outcomes.ledger;
+    return s;
+  };
+  assert.equal(scriptKeyFor(lanewake(), 'day'), 'lanewake_done');
+  // Started but not yet walked: no gossip about an unwalked round.
+  const lanewakeStarted = createInitialState();
+  lanewakeStarted.quests.arrears = 'done';
+  assert.equal(startLanewake(lanewakeStarted).changed, true);
+  assert.equal(scriptKeyFor(lanewakeStarted, 'day'), 'default');
+  // laneWake done outranks pipnote done on the same day.
+  const bothDone = note();
+  bothDone.quests.laneWake = 'done';
+  assert.equal(scriptKeyFor(bothDone, 'day'), 'lanewake_done');
+  // The new script exists, is three lines, and says something of its own.
+  assert.equal(SCRIPTS.lanewake_done.length, 3);
+
   const text = (key) => SCRIPTS[key].map(([, line]) => line).join(' ');
   assert.notEqual(text('cheer_done'), text('default'));
   assert.notEqual(text('cheer_done'), text('pipnote_done'));
+  assert.notEqual(text('lanewake_done'), text('pipnote_done'));
+  assert.notEqual(text('lanewake_done'), text('default'));
   assert.equal(scriptKeyFor(cheer(), 'day'), 'cheer_done');
   assert.equal(scriptKeyFor(note(), 'day'), 'pipnote_done');
   assert.equal(scriptKeyFor(tally(), 'day'), 'tally_done');

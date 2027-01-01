@@ -8,5 +8,8 @@
 **Round 279 is committed and ready to release (sources 5c6673d, dist b2c77bf, digest bee18d6d): Mara's 21 reply banks in maraidle.js and Wren's three vouch-cord banks in wrenidle.js are wired in dialogue.js; unit suite 3334/3334 pass; scripts/test-round279.mjs 12/12 PASS; dist rebuilt clean. Verifications queued on this head, ids in /worker/state/outbox/round279-verify-ids.txt.**
 
 
-1. Round 284: pick and build the next increment (gameplay/content).
-2. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283) and older ones at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
+
+**Round 284 (The Lane Wake) is committed and ready to release: Wren's dawn round (laneWake chore) built end to end — src/lanewake.js + tests/lanewake.test.mjs (9 pass), Wren offer/walk/report branches in dialogue.js with five new wrenidle banks pinned in tests/wrenidle.test.mjs (43 pass), content tables (state, objective, epilogue, terrace, ambient, areas, manifest), playthrough + reachability harness updates, scripts/test-round284.mjs 14/14 PASS; dist rebuilt clean; full unit suite run on the head.**
+
+1. Round 285: pick and build the next increment (gameplay/content).
+2. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), the round 284 release, and older ones at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.

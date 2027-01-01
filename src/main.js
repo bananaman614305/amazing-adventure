@@ -130,6 +130,7 @@ import {
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
 import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
+import { walkLanewake } from './lanewake.js';
 import { CLUE_FLAG, recoverViaDeduction } from './ledgerclues.js';
 // The sentence that says what to do next: the tracker's fallback line and the
 // answer to a use key pressed with nothing in reach. Pure, so the live DOM and
@@ -1380,6 +1381,10 @@ function restartGame() {
   player.placeAt(RESTART_WORLD.x, RESTART_WORLD.z, RESTART_WORLD.yaw);
   // The ending sequence is once per session; a new story may show its epilogue again.
   endingSeen = false;
+  // Round 284: the new story starts at the boot clock, so the hour before it
+  // is unknown. Keeping the old marker would let a restart at dawn count as a
+  // dawn the player never watched end a night.
+  lastMapReading = null;
   lastAnnouncedArea = null;
   lastAnnouncedInteractable = null;
   syncPickups();
@@ -1951,6 +1956,28 @@ function checkMapReadings() {
   }
   // Advancing on every frame is what makes dawn honest; see the comment above.
   if (reading) lastMapReading = reading;
+}
+
+// --- The Lane Wake (Wren's dawn round, round 284) --------------------------
+// The act is a walk in the lane in the dawn reading, the same window Sable's
+// fourth map calls dawn (the first twenty seconds of daylight after a night).
+// It is checked from the same `lastMapReading` the map errand keeps, and it
+// must run BEFORE checkMapReadings, which advances that marker at the end of
+// the frame: the previous reading is what makes this dawn a real one and not
+// the boot clock's leftover light. Walking the lane is the whole act — the
+// player does not have to be anywhere in particular inside it, only in it.
+function checkLaneWake() {
+  if (questStatus(state, 'laneWake') !== 'started') return;
+  if (document.body.dataset.area !== 'lane') return;
+  const reading = mapReadingAt(clockSeconds);
+  if (reading !== 'dawn') return;
+  const result = walkLanewake(state, reading, lastMapReading);
+  if (result.changed) {
+    toast(result.message);
+    announce(result.message);
+    refreshHUD();
+    autoSave();
+  }
 }
 
 // --- Terrace view ---------------------------------------------------------
@@ -3092,6 +3119,7 @@ function frame() {
   // After the readings check on purpose: a frame that records a reading toasts
   // the owed list itself, and marks the one-time hint spent, so the hint below
   // stays quiet and the player never sees the two owed lists back to back.
+  checkLaneWake();
   checkMapReadings();
   checkMapHint();
   maybeStartAmbient(dt);

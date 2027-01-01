@@ -28,6 +28,7 @@
     "src/wicksnight.js",
     "src/ledgerclues.js",
     "src/pipnote.js",
+    "src/lanewake.js",
     "src/ground.js",
     "src/npc-footsteps.js",
     "src/step-variety.js",

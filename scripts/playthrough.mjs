@@ -20,6 +20,7 @@ import { lightLaneLanterns, laneLanternsAtDawn } from '../src/areas.js';
 import { startConversation, applyChoice } from '../src/dialogue.js';
 import { visitTerrace } from '../src/terrace.js';
 import { mapReadingAt, recordMapReading } from '../src/fourthmap.js';
+import { walkLanewake } from '../src/lanewake.js';
 import { buildEpilogue, storyComplete } from '../src/epilogue.js';
 import { reputation, tierFor } from '../src/factions.js';
 
@@ -202,6 +203,18 @@ export function runPlaythrough({ log = () => {}, chores = false } = {}) {
     requireStep(state, 'pipnote', 'delivered', log);
     talk(state, 'pip', /Mara has your note/i, log);
     require(state, 'pipnote', log);
+
+    // Round 284: Wren's dawn round opens once the arrears are settled, which
+    // the spine did in step 6. The act is the dawn walk in the lane after a
+    // watched night — the same pair of readings the fourth map used above, so
+    // the walk is passed ('dawn', 'night') exactly as the frame loop would.
+    talk(state, 'wren', /walk it for you/i, log);
+    requireStep(state, 'laneWake', 'started', log);
+    const woken = walkLanewake(state, 'dawn', 'night');
+    if (!woken.changed) throw new Error(`walking the dawn wake failed: ${woken.message}`);
+    log(`laneWake: ${woken.message}`);
+    talk(state, 'wren', /stalls were open/i, log);
+    require(state, 'laneWake', log);
   }
 
   return { state, counts: questCounts(state), ended: buildEpilogue(state) };

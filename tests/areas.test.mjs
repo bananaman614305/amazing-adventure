@@ -316,3 +316,48 @@ test('the notice board reads the fourth-map errand', () => {
   Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
   assert.doesNotThrow(() => noticeText(throwing, 'warm'));
 });
+
+test('the notice board reads the lane wake', () => {
+  // Round 284: Wren's dawn round is the last chore, and the lane's own board
+  // is the place that claims the stalls open at dawn, so the walk gets a line.
+  // Finished outranks in-flight, which claims no outcome; the laneWake line
+  // sits above the maps notice because a lane opening on time is the newer
+  // news than a map of the plaza, and a standing Watch notice still wins.
+  const at = (patch) => {
+    const state = createInitialState();
+    Object.assign(state.quests, patch.quests || {});
+    Object.assign(state.flags, patch.flags || {});
+    return noticeText(state, 'warm');
+  };
+  const fresh = at({});
+  const started = at({ quests: { laneWake: 'started' } });
+  const walked = at({ quests: { laneWake: 'walked' } });
+  const done = at({ quests: { laneWake: 'done' } });
+  for (const line of [started, done]) {
+    assert.notEqual(line, fresh);
+    assert.ok(line.length > 20);
+    assert.match(line, /[.!”]$/);
+  }
+  // Started and walked are the same news to the board: the shutters have not
+  // been counted yet either way.
+  assert.equal(started, walked);
+  assert.notEqual(done, started);
+  assert.match(started, /dawn wake/i);
+  assert.match(done, /opened on time/i);
+  // The lane wake outranks the maps notice, and standing still outranks it.
+  const wakeOverMaps = at({ quests: { laneWake: 'done', maps: 'done' } });
+  assert.equal(wakeOverMaps, done);
+  assert.match(noticeText((() => {
+    const st = createInitialState();
+    st.quests.laneWake = 'done';
+    return st;
+  })(), 'hostile'), /escorted/);
+  // A junk row and a throwing quests table still give a notice.
+  for (const bad of [7, null, 'weird']) {
+    assert.doesNotThrow(() => noticeText((() => {
+      const st = createInitialState();
+      st.quests.laneWake = bad;
+      return st;
+    })(), 'warm'));
+  }
+});

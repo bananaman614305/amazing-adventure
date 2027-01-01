@@ -532,6 +532,20 @@ export function noticeText(state, standing) {
   if (arrearsStep === 'started') {
     return 'A trader’s notice: “The lane’s arrears pouch is on its way south to the fountain. Wren wants it signed for.” Someone has pinned it crooked.';
   }
+  // Round 284: Wren's dawn round is the last chore in the lane, so the board
+  // speaks of it in a trader's hand above the fourth-map notice: a lane that
+  // opened on time is newer news than a map of the plaza. The finished line
+  // outranks the in-flight step, which claims no outcome; the started line
+  // only says the round is being walked, since the shutters have not been
+  // counted yet. Beyond the board's default "stalls open at dawn" is the
+  // standing claim the wake exists to check, so it keeps everything above it.
+  const laneWakeStep = questStep('laneWake');
+  if (laneWakeStep === 'done') {
+    return 'A trader’s notice: “The lane opened on time at dawn. Wren’s wake is walked.” Someone has drawn a small sun in the corner.';
+  }
+  if (laneWakeStep === 'started' || laneWakeStep === 'walked') {
+    return 'A trader’s notice: “The dawn wake is being walked. Stalls that open late, take note.” Someone has pinned it to the top of the board.';
+  }
   // Round 271: the fourth-map errand was the one chore the lane's board never
   // mentioned. Sable works out of the plaza, not the lane, so the board speaks
   // in a customer's hand rather than a Watch or trader notice. The finished

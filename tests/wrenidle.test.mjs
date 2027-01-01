@@ -10,7 +10,8 @@ import {
   wrenArrearsOfferOpening, wrenCarryReply, wrenWhyNotSendReply, wrenArrearsStartedOpening,
   wrenVouchRefusedReply, wrenVouchKnotOpening, wrenVouchSpentReply,
   wrenDeliveredReceiptOpening, wrenDeliveredNoteOpening, wrenDeliveredNothingOpening,
-  wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply
+  wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply,
+  wrenWakeOfferOpening, wrenWakeReply, wrenWakeStartedOpening, wrenWakeWalkedOpening, wrenWakeDoneReply
 } from '../src/wrenidle.js';
 import { createInitialState } from '../src/state.js';
 
@@ -730,7 +731,12 @@ const WREN_REPLY_BANKS = [
   [wrenDeliveredNoteOpening, 'Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short and the Watch will want to know why.”', /^Wren reads Mara’s note and her jaw tightens\./],
   [wrenDeliveredNothingOpening, '“You came back without anything from Mara. Go and see her before you come to me.”', /^“You came back without anything from Mara\./],
   [wrenArrearsDoneReceiptReply, '“Then the lane is square. Take this for the walk — and for not making me do it.”', /^“Then the lane is square\. Take this for the walk/],
-  [wrenArrearsDoneNoteReply, '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”', /^“Then I will write it up as forgiven, and let the Watch make of it what they \w+\./]
+  [wrenArrearsDoneNoteReply, '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”', /^“Then I will write it up as forgiven, and let the Watch make of it what they \w+\./],
+  [wrenWakeOfferOpening, 'Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see it for me, in the first light, and come back and tell me.”', /^Wren taps the ledger shut\. “One thing I have never been able to write down: whether the lane truly opens at dawn\./],
+  [wrenWakeReply, '“First light, then. Not noon, not dusk. When the sky turns, walk the lane and look at the shutters.”', /^“First light, then\. Not noon/],
+  [wrenWakeStartedOpening, '“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you saw.”', /^“The lane wakes at first light\. Walk it then/],
+  [wrenWakeWalkedOpening, 'Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing.”', /^Wren sets down her pen\. “You were in the lane at first light\./],
+  [wrenWakeDoneReply, '“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board is not lying. Good.”', /^“Open, every one of them\?” She marks the column and slides two coins across the counter\./]
 ];
 
 // Round 278: the second variant of every bank is pinned to its exact text, so a
@@ -756,6 +762,11 @@ const WREN_ALTERNATES = {
   wrenDeliveredNothingOpening: "“You came back without anything from Mara. Go and see her first, before you come to me.”",
   wrenArrearsDoneReceiptReply: "“Then the lane is square. Take this for the walk — and for not making me do it myself.”",
   wrenArrearsDoneNoteReply: "“Then I will write it up as forgiven, and let the Watch make of it what they like. Take this.”",
+  wrenWakeOfferOpening: "Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see for me, in the first light, and come back and tell me what you find.”",
+  wrenWakeReply: "“First light, then. Not noon, and not dusk. When the sky turns, walk the lane and watch the shutters.”",
+  wrenWakeStartedOpening: "“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you see.”",
+  wrenWakeWalkedOpening: "Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing when you got there.”",
+  wrenWakeDoneReply: "“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board does not lie. Good.”",
 };
 
 test('Wren reply banks: original first variant, alternate reachable, deterministic, total', () => {

@@ -118,6 +118,24 @@ test('cheer and pipnote get a terrace reaction once the terrace is seen and they
   assert.equal(terraceReaction(fresh, 'pipnote'), '');
 });
 
+// Round 284: the lane wake is the last chore, so its terrace line joins the
+// menu after pipnote and keeps the same short-label rule.
+test('laneWake gets a terrace reaction after pipnote in the menu', () => {
+  const state = createInitialState();
+  setQuestStep(state, 'pipnote', 'done');
+  setQuestStep(state, 'laneWake', 'started');
+  visitTerrace(state);
+  assert.equal(terraceReaction(state, 'laneWake'), REACTIONS.laneWake);
+  const order = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(order, ['pipnote', 'laneWake']);
+  assert.ok(REACTION_LABELS.laneWake.length <= 40);
+  assert.match(REACTION_LABELS.laneWake, /^The dawn wake, from up here\?$/);
+  assert.match(REACTIONS.laneWake, /dawn|first light/i);
+  const fresh = createInitialState();
+  visitTerrace(fresh);
+  assert.equal(terraceReaction(fresh, 'laneWake'), '');
+});
+
 // Round 240: Sable's terrace line for the key is the one reaction about a live
 // errand with its own steps. The fresh and started states keep REACTIONS.key
 // (Halden's hint names the crates south-east), while 'found' and 'done' move

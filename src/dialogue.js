@@ -59,6 +59,7 @@ import {
   hasPerk
 } from './state.js';
 import { pipnoteEligible, startPipnote, deliverPipnote, finishPipnote } from './pipnote.js';
+import { lanewakeEligible, startLanewake, finishLanewake, LANEWAKE_REWARD } from './lanewake.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint, refusalShortfallReply } from './refusal.js';
 import { JOBS, work } from './repair.js';
@@ -81,7 +82,8 @@ import {
   wrenDeductionHintReply, wrenBookedOpening, wrenWhereAgainReply, wrenRecoveredOpening,
   wrenArrearsOfferOpening, wrenCarryReply, wrenWhyNotSendReply, wrenArrearsStartedOpening,
   wrenDeliveredReceiptOpening, wrenDeliveredNoteOpening, wrenDeliveredNothingOpening,
-  wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply
+  wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply,
+  wrenWakeOfferOpening, wrenWakeReply, wrenWakeStartedOpening, wrenWakeWalkedOpening, wrenWakeDoneReply
 } from './wrenidle.js';
 import { cobIdle } from './cobidle.js';
 import {
@@ -1436,6 +1438,53 @@ const wren = {
               ? wrenArrearsDoneReceiptReply(wr())
               : wrenArrearsDoneNoteReply(wr()))
           }] : []),
+          ...vouchChoice(state),
+          end('Not yet')
+        ]
+      );
+    }
+
+    // Round 284: the Lane Wake, the last errand in the lane, offered once the
+    // arrears are settled. It is a walk, not a payment: the player has to go
+    // back into the lane in the dawn reading (the first twenty seconds of
+    // daylight after a night, the same window Sable's fourth map uses) before
+    // the round can be handed in, so the offer, the reminder and the report are
+    // three separate openings with the walk in between.
+    const wake = questStatus(state, 'laneWake');
+    if (arrears === 'done' && wake === 'none' && lanewakeEligible(state)) {
+      return node(
+        'Wren the Toll Clerk',
+        wrenWakeOfferOpening(wr()),
+        [
+          {
+            label: 'I could walk it for you.',
+            do: () => startLanewake(state),
+            next: () => node('Wren the Toll Clerk', wrenWakeReply(wr()))
+          },
+          ...vouchChoice(state),
+          end('Leave')
+        ]
+      );
+    }
+
+    if (wake === 'started') {
+      return node(
+        'Wren the Toll Clerk',
+        wrenWakeStartedOpening(wr()),
+        [ ...vouchChoice(state), end('Leave') ]
+      );
+    }
+
+    if (wake === 'walked') {
+      return node(
+        'Wren the Toll Clerk',
+        wrenWakeWalkedOpening(wr()),
+        [
+          {
+            label: `Tell Wren the stalls were open. (${LANEWAKE_REWARD.coins} coins)`,
+            do: () => finishLanewake(state),
+            next: () => node('Wren the Toll Clerk', wrenWakeDoneReply(wr()))
+          },
           ...vouchChoice(state),
           end('Not yet')
         ]

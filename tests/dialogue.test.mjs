@@ -1518,16 +1518,18 @@ test('the lane nodes open on the idle text and append the Market standing greeti
       `cob at ${tier} appends the Market greeting: ${warmText}`);
   }
 
-  // Wren's tail node: reached when the ledger is done and the arrears are
-  // done, so the player has been everywhere; the greeting rides on the
-  // idle opening the same way.
+  // Wren's tail node: reached when the ledger, the arrears and (since round
+  // 284) the Lane Wake are done, so the player has been everywhere; the
+  // greeting rides on the idle opening the same way.
   for (const [tier, delta, suffix] of tiers) {
     const neutral = createInitialState();
     neutral.quests.ledger = 'done';
     neutral.quests.arrears = 'done';
+    neutral.quests.laneWake = 'done';
     const warm = createInitialState();
     warm.quests.ledger = 'done';
     warm.quests.arrears = 'done';
+    warm.quests.laneWake = 'done';
     changeReputation(warm, 'trade', delta);
     const neutralText = startConversation(neutral, 'wren').text;
     const warmText = startConversation(warm, 'wren').text;

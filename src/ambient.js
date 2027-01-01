@@ -214,6 +214,14 @@ const SCRIPTS = {
     ['b', 'He paid for the light, then. That is rarer than a dry night.'],
     ['a', 'Rare enough he will remember who walked it.']
   ],
+  // Round 284: Wren's dawn round, the last chore and the last errand in the
+  // lane. Done-only like the other errands with no visible world change: the
+  // pair hear of the walk after it happens, not while the lane is still quiet.
+  lanewake_done: [
+    ['a', 'Wren’s dawn round is walked. The newcomer watched the lane open, shutter by shutter.'],
+    ['b', 'At first light, before the rest of us were up. The stalls were open on time, I hear.'],
+    ['a', 'Two coins for it, and Wren has stopped frowning at the books.']
+  ],
   // Round 268: the lane's middle bunting hangs square now that Oswin's rope
   // strings it taut (the round-267 hitch, `laneBuntingHitched`). It is day-time
   // news, like the road beyond the gate: something the pair can see from the
@@ -347,6 +355,9 @@ export function scriptKeyFor(state, phase) {
   // who has moved on to the late chores hears about them by day. Pip's note
   // outranks the cheer favour it follows, because it is the later errand and
   // its lines already name the ribbon.
+  // Round 284: the lane wake is the last chore, so it outranks pipnote above
+  // it and is the freshest thing the pair can talk about while it is closed.
+  if (questStatus(state, 'laneWake') === 'done') return 'lanewake_done';
   if (questStatus(state, 'pipnote') === 'done') return 'pipnote_done';
   if (questStatus(state, 'cheer') === 'done') return 'cheer_done';
   if (questStatus(state, 'tally') === 'done') return 'tally_done';
