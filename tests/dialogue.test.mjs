@@ -1740,3 +1740,73 @@ test('Sable\'s key note is total on junk and throwing quest tables', () => {
   assert.equal(throwingTable.threw, undefined, 'throwing quests getter does not throw');
   assert.equal(throwingTable.has, false, 'throwing quests getter offers no note');
 });
+
+// --- Round 274: the last two hand-built openings open on the pure modules ---
+test('Mara’s oil-carried node opens on maraOilOpening (first visit and back again)', () => {
+  const first = createInitialState();
+  startLanterns(first);
+  buyOilWithCoins(first);
+  const firstText = startConversation(first, 'mara').text;
+  // At neutral standing the greeting is empty, so the opening is the bank line alone.
+  assert.ok([
+    'That flask is Oswin’s, no mistake. You have the oil. Hand it over?',
+    'Oswin’s flask, and the north wick still guttering. Hand it over?'
+  ].includes(firstText), firstText);
+  assert.doesNotMatch(firstText, /came back|Back again/);
+
+  const back = createInitialState();
+  startLanterns(back);
+  buyOilWithCoins(back);
+  back.memory.mara = { talks: 2, lastTopic: null, opinion: 0 };
+  const backText = startConversation(back, 'mara').text;
+  assert.match(backText, /Hand it over/);
+  assert.notEqual(backText, firstText);
+  // Back-again is deterministic for the same save.
+  assert.equal(startConversation(back, 'mara').text, backText);
+  // The node keeps its delivery choice and the Keepers greeting still appends.
+  const node = startConversation(back, 'mara');
+  assert.ok(node.choices.some((c) => /lantern oil/i.test(c.label)));
+  const warm = createInitialState();
+  startLanterns(warm);
+  buyOilWithCoins(warm);
+  changeReputation(warm, 'keepers', 30);
+  assert.ok(startConversation(warm, 'mara').text.endsWith('The Keepers are saying good things about you.'));
+});
+
+test('Wren’s fresh ledger-missing node opens on wrenMissingLedger (plain, dues, back again)', () => {
+  const plain = createInitialState();
+  changeReputation(plain, 'trade', 30);
+  const plainText = startConversation(plain, 'wren').text;
+  assert.match(plainText, /ledger is missing/);
+  assert.doesNotMatch(plainText, /dues are|Back again/);
+
+  const dues = createInitialState();
+  changeReputation(dues, 'trade', 30);
+  setFlag(dues, 'dues_paid', true);
+  const duesText = startConversation(dues, 'wren').text;
+  assert.match(duesText, /dues are (?:now )?entered/);
+  assert.doesNotMatch(duesText, /Back again/);
+  assert.notEqual(duesText, plainText);
+
+  // At neutral standing Wren refuses the ledger offer, so the back-again
+  // state needs the Market's trust to reach the node at all.
+  const back = createInitialState();
+  changeReputation(back, 'trade', 30);
+  back.memory.wren = { talks: 2, lastTopic: null, opinion: 0 };
+  const backText = startConversation(back, 'wren').text;
+  assert.match(backText, /Back again\./);
+  assert.notEqual(backText, plainText);
+  assert.equal(startConversation(back, 'wren').text, backText);
+  // The offer survives on the node and the standing greeting still appends.
+  for (const state of [plain, dues]) {
+    const node = startConversation(state, 'wren');
+    assert.ok(node.choices.some((c) => /look for it/i.test(c.label)));
+    assert.ok(node.text.endsWith('The Market are saying good things about you.'), node.text);
+  }
+  const warmBack = createInitialState();
+  changeReputation(warmBack, 'trade', 30);
+  warmBack.memory.wren = { talks: 2, lastTopic: null, opinion: 0 };
+  const warmBackNode = startConversation(warmBack, 'wren');
+  assert.ok(warmBackNode.choices.some((c) => /look for it/i.test(c.label)));
+  assert.ok(warmBackNode.text.endsWith('The Market are saying good things about you.'), warmBackNode.text);
+});

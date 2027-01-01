@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { maraIdle } from '../src/maraidle.js';
+import { maraIdle, maraOilOpening } from '../src/maraidle.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -432,4 +432,72 @@ test('the note reply is total: malformed quests read as none, never throw', () =
     get quests() { throw new Error('quests'); }
   };
   assert.equal(typeof choiceFor(maraIdle(hostile, rng()), 'note').reply, 'string');
+});
+
+
+// --- Round 274: the oil-carried opening lives in the pure module -------------
+test('the oil opening has two banks: first visit and talked-to', () => {
+  const first = createInitialState();
+  const back = createInitialState();
+  back.memory.mara = { talks: 2 };
+  const firstTexts = [maraOilOpening(first, low), maraOilOpening(first, high)];
+  const backTexts = [maraOilOpening(back, low), maraOilOpening(back, high)];
+  assert.notEqual(firstTexts[0], firstTexts[1], 'the first-visit bank has two variants');
+  assert.notEqual(backTexts[0], backTexts[1], 'the back-again bank has two variants');
+  for (const t of firstTexts) assert.ok(!backTexts.includes(t), 'the banks do not share a line');
+  assert.equal(firstTexts[0], 'That flask is Oswin’s, no mistake. You have the oil. Hand it over?');
+  assert.equal(backTexts[0], 'You came back. Good. Hand it over, then.');
+  // talks is the trigger, the same rule dialogue.js used: zero is a first visit.
+  const zero = createInitialState();
+  zero.memory.mara = { talks: 0 };
+  assert.equal(maraOilOpening(zero, low), firstTexts[0]);
+  for (const seed of [0, 1, 2, 3, 4, 5]) {
+    assert.ok(firstTexts.includes(maraOilOpening(createInitialState(), mulberry32(seed))));
+    assert.ok(backTexts.includes(maraOilOpening(back, mulberry32(seed))));
+  }
+});
+
+test('every oil opening variant says "Hand it over"', () => {
+  for (const talks of [0, 2]) {
+    const state = createInitialState();
+    state.memory.mara = { talks };
+    for (const draw of [low, high]) {
+      assert.match(maraOilOpening(state, draw), /Hand it over/);
+    }
+  }
+});
+
+test('the oil opening is deterministic for a seed', () => {
+  const state = createInitialState();
+  state.memory.mara = { talks: 1 };
+  assert.equal(maraOilOpening(state, rng()), maraOilOpening(state, rng()));
+  assert.equal(maraOilOpening(state, mulberry32(7)), maraOilOpening(state, mulberry32(7)));
+});
+
+test('a null, throwing or NaN rng falls back to the middle variant', () => {
+  const first = createInitialState();
+  const back = createInitialState();
+  back.memory.mara = { talks: 3 };
+  for (const bad of [null, undefined, () => NaN, () => { throw new Error('boom'); }]) {
+    assert.equal(maraOilOpening(first, bad), maraOilOpening(first, middle));
+    assert.equal(maraOilOpening(back, bad), maraOilOpening(back, middle));
+  }
+});
+
+test('the oil opening is total on junk and hostile state', () => {
+  const firstLine = maraOilOpening(createInitialState(), middle);
+  const hostile = {};
+  Object.defineProperty(hostile, 'memory', { get() { throw new Error('memory'); } });
+  const junkMemory = { memory: { mara: { talks: 'two' } } };
+  const arrayMemory = { memory: { mara: [] } };
+  for (const state of [null, undefined, 7, 'x', [], hostile, junkMemory, arrayMemory]) {
+    const text = maraOilOpening(state, rng());
+    assert.equal(typeof text, 'string');
+    assert.match(text, /Hand it over/);
+    assert.ok([maraOilOpening(createInitialState(), low), maraOilOpening(createInitialState(), high)].includes(text),
+      'junk state reads as a first visit');
+  }
+  // A throwing rng on top of junk state still returns a string.
+  assert.match(maraOilOpening(hostile, () => { throw new Error('rng'); }), /Hand it over/);
+  assert.equal(maraOilOpening(null, middle), firstLine);
 });

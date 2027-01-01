@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { wrenIdle } from '../src/wrenidle.js';
+import { wrenIdle, wrenMissingLedger } from '../src/wrenidle.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -604,4 +604,94 @@ test('a live toll state leaves the five topics and labels in order', () => {
     assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
     assert.equal(node.choices[1].label, 'What does the gate toll actually pay for?');
   }
+});
+
+// --- Round 274: the fresh ledger-missing opening lives in the pure module ---
+const ledgerMissing = () => wrenMissingLedger(fresh(), rng());
+const first = () => 0;
+const low = () => 0.1;
+const high = () => 0.9;
+const middle = () => 0.5;
+
+test('wrenMissingLedger: a fresh save opens on the plain column line', () => {
+  const text = ledgerMissing();
+  assert.match(text, /column of numbers|gap in her columns/);
+  assert.match(text, /ledger is missing/);
+  assert.doesNotMatch(text, /dues|owned up|looked hard enough/i);
+});
+
+test('wrenMissingLedger: a returning visitor gets the back-again bank', () => {
+  const state = fresh();
+  state.memory.wren = { talks: 2, lastTopic: null, opinion: 0 };
+  const text = wrenMissingLedger(state, rng());
+  assert.match(text, /Back again\./);
+  assert.notEqual(text, ledgerMissing());
+});
+
+test('wrenMissingLedger: settled dues outrank the plain bank, the back-again bank outranks dues', () => {
+  const dues = fresh();
+  dues.flags.dues_paid = true;
+  const duesText = wrenMissingLedger(dues, rng());
+  assert.match(duesText, /dues are now entered|dues are entered/);
+  assert.match(duesText, /ledger is missing/);
+  assert.notEqual(duesText, ledgerMissing());
+  dues.memory.wren = { talks: 1, lastTopic: null, opinion: 0 };
+  assert.match(wrenMissingLedger(dues, rng()), /Back again\./);
+  // A falsy dues value does not count as settled.
+  for (const falsy of [undefined, false, 0, '']) {
+    const notSettled = fresh();
+    notSettled.flags.dues_paid = falsy;
+    assert.equal(wrenMissingLedger(notSettled, rng()), ledgerMissing());
+  }
+});
+
+test('wrenMissingLedger: every variant names the missing ledger and none mentions lanterns', () => {
+  const dues = fresh();
+  dues.flags.dues_paid = true;
+  const returned = fresh();
+  returned.memory.wren = { talks: 1, lastTopic: null, opinion: 0 };
+  for (const state of [fresh(), dues, returned]) {
+    for (const draw of [first, middle, high]) {
+      const text = wrenMissingLedger(state, draw);
+      // The back-again bank is the old dialogue.js wording verbatim and does
+      // not repeat the ledger sentence; the other two banks always name it.
+      if (state !== returned) assert.match(text, /ledger is missing/, text);
+      assert.doesNotMatch(text, /lantern/i, text);
+      assert.ok(!/NaN|undefined|null/.test(text), text);
+    }
+  }
+});
+
+test('wrenMissingLedger: both variants of each bank are reachable and differ', () => {
+  const dues = fresh();
+  dues.flags.dues_paid = true;
+  const returned = fresh();
+  returned.memory.wren = { talks: 1, lastTopic: null, opinion: 0 };
+  for (const state of [fresh(), dues, returned]) {
+    const lowText = wrenMissingLedger(state, low);
+    const highText = wrenMissingLedger(state, high);
+    assert.notEqual(lowText, highText);
+  }
+});
+
+test('wrenMissingLedger: determinism and bad rng pick the middle variant', () => {
+  assert.equal(wrenMissingLedger(fresh(), rng()), wrenMissingLedger(fresh(), rng()));
+  const mid = wrenMissingLedger(fresh(), middle);
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    assert.equal(wrenMissingLedger(fresh(), bad), mid);
+  }
+});
+
+test('wrenMissingLedger: junk and hostile state read as a first visit and never throw', () => {
+  const plain = ledgerMissing();
+  const hostile = {};
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  Object.defineProperty(hostile, 'memory', { get() { throw new Error('boom'); } });
+  for (const junk of [null, undefined, 0, 'x', [], {}, hostile]) {
+    assert.doesNotThrow(() => wrenMissingLedger(junk, rng()));
+    assert.equal(wrenMissingLedger(junk, rng()), plain);
+  }
+  const badMemory = fresh();
+  badMemory.memory = { wren: { talks: 'many' } };
+  assert.equal(wrenMissingLedger(badMemory, rng()), plain);
 });

@@ -101,6 +101,22 @@ const GENERIC_LINES = [
   'The fountain, the lanterns, and the peace between them. That is the whole of my work.'
 ];
 
+// Round 274: the oil-carried opening -- the player is back at her fountain with
+// Oswin's flask in the pack and the lantern errand still waiting to be paid.
+// dialogue.js used to choose this pair by hand from `memory.mara.talks`, the
+// one Mara opening still doing so; the wording moves here so the pure module
+// owns every line she opens with. A returning visitor gets the back-again bank
+// because the old node read `talks > 0` the same way. Each variant keeps the
+// words "Hand it over", which the dialogue tests match on.
+const OIL_BACK_LINES = [
+  'You came back. Good. Hand it over, then.',
+  'Back again, and still carrying that flask. Hand it over, then.'
+];
+const OIL_FIRST_LINES = [
+  'That flask is Oswin’s, no mistake. You have the oil. Hand it over?',
+  'Oswin’s flask, and the north wick still guttering. Hand it over?'
+];
+
 // Topic key to the wording Mara uses for the subject. The recall template reads
 // its X from this map, and the five choice topics are the same keys, so a
 // remembered topic always matches a choice the player could have picked.
@@ -306,6 +322,18 @@ function wicksReply(state) {
   if (status === 'trimmed') return WICKS_TRIMMED_REPLY;
   if (status === 'done') return WICKS_DONE_REPLY;
   return WICKS_NONE_REPLY;
+}
+
+/**
+ * The opening line for the oil-carried node: the player holds Oswin's flask
+ * and has not handed it over yet. One rng draw picks a variant; a familiar
+ * face gets the back-again bank (memory.mara.talks > 0, the rule the old
+ * hand-built line used), everyone else the first-visit bank. Total: a junk
+ * state reads as a first visit rather than throwing, like the rest of the
+ * module's guards.
+ */
+export function maraOilOpening(state, rng) {
+  return pick(hasTalked(state) ? OIL_BACK_LINES : OIL_FIRST_LINES, rng);
 }
 
 /**
