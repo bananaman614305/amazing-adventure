@@ -1,4 +1,4 @@
-"""Model the six plaza NPCs as low-poly humanoids, one GLB per character.
+"""Model the seven plaza and lane NPCs as low-poly humanoids, one GLB per character.
 
 Why this asset: the owner played the published preview and said the people
 still look like plain cylinders. Each character gets a recognizable body:
@@ -24,8 +24,10 @@ Cast (palette comes from NPC_DATA in src/npcs.js, mirrored here):
   halden Guard     grey tabard, steel pauldrons + nasal helmet, spear.
   sable  Mapmaker  purple cloak, wide-brim hat, rolled map.
   wren   Clerk     green coat, hair tied back, ledger board.
+  cob    Porter    brown coat, leather shoulder yoke, short hair, a crate
+                   carried at his right side.
 
-Budget: < 460 tris per character; six on screen at once on weak phones.
+Budget: < 460 tris per character; seven on screen at once on weak phones.
 
 Run: /worker/state/grunt-blender --python art/blender/make_cast.py
 Outputs: art/blender/npc_<id>.glb
@@ -60,6 +62,7 @@ CAST = {
     "halden": {"kind": "guard",  "coat": 0x5A5A62, "skin": 0xD2A07C, "hair": 0x221C18, "accent": 0x8F97A8, "dir": -1},
     "sable":  {"kind": "cloak",  "coat": 0x4B3A63, "skin": 0xA87B5A, "hair": 0x6B4B2A, "accent": 0xC9A6F0, "dir": -1},
     "wren":   {"kind": "clerk",  "coat": 0x3F5A4A, "skin": 0xB98A63, "hair": 0x2A2118, "accent": 0xF0C46B, "dir": -1},
+    "cob":    {"kind": "porter", "coat": 0x6B4F2A, "skin": 0xC89A6B, "hair": 0x2A2118, "accent": 0xF0C46B, "dir": -1},
 }
 
 
@@ -358,6 +361,31 @@ def build_character(spec):
         bm = bmesh.new()
         box(bm, 0.22, 0.02, 0.3, 0, fdir * 0.035, 0)
         emit("PropLedgerPages", bm, paper)
+    elif kind == "porter":
+        # Cob, the lane's porter: the same torso prism idiom as the clerks and
+        # traders in his brown coat, plus a leather shoulder yoke that reads as
+        # a load-carrier's pad from across the lane.
+        bm = bmesh.new()
+        prism(bm, 0.29, 0.64, 0, 0, 1.04, sides=10, taper_top=0.9)
+        emit("Torso", bm, coat)
+        bm = bmesh.new()
+        box(bm, 0.44, 0.32, 0.09, 0, 0, 1.29)
+        emit("ShoulderYoke", bm, accent)
+        head_group(mats, "short", face_dir=fdir)
+        for side in ("L", "R"):
+            arm(mats, side, coat)
+            leg(mats, side, boot, face_dir=fdir)
+        # A crate carried in the RIGHT hand, authored in arm-joint (hand) space.
+        # The hand is centred at z=-0.435 (span -0.50..-0.37), so a 0.28-tall
+        # crate centred at z=-0.60 (span -0.74..-0.46) meets the palm at its
+        # top edge and hangs at his side the way a porter holds a load. The
+        # band is a touch wider in x/y so it sits proud of the box faces.
+        bm = bmesh.new()
+        box(bm, 0.3, 0.3, 0.28, 0, 0, -0.60)
+        emit("PropCrate", bm, wood)
+        bm = bmesh.new()
+        box(bm, 0.32, 0.32, 0.06, 0, 0, -0.60)
+        emit("PropCrateBand", bm, accent)
     else:
         raise ValueError(f"unknown kind {kind}")
 

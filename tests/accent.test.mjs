@@ -75,8 +75,8 @@ async function modelledCast() {
     return { ok: true, status: 200, arrayBuffer: async () => copy };
   };
   const summary = await upgradeNPCs(npcs, { THREE, loadGlb, fetchImpl });
-  // Round 206: cob is procedural-only (no GLB), so model-based rig tests scope
-  // to the modelled NPCs.
+  // Round 285: all seven cast members ship a GLB, cob included; the filter
+  // stays as a guard so an unmodelled fallback can never enter these passes.
   const modelled = npcs.filter((n) => summary.mode === 'model' || n.mode === 'model');
   return { THREE, npcs: modelled, summary };
 }
@@ -113,11 +113,11 @@ function uvSpan(mesh) {
   return max - min;
 }
 
-test('the shipped rigs carry 9 Accent meshes, with no UVs', async () => {
+test('the shipped rigs carry 11 Accent meshes, with no UVs', async () => {
   const { npcs, summary } = await modelledCast();
-  assert.equal(summary.loaded, summary.total - 1, 'all modelled rigs load; cob is procedural-only');
+  assert.equal(summary.loaded, summary.total, 'all seven modelled rigs load, cob included');
   const accents = meshesWithMaterial(npcs, ACCENT);
-  assert.equal(accents.length, 9);
+  assert.equal(accents.length, 11);
   for (const { npc, mesh } of accents) {
     assert.equal(mesh.geometry.getAttribute('uv'), undefined,
       `${npc.id}/${mesh.name} ships without UVs -- the pass must project them`);
@@ -130,9 +130,9 @@ test('dressCastAccent gives every accent mesh projected UVs and all three maps',
   const result = dressCastAccent(npcs, mapSet(THREE), { THREE });
 
   assert.equal(result.anyLoaded, true);
-  assert.equal(result.dressed, 9);
-  assert.deepEqual(result.perFamily, { accent: 9 });
-  assert.equal(result.meshes.length, 9);
+  assert.equal(result.dressed, 11);
+  assert.deepEqual(result.perFamily, { accent: 11 });
+  assert.equal(result.meshes.length, 11);
 
   const accents = meshesWithMaterial(npcs, ACCENT);
   for (const { npc, mesh } of accents) {
@@ -227,7 +227,7 @@ test('a failed accent download leaves the bands flat instead of half-dressed', a
   assert.equal(viaLoader.anyLoaded, false);
 });
 
-test('upgradeCastAccent loads the felt maps and dresses all 9 accent bands', async () => {
+test('upgradeCastAccent loads the felt maps and dresses all 11 accent meshes', async () => {
   const { THREE, npcs } = await modelledCast();
   const { upgradeCastAccent } = await import('../src/npcs.js');
   const { FELT_TEXTURE_FILES } = await import('../src/assets.js');
@@ -250,7 +250,7 @@ test('upgradeCastAccent loads the felt maps and dresses all 9 accent bands', asy
   assert.deepEqual(seen, [FELT_TEXTURE_FILES.map, FELT_TEXTURE_FILES.normalMap, FELT_TEXTURE_FILES.roughnessMap]);
 
   const result = (await import('../src/npcs.js')).dressCastAccent(npcs, textures, { THREE });
-  assert.equal(result.dressed, 9);
+  assert.equal(result.dressed, 11);
   for (const { mesh } of meshesWithMaterial(npcs, ACCENT)) {
     assert.ok(mesh.material.normalMap);
     assert.ok(mesh.geometry.getAttribute('uv'));

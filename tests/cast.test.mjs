@@ -1,4 +1,4 @@
-// Contract tests for the six shipped cast models (assets/npc_<id>.glb).
+// Contract tests for the seven shipped cast models (assets/npc_<id>.glb).
 //
 // These run against the real exported GLBs, so a Blender re-export that breaks
 // the physical contract fails here rather than in a browser. The defects these
@@ -18,14 +18,14 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseGlb, readAccessor, glbToMeshes } from '../src/glb.js';
 
-const CAST = ['mara', 'oswin', 'pip', 'halden', 'sable', 'wren'];
+const CAST = ['mara', 'oswin', 'pip', 'halden', 'sable', 'wren', 'cob'];
 
 // Hip joint height in body space, from JOINTS.hip.y in src/npcs.js. Leg geometry
 // is authored around the hip, so a sole at -0.78 lands exactly on the ground
 // once the game hangs the leg under a pivot at y=0.78.
 const HIP_Y = 0.78;
 
-// Triangle budget per character. Six of these are on screen at once on a phone.
+// Triangle budget per character. Seven of these are on screen at once on a phone.
 const TRI_BUDGET = 460;
 
 function load(id) {
@@ -111,8 +111,9 @@ for (const id of CAST) {
   });
 }
 
-// Boots: everything except the robed Keeper.
-for (const id of ['oswin', 'pip', 'halden', 'sable', 'wren']) {
+// Boots: everything except the robed Keeper. Cob the porter is booted like
+// the plaza cast (his legs use the `Boot` material too).
+for (const id of ['oswin', 'pip', 'halden', 'sable', 'wren', 'cob']) {
   test(`${id}: feet rest on the ground when hung from the hip joint`, () => {
     const { json, bin } = load(id);
     for (const boot of ['BootL', 'BootR']) {
@@ -268,8 +269,9 @@ async function modelledCast() {
     return { ok: true, status: 200, arrayBuffer: async () => copy };
   };
   const summary = await upgradeNPCs(npcs, { THREE, loadGlb, fetchImpl });
-  // Round 206: cob is procedural-only (no GLB), so model-based rig tests scope
-  // to the modelled NPCs.
+  // Round 285: all seven cast members ship a GLB (cob used to be procedural-
+  // only), so the filter keeps every rig; it stays as a guard against a future
+  // fallback silently sneaking into the modelled-only assertions.
   const modelled = npcs.filter((n) => summary.mode === 'model' || n.mode === 'model');
   return { THREE, npcs: modelled, summary };
 }
@@ -296,9 +298,9 @@ function coatMeshes(npcs) {
 
 test('every cast coat ships with a Cloth material and no UVs to texture with', async () => {
   const { npcs, summary } = await modelledCast();
-  assert.equal(summary.loaded, summary.total - 1, 'all modelled rigs load; cob is procedural-only');
+  assert.equal(summary.loaded, summary.total, 'all seven modelled rigs load, cob included');
   const coats = coatMeshes(npcs);
-  assert.equal(coats.length, 23, '23 Cloth meshes are authored across the six rigs');
+  assert.equal(coats.length, 26, '26 Cloth meshes are authored across the seven rigs');
   for (const { npc, mesh } of coats) {
     assert.equal(mesh.geometry.getAttribute('uv'), undefined,
       `${npc.id}/${mesh.name} is expected to ship without UVs -- that is why the pass projects them`);
@@ -310,9 +312,9 @@ test('dressCastCloth gives every coat projected UVs and all three maps', async (
   const { dressCastCloth, CAST_CLOTH_TILE_METERS } = await import('../src/npcs.js');
   const result = dressCastCloth(npcs, clothMaps(THREE));
 
-  assert.equal(result.dressed, 23);
+  assert.equal(result.dressed, 26);
   assert.equal(result.anyLoaded, true);
-  assert.equal(result.meshes.length, 23);
+  assert.equal(result.meshes.length, 26);
 
   const coats = coatMeshes(npcs);
   for (const { npc, mesh } of coats) {
@@ -362,7 +364,7 @@ test('the coat tint is the authored NPC colour, not a white replacement', async 
 
   // The point of this pass: the neutral albedo multiplies the coat colour, so
   // the colour has to survive. A fresh `color: 0xffffff` material would make
-  // all six characters the same shade of grey and would pass a naive
+  // all seven characters the same shade of grey and would pass a naive
   // "material.map exists" test.
   for (const { npc, mesh } of coatMeshes(npcs)) {
     const key = `${npc.id}/${mesh.name}`;
@@ -459,7 +461,7 @@ test('a failed cloth download leaves the coats flat instead of half-dressed', as
   assert.equal(viaLoader.anyLoaded, false);
 });
 
-test('upgradeCastCloth loads the neutral maps and dresses all 23 coats', async () => {
+test('upgradeCastCloth loads the neutral maps and dresses all 26 coats', async () => {
   const { THREE, npcs } = await modelledCast();
   const { upgradeCastCloth } = await import('../src/npcs.js');
   const { CLOTH_TEXTURE_FILES } = await import('../src/assets.js');
@@ -489,9 +491,100 @@ test('upgradeCastCloth loads the neutral maps and dresses all 23 coats', async (
   assert.deepEqual(seen, [CLOTH_TEXTURE_FILES.map, CLOTH_TEXTURE_FILES.normalMap, CLOTH_TEXTURE_FILES.roughnessMap]);
 
   result = (await import('../src/npcs.js')).dressCastCloth(npcs, textures);
-  assert.equal(result.dressed, 23);
+  assert.equal(result.dressed, 26);
   for (const { mesh } of coatMeshes(npcs)) {
     assert.ok(mesh.material.normalMap);
     assert.ok(mesh.geometry.getAttribute('uv'));
   }
+});
+
+// --- Round 285: Cob the Lane Porter joins the modelled cast -----------------
+//
+// Until round 285 Cob was the one cast member with no GLB: upgradeNPCs() left
+// him on the procedural box rig, so the cloth/skin/boot/accent passes skipped
+// him and the lane's porter looked different from the plaza cast. These tests
+// pin the three things that make his model a real cast rig rather than a mesh
+// that merely parses:
+//   1. he loads through the same upgradeNPCs() path with mode 'model',
+//   2. the limbs hang under the named pivots the walk cycle animates and his
+//      crate rides the right hand, so it swings with the arm instead of being
+//      left adrift on the body root,
+//   3. his coat stays the authored brown and stays inside the same triangle
+//      budget as the six other rigs (seven rigs are now on screen at once).
+test('cob: loads as a modelled rig with the same animation contract as the cast', async () => {
+  const { npcs, summary } = await modelledCast();
+  assert.equal(summary.loaded, summary.total, 'the cob GLB loads like the other six');
+  assert.equal(summary.mode, 'model');
+  const cob = npcs.find((n) => n.id === 'cob');
+  assert.ok(cob, 'cob is built by createNPCs');
+  assert.equal(cob.mode, 'model', 'cob is upgraded from the procedural fallback');
+
+  // The sibling empty pivot groups are the fallback's leftovers (upgradeNPCs
+  // removes the fallback meshes but keeps its groups), so the live pivots are
+  // the handles on cob.limbs, not the first same-named child of the root.
+  const pivots = {
+    LimbArmL: cob.limbs.armL, LimbArmR: cob.limbs.armR,
+    LimbLegL: cob.limbs.legL, LimbLegR: cob.limbs.legR
+  };
+  for (const [name, pivot] of Object.entries(pivots)) {
+    assert.ok(pivot, `cob.limbs exposes the ${name} pivot for animateCast`);
+    assert.equal(pivot.name, name, `the ${name} handle is the named pivot group`);
+    assert.equal(pivot.isMesh, undefined, `${name} is a pivot group, not a mesh`);
+    let hasMesh = false;
+    pivot.traverse((o) => { if (o.isMesh && o.name === name) hasMesh = true; });
+    assert.equal(hasMesh, true, `${name} mesh rides its own pivot`);
+  }
+  assert.ok(cob.limbs.neck && cob.limbs.neck.name === 'NeckPivot',
+    'cob has the NeckPivot so his head can turn toward the player');
+  let headRides = false;
+  cob.limbs.neck.traverse((o) => { if (o.isMesh && o.name === 'Head') headRides = true; });
+  assert.equal(headRides, true, 'the head rides the NeckPivot');
+});
+
+test('cob: the carried crate rides the right-hand pivot so it swings with the arm', async () => {
+  const { npcs } = await modelledCast();
+  const cob = npcs.find((n) => n.id === 'cob');
+  const meshes = [];
+  cob.group.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  for (const name of ['PropCrate', 'PropCrateBand']) {
+    const mesh = meshes.find((o) => o.name === name);
+    assert.ok(mesh, `cob carries ${name}`);
+    // Climb the ancestor chain to the named right-arm pivot. A prop left on
+    // the body root would look right when standing still and detach the first
+    // time the walk cycle swings the arm.
+    const ancestors = [];
+    for (let p = mesh.parent; p; p = p.parent) ancestors.push(p.name);
+    assert.ok(ancestors.includes('LimbArmR'),
+      `${name} must hang under LimbArmR, found ancestors ${ancestors.filter(Boolean).join(' > ')}`);
+    assert.ok(!ancestors.includes('LimbArmL'), `${name} must not ride the left arm`);
+  }
+  // The crate is a hand-held prop, not a body-mounted shoulder piece: the two
+  // crate meshes are the only props and both sit together on the right arm.
+  const props = meshes.filter((o) => o.name.startsWith('Prop')).map((o) => o.name).sort();
+  assert.deepEqual(props, ['PropCrate', 'PropCrateBand']);
+});
+
+test('cob: the coat is the authored brown Cloth tint and the rig fits the tri budget', async () => {
+  const { THREE, npcs } = await modelledCast();
+  const cob = npcs.find((n) => n.id === 'cob');
+  let torso = null;
+  cob.group.traverse((o) => { if (o.isMesh && o.name === 'Torso') torso = o; });
+  assert.ok(torso, 'cob has a Torso');
+  assert.equal(torso.material.name, 'Cloth', 'the torso is dressed by the cloth family');
+  // The GLB stores the authored colour as linear glTF factors, and glb.js
+  // deliberately assigns them as linear components (see its comment). Read the
+  // colour back in LinearSRGBColorSpace: that is the space the authored 0x6B4F2A
+  // was written in (art/blender/make_cast.py). The default getHex() converts to
+  // sRGB and would report the encoded 0xAD9771 instead, which matches no
+  // authored palette value, so a test reading it that way would be checking the
+  // wrong number.
+  assert.equal(torso.material.color.getHex(THREE.LinearSRGBColorSpace), 0x6b4f2a,
+    'cob keeps the brown coat the porter was authored with');
+
+  // The GLB-authored triangle count, read straight from the file the same way
+  // the per-id budget test does, so a re-export that bloats cob fails here.
+  const { json } = load('cob');
+  const tris = triangleCount(json);
+  assert.ok(tris > 0 && tris < TRI_BUDGET,
+    `cob uses ${tris} triangles, budget ${TRI_BUDGET}`);
 });

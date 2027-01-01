@@ -70,7 +70,7 @@ test('each family states its exact material settings and keeps the tint', () => 
   const hair = castSkinParams(castSkinFamilyFor('HairC'));
   assert.deepEqual(hair, { roughness: 0.8, metalness: 0, keepTint: true });
   assert.equal(castSkinParams(null), null);
-  // Six characters share one neutral albedo per family, so a family that
+  // Seven characters share one neutral albedo per family, so a family that
   // replaced the colour instead of multiplying it would make the cast
   // facelessly identical.
   for (const family of CAST_SKIN_FAMILIES) assert.equal(family.keepTint, true);
@@ -100,7 +100,8 @@ async function modelledCast() {
     return { ok: true, status: 200, arrayBuffer: async () => copy };
   };
   const summary = await upgradeNPCs(npcs, { THREE, loadGlb, fetchImpl });
-  // Round 206: cob is procedural-only (no GLB), so rig tests scope to modelled.
+  // Round 285: all seven cast members ship a GLB, cob included; the filter
+  // stays as a guard so an unmodelled fallback can never enter these passes.
   const modelled = npcs.filter((n) => n.mode === 'model');
   return { THREE, npcs: modelled, summary };
 }
@@ -156,15 +157,16 @@ function uSpan(mesh) {
   return max - min;
 }
 
-test('the shipped rigs carry 36 Skin meshes and 8 HairC meshes, with no UVs', async () => {
+test('the shipped rigs carry 42 Skin meshes and 9 HairC meshes, with no UVs', async () => {
   const { npcs, summary } = await modelledCast();
-  assert.equal(summary.loaded, summary.total - 1, 'all modelled rigs load; cob is procedural-only');
+  assert.equal(summary.loaded, summary.total, 'all seven modelled rigs load, cob included');
   const skin = meshesWithMaterial(npcs, SKIN);
   const hair = meshesWithMaterial(npcs, HAIR);
-  // Six rigs x (Head, Nose, HandL, ThumbL, HandR, ThumbR), and six caps plus
-  // Mara's bun and Wren's tail. These are the counts the live audit measured.
-  assert.equal(skin.length, 36);
-  assert.equal(hair.length, 8);
+  // Seven rigs x (Head, Nose, HandL, ThumbL, HandR, ThumbR), and seven caps
+  // plus Mara's bun and Wren's tail (cob's short hair is a plain cap). These
+  // are the counts the live audit measured.
+  assert.equal(skin.length, 42);
+  assert.equal(hair.length, 9);
   for (const { npc, mesh } of [...skin, ...hair]) {
     assert.equal(mesh.geometry.getAttribute('uv'), undefined,
       `${npc.id}/${mesh.name} ships without UVs -- the pass must project them`);
@@ -177,9 +179,9 @@ test('dressing gives every skin and hair mesh projected UVs and all three maps',
   const result = dressCastSkin(npcs, { skin: mapSet(THREE), hair: mapSet(THREE) }, { THREE });
 
   assert.equal(result.anyLoaded, true);
-  assert.equal(result.dressed, 44);
-  assert.deepEqual(result.perFamily, { skin: 36, hair: 8 });
-  assert.equal(result.meshes.length, 44);
+  assert.equal(result.dressed, 51);
+  assert.deepEqual(result.perFamily, { skin: 42, hair: 9 });
+  assert.equal(result.meshes.length, 51);
 
   for (const { npc, mesh } of dressedMeshes(npcs)) {
     const uv = mesh.geometry.getAttribute('uv');
@@ -234,27 +236,27 @@ test('the skin and hair tints are the authored NPC colours, not a white replacem
     assert.notEqual(mesh.material.color.getHex(), 0xffffff, `${key} must not be flattened to white`);
   }
 
-  // The six authored skin tones are distinct, so a pass that shared one
-  // material across the cast would be caught here.
+  // The seven authored skin tones are distinct (cob's 0xC89A6B included), so a
+  // pass that shared one material across the cast would be caught here.
   const headTints = {};
   for (const { npc, mesh } of meshesWithMaterial(npcs, SKIN)) {
     if (mesh.name === 'Head') headTints[npc.id] = mesh.material.color.getHex();
   }
-  assert.equal(Object.keys(headTints).length, 6);
-  assert.equal(new Set(Object.values(headTints)).size, 6);
+  assert.equal(Object.keys(headTints).length, 7);
+  assert.equal(new Set(Object.values(headTints)).size, 7);
 });
 
-test('one material is dressed once, so 36 meshes do not allocate 36 map sets', async () => {
+test('one material is dressed once, so 51 meshes do not allocate 51 map sets', async () => {
   const { THREE, npcs } = await modelledCast();
   const { dressCastSkin } = await import('../src/npcs.js');
   dressCastSkin(npcs, { skin: mapSet(THREE), hair: mapSet(THREE) }, { THREE });
   // The GLB reader gives every mesh of one material the same material object,
   // so all six Skin meshes in a rig must share one downloaded map set. Count
-  // the distinct map textures rather than the meshes: six characters x two
-  // families means at most 12 albedo maps, not one per mesh.
+  // the distinct map textures rather than the meshes: seven characters x two
+  // families means at most 14 albedo maps, not one per mesh.
   const textures = new Set();
   for (const { mesh } of dressedMeshes(npcs)) textures.add(mesh.material.map);
-  assert.ok(textures.size <= 12, `expected at most 12 albedo maps, got ${textures.size}`);
+  assert.ok(textures.size <= 14, `expected at most 14 albedo maps, got ${textures.size}`);
 });
 
 test('Pip is projected at a smaller tile so his features are the same size in metres', async () => {
@@ -325,8 +327,8 @@ test('dressing the faces leaves every other cast material alone', async () => {
 
   // Name what this round must never touch, so a future pattern change cannot
   // quietly start texturing a gaze: four eye meshes and one mouth per rig.
-  assert.equal(meshesWithMaterial(npcs, /^EyeWhite$|^EyeIris$/).length, 24);
-  assert.equal(meshesWithMaterial(npcs, /^Mouth$/).length, 6);
+  assert.equal(meshesWithMaterial(npcs, /^EyeWhite$|^EyeIris$/).length, 28);
+  assert.equal(meshesWithMaterial(npcs, /^Mouth$/).length, 7);
 });
 
 test('a missing family only leaves that family flat', async () => {
@@ -341,7 +343,7 @@ test('a missing family only leaves that family flat', async () => {
   }, { THREE });
 
   assert.equal(result.anyLoaded, true);
-  assert.deepEqual(result.perFamily, { skin: 36, hair: 0 });
+  assert.deepEqual(result.perFamily, { skin: 42, hair: 0 });
   for (const { mesh } of meshesWithMaterial(npcs, HAIR)) {
     assert.equal(mesh.geometry.getAttribute('uv'), undefined, 'hair keeps its unprojected geometry');
     assert.equal(mesh.material.map, null);
@@ -351,7 +353,7 @@ test('a missing family only leaves that family flat', async () => {
   for (const { mesh } of meshesWithMaterial(npcs, SKIN)) assert.ok(mesh.material.map);
 });
 
-test('nothing loaded leaves all 44 meshes exactly as the GLB shipped them', async () => {
+test('nothing loaded leaves all 51 meshes exactly as the GLB shipped them', async () => {
   const { THREE, npcs } = await modelledCast();
   const { dressCastSkin, upgradeCastSkin } = await import('../src/npcs.js');
 
@@ -372,7 +374,7 @@ test('nothing loaded leaves all 44 meshes exactly as the GLB shipped them', asyn
   assert.equal(viaLoader.anyLoaded, false);
 });
 
-test('upgradeCastSkin fetches both families and dresses all 44 meshes', async () => {
+test('upgradeCastSkin fetches both families and dresses all 51 meshes', async () => {
   const { THREE, npcs } = await modelledCast();
   const { upgradeCastSkin } = await import('../src/npcs.js');
   const { SKIN_TEXTURE_FILES, HAIR_TEXTURE_FILES } = await import('../src/assets.js');
@@ -406,7 +408,7 @@ test('upgradeCastSkin fetches both families and dresses all 44 meshes', async ()
   ]);
 
   const result = await upgradeCastSkin(npcs, { THREE, textures });
-  assert.equal(result.dressed, 44);
+  assert.equal(result.dressed, 51);
   for (const { mesh } of dressedMeshes(npcs)) {
     assert.ok(mesh.material.normalMap);
     assert.ok(mesh.geometry.getAttribute('uv'));
