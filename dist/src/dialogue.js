@@ -68,7 +68,6 @@ import { standingLabel } from './choicelabel.js';
 // The wick round's window phrase has one owner (round 196): the offer, the
 // reminder and the not-yet line all quote it, so none of them can promise a
 // narrower hour than trimWicks enforces.
-import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 // Pip's stairs answer is exported so the done node's "why not go up" line can
 // read the same two live facts (cheer seen, gate open) the idle block honours,
 // instead of a fixed line denying the climb the node itself celebrated.
@@ -76,7 +75,7 @@ import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings } from './fourthmap.js';
 import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
 import {
-  wrenIdle, wrenMissingLedger, wrenRefusalOpening, wrenEarnTrustReply, wrenTrustRestReply,
+  wrenIdle, wrenMissingLedger, wrenRefusalOpening, wrenVouchRefusedReply, wrenVouchKnotOpening, wrenVouchSpentReply, wrenEarnTrustReply, wrenTrustRestReply,
   wrenLookReply, wrenProblemReply, wrenLettersOpening, wrenRumourReply,
   wrenDeductionHintReply, wrenBookedOpening, wrenWhereAgainReply, wrenRecoveredOpening,
   wrenArrearsOfferOpening, wrenCarryReply, wrenWhyNotSendReply, wrenArrearsStartedOpening,
@@ -97,7 +96,14 @@ import {
   haldenTollCollectedReply, haldenTollWaivedFavourReply, haldenTollWaivedNoFavourReply,
   haldenTollSettledReply, haldenTollWaiveReply
 } from './haldenidle.js';
-import { maraIdle, maraOilOpening } from './maraidle.js';
+import {
+  maraIdle, maraOilOpening, maraArrearsPouchOpening, maraArrearsPaidReply, maraArrearsForgivenReply,
+  maraMarkLostOpening, maraMarkNoteOpening, maraMarkReceiptOpening, maraFreshMarkReply,
+  maraPipNoteOpening, maraPipNoteReply, maraOilReply, maraPromiseReply, maraWicksStartReply,
+  maraWicksStartedReply, maraWicksNotYetReply, maraWicksDoneReply, maraWhoKeepsReply,
+  maraLanternsStartedOpening, maraWhereOswinReply, maraLanternsHookReply, maraWhyNobodyReply,
+  maraWhoAreYouReply, maraAskOswinReply
+} from './maraidle.js';
 import {
   oswinIdle, haldenReply, oswinOilTradeOpening, oswinOilCarriedOpening,
   oswinNightLitOpening, oswinNightDarkOpening, oswinWalkedOpening,
@@ -324,6 +330,8 @@ const mara = {
   talk(state, ctx) {
     const status = questStatus(state, 'lanterns');
     const arrears = questStatus(state, 'arrears');
+    // Round 279: Mara's reply wording is drawn from seeded banks per visit.
+    const mr = () => idleRng(state, 'mara');
 
     // The arrears arrive from the lane, so Mara is the far end of a walk the
     // player has to actually make. Paying in full and forgiving the debt lead
@@ -331,17 +339,17 @@ const mara = {
     if (arrears === 'started' && hasItem(state, 'arrears_pouch')) {
       return node(
         'Mara the Keeper',
-        'Mara looks at the pouch, then at you. “That is the lane’s money. Three weeks late and carried by a stranger. Did Wren send you?”',
+        maraArrearsPouchOpening(mr()),
         [
           {
             label: 'She did. Here is the full amount.',
             do: () => deliverArrears(state, 'pay'),
-            next: () => node('Mara the Keeper', 'She counts it twice, then signs her mark on the slip and presses it into your hand. “Then we are square, and the books will say so. Take this back to her.”')
+            next: () => node('Mara the Keeper', maraArrearsPaidReply(mr()))
           },
           {
             label: 'She did. But the lane cannot pay this.',
             do: () => deliverArrears(state, 'forgive'),
-            next: () => node('Mara the Keeper', 'Mara is quiet for a while. “Then I will write it off, and the Watch can ask me why the lanterns are short this quarter.” She hands you a folded note. “Give her this. She will not like it.”')
+            next: () => node('Mara the Keeper', maraArrearsForgivenReply(mr()))
           },
           end('Not yet')
         ]
@@ -353,16 +361,16 @@ const mara = {
       return node(
         'Mara the Keeper',
         !holding
-          ? 'Mara looks at your empty hands. “You have lost my mark. Very well. I will write it out again — do not lose this one.”'
+          ? maraMarkLostOpening(mr())
           : hasItem(state, 'keeper_note')
-            ? '“Give Wren the note. She will argue. Let her.”'
-            : '“Take my mark back to Wren. She will want it in her own hand, not my word.”',
+            ? maraMarkNoteOpening(mr())
+            : maraMarkReceiptOpening(mr()),
         [
           // Never leave the player holding a quest they cannot finish.
           ...(!holding ? [{
             label: 'Take a fresh mark.',
             do: () => reissueArrearsMark(state),
-            next: () => node('Mara the Keeper', 'She presses it into your hand and closes her fingers around it. “North. Past the gate.”')
+            next: () => node('Mara the Keeper', maraFreshMarkReply(mr()))
           }] : []),
           // The idle block lives on every terminal node, not only the done
           // branch: this node is where a player who has just handed over the
@@ -382,12 +390,12 @@ const mara = {
     if (pipnote === 'note_carried' && hasItem(state, 'pip_note')) {
       return node(
         'Mara the Keeper',
-        'Mara squints at the paper. “In the middle of the day? Pip said it was for me. Let me see it.” She unfolds it and reads it twice, and is still smiling when she folds it back.',
+        maraPipNoteOpening(mr()),
         [
           {
             label: 'It is Pip’s. They asked me to carry it.',
             do: () => ({ ...deliverPipnote(state), topic: 'pip_note_delivered', opinion: 1 }),
-            next: () => node('Mara the Keeper', 'She tucks the note into her sleeve. “Tell Pip their message arrived exactly as written, and a day early, which Pip will be insufferable about. Two coins for the walk.”')
+            next: () => node('Mara the Keeper', maraPipNoteReply(mr()))
           },
           { label: 'Not yet.', end: true }
         ]
@@ -405,7 +413,7 @@ const mara = {
         {
           label: 'Here — the lantern oil.',
           do: () => ({ ...deliverOil(state), topic: 'delivered', opinion: 1 }),
-          next: () => node('Mara the Keeper', 'Mara holds the flask up to the lamplight and smiles for the first time. “The plaza will be bright tonight. Take this — and my word.”')
+          next: () => node('Mara the Keeper', maraOilReply(mr()))
         },
           { label: 'Not yet.', end: true }
         ]
@@ -424,23 +432,23 @@ const mara = {
         ...(hasItem(state, 'keeper_promise') ? [{
           label: `Call in Mara’s word — ${KEEPER_PROMISE_REWARD.coins} coins, ${standingLabel([{ factionId: KEEPER_PROMISE_REWARD.factionId, delta: KEEPER_PROMISE_REWARD.delta }], { keepers: FACTIONS.keepers.name }, state).label}`,
           do: () => redeemKeeperPromise(state),
-          next: () => node('Mara the Keeper', 'Mara nods once. “A word given is a word kept. Take this, and the plaza remembers.”')
+          next: () => node('Mara the Keeper', maraPromiseReply(mr()))
         }] : []),
         ...debtChoices(state, 'mara'),
-        { label: 'Who keeps the lanterns usually?', next: () => node('Mara the Keeper', 'I do. Twenty years of trimming wicks. My hands know the work better than my eyes do.') },
-        { label: 'Ask about Oswin.', next: () => node('Mara the Keeper', state.perks.oswin_debt ? 'Oswin tells me you owe him. Settle it when you can — he remembers every debt.' : 'Oswin is honest enough, for a trader. He just never lets a favour go.') }
+        { label: 'Who keeps the lanterns usually?', next: () => node('Mara the Keeper', maraWhoKeepsReply(mr())) },
+        { label: 'Ask about Oswin.', next: () => node('Mara the Keeper', maraAskOswinReply(state.perks.oswin_debt, mr())) }
       ];
       if (wicks === 'none' && wicksUnlocked(state)) {
         choices.unshift({
           label: 'Anything else need doing?',
           do: () => startWicks(state),
-          next: () => node('Mara the Keeper', `“The plaza lanterns want trimming ${WICK_WINDOW_PHRASE}. Walk the wick round, check every flame, and come back to me. Two coins, and the Keepers remember.”`)
+          next: () => node('Mara the Keeper', maraWicksStartReply(mr()))
         });
       }
       if (wicks === 'started') {
         choices.unshift({
           label: 'About the wick round.',
-          next: () => node('Mara the Keeper', `Trim them ${WICK_WINDOW_PHRASE}, when the lanterns are lit. Come back when you have checked every one.`)
+          next: () => node('Mara the Keeper', maraWicksStartedReply(mr()))
         });
       }
       if (wicks === 'trimmed') {
@@ -448,8 +456,8 @@ const mara = {
           label: 'The wick round is walked.',
           do: () => finishWicks(state),
           next: () => node('Mara the Keeper', questStatus(state, 'wicks') === 'done'
-            ? '“Good. The square burns steady, and I will not have to check it twice.”'
-            : `“Not yet. Trim the lanterns ${WICK_WINDOW_PHRASE} first.”`)
+            ? maraWicksDoneReply(mr())
+            : maraWicksNotYetReply(mr()))
         });
       }
       choices.push(...idleChoices(maraIdle(state, idleRng(state, 'mara'), ctx.phase), 'Mara the Keeper'));
@@ -460,9 +468,9 @@ const mara = {
     if (status === 'started') {
       return node(
         'Mara the Keeper',
-        'Oswin sells the only good oil in the plaza. Go on — before the wick gives out.',
+        maraLanternsStartedOpening(mr()),
         [
-          { label: 'Where is Oswin’s stall?', next: () => node('Mara the Keeper', 'East side, past the fountain. You cannot miss the red awning.') },
+          { label: 'Where is Oswin’s stall?', next: () => node('Mara the Keeper', maraWhereOswinReply(mr())) },
           end('Leave')
         ]
       );
@@ -481,12 +489,12 @@ const mara = {
         {
           label: 'The lanterns look low. What is wrong?',
           do: () => ({ ...startLanterns(state), topic: 'lanterns', opinion: 1 }),
-          next: () => node('Mara the Keeper', 'The north one has been guttering for three nights. One flask of good oil would hold it until the weather turns.', [
+          next: () => node('Mara the Keeper', maraLanternsHookReply(mr()), [
             { label: 'I will find some oil.', end: true },
-            { label: 'Four nights of guttering and nobody noticed?', next: () => node('Mara the Keeper', 'I noticed. I have been carrying the whole plaza’s light on my own shoulders.') }
+            { label: 'Four nights of guttering and nobody noticed?', next: () => node('Mara the Keeper', maraWhyNobodyReply(mr())) }
           ])
         },
-        { label: 'Who are you?', next: () => node('Mara the Keeper', 'Mara. Keeper of this plaza: the lanterns, the fountain, and the peace between them.') },
+        { label: 'Who are you?', next: () => node('Mara the Keeper', maraWhoAreYouReply(mr())) },
         ...idleChoices(idle, 'Mara the Keeper'),
         end('Leave')
       ]
@@ -1168,12 +1176,12 @@ const sable = {
 function wrenAfterVouch(state) {
   const tier = npcTier(state, 'wren').id;
   if (!vouchReached(state)) {
-    return node('Wren the Toll Clerk', 'Wren turns the cord over once and gives it back. “Not today.”');
+    return node('Wren the Toll Clerk', wrenVouchRefusedReply(idleRng(state, 'wren')));
   }
   if (questStatus(state, 'ledger') === 'none' && ledgerUnlocked(state, tier)) {
     return node(
       'Wren the Toll Clerk',
-      'Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+      wrenVouchKnotOpening(idleRng(state, 'wren')),
       [
         {
           label: 'I could look for it.',
@@ -1186,7 +1194,7 @@ function wrenAfterVouch(state) {
   }
   return node(
     'Wren the Toll Clerk',
-    'Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it well.”'
+    wrenVouchSpentReply(idleRng(state, 'wren'))
   );
 }
 
