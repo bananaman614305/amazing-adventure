@@ -1240,9 +1240,15 @@ try {
 
   await setFaction('trade', 0);
   const neutralOswin = await talkToNpc('oswin');
+  // Round 272: Oswin's opening is oswinIdle's ladder now, not the old
+  // hand-built "Still browsing?" / "Stall is open" pair. This save has waived
+  // the toll on its way here, so the favour he owes is the live fact the
+  // ladder leads on; a generic save would get the haggling line instead. Both
+  // are his ladder's opening, and neither is the refusal a Cold Market gets.
   checks.check('a neutral Market is served normally',
-    /Stall is open|oil|haggl|Still browsing\? Everything is for sale/i.test(neutralOswin.line) &&
-    !/nothing for you/i.test(neutralOswin.line), neutralOswin.line.slice(0, 80));
+    /Everything worth having|Bring me a problem|I owe you a favour|The ledger says I owe you|A lit lane|You asked about/i.test(neutralOswin.line) &&
+    !/nothing for you|goes back to folding/i.test(neutralOswin.line) &&
+    neutralOswin.visible, neutralOswin.line.slice(0, 80));
   await closeDialogue();
 
   await setFaction('trade', -40);
