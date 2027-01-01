@@ -517,6 +517,78 @@ export function oswinCannotAffordReply(rng) {
   return pick(CANNOT_AFFORD_LINES, rng);
 }
 
+// Round 280: the last hand-built Oswin literals in dialogue.js move here — the
+// oil pitch, the post location, and the night-round offer/settle lines. Same
+// reason as rounds 275/276: a literal could only be read through the browser.
+// The first variant of each bank is the original line verbatim, so the
+// existing checks keep holding; the second restates the same facts. The
+// marker spend and favour spend replies stay in dialogue.js because a browser
+// check (scripts/test-round185.mjs) pins their text exactly, and a bank was not
+// asked for there.
+const WHERE_POST_LINES = [
+  'Far end of the lane, past the barrels. You cannot miss it.',
+  'Down at the far end of the lane, beyond the barrels. You cannot miss it.'
+];
+const OIL_PITCH_LINES = [
+  'Always. Bring Mara’s name and I will even be polite about the price.',
+  'Always. Bring Mara’s name and I will even be civil about the price.'
+];
+const NIGHT_OFFER_OPENING_LINES = [
+  'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane. I have work for someone who can keep it lit.”',
+  'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane, and I have work for someone who can keep it burning.”'
+];
+const NIGHT_OFFER_REPLY_LINES = [
+  '“Walk my lamp round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”',
+  '“Walk my lamps round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”'
+];
+const NIGHT_AGAIN_LINES = [
+  '“Now that the lane is lit, yes. Come back when you want the night round.”',
+  '“Now that the lane is lit, yes. Come back whenever you want the night round.”'
+];
+const NIGHT_SETTLED_LINES = [
+  'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit.”',
+  'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit. That is the bargain.”'
+];
+const NIGHT_NOT_YET_LINES = [
+  'Oswin taps his chit. “Not yet. Walk the round first, then we settle.”',
+  'Oswin taps his chit. “Not yet. Walk the round first — then we settle.”'
+];
+
+/** Answer to “Where was the post again?” on the night-order nodes. */
+export function oswinWherePostReply(rng) {
+  return pick(WHERE_POST_LINES, rng);
+}
+
+/** The stall’s answer to “Do you have lantern oil?” */
+export function oswinOilPitchReply(rng) {
+  return pick(OIL_PITCH_LINES, rng);
+}
+
+/** Opening for the night-order offer once the lane is lit. */
+export function oswinNightOfferOpening(rng) {
+  return pick(NIGHT_OFFER_OPENING_LINES, rng);
+}
+
+/** The terms of the night round once the player accepts. */
+export function oswinNightOfferReply(rng) {
+  return pick(NIGHT_OFFER_REPLY_LINES, rng);
+}
+
+/** Answer to “Anything else need doing?” while the night round is available. */
+export function oswinNightAgainReply(rng) {
+  return pick(NIGHT_AGAIN_LINES, rng);
+}
+
+/** Opening when the night round has been walked and the payout is due. */
+export function oswinNightSettledReply(rng) {
+  return pick(NIGHT_SETTLED_LINES, rng);
+}
+
+/** Reply when the player asks for the payout before walking the round. */
+export function oswinNightNotYetReply(rng) {
+  return pick(NIGHT_NOT_YET_LINES, rng);
+}
+
 /**
  * Builds Oswin's idle node for the current world. Returns `{ changed, node }`:
  * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
