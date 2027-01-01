@@ -3,9 +3,10 @@
 
 Round 274 is committed (sources 016603a, dist d5bcae8). The round-274 browser
 check passed 9/9 in real headless Chrome; the full unit suite passed 3313/3314
-with the single failure being the preview-digest check (dist rebuilt from
-016603a afterwards, digest d1625fe7). Three release verifications are queued on
-the clean head dfb826f: tests c8c2dc84-4ea2-438d-bb7a-249515d3904f, browser
+with the single failure being the preview-digest check, so d5bcae8 was rebuilt
+from 016603a (digest d1625fe7) and the checkpoint commits after it touched
+only GRUNT_STATUS.md. Three release verifications are queued on the clean head
+df b826f: tests c8c2dc84-4ea2-438d-bb7a-249515d3904f, browser
 a6887ca3-ff01-47e3-ad93-3333700d6dbf, mobile 4fc39ae4-bbb3-472c-8c33-1825d8cf7b29.
 When all three reach exit 0 unchanged, prepare the round-274 release (body
 /worker/state/outbox/round274-release.md), then review approve and advance.
