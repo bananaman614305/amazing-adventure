@@ -7,21 +7,21 @@
 
 ## Current task
 
-Round 272 (Oswin's fresh/default node opens on oswinIdle's ladder, the last
-hand-built opening in the cast) is committed with its dist rebuild on
-grunt/round211. Evidence: tests/dialogue.test.mjs 78/78, oswinidle 44/44,
-oswinidle+dialogue+ambient+perks 157/157, scripts/test-round272.mjs 7/7 PASS,
-notes/round272-design.md. The round 270+271 verifications on 46985b9 failed
-unchanged:false because the round-272 edits landed on the tree mid-run; a fresh
-set of three was queued on the new head but this status commit then dirtied the
-tree, so they must be re-queued once more on the status commit's head.
+Round 273 fixes the one desktop check round 272 broke: the release browser
+verification failed twice on the round-272 head (tests and mobile passed) and a
+local run reproduced 467/468 with the single failure "a neutral Market is
+served normally", whose regex still matched only the retired "Still browsing?"
+/ "Stall is open" opening. The check now accepts oswinIdle's ladder opening
+(toll waived earlier in the suite, so the favour line leads) and still requires
+Oswin to be visible and not refusing. Committed on grunt/round211; dist is
+unaffected (scripts/ is not shipped).
 
 ## Next steps
 
 1. Re-queue `grunt-release verify release tests|browser|mobile` on the current
    clean head, poll to exit 0 unchanged.
-2. Prepare/review/advance the combined 270–272 release (body file
-   /worker/state/outbox/round270-271-release.md now covers 270–272), then
+2. Prepare/review/advance the combined 270–272 (+273 test fix) release (body
+   file /worker/state/outbox/round270-271-release.md covers 270–272), then
    `node scripts/check-pages.mjs` after merges.
 3. Next survey after that.
 
