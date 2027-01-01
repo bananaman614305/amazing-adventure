@@ -3,7 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { wrenIdle, wrenMissingLedger } from '../src/wrenidle.js';
+import {
+  wrenIdle, wrenMissingLedger, wrenRefusalOpening, wrenEarnTrustReply, wrenTrustRestReply,
+  wrenLookReply, wrenProblemReply, wrenLettersOpening, wrenBlankPageOpening, wrenRumourReply,
+  wrenDeductionHintReply, wrenBookedOpening, wrenWhereAgainReply, wrenRecoveredOpening,
+  wrenArrearsOfferOpening, wrenCarryReply, wrenWhyNotSendReply, wrenArrearsStartedOpening,
+  wrenDeliveredReceiptOpening, wrenDeliveredNoteOpening, wrenDeliveredNothingOpening,
+  wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply
+} from '../src/wrenidle.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -694,4 +701,62 @@ test('wrenMissingLedger: junk and hostile state read as a first visit and never 
   const badMemory = fresh();
   badMemory.memory = { wren: { talks: 'many' } };
   assert.equal(wrenMissingLedger(badMemory, rng()), plain);
+});
+
+
+// Round 278: Wren's reply banks move out of dialogue.js. First variant is the
+// original line verbatim, the alternate is reachable at rng 0.9 and keeps the
+// facts, and every export is total on hostile rng.
+const wlow = () => 0.1;
+const whigh = () => 0.9;
+const WREN_REPLY_BANKS = [
+  [wrenRefusalOpening, 'Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”', /^Wren does not look up from her book\. “Market business is for people the Market trusts\./],
+  [wrenEarnTrustReply, 'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.', /^Dues paid\. Promises kept\. Oswin at his stall with his accounts in order\./],
+  [wrenTrustRestReply, 'Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is just a book that has not been cheated yet.”', /^Wren finally looks up\. “Toll paid on time\./],
+  [wrenLookReply, '“Then look. I want the ledger and I want the name of whoever took it.”', /^“Then look\. I want the ledger/],
+  [wrenProblemReply, '“It is everybody’s problem. The toll is how the gate stays lit and the gate is how the lane stays open.”', /^“It is everybody’s problem\. The toll is how the gate stays lit/],
+  [wrenBlankPageOpening, '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”', /^“The ledger is somewhere in this lane\./],
+  [wrenRumourReply, 'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then look behind a barrel.”', /^Wren lowers her voice\. “The quarter is in the ledgers by the barrels\./],
+  [wrenDeductionHintReply, 'Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look.', /^Ask around\. Cob knows the barrels, Oswin knows who would sign a quarter away\./],
+  [wrenBookedOpening, '“Behind the barrels by the far wall. Go and look, and do not touch anything else.”', /^“Behind the barrels by the far wall\./],
+  [wrenWhereAgainReply, 'Wren sighs and points. “Barrels. Far wall. Do not make me say it twice.”', /^Wren sighs and points\. “Barrels\. Far wall\./],
+  [wrenRecoveredOpening, 'You set the toll ledger on the stall. Wren opens it and finds the page she has been looking for. “Now. Whose name do I write?”', /^You set the toll ledger on the stall\./],
+  [wrenArrearsOfferOpening, 'Wren closes the ledger and rubs her eyes. “One thing settled, one thing not. The lane is three weeks behind to Mara in the plaza, and she will not come north to ask.”', /^Wren closes the ledger and rubs her eyes\./],
+  [wrenCarryReply, 'She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and give it to Mara herself.”', /^She weighs a canvas pouch in one hand and sets it on the counter\./],
+  [wrenWhyNotSendReply, '“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that.”', /^“Because whoever carries it has to look Mara in the eye/],
+  [wrenArrearsStartedOpening, '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You cannot miss her.”', /^“Still carrying it\? Mara is south, past the gate/],
+  [wrenDeliveredReceiptOpening, 'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds more relieved than pleased.', /^Wren reads Mara’s mark twice\./],
+  [wrenDeliveredNoteOpening, 'Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short and the Watch will want to know why.”', /^Wren reads Mara’s note and her jaw tightens\./],
+  [wrenDeliveredNothingOpening, '“You came back without anything from Mara. Go and see her before you come to me.”', /^“You came back without anything from Mara\./],
+  [wrenArrearsDoneReceiptReply, '“Then the lane is square. Take this for the walk — and for not making me do it.”', /^“Then the lane is square\. Take this for the walk/],
+  [wrenArrearsDoneNoteReply, '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”', /^“Then I will write it up as forgiven, and let the Watch make of it what they \w+\./]
+];
+
+test('Wren reply banks: original first variant, alternate reachable, deterministic, total', () => {
+  const hostile = [undefined, null, 0, 'x', () => NaN, () => { throw new Error('boom'); }];
+  for (const [fn, original, regex] of WREN_REPLY_BANKS) {
+    assert.equal(fn(wlow), original, fn.name);
+    const alt = fn(whigh);
+    assert.equal(typeof alt, 'string');
+    assert.notEqual(alt, original, fn.name);
+    assert.match(alt, regex, fn.name);
+    assert.equal(fn(wlow), fn(wlow), fn.name);
+    for (const bad of hostile) {
+      const text = fn(bad);
+      assert.equal(typeof text, 'string');
+      assert.ok(text.length > 0 && !/NaN|undefined|null/.test(text), fn.name);
+    }
+  }
+});
+
+test('wrenLettersOpening names the count and is total on hostile input', () => {
+  assert.equal(wrenLettersOpening(3, low), '“You have 3 letters already. The lane knew before I said a word — ask the people who did not want the quarter found.”');
+  assert.equal(wrenLettersOpening(1, low), '“You have 1 letter already. The lane knew before I said a word — ask the people who did not want the quarter found.”');
+  assert.match(wrenLettersOpening(3, high), /^“You have 3 letters already\./);
+  assert.notEqual(wrenLettersOpening(3, high), wrenLettersOpening(3, low));
+  for (const bad of [0, -2, NaN, Infinity, null, undefined, 'three', {}]) {
+    const text = wrenLettersOpening(bad, low);
+    assert.equal(text, wrenBlankPageOpening(wlow));
+    assert.ok(!/NaN|undefined|null|Infinity/.test(text));
+  }
 });
