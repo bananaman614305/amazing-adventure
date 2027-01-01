@@ -60,8 +60,9 @@ import {
 } from './state.js';
 import { pipnoteEligible, startPipnote, deliverPipnote, finishPipnote } from './pipnote.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
-import { refusalFor, refusalHint } from './refusal.js';
+import { refusalFor, refusalHint, refusalShortfallReply } from './refusal.js';
 import { JOBS, work } from './repair.js';
+import { jobDoneReply, tollPromptLine } from './joblines.js';
 import { workBoard, workSlip, WORK_BOARD_INTRO } from './workboard.js';
 import { canVouchForYou, wrenVouchesForYou, vouchReached, vouchGain, LANE_VOUCH_REWARD, LANE_VOUCH_WARM_FLOOR } from './lanevouch.js';
 import { standingLabel } from './choicelabel.js';
@@ -155,9 +156,7 @@ function refusalNode(state, npcId, name, flavour, clock = null) {
   return node(name, `${flavour} ${refusalHint(refusal)}`, [
     {
       label: 'What would change your mind?',
-      next: () => node(name, refusal.shortfall >= 2
-        ? 'Do something for the people I answer to. Words will not move me, and neither will apologies. There is always work if you are willing to do it.'
-        : 'One good turn. Help someone I trust and I will hear about it soon enough. There is work, if you want it.',
+      next: () => node(name, refusalShortfallReply(refusal.shortfall, idleRng(state, npcId)),
         [
           // The clock goes on into the work menu: the refusal path offers the
           // same time-cost jobs as the work board, so without it a refused
@@ -194,7 +193,7 @@ export function workMenu(state, npcId, name, intro = '“Work is work. Pick some
       // reason is the feedback rather than a silently missing option.
       do: () => (slip.available ? doJob(state, slip.id) : { changed: false, message: slip.reason }),
       next: () => (slip.available
-        ? node(name, jobDoneLine(job, state), [
+        ? node(name, jobDoneReply(job.id, idleRng(state, npcId)), [
             { label: 'Anything else?', next: () => workMenu(state, npcId, name, undefined, clock) },
             end('That is enough for now')
           ])
@@ -214,19 +213,6 @@ function doJob(state, jobId) {
   const bits = [result.message];
   if (result.note) bits.push(result.note);
   return { ...result, changed: true, message: bits.filter(Boolean).join(' ') };
-}
-
-function jobDoneLine(job, state) {
-  switch (job.id) {
-    case 'sweep':
-      return 'You sweep the steps until the stone shows through. Mara nods once, which from her is a speech.';
-    case 'carry':
-      return 'You haul crates until your arms ache. Oswin counts coins into your hand without looking up.';
-    case 'drill':
-      return 'Halden puts you through the paces twice. By the end he is correcting your stance instead of ignoring you.';
-    default:
-      return 'You work until the job is done.';
-  }
 }
 
 const say = (text) => ({ label: text, do: () => ({}) });
@@ -960,7 +946,7 @@ function tollChoice(state) {
 function tollOptionsNode(state) {
   return node(
     'Halden the Guard',
-    `The toll. ${TOLL_COST} coins, or a good reason why not.`,
+    tollPromptLine(TOLL_COST, idleRng(state, 'halden')),
     [
       {
         label: `Pay it myself (${TOLL_COST} coins).`,

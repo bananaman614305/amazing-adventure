@@ -149,3 +149,41 @@ test('every configured rule names real NPCs and real tiers', () => {
     assert.ok(rule.reason, 'a refusal must say something');
   }
 });
+
+// Round 281: the answer to "What would change your mind?" moved out of
+// dialogue.js onto a seeded two-entry bank. The first entry is the original
+// sentence verbatim; a shortfall of two tiers or more gets the blunt pair.
+import { refusalShortfallReply } from '../src/refusal.js';
+import { mulberry32 } from '../src/canopysway.js';
+
+const SHORTFALL_PAIRS = [
+  [2, 'Do something for the people I answer to. Words will not move me, and neither will apologies. There is always work if you are willing to do it.',
+    'Go and do something for the people I answer to. Words will not move me, and apologies least of all. There is always work, if you are willing to do it.'],
+  [1, 'One good turn. Help someone I trust and I will hear about it soon enough. There is work, if you want it.',
+    'One good turn is all it takes. Help someone I trust, and word of it will reach me soon enough. There is work, if you want it.']
+];
+
+test('round 281 refusal shortfall replies: original first, exact alternate at high draw', () => {
+  const low = () => 0.1;
+  const high = () => 0.9;
+  for (const [shortfall, first, second] of SHORTFALL_PAIRS) {
+    assert.equal(refusalShortfallReply(shortfall, low), first);
+    assert.equal(refusalShortfallReply(shortfall, high), second);
+    assert.notEqual(first, second);
+  }
+  assert.equal(refusalShortfallReply(5, low), SHORTFALL_PAIRS[0][1], 'anything two or more is deep');
+  assert.equal(refusalShortfallReply(0, low), SHORTFALL_PAIRS[1][1], 'zero falls on the shallow pair');
+});
+
+test('round 281 refusal shortfall replies: total on hostile input and deterministic', () => {
+  const throwing = () => { throw new Error('bad rng'); };
+  for (const shortfall of [2, 1, 0, -1, NaN, Infinity, undefined, null, '2', {}]) {
+    for (const rng of [throwing, () => NaN, null, undefined, 0, 'x']) {
+      const text = refusalShortfallReply(shortfall, rng);
+      assert.equal(typeof text, 'string');
+      assert.ok(text.length > 20 && !/NaN|undefined/.test(text), `clean text for ${String(shortfall)}: ${text}`);
+    }
+  }
+  assert.equal(refusalShortfallReply(NaN, () => 0.1), SHORTFALL_PAIRS[1][1], 'NaN shortfall is shallow, never throws');
+  assert.equal(refusalShortfallReply(2, mulberry32(7)), refusalShortfallReply(2, mulberry32(7)), 'same seed, same text');
+});

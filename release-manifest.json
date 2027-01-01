@@ -59,6 +59,7 @@
     "src/refusal.js",
     "src/repair.js",
     "src/workboard.js",
+    "src/joblines.js",
     "src/choicelabel.js",
     "src/choicerefusal.js",
     "src/endingtime.js",
