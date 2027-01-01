@@ -1,22 +1,22 @@
 **Round 275 is committed on grunt/round211 (sources 00435c0, dist 2ff3f89, digest dac34034). Oswin's six hand-built openings in dialogue.js (oil trade, carried oil, night lit, night dark, walked, lantern-done paid/debt pair; the nightlight-done line too) move onto pure banks in src/oswinidle.js (`oswinOilTradeOpening`, `oswinOilCarriedOpening`, `oswinNightLitOpening`, `oswinNightDarkOpening`, `oswinWalkedOpening`, `oswinNightDoneOpening`, `oswinLanternDoneOpening`); dialogue.js keeps the branch order and appends standingGreeting. Evidence: oswinidle 49/49, oswinidle+dialogue+state 176/176, tests/preview.test.mjs 11/11, scripts/test-round275.mjs 14/14 PASS in real headless Chrome (screenshot 551936 B size-only, no page errors). notes/round275-design.md. Previous: round 274 release 6fac16c1 at PR #91.
 **Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** the lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) now follow the player's spot under the canopy instead of the whole lane rectangle; the open gate approach and far dark end read as open sky and soaked paving.** New pure module src/laneends.js (lanePoint, laneCovered, laneOpen reading rainCoveredPoint's box; no point or junk point keeps the old area-only answer, total). weatherSentence/groundDamp/eaveDrips/pavingSoaked/weatherHUDPhrase/weatherHUDText take an optional point; describeState takes options.spot; main.js passes player.position for Key C, touch describe, api.describe, refreshHUD and api.weatherHUD. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep, 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Rain bed cover factor / audio setArea stay area-only (next candidate).**Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** The lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) follow the player's spot under the canopy (src/laneends.js lanePoint/laneCovered/laneOpen reading rainCoveredPoint's box; sentences and describeState options.spot; main.js passes player.position); the open gate approach and far dark end read as open sky and soaked paving. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Previous: round 261 released to PR #90 (release ac4dacc6, head 5807a11).## Current task
 
-Round 275 is committed on grunt/round211 (sources 00435c0, dist 2ff3f89).
-Touched suites all pass; the round-275 browser check passed 14/14 in real
-headless Chrome. Next: write the release body and review summary, queue the
-release tests/browser/mobile trio on the clean committed head and commit
-nothing until the receipts return exit 0 unchanged, then prepare/approve/advance.
+Round 275 is released to PR #91 (release 4d1afdf9-94d1-4bb0-9dbc-0022a8f4a252, phase
+pull_request, head 9ec1b8798b7b8f696415e7f15ef2a96f94d1d0a2, receipts on 9ec1b87: tests
+0eda7abe-251e-435f-81a8-f815ec2b35a7, browser eabf2536-3f64-47d7-8f6f-3b3c60bef0ec,
+mobile 18d8bb84-3639-4564-9b35-7e6b28c1e216 all exit 0 unchanged — the first mobile
+attempt 984a0e6a failed execution_failed with no receipt and was re-queued; review
+approve /worker/state/outbox/round275-review-summary.txt, body
+/worker/state/outbox/round275-release.md).
 
 ## Next steps
 
-1. Queue `grunt-release verify release tests|browser|mobile` on the clean
-   round-275 head; poll receipts to exit 0 unchanged; write body
-   /worker/state/outbox/round275-release.md and review summary, prepare, approve,
-   advance; record the release id here.
-2. Poll releases 6fac16c1 (round 274) and c1cb6d6d (round 273), both at PR #91;
-   run `node scripts/check-pages.mjs` after any merge; report deployed only on
-   matches:true.
-3. Round 276: survey any remaining inline dialogue replies/notes in dialogue.js
-   (Pip's remaining opening and the sell node) for pure-bank moves, with tests
-   and a browser check.
+1. Poll releases 4d1afdf9 (round 275), 6fac16c1 (round 274) and c1cb6d6d (round
+   273), all at PR #91; run `node scripts/check-pages.mjs` after any merge and
+   report deployed only on matches:true.
+2. Round 276: move Pip's remaining hand-built reply lines and the Oswin sell
+   node wording in dialogue.js onto pure banks (pipidle.js / oswinidle.js) with
+   unit tests, a live browser check and a dist rebuild.
+3. When round 276 is ready, queue the release tests/browser/mobile trio on the
+   final clean head and commit nothing until the receipts return unchanged.
 .
