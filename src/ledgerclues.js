@@ -106,6 +106,63 @@ export function clueLabel(clueId) {
   return CLUE_LABELS[clueId] ?? '';
 }
 
+// Round 280: the three letter replies move here from the CLUE_LINES map in
+// dialogue.js, where they were literals only a browser could read. The bank
+// lives beside the letters themselves because the words are the letter: Cob's
+// barrel letter moves like something heavy and unwilling, Oswin's pledge letter
+// is the closest he comes to stillness, and Cob's pattern letter is where he
+// names the signal. The first variant is the original line verbatim, so the
+// dialogue tests that match on it keep holding; the second says the same facts
+// in the same speaker's voice, so two readings of one letter do not always
+// read alike. The quoting style is plain double quotes, as in the original.
+const CLUE_REPLY_BANKS = {
+  ledger_clue_barrel: [
+    'Cob glances at the far wall. "Barrels. Far wall. Someone moved them Tuesday night — heavy, awkward, like they did not want to be seen."',
+    'Cob jerks his chin at the far wall. "Barrels, by the far wall. Someone shifted them Tuesday night — heavy work, awkward, as if they hoped nobody would notice."'
+  ],
+  ledger_clue_pledge: [
+    'Oswin goes very still. "The pledge is Oswin\'s own ink. A quarter, entered in advance, to keep the gate lit. Whoever holds the ledger holds my name."',
+    'Oswin goes very still. "That pledge is Oswin\'s own hand. A quarter, paid in advance, to keep the gate lit. Whoever holds the ledger holds my name."'
+  ],
+  ledger_clue_pattern: [
+    'Cob spits. "Every trader here suddenly cannot remember their own name. All of them. At once. That is not coincidence, that is a signal."',
+    'Cob spits. "Every trader in this lane has suddenly forgotten their own name. Every one of them. All at once. That is no coincidence — that is a signal."'
+  ]
+};
+
+/**
+ * A single random draw in [0, 1) for the letter banks. A missing, throwing or
+ * non-finite rng yields 0.5, the midpoint: a two-entry bank then picks its
+ * second variant, which is deterministic and in range. The caller owns the
+ * generator; this is the only place randomness is touched.
+ */
+function rollReply(rng) {
+  if (typeof rng !== 'function') return 0.5;
+  let value;
+  try {
+    value = rng();
+  } catch {
+    return 0.5;
+  }
+  return Number.isFinite(value) ? value : 0.5;
+}
+
+/** Picks a bank entry from one draw, clamped so a bad draw cannot index out. */
+function pickReply(bank, rng) {
+  const index = Math.floor(rollReply(rng) * bank.length);
+  return bank[Math.min(bank.length - 1, Math.max(0, index))];
+}
+
+/**
+ * The reply for one of the ledger letters, drawn from that letter's bank. An
+ * unknown or non-string clue id returns '' rather than throwing, so the
+ * dialogue can never print 'undefined' for a stale id.
+ */
+export function clueReply(clueId, rng) {
+  if (typeof clueId !== 'string' || !Object.hasOwn(CLUE_REPLY_BANKS, clueId)) return '';
+  return pickReply(CLUE_REPLY_BANKS[clueId], rng);
+}
+
 /** The ledger hunt's own status, read safely: 'none' | step id | 'done'. */
 export function ledgerStatus(state) {
   const quests = read(state, 'quests');

@@ -73,7 +73,7 @@ import { standingLabel } from './choicelabel.js';
 // instead of a fixed line denying the climb the node itself celebrated.
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings } from './fourthmap.js';
-import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
+import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine, clueReply } from './ledgerclues.js';
 import {
   wrenIdle, wrenMissingLedger, wrenRefusalOpening, wrenVouchRefusedReply, wrenVouchKnotOpening, wrenVouchSpentReply, wrenEarnTrustReply, wrenTrustRestReply,
   wrenLookReply, wrenProblemReply, wrenLettersOpening, wrenRumourReply,
@@ -108,7 +108,9 @@ import {
   oswinIdle, haldenReply, oswinOilTradeOpening, oswinOilCarriedOpening,
   oswinNightLitOpening, oswinNightDarkOpening, oswinWalkedOpening,
   oswinNightDoneOpening, oswinLanternDoneOpening,
-  oswinSellOpening, oswinAlreadyOwnedReply, oswinBoughtReply, oswinCannotAffordReply
+  oswinSellOpening, oswinAlreadyOwnedReply, oswinBoughtReply, oswinCannotAffordReply,
+  oswinWherePostReply, oswinOilPitchReply, oswinNightOfferOpening, oswinNightOfferReply,
+  oswinNightAgainReply, oswinNightSettledReply, oswinNightNotYetReply
 } from './oswinidle.js';
 import {
   sableIdle, sableNotes, KEY_NOTE_STARTED as SABLE_KEY_NOTE_STARTED, KEY_NOTE_FOUND as SABLE_KEY_NOTE_FOUND, KEY_NOTE_DONE as SABLE_KEY_NOTE_DONE,
@@ -515,8 +517,8 @@ function nightLightSettleChoice(state) {
     label: 'Settle the night order.',
     do: () => finishNightLight(state),
     next: () => (questStatus(state, 'nightlight') === 'done'
-      ? node('Oswin the Trader', 'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit.”', [ end('Leave') ])
-      : node('Oswin the Trader', 'Oswin taps his chit. “Not yet. Walk the round first, then we settle.”', [ end('Leave') ]))
+      ? node('Oswin the Trader', oswinNightSettledReply(idleRng(state, 'oswin')), [ end('Leave') ])
+      : node('Oswin the Trader', oswinNightNotYetReply(idleRng(state, 'oswin')), [ end('Leave') ]))
   };
 }
 
@@ -584,7 +586,7 @@ const oswin = {
       // The order is taken but its round is not walked yet: lighting the lane
       // after taking the order IS the walk, so this node only points at the post.
       return node('Oswin the Trader', `${oswinNightLitOpening(state, idleRng(state, 'oswin'))}${standingGreeting(state, 'oswin')}`, [
-        { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
+        { label: 'Where was the post again?', next: () => node('Oswin the Trader', oswinWherePostReply(idleRng(state, 'oswin'))) },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
         ...favourChoice(state),
@@ -594,7 +596,7 @@ const oswin = {
     }
     if (nightlight === 'started' && !getFlag(state, 'laneLanternsLit')) {
       return node('Oswin the Trader', `${oswinNightDarkOpening(state, idleRng(state, 'oswin'))}${standingGreeting(state, 'oswin')}`, [
-        { label: 'Where was the post again?', next: () => node('Oswin the Trader', 'Far end of the lane, past the barrels. You cannot miss it.') },
+        { label: 'Where was the post again?', next: () => node('Oswin the Trader', oswinWherePostReply(idleRng(state, 'oswin'))) },
         ...markerChoice(state),
         ...favourChoice(state),
         ...debtChoices(state),
@@ -621,11 +623,11 @@ const oswin = {
       ]);
     }
     if (nightLightUnlocked(state)) {
-      return node('Oswin the Trader', 'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane. I have work for someone who can keep it lit.”', [
+      return node('Oswin the Trader', oswinNightOfferOpening(idleRng(state, 'oswin')), [
         {
           label: 'What kind of work?',
           do: () => startNightLight(state),
-          next: () => node('Oswin the Trader', '“Walk my lamp round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”')
+          next: () => node('Oswin the Trader', oswinNightOfferReply(idleRng(state, 'oswin')))
         },
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
         ...markerChoice(state),
@@ -642,7 +644,7 @@ const oswin = {
         ...markerChoice(state),
         ...favourChoice(state),
         ...(nightLightUnlocked(state)
-          ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', '“Now that the lane is lit, yes. Come back when you want the night round.”') }]
+          ? [{ label: 'Anything else need doing?', next: () => node('Oswin the Trader', oswinNightAgainReply(idleRng(state, 'oswin'))) }]
           : [])
       ];
       // The idle small-talk block lives here too, not only on the default node:
@@ -668,7 +670,7 @@ const oswin = {
       'Oswin the Trader',
       `${idle.node.text}${standingGreeting(state, 'oswin')}`,
       [
-        { label: 'Do you have lantern oil?', next: () => node('Oswin the Trader', 'Always. Bring Mara’s name and I will even be polite about the price.') },
+        { label: 'Do you have lantern oil?', next: () => node('Oswin the Trader', oswinOilPitchReply(idleRng(state, 'oswin'))) },
         { label: 'Ask about Halden.', next: () => node('Oswin the Trader', haldenReply(state)) },
         ...ledgerQuestion(state, 'Oswin the Trader', 'ledger_clue_pledge'),
         { label: 'What do you sell?', next: () => oswinSellNode(state) },
@@ -1262,15 +1264,10 @@ function idleChoices(idle, speaker, hasSellNode = false) {
     }));
 }
 
-// The three letters, each in its owner's voice. Cob's barrel letter moves like
-// something heavy and unwilling; Oswin's pledge letter is the closest he comes
-// to stillness; Cob's pattern letter is the one where he names the signal.
-const CLUE_LINES = {
-  ledger_clue_barrel: 'Cob glances at the far wall. "Barrels. Far wall. Someone moved them Tuesday night — heavy, awkward, like they did not want to be seen."',
-  ledger_clue_pledge: 'Oswin goes very still. "The pledge is Oswin\'s own ink. A quarter, entered in advance, to keep the gate lit. Whoever holds the ledger holds my name."',
-  ledger_clue_pattern: 'Cob spits. "Every trader here suddenly cannot remember their own name. All of them. At once. That is not coincidence, that is a signal."'
-};
-const clueLine = (clueId) => CLUE_LINES[clueId] || '';
+// Round 280: the three letter replies live in ledgerclues.js clueReply, drawn
+// per ask so two readings of one letter do not always read alike; the speaker
+// picks the salt the same way every other reply does.
+const clueLine = (clueId, state, speaker) => clueReply(clueId, idleRng(state, speaker === 'Oswin the Trader' ? 'oswin' : 'cob'));
 
 // The ledger deduction: while Wren's quest is open, Cob and Oswin each carry
 // one letter that fingers the culprit. The choice only appears while the quest
@@ -1285,7 +1282,7 @@ function ledgerQuestion(state, speaker, clueId) {
     // The reply names the letter. When the third one lands, the node closes on
     // the deduction line instead — allCluesLine carries the live count, so the
     // close reads "All 3 letters in hand." and nothing more.
-    next: () => node(speaker, clueCount(state) >= 3 ? allCluesLine(state) : clueLine(clueId))
+    next: () => node(speaker, clueCount(state) >= 3 ? allCluesLine(state) : clueLine(clueId, state, speaker))
   }];
 }
 

@@ -692,3 +692,57 @@ test('the sell-node exports are total on junk arguments; a bad price never reads
   assert.match(oswinBoughtReply(undefined, () => 0.1), /“3 coins, and it is yours\. No refunds/);
   assert.equal(oswinBoughtReply(undefined, () => 0.1), oswinBoughtReply(3, () => 0.1));
 });
+
+// Round 280: the last Oswin literals moved onto banks. First variant is the
+// original line verbatim (so existing browser checks keep holding); second is
+// an alternate with the same facts.
+import {
+  oswinWherePostReply, oswinOilPitchReply, oswinNightOfferOpening,
+  oswinNightOfferReply, oswinNightAgainReply, oswinNightSettledReply,
+  oswinNightNotYetReply
+} from '../src/oswinidle.js';
+
+const ROUND280_BANKS = [
+  ['oswinWherePostReply', oswinWherePostReply,
+    'Far end of the lane, past the barrels. You cannot miss it.',
+    'Down at the far end of the lane, beyond the barrels. You cannot miss it.'],
+  ['oswinOilPitchReply', oswinOilPitchReply,
+    'Always. Bring Mara’s name and I will even be polite about the price.',
+    'Always. Bring Mara’s name and I will even be civil about the price.'],
+  ['oswinNightOfferOpening', oswinNightOfferOpening,
+    'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane. I have work for someone who can keep it lit.”',
+    'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane, and I have work for someone who can keep it burning.”'],
+  ['oswinNightOfferReply', oswinNightOfferReply,
+    '“Walk my lamp round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”',
+    '“Walk my lamps round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”'],
+  ['oswinNightAgainReply', oswinNightAgainReply,
+    '“Now that the lane is lit, yes. Come back when you want the night round.”',
+    '“Now that the lane is lit, yes. Come back whenever you want the night round.”'],
+  ['oswinNightSettledReply', oswinNightSettledReply,
+    'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit.”',
+    'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit. That is the bargain.”'],
+  ['oswinNightNotYetReply', oswinNightNotYetReply,
+    'Oswin taps his chit. “Not yet. Walk the round first, then we settle.”',
+    'Oswin taps his chit. “Not yet. Walk the round first — then we settle.”']
+];
+
+test('round 280 Oswin banks: original first variant, exact alternate at high draw', () => {
+  for (const [name, fn, first, second] of ROUND280_BANKS) {
+    assert.equal(fn(low), first, `${name} first variant is the original line`);
+    assert.equal(fn(high), second, `${name} second variant is the pinned alternate`);
+    assert.notEqual(fn(low), fn(high), `${name} variants differ`);
+  }
+});
+
+test('round 280 Oswin banks: hostile rng yields a non-empty string, determinism holds', () => {
+  const throwing = () => { throw new Error('bad rng'); };
+  for (const [name, fn] of ROUND280_BANKS) {
+    for (const bad of [throwing, () => NaN, null, undefined, 0, 'x']) {
+      const text = fn(bad);
+      assert.equal(typeof text, 'string', `${name} hostile rng ${String(bad)}`);
+      assert.ok(text.length > 5 && !/NaN|undefined/.test(text), `${name} clean text: ${text}`);
+    }
+    assert.equal(fn(rng()), fn(rng()), `${name} deterministic for one seed`);
+    assert.equal(fn(middle), fn(high), `${name} a 0.5 draw lands on the second variant`);
+  }
+});
