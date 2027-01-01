@@ -616,3 +616,15 @@ export function haldenTollSettledReply(rng) {
 export function haldenTollWaiveReply(rng) {
   return pick(TOLL_WAIVE_REPLY_LINES, rng);
 }
+
+// The refusal flavour line for Halden: the sentence the refusal node puts
+// before the standing hint. First entry is the original literal.
+const REFUSAL_FLAVOUR_LINES = [
+  'Halden plants his spear and does not move aside. “Not you.”',
+  'Halden sets his spear across the way and stays where he stands. “Not you.”'
+];
+
+/** Halden's refusal flavour line, chosen by one seeded draw. */
+export function haldenRefusalFlavour(rng) {
+  return pick(REFUSAL_FLAVOUR_LINES, rng);
+}

@@ -96,3 +96,16 @@ export function tollPromptLine(cost, rng) {
   const index = Math.floor(tollRoll(rng) * bank.length);
   return bank[Math.min(bank.length - 1, Math.max(0, index))];
 }
+
+// The line every shopkeeper's work menu opens with when no other intro is
+// given. The work board supplies its own, so this only ever greets a player
+// who took a refusal's "Show me the work." First entry is the original.
+const WORK_MENU_INTRO_LINES = [
+  '“Work is work. Pick something.”',
+  '“Work is work. Choose a job.”'
+];
+
+/** The default work-menu intro line, chosen by one seeded draw. */
+export function workMenuIntro(rng) {
+  return pick(WORK_MENU_INTRO_LINES, rng);
+}
