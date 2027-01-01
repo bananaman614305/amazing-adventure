@@ -22,3 +22,9 @@
 
 1. Round 286: pick and build the next increment (gameplay/content or art polish); consider running mobile suite for round 285 before queueing release verifications.
 2. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) and the round 285 release at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
+
+**Round 285 release verification round 2: first browser verification 341c1358 failed (exit 1) on stale six-rig count pins in scripts/test-round2.mjs (10 checks: modelled 6/loaded 6, joint-space modelled 6, skin rows 44/36/8, head tints 6, skin materials 12, accent rows 9, accent materials 6, boot rows 18, boot materials 5, WoodP props 4); tests 372c8e05 exit 0 and mobile bffd585d exit 0 unchanged had passed. Fixed all pins and prose comments in scripts/test-round2.mjs for the seven-rig cast (7 model / 0 boxes / loaded 7; 51/42/9; 7 tints; 14 skin materials; 11 accent rows / 7 materials / 6 distinct dyes noted; 22 boots / 6 materials; 5 WoodP props; woodImageCount bound 5). Local `node scripts/test-round2.mjs` EXIT=0, 469 PASS 0 FAIL (/worker/state/outbox/round285-test-round2b.log). Sources+suite fix f6555f1, dist rebuilt on that clean tree (digest c333fb89, no dist diff), full unit suite 3378/3378 pass on f6555f1. Re-queuing release verifications tests/browser/mobile on f6555f1.**
+
+1. Poll the round 285 release reverifications on head f6555f1 (ids in /worker/state/outbox/round285-verify-ids.txt), then prepare/advance/review the release.
+2. Round 286: pick and build the next increment (gameplay/content or art polish).
+3. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
