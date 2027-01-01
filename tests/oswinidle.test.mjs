@@ -3,7 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { oswinIdle, haldenReply } from '../src/oswinidle.js';
+import {
+  oswinIdle, haldenReply, oswinOilTradeOpening, oswinOilCarriedOpening,
+  oswinNightLitOpening, oswinNightDarkOpening, oswinWalkedOpening,
+  oswinNightDoneOpening, oswinLanternDoneOpening
+} from '../src/oswinidle.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -541,4 +545,78 @@ test('a remembered toll topic recalls the toll by name', () => {
   state.memory.oswin = { lastTopic: 'toll' };
   const { node } = oswinIdle(state, rng());
   assert.match(node.text, /You asked about the toll the other day/);
+});
+
+// Round 275: the six hand-built Oswin openings moved out of dialogue.js into
+// pure banks. Each export is checked for its original first variant, its
+// alternate variant being reachable, determinism, the bad-rng fallback and
+// totality on junk state.
+const OSWIN_OPENINGS = [
+  ['oswinOilTradeOpening', oswinOilTradeOpening, 'Lantern oil? The good stuff. Four coins — or a promise I can call in later.', /Four coins/],
+  ['oswinOilCarriedOpening', oswinOilCarriedOpening, 'The oil is yours to carry. You are paying for it one way or another.', /carry/],
+  ['oswinNightLitOpening', oswinNightLitOpening, 'Oswin nods at the lit lane. “Go on then — the post is at the far end. Light them and the round is yours to finish.”', /post/],
+  ['oswinNightDarkOpening', oswinNightDarkOpening, '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”', /Dawn/],
+  ['oswinWalkedOpening', oswinWalkedOpening, '“You walked the round and the lane is lit. A deal is a deal.”', /walked the round/],
+  ['oswinNightDoneOpening', oswinNightDoneOpening, 'The night trade is good this week. You made it good.', /night trade/]
+];
+
+test('the six Oswin openings: original first variant, alternate reachable, two draws differ', () => {
+  const state = fresh();
+  for (const [name, fn, first, pattern] of OSWIN_OPENINGS) {
+    assert.equal(fn(state, low), first, `${name} first variant is the original line`);
+    assert.match(fn(state, low), pattern, `${name} first variant matches its contract`);
+    const highText = fn(state, high);
+    assert.notEqual(highText, first, `${name} has a second variant reachable by rng`);
+    assert.match(highText, pattern, `${name} second variant matches its contract`);
+  }
+});
+
+test('the six Oswin openings are deterministic and fall back to the middle on a bad rng', () => {
+  for (const [name, fn, first] of OSWIN_OPENINGS) {
+    const a = fn(fresh(), rng());
+    const b = fn(fresh(), rng());
+    assert.equal(a, b, `${name} is deterministic for one seed`);
+    assert.equal(fn(fresh(), middle), fn(fresh(), high), `${name} bad rng reads the middle variant`);
+    assert.notEqual(fn(fresh(), middle), first, `${name} bad rng is not the first variant`);
+  }
+});
+
+test('the six Oswin openings are total on null, junk and hostile state', () => {
+  const hostile = { get perks() { throw new Error('perks'); }, get flags() { throw new Error('flags'); } };
+  for (const [name, fn] of OSWIN_OPENINGS) {
+    for (const bad of [null, undefined, 7, {}, [], hostile]) {
+      const text = fn(bad, null);
+      assert.equal(typeof text, 'string', `${name} returns a string on junk state`);
+      assert.ok(text.length > 5 && !/NaN|undefined/.test(text), `${name} junk text is clean: ${text}`);
+    }
+  }
+});
+
+test('the oil trade opening: the debt arm says "another promise", the no-debt arm never does', () => {
+  const plain = fresh();
+  for (const r of [low, middle, high]) {
+    assert.match(oswinOilTradeOpening(plain, r), /Four coins/);
+    assert.doesNotMatch(oswinOilTradeOpening(plain, r), /another promise/);
+  }
+  const debt = fresh();
+  debt.perks.oswin_debt = true;
+  assert.equal(oswinOilTradeOpening(debt, low), 'Lantern oil? The good stuff. Four coins, or another promise.');
+  for (const r of [low, middle, high]) assert.match(oswinOilTradeOpening(debt, r), /another promise/);
+});
+
+test('the lantern-done pair: paid in full without the debt, the ledger line with it', () => {
+  const paid = fresh();
+  for (const r of [low, middle, high]) {
+    const t = oswinLanternDoneOpening(paid, r);
+    assert.ok(t.startsWith('Paid in full.'), 'paid arm starts Paid in full: ' + t);
+    assert.doesNotMatch(t, /ledger still has your name/);
+  }
+  const debt = fresh();
+  debt.perks.oswin_debt = true;
+  for (const r of [low, middle, high]) {
+    const t = oswinLanternDoneOpening(debt, r);
+    assert.ok(t.startsWith('There you are. My ledger still has your name in it.'), 'debt arm: ' + t);
+    assert.doesNotMatch(t, /Paid in full/);
+  }
+  assert.notEqual(oswinLanternDoneOpening(paid, low), oswinLanternDoneOpening(paid, high));
 });
