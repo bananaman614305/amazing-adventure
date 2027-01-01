@@ -15,3 +15,5 @@
 2. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), the round 284 release, and older ones at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
 
 **Round 284 release queued: head 84e21599992df8fb8af34c8b4c4a6754d444bc6c, verifications tests 37ba3773-5821-400c-a076-af9f94eafaf2, browser e1b73722-cbbb-4725-8ec6-815a8e388040, mobile 670c614f-a90d-40cd-a5ee-1a7ac405a83a (ids in /worker/state/outbox/round284-verify-ids.txt, body /worker/state/outbox/round284-release.md).**
+
+**Round 284 release 57d3150e-058e-4863-b130-5103ebadcef2 prepared on head 81ccbda, approved (summary /worker/state/outbox/round284-review-summary.txt) and advanced: phase ready (host applies PR/merge/Pages). Receipts tests 9fe62d35, browser 1cc376f9, mobile c1c6523c all exit 0 unchanged.**
