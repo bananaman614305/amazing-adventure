@@ -8,6 +8,7 @@ import {
   wrenLookReply, wrenProblemReply, wrenLettersOpening, wrenBlankPageOpening, wrenRumourReply,
   wrenDeductionHintReply, wrenBookedOpening, wrenWhereAgainReply, wrenRecoveredOpening,
   wrenArrearsOfferOpening, wrenCarryReply, wrenWhyNotSendReply, wrenArrearsStartedOpening,
+  wrenVouchRefusedReply, wrenVouchKnotOpening, wrenVouchSpentReply,
   wrenDeliveredReceiptOpening, wrenDeliveredNoteOpening, wrenDeliveredNothingOpening,
   wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply
 } from '../src/wrenidle.js';
@@ -785,4 +786,17 @@ test('wrenLettersOpening names the count and is total on hostile input', () => {
     assert.equal(text, wrenBlankPageOpening(wlow));
     assert.ok(!/NaN|undefined|null|Infinity/.test(text));
   }
+});
+
+// Round 279: the vouch-cord bank after handing over the lane favour.
+test('Wren vouch banks: original first variant, pinned alternate, total', () => {
+  assert.equal(wrenVouchRefusedReply(wlow), "Wren turns the cord over once and gives it back. “Not today.”");
+  assert.equal(wrenVouchRefusedReply(whigh), "Wren turns the cord over once and gives it back to you. “Not today.”");
+  assert.match(wrenVouchRefusedReply(() => NaN), /^Wren /);
+  assert.equal(wrenVouchKnotOpening(wlow), "Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”");
+  assert.equal(wrenVouchKnotOpening(whigh), "Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here has suddenly forgotten their own name.”");
+  assert.match(wrenVouchKnotOpening(() => NaN), /^Wren /);
+  assert.equal(wrenVouchSpentReply(wlow), "Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it well.”");
+  assert.equal(wrenVouchSpentReply(whigh), "Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it carefully.”");
+  assert.match(wrenVouchSpentReply(() => NaN), /^Wren /);
 });

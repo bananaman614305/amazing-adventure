@@ -56,6 +56,7 @@
 const MARA = 'Mara the Keeper';
 
 import { lanternsAlight, lanternOpening } from './duskidle.js';
+import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 
 // The promise is the token she hands over with the oil. Seeing it still in the
 // pack is the strongest thing Mara could notice: most people spend a promise
@@ -414,4 +415,172 @@ function readArrearsOutcome(state) {
     // A malformed outcomes table records no branch.
   }
   return null;
+}
+
+// --- Round 279: Mara's reply banks ------------------------------------------
+// The hand-built reply literals that sat in dialogue.js live here now so the
+// unit suite can hold them to a contract. Each bank's first entry is the
+// original line verbatim; the second is a small alternate with the same facts.
+// The wick templates take the window phrase from wickwindow.js so the phrase
+// is never duplicated for the banks to drift from.
+
+const MARA_ARREARS_POUCH_OPENING_LINES = [
+  'Mara looks at the pouch, then at you. “That is the lane’s money. Three weeks late and carried by a stranger. Did Wren send you?”',
+  'Mara looks at the pouch, then at you. “That is the lane’s money. Three weeks late, and carried up here by a stranger. Did Wren send you?”'
+];
+const MARA_ARREARS_PAID_REPLY_LINES = [
+  'She counts it twice, then signs her mark on the slip and presses it into your hand. “Then we are square, and the books will say so. Take this back to her.”',
+  'She counts it twice, then signs her mark on the slip and presses it into your hand. “Then we are square, and the books will say so. Carry this back to her.”'
+];
+const MARA_ARREARS_FORGIVEN_REPLY_LINES = [
+  'Mara is quiet for a while. “Then I will write it off, and the Watch can ask me why the lanterns are short this quarter.” She hands you a folded note. “Give her this. She will not like it.”',
+  'Mara is quiet for a while. “Then I will write it off, and the Watch can ask me why the lanterns are short this quarter.” She hands you a folded note. “Give her this. She will like it even less.”'
+];
+const MARA_MARK_LOST_OPENING_LINES = [
+  'Mara looks at your empty hands. “You have lost my mark. Very well. I will write it out again — do not lose this one.”',
+  'Mara looks at your empty hands. “You have lost my mark. Very well. I will write it out once more — do not lose this one.”'
+];
+const MARA_MARK_NOTE_OPENING_LINES = [
+  '“Give Wren the note. She will argue. Let her.”',
+  '“Give Wren the note. She will argue. Let her say her piece.”'
+];
+const MARA_MARK_RECEIPT_OPENING_LINES = [
+  '“Take my mark back to Wren. She will want it in her own hand, not my word.”',
+  '“Take my mark back to Wren. She will want it in her own hand, not my word for it.”'
+];
+const MARA_FRESH_MARK_REPLY_LINES = [
+  'She presses it into your hand and closes her fingers around it. “North. Past the gate.”',
+  'She presses it into your hand and closes her fingers around it. “North with you. Past the gate.”'
+];
+const MARA_PIP_NOTE_OPENING_LINES = [
+  'Mara squints at the paper. “In the middle of the day? Pip said it was for me. Let me see it.” She unfolds it and reads it twice, and is still smiling when she folds it back.',
+  'Mara squints at the paper. “In the middle of the day? Pip said it was for me. Let me see it.” She unfolds it and reads it twice, and is still smiling when she folds it away.'
+];
+const MARA_PIP_NOTE_REPLY_LINES = [
+  'She tucks the note into her sleeve. “Tell Pip their message arrived exactly as written, and a day early, which Pip will be insufferable about. Two coins for the walk.”',
+  'She tucks the note into her sleeve. “Tell Pip their message arrived exactly as written, and a day early, which Pip will be insufferable about. Two coins for your trouble.”'
+];
+const MARA_OIL_REPLY_LINES = [
+  'Mara holds the flask up to the lamplight and smiles for the first time. “The plaza will be bright tonight. Take this — and my word.”',
+  'Mara holds the flask up to the lamplight and smiles for the first time. “The plaza will be bright tonight. Take this — and my word on it.”'
+];
+const MARA_PROMISE_REPLY_LINES = [
+  'Mara nods once. “A word given is a word kept. Take this, and the plaza remembers.”',
+  'Mara nods once. “A word given is a word kept. Take this, and the plaza will remember.”'
+];
+const MARA_WICKS_DONE_REPLY_LINES = [
+  '“Good. The square burns steady, and I will not have to check it twice.”',
+  '“Good. The square burns steady, and I will not need to check it twice.”'
+];
+const MARA_WHO_KEEPS_REPLY_LINES = [
+  'I do. Twenty years of trimming wicks. My hands know the work better than my eyes do.',
+  'I do. Twenty years of trimming wicks. My hands know the work better than my eyes do now.'
+];
+const MARA_LANTERNS_STARTED_OPENING_LINES = [
+  'Oswin sells the only good oil in the plaza. Go on — before the wick gives out.',
+  'Oswin sells the only good oil in the plaza. Go on — go to him before the wick gives out.'
+];
+const MARA_WHERE_OSWIN_REPLY_LINES = [
+  'East side, past the fountain. You cannot miss the red awning.',
+  'East side, past the fountain. You will see the red awning from the square.'
+];
+const MARA_LANTERNS_HOOK_REPLY_LINES = [
+  'The north one has been guttering for three nights. One flask of good oil would hold it until the weather turns.',
+  'The north one has been guttering for three nights. One flask of good oil would hold it until the weather changes.'
+];
+const MARA_WHY_NOBODY_REPLY_LINES = [
+  'I noticed. I have been carrying the whole plaza’s light on my own shoulders.',
+  'I noticed. I have been carrying the whole plaza’s light on my own back.'
+];
+const MARA_WHO_ARE_YOU_REPLY_LINES = [
+  'Mara. Keeper of this plaza: the lanterns, the fountain, and the peace between them.',
+  'Mara. Keeper of this plaza: its lanterns, its fountain, and the peace between them.'
+];
+
+/** Opening on the lane's arrears pouch before it is handed over. */
+export function maraArrearsPouchOpening(rng) {
+  return pick(MARA_ARREARS_POUCH_OPENING_LINES, rng);
+}/** Mara's reply when the lane pays in full. */
+export function maraArrearsPaidReply(rng) {
+  return pick(MARA_ARREARS_PAID_REPLY_LINES, rng);
+}/** Mara's reply when the lane is forgiven. */
+export function maraArrearsForgivenReply(rng) {
+  return pick(MARA_ARREARS_FORGIVEN_REPLY_LINES, rng);
+}/** Opening when the player has lost Mara's mark. */
+export function maraMarkLostOpening(rng) {
+  return pick(MARA_MARK_LOST_OPENING_LINES, rng);
+}/** Opening while walking the forgiven note back. */
+export function maraMarkNoteOpening(rng) {
+  return pick(MARA_MARK_NOTE_OPENING_LINES, rng);
+}/** Opening while walking the paid receipt back. */
+export function maraMarkReceiptOpening(rng) {
+  return pick(MARA_MARK_RECEIPT_OPENING_LINES, rng);
+}/** Reply when Mara writes out a fresh mark. */
+export function maraFreshMarkReply(rng) {
+  return pick(MARA_FRESH_MARK_REPLY_LINES, rng);
+}/** Opening while carrying Pip's note. */
+export function maraPipNoteOpening(rng) {
+  return pick(MARA_PIP_NOTE_OPENING_LINES, rng);
+}/** Mara's reply when Pip's note is handed over. */
+export function maraPipNoteReply(rng) {
+  return pick(MARA_PIP_NOTE_REPLY_LINES, rng);
+}/** Mara's reply when the lantern oil is handed over. */
+export function maraOilReply(rng) {
+  return pick(MARA_OIL_REPLY_LINES, rng);
+}/** Mara's reply when her promise is called in. */
+export function maraPromiseReply(rng) {
+  return pick(MARA_PROMISE_REPLY_LINES, rng);
+}/** Mara's reply when the wick round is accepted. */
+export function maraWicksDoneReply(rng) {
+  return pick(MARA_WICKS_DONE_REPLY_LINES, rng);
+}/** Answer to “Who keeps the lanterns usually?” */
+export function maraWhoKeepsReply(rng) {
+  return pick(MARA_WHO_KEEPS_REPLY_LINES, rng);
+}/** Opening while the lantern oil errand is started. */
+export function maraLanternsStartedOpening(rng) {
+  return pick(MARA_LANTERNS_STARTED_OPENING_LINES, rng);
+}/** Answer to “Where is Oswin's stall?” */
+export function maraWhereOswinReply(rng) {
+  return pick(MARA_WHERE_OSWIN_REPLY_LINES, rng);
+}/** The lantern errand hook on the fresh node. */
+export function maraLanternsHookReply(rng) {
+  return pick(MARA_LANTERNS_HOOK_REPLY_LINES, rng);
+}/** Answer to “Four nights of guttering and nobody noticed?” */
+export function maraWhyNobodyReply(rng) {
+  return pick(MARA_WHY_NOBODY_REPLY_LINES, rng);
+}/** Answer to “Who are you?” */
+export function maraWhoAreYouReply(rng) {
+  return pick(MARA_WHO_ARE_YOU_REPLY_LINES, rng);
+}
+/** The wick-round start reply: the window phrase is interpolated, as before. */
+export function maraWicksStartReply(rng) {
+  return pick([
+    `“The plaza lanterns want trimming ${WICK_WINDOW_PHRASE}. Walk the wick round, check every flame, and come back to me. Two coins, and the Keepers remember.”`,
+    `“The plaza lanterns want trimming ${WICK_WINDOW_PHRASE}. Walk the wick round, check every flame, then come back to me. Two coins, and the Keepers remember it.”`
+  ], rng);
+}
+
+/** The wick-round reminder while it is started. */
+export function maraWicksStartedReply(rng) {
+  return pick([
+    `Trim them ${WICK_WINDOW_PHRASE}, when the lanterns are lit. Come back when you have checked every one.`,
+    `Trim them ${WICK_WINDOW_PHRASE}, when the lanterns are lit. Come back once you have checked every one.`
+  ], rng);
+}
+
+/** The wick-round refusal when it is not yet walked. */
+export function maraWicksNotYetReply(rng) {
+  return pick([
+    `“Not yet. Trim the lanterns ${WICK_WINDOW_PHRASE} first.”`,
+    `“Not yet. Trim the lanterns ${WICK_WINDOW_PHRASE} first, then come back.”`
+  ], rng);
+}
+
+/** Mara's answer about Oswin, reading whether the player owes him. */
+export function maraAskOswinReply(owe, rng) {
+  return pick(owe
+    ? ['Oswin tells me you owe him. Settle it when you can — he remembers every debt.',
+       'Oswin tells me you owe him. Settle it when you can — he keeps every debt in his book.']
+    : ['Oswin is honest enough, for a trader. He just never lets a favour go.',
+       'Oswin is honest enough, for a trader. He just never lets a favour go unremembered.'], rng);
 }

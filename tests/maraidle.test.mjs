@@ -3,7 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { maraIdle, maraOilOpening } from '../src/maraidle.js';
+import {
+  maraIdle, maraOilOpening, maraArrearsPouchOpening, maraArrearsPaidReply, maraArrearsForgivenReply,
+  maraMarkLostOpening, maraMarkNoteOpening, maraMarkReceiptOpening, maraFreshMarkReply,
+  maraPipNoteOpening, maraPipNoteReply, maraOilReply, maraPromiseReply, maraWicksStartReply,
+  maraWicksStartedReply, maraWicksNotYetReply, maraWicksDoneReply, maraWhoKeepsReply,
+  maraLanternsStartedOpening, maraWhereOswinReply, maraLanternsHookReply, maraWhyNobodyReply,
+  maraWhoAreYouReply, maraAskOswinReply
+} from '../src/maraidle.js';
+import { WICK_WINDOW_PHRASE } from '../src/wickwindow.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -500,4 +508,64 @@ test('the oil opening is total on junk and hostile state', () => {
   // A throwing rng on top of junk state still returns a string.
   assert.match(maraOilOpening(hostile, () => { throw new Error('rng'); }), /Hand it over/);
   assert.equal(maraOilOpening(null, middle), firstLine);
+});
+
+// Round 279: Mara's reply banks move out of dialogue.js. The first variant is the
+// original line verbatim, the alternate is pinned exactly, every export is total
+// on hostile rng, and the wick templates read the window phrase from wickwindow.js.
+const mlow = () => 0.1;
+const mhigh = () => 0.9;
+const MARA_REPLY_BANKS = [
+  [maraArrearsPouchOpening, "Mara looks at the pouch, then at you. “That is the lane’s money. Three weeks late and carried by a stranger. Did Wren send you?”", "Mara looks at the pouch, then at you. “That is the lane’s money. Three weeks late, and carried up here by a stranger. Did Wren send you?”"],
+  [maraArrearsPaidReply, "She counts it twice, then signs her mark on the slip and presses it into your hand. “Then we are square, and the books will say so. Take this back to her.”", "She counts it twice, then signs her mark on the slip and presses it into your hand. “Then we are square, and the books will say so. Carry this back to her.”"],
+  [maraArrearsForgivenReply, "Mara is quiet for a while. “Then I will write it off, and the Watch can ask me why the lanterns are short this quarter.” She hands you a folded note. “Give her this. She will not like it.”", "Mara is quiet for a while. “Then I will write it off, and the Watch can ask me why the lanterns are short this quarter.” She hands you a folded note. “Give her this. She will like it even less.”"],
+  [maraMarkLostOpening, "Mara looks at your empty hands. “You have lost my mark. Very well. I will write it out again — do not lose this one.”", "Mara looks at your empty hands. “You have lost my mark. Very well. I will write it out once more — do not lose this one.”"],
+  [maraMarkNoteOpening, "“Give Wren the note. She will argue. Let her.”", "“Give Wren the note. She will argue. Let her say her piece.”"],
+  [maraMarkReceiptOpening, "“Take my mark back to Wren. She will want it in her own hand, not my word.”", "“Take my mark back to Wren. She will want it in her own hand, not my word for it.”"],
+  [maraFreshMarkReply, "She presses it into your hand and closes her fingers around it. “North. Past the gate.”", "She presses it into your hand and closes her fingers around it. “North with you. Past the gate.”"],
+  [maraPipNoteOpening, "Mara squints at the paper. “In the middle of the day? Pip said it was for me. Let me see it.” She unfolds it and reads it twice, and is still smiling when she folds it back.", "Mara squints at the paper. “In the middle of the day? Pip said it was for me. Let me see it.” She unfolds it and reads it twice, and is still smiling when she folds it away."],
+  [maraPipNoteReply, "She tucks the note into her sleeve. “Tell Pip their message arrived exactly as written, and a day early, which Pip will be insufferable about. Two coins for the walk.”", "She tucks the note into her sleeve. “Tell Pip their message arrived exactly as written, and a day early, which Pip will be insufferable about. Two coins for your trouble.”"],
+  [maraOilReply, "Mara holds the flask up to the lamplight and smiles for the first time. “The plaza will be bright tonight. Take this — and my word.”", "Mara holds the flask up to the lamplight and smiles for the first time. “The plaza will be bright tonight. Take this — and my word on it.”"],
+  [maraPromiseReply, "Mara nods once. “A word given is a word kept. Take this, and the plaza remembers.”", "Mara nods once. “A word given is a word kept. Take this, and the plaza will remember.”"],
+  [maraWicksDoneReply, "“Good. The square burns steady, and I will not have to check it twice.”", "“Good. The square burns steady, and I will not need to check it twice.”"],
+  [maraWhoKeepsReply, "I do. Twenty years of trimming wicks. My hands know the work better than my eyes do.", "I do. Twenty years of trimming wicks. My hands know the work better than my eyes do now."],
+  [maraLanternsStartedOpening, "Oswin sells the only good oil in the plaza. Go on — before the wick gives out.", "Oswin sells the only good oil in the plaza. Go on — go to him before the wick gives out."],
+  [maraWhereOswinReply, "East side, past the fountain. You cannot miss the red awning.", "East side, past the fountain. You will see the red awning from the square."],
+  [maraLanternsHookReply, "The north one has been guttering for three nights. One flask of good oil would hold it until the weather turns.", "The north one has been guttering for three nights. One flask of good oil would hold it until the weather changes."],
+  [maraWhyNobodyReply, "I noticed. I have been carrying the whole plaza’s light on my own shoulders.", "I noticed. I have been carrying the whole plaza’s light on my own back."],
+  [maraWhoAreYouReply, "Mara. Keeper of this plaza: the lanterns, the fountain, and the peace between them.", "Mara. Keeper of this plaza: its lanterns, its fountain, and the peace between them."],
+];
+
+test('Mara reply banks: original first variant, pinned alternate, deterministic, total', () => {
+  const hostile = [undefined, null, 0, 'x', () => NaN, () => { throw new Error('boom'); }];
+  for (const [fn, original, alt] of MARA_REPLY_BANKS) {
+    assert.equal(fn(mlow), original, fn.name);
+    assert.equal(fn(mhigh), alt, fn.name);
+    assert.notEqual(fn(mhigh), original, fn.name);
+    assert.equal(fn(mlow), fn(mlow), fn.name);
+    for (const bad of hostile) {
+      const text = fn(bad);
+      assert.equal(typeof text, 'string');
+      assert.ok(text.length > 0 && !/NaN|undefined|null/.test(text), fn.name);
+    }
+  }
+});
+
+test('Mara wick templates carry the window phrase and the alternate differs', () => {
+  for (const fn of [maraWicksStartReply, maraWicksStartedReply, maraWicksNotYetReply]) {
+    assert.ok(fn(mlow).includes(WICK_WINDOW_PHRASE), fn.name);
+    assert.ok(fn(mhigh).includes(WICK_WINDOW_PHRASE), fn.name);
+    assert.notEqual(fn(mlow), fn(mhigh), fn.name);
+    assert.equal(typeof fn(), 'string');
+    assert.match(fn(() => NaN), new RegExp(WICK_WINDOW_PHRASE));
+  }
+});
+
+test('maraAskOswinReply reads the debt branch and is total', () => {
+  assert.match(maraAskOswinReply(true, mlow), /^Oswin tells me you owe him\./);
+  assert.match(maraAskOswinReply(false, mlow), /^Oswin is honest enough/);
+  assert.notEqual(maraAskOswinReply(true, mhigh), maraAskOswinReply(true, mlow));
+  assert.notEqual(maraAskOswinReply(false, mhigh), maraAskOswinReply(false, mlow));
+  assert.match(maraAskOswinReply(1, mhigh), /^Oswin tells me you owe him\./);
+  assert.match(maraAskOswinReply(undefined, () => NaN), /^Oswin is honest enough/);
 });

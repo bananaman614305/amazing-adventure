@@ -695,3 +695,30 @@ export function wrenArrearsDoneReceiptReply(rng) {
 export function wrenArrearsDoneNoteReply(rng) {
   return pick(WREN_ARREARS_DONE_NOTE_REPLY_LINES, rng);
 }
+
+// --- Round 279: the vouch-cord lines after handing over the lane favour ----
+const WREN_VOUCH_REFUSED_REPLY_LINES = [
+  'Wren turns the cord over once and gives it back. “Not today.”',
+  'Wren turns the cord over once and gives it back to you. “Not today.”'
+];
+const WREN_VOUCH_KNOT_OPENING_LINES = [
+  'Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+  'Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here has suddenly forgotten their own name.”'
+];
+const WREN_VOUCH_SPENT_REPLY_LINES = [
+  'Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it well.”',
+  'Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it carefully.”'
+];
+
+/** The vouch cord is refused: the Market does not deal with the player yet. */
+export function wrenVouchRefusedReply(rng) {
+  return pick(WREN_VOUCH_REFUSED_REPLY_LINES, rng);
+}
+/** Wren vouches for the player and offers the ledger errand in the same breath. */
+export function wrenVouchKnotOpening(rng) {
+  return pick(WREN_VOUCH_KNOT_OPENING_LINES, rng);
+}
+/** Wren vouches for the player when the ledger errand is already past the offer. */
+export function wrenVouchSpentReply(rng) {
+  return pick(WREN_VOUCH_SPENT_REPLY_LINES, rng);
+}
