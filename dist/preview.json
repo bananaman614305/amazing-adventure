@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "build": "A living world",
   "entryPoint": "index.html",
-  "workingTreeClean": false,
+  "workingTreeClean": true,
   "fileCount": 263,
   "sourceDigest": "6bd72b1d21f145809a2c4f2e31a02d103612ff7bbe2efd02201fb37b579f251b",
   "digest": "6bd72b1d21f145809a2c4f2e31a02d103612ff7bbe2efd02201fb37b579f251b",
