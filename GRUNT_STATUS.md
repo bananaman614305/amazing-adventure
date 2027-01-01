@@ -1,3 +1,4 @@
+**Round 283 is in progress (sources uncommitted at the start of the round; branch grunt/round211): "Begin again" restart control. src/restart.js pure module + tests/restart.test.mjs 10/10; main.js overlay and journal ending buttons; scripts/test-round283.mjs 8/8 PASS; unit suite running.**
 **Round 281 is released to PR #91 (release 62673d2e-c726-4a97-aa76-d0668582e4a4, phase pull_request, head ce943e7, receipts tests f1a00349, browser 1ef89333, mobile 53c8b731 all completed exit 0 unchanged; review approve; full unit suite 3345/3345; scripts/test-round281.mjs 8/8 PASS; dist digest bad47a11).**
 **Round 282 is released to PR #91 (release 80f1d010-852a-44c5-bfa4-53cd1e88efb9, phase pull_request, head d3d6e59, receipts tests fb777b31, browser 858688f3, mobile b6d4dfcc all completed exit 0 unchanged; review approve /worker/state/outbox/round282-review-summary.txt): refusal flavour lines for Oswin (oswinidle.js oswinRefusalFlavour) and Halden (haldenidle.js haldenRefusalFlavour) and the default work-menu intro (joblines.js workMenuIntro) move onto seeded two-entry banks; sources 5ffba8d, dist b8a3e4c, digest 521c6662; scripts/test-round282.mjs 7/7 PASS; full unit suite 3348/3348 pass on this head.**
 
@@ -7,5 +8,5 @@
 **Round 279 is committed and ready to release (sources 5c6673d, dist b2c77bf, digest bee18d6d): Mara's 21 reply banks in maraidle.js and Wren's three vouch-cord banks in wrenidle.js are wired in dialogue.js; unit suite 3334/3334 pass; scripts/test-round279.mjs 12/12 PASS; dist rebuilt clean. Verifications queued on this head, ids in /worker/state/outbox/round279-verify-ids.txt.**
 
 
-1. Round 283: pick and build the next increment (gameplay/content rather than more speech banking).
+1. Round 283: commit sources, rebuild dist, run full unit suite, then release via grunt-release (verify tests/browser/mobile on the clean head).
 2. Poll releases 62673d2e (281), 80f1d010 (282) and older ones at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
