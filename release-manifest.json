@@ -56,6 +56,7 @@
     "src/sableidle.js",
     "src/duskidle.js",
     "src/state.js",
+    "src/restart.js",
     "src/refusal.js",
     "src/repair.js",
     "src/workboard.js",

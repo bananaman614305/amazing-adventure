@@ -92,6 +92,7 @@ export const REQUIRED_FILES = [
   // so all seven idle blocks remark on the plaza's one nightly event (round 211).
   'src/duskidle.js',
   'src/state.js',
+  'src/restart.js',
   'src/refusal.js',
   'src/repair.js',
   'src/workboard.js',

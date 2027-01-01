@@ -94,6 +94,7 @@ import {
 } from './statusannounce.js';
 import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
+import { RESTART_TOAST, RESTART_SPOKEN, RESTART_WORLD, hasProgress, restartOffer } from './restart.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
 import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
@@ -149,6 +150,8 @@ const soundToggle = $('sound-toggle');
 const endingSection = $('ending-section');
 const endingText = $('ending-text');
 const endingOpen = $('ending-open');
+const beginAgainButton = $('begin-again');
+const endingBeginAgain = $('ending-begin-again');
 const epilogueEl = $('epilogue');
 const epilogueTitle = $('epilogue-title');
 const epilogueOpening = $('epilogue-opening');
@@ -1051,6 +1054,7 @@ function refreshHUD() {
   if (progress.complete) {
     endingText.textContent = `All ${progress.total} errands are done. There is nothing left that the plaza needs from you.`;
   }
+  syncRestartButtons();
   if (epilogue && !endingSeen) {
     endingSeen = true;
     showEpilogue(epilogue);
@@ -1344,6 +1348,76 @@ function closeDialogue() {
   if (hadFocus) renderer.domElement?.focus?.({ preventScroll: true });
   else document.activeElement?.blur?.();
   cue('close');
+}
+
+// --- Begin again ----------------------------------------------------------
+// The way back to the first morning. Offering it is only fair once the player
+// has something to lose, so the offer comes from the pure restart module's
+// hasProgress; and because one click must never wipe a save, the first press
+// only arms the control and the second one does the restart.
+let restartArmed = false;
+
+/** Re-paint both "Begin again" controls from the pure offer for the live state. */
+function syncRestartButtons() {
+  const offer = restartOffer(state, restartArmed);
+  for (const button of [beginAgainButton, endingBeginAgain]) {
+    if (!button) continue;
+    button.hidden = !offer.show;
+    button.textContent = offer.label;
+  }
+}
+
+/** The second press: clear the save and put the plaza back as it was found. */
+function restartGame() {
+  restartArmed = false;
+  if (!dialogueEl.hidden) closeDialogue();
+  if (guided) stopGuidedTravel({ announceIt: false });
+  clearTimeout(autoSaveTimer);
+  saves.clear();
+  state = createInitialState();
+  clockSeconds = RESTART_WORLD.clock;
+  player.setMoveInput(0, 0);
+  player.placeAt(RESTART_WORLD.x, RESTART_WORLD.z, RESTART_WORLD.yaw);
+  // The ending sequence is once per session; a new story may show its epilogue again.
+  endingSeen = false;
+  lastAnnouncedArea = null;
+  lastAnnouncedInteractable = null;
+  syncPickups();
+  syncPhase(true);
+  refreshHUD();
+  if (typeof refreshTouchInteract === 'function') refreshTouchInteract();
+  toast(RESTART_TOAST);
+  announce(RESTART_SPOKEN, { urgent: true });
+}
+
+/** One press of either "Begin again" control. Arming is the first press, the restart the second. */
+function pressBeginAgain() {
+  const offer = restartOffer(state, restartArmed);
+  if (!offer.show) {
+    restartArmed = false;
+    syncRestartButtons();
+    return { began: false, armed: false };
+  }
+  if (!restartArmed) {
+    restartArmed = true;
+    syncRestartButtons();
+    return { began: false, armed: true };
+  }
+  restartGame();
+  return { began: true, armed: false };
+}
+
+if (beginAgainButton) {
+  beginAgainButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    pressBeginAgain();
+  });
+}
+if (endingBeginAgain) {
+  endingBeginAgain.addEventListener('click', (event) => {
+    event.stopPropagation();
+    pressBeginAgain();
+  });
 }
 
 // --- Interactables -------------------------------------------------------
@@ -3322,6 +3396,14 @@ window.amazingAdventure = {
   buildEnvironmentMapNow: () => {
     pendingEnvPhase = currentPhase;
     return buildPendingEnvironmentMap();
+  },
+  // Round 283: the "Begin again" control, exposed so a browser check drives the
+  // same arming and restart the buttons do rather than a copy.
+  restart: {
+    hasProgress: () => hasProgress(state),
+    offer: () => restartOffer(state, restartArmed),
+    press: () => pressBeginAgain(),
+    begin: () => pressBeginAgain()
   },
   saves,
   getState: () => state,
