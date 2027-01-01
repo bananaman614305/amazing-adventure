@@ -257,6 +257,7 @@ export const REQUIRED_FILES = [
   'assets/npc_halden.glb',
   'assets/npc_sable.glb',
   'assets/npc_wren.glb',
+  'assets/npc_cob.glb',
   'assets/lamp.glb',
   'assets/banner.glb',
   'assets/terrace-detail.glb',
