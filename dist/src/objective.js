@@ -80,6 +80,13 @@ export const STEP_OBJECTIVES = {
     started: 'Ask Pip if there is anything small for you to carry.',
     note_carried: 'Take Pip’s note to Mara by the fountain.',
     delivered: 'Tell Pip how Mara took the note.'
+  },
+  // The last chore, Wren's dawn round. The started line names the place and the
+  // hour because the walk only counts in the lane at first light, after a night;
+  // the walked line sends the player back to the stall that handed the round out.
+  laneWake: {
+    started: 'Walk the market lane at dawn, after a night, to see the stalls open.',
+    walked: 'Report the dawn walk to Wren at her toll stall.'
   }
 };
 

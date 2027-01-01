@@ -43,6 +43,7 @@ export const REQUIRED_FILES = [
   // Pip's note errand: the lantern favour's follow-up, paying at the act and
   // closing at the report, pure so the dialogue only wires the choices.
   'src/pipnote.js',
+  'src/lanewake.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the

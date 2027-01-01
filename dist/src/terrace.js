@@ -55,7 +55,11 @@ export const REACTIONS = {
   arrears: 'Wren’s pouch is three weeks of the lane’s toll in one bag. From up here you can see the whole walk before you start it: out through the gate below the east end of this wall, then south across the plaza to Mara at the fountain.',
   wicks: `The wick round is best done from up here, where you can see all four lantern flames at once. Trim them ${WICK_WINDOW_PHRASE} and the whole ring will burn steady, and Mara will know it.`,
   tally: 'The tally is a walk out through the gate and back, past the barrels and into the lane. From up here you can see both ends of that walk before you start it, which is more than Halden gets from his post.',
-  maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at day, at dusk and at night, and you will see the lanterns redraw it each time.'
+  maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at day, at dusk and at night, and you will see the lanterns redraw it each time.',
+  // Round 284: Wren's dawn round. The terrace cannot see the shutters go up
+  // through the market's own roofs, but it can see the lane's first light and
+  // the line of stalls at the bottom of the ramp, which is what the walk is for.
+  laneWake: 'Wren wants the lane seen at first light. From up here the dawn reaches the market stalls before it reaches you — walk the lane then and you will see them opening one by one.'
 };
 
 // The two later key lines: the found line never says the key is still on the
@@ -92,7 +96,8 @@ export const REACTION_LABELS = {
   wicks: 'The wick round, from up here?',
   tally: 'How does the tally look?',
   maps: 'What am I looking at?',
-  pipnote: 'What does the note say?'
+  pipnote: 'What does the note say?',
+  laneWake: 'The dawn wake, from up here?'
 };
 
 /** A property read that cannot be sprung by a throwing getter. */

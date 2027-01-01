@@ -147,6 +147,21 @@ export const QUESTS = {
       { id: 'delivered', journal: 'Mara has the note. Pip will want to hear how Mara took it.' }
     ],
     done: 'You carried Pip’s note to Mara, and it made her laugh. Two coins for the walk, and Pip’s secrets no longer need keeping.'
+  },
+  // --- The Lane Wake: Wren's dawn round (round 284) --------------------------
+  // The last lane errand. Once the arrears are signed the books are closed, so
+  // Wren has one more thing that only a pair of fresh eyes can do: walk the
+  // lane in the first light, when the stalls are supposed to be opening, and
+  // see that they are. It is a chore — optional side work outside the spine —
+  // and its act is a walk in the lane at dawn, the same window Sable's fourth
+  // map calls "dawn": the first twenty seconds of daylight after a night.
+  laneWake: {
+    title: 'The Lane Wake', giver: 'wren',
+    steps: [
+      { id: 'started', journal: 'Wren wants the lane’s dawn wake walked: see the stalls open at first light. Walk the market lane at dawn, after a night.' },
+      { id: 'walked', journal: 'You walked the lane at first light and found the stalls open. Wren is at her toll stall in the market lane.' }
+    ],
+    done: 'You walked Wren’s dawn wake and found the lane awake. Two coins for the round, and the Market’s thanks besides.'
   }
 };
 
@@ -159,7 +174,7 @@ export const PHASES = ['day', 'dusk', 'night'];
  * persisted, journalled and counted, so every place that walks quest state
  * walks this list too.
  */
-export const CHORE_ORDER = ['wicks', 'tally', 'maps', 'pipnote'];
+export const CHORE_ORDER = ['wicks', 'tally', 'maps', 'pipnote', 'laneWake'];
 
 /** Every quest-shaped id the game tracks: the spine first, then the chores. */
 const ALL_QUEST_IDS = [...QUEST_ORDER, ...CHORE_ORDER];
@@ -288,7 +303,7 @@ export function wicksAtDawn(state, phase) {
 export function createInitialState() {
   return {
     version: 2,
-    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none', maps: 'none', pipnote: 'none' },
+    quests: { lanterns: 'none', key: 'none', cheer: 'none', toll: 'none', ledger: 'none', arrears: 'none', nightlight: 'none', wicks: 'none', tally: 'none', maps: 'none', pipnote: 'none', laneWake: 'none' },
     inventory: [],
     perks: {},
     flags: { coins: 6 },
