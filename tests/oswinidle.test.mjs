@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import {
   oswinIdle, haldenReply, oswinOilTradeOpening, oswinOilCarriedOpening,
   oswinNightLitOpening, oswinNightDarkOpening, oswinWalkedOpening,
-  oswinNightDoneOpening, oswinLanternDoneOpening
+  oswinNightDoneOpening, oswinLanternDoneOpening,
+  oswinSellOpening, oswinAlreadyOwnedReply, oswinBoughtReply, oswinCannotAffordReply
 } from '../src/oswinidle.js';
 import { createInitialState } from '../src/state.js';
 
@@ -619,4 +620,75 @@ test('the lantern-done pair: paid in full without the debt, the ledger line with
     assert.doesNotMatch(t, /Paid in full/);
   }
   assert.notEqual(oswinLanternDoneOpening(paid, low), oswinLanternDoneOpening(paid, high));
+});
+
+
+test('the sell node banks: original first variant, alternate reachable, two draws differ', () => {
+  const low = () => 0.1;
+  const high = () => 0.9;
+  // Exact originals from dialogue.js before round 276.
+  assert.equal(oswinSellOpening(low), 'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.');
+  assert.equal(oswinAlreadyOwnedReply(low), 'Oswin taps the coil. “You already bought that one. I am not a chandler with a back room.”');
+  assert.equal(oswinBoughtReply(3, low), 'Oswin cuts a length and coils it. “3 coins, and it is yours. No refunds, no returns, no stories.”');
+  assert.equal(oswinCannotAffordReply(low), 'Oswin shakes his head. “Coins first. Stories are free, rope is not.”');
+
+  for (const fn of [oswinSellOpening, oswinAlreadyOwnedReply, oswinCannotAffordReply]) {
+    const a = fn(low);
+    const b = fn(high);
+    assert.notEqual(a, b, 'the alternate is reachable');
+    assert.equal(typeof fn(), 'string');
+    assert.equal(fn(), a, 'a missing rng reads variant zero');
+  }
+  assert.notEqual(oswinBoughtReply(3, low), oswinBoughtReply(3, high));
+
+  // Contracts every variant keeps: phrases the dialogue tests match on.
+  for (const r of [low, high, () => 0.5]) {
+    assert.match(oswinSellOpening(r), /^Oil, rope, old keys, other people’s stories\./);
+    assert.match(oswinSellOpening(r), /The rope is three coins — real rope, not a promise\.$/);
+    assert.match(oswinAlreadyOwnedReply(r), /“You already bought that one\./);
+    assert.match(oswinBoughtReply(3, r), /^Oswin cuts a length and coils it\. “3 coins, and it is yours/);
+    assert.match(oswinBoughtReply(3, r), /No refunds, no returns, no stories/);
+    assert.match(oswinCannotAffordReply(r), /^Oswin shakes his head\. “Coins first/);
+    assert.match(oswinCannotAffordReply(r), /rope is not\./);
+  }
+  assert.match(oswinBoughtReply(5, low), /“5 coins, and it is yours\. No refunds/);
+  assert.match(oswinBoughtReply(5, high), /“5 coins, and it is yours/);
+  assert.doesNotMatch(oswinBoughtReply(5, high), /3 coins/);
+});
+
+test('sell reply rng: deterministic, middle on a bad draw, total on hostile rng', () => {
+  const low = () => 0.1;
+  const high = () => 0.9;
+  const middle = () => 0.5;
+  for (const fn of [
+    (r) => oswinSellOpening(r), (r) => oswinAlreadyOwnedReply(r),
+    (r) => oswinBoughtReply(3, r), (r) => oswinCannotAffordReply(r)
+  ]) {
+    assert.equal(fn(low), fn(low), 'deterministic');
+    assert.equal(fn(middle), fn(high), 'a 0.5 draw lands on the second variant of a two-entry bank');
+    assert.notEqual(fn(middle), fn(low));
+    const throwing = () => { throw new Error('bad rng'); };
+    for (const rng of [throwing, () => NaN, () => -1, () => Infinity]) {
+      assert.equal(fn(rng), fn(low), 'hostile rng falls back to variant zero');
+    }
+  }
+});
+
+test('the sell-node exports are total on junk arguments; a bad price never reads NaN', () => {
+  for (const rng of [undefined, null, 0, 'x', {}, () => 0.9]) {
+    assert.equal(typeof oswinSellOpening(rng), 'string');
+    assert.equal(typeof oswinAlreadyOwnedReply(rng), 'string');
+    assert.equal(typeof oswinCannotAffordReply(rng), 'string');
+    assert.equal(typeof oswinBoughtReply(3, rng), 'string');
+  }
+  for (const price of [undefined, null, NaN, Infinity, -Infinity, 'three', {}, () => 1]) {
+    for (const rng of [() => 0.1, () => 0.9]) {
+      const t = oswinBoughtReply(price, rng);
+      assert.equal(typeof t, 'string');
+      assert.doesNotMatch(t, /NaN|undefined|Infinity/, 'bad price ' + String(price) + ': ' + t);
+      assert.match(t, /“\d+ coins, and it is yours/);
+    }
+  }
+  assert.match(oswinBoughtReply(undefined, () => 0.1), /“3 coins, and it is yours\. No refunds/);
+  assert.equal(oswinBoughtReply(undefined, () => 0.1), oswinBoughtReply(3, () => 0.1));
 });

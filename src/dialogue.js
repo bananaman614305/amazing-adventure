@@ -10,7 +10,6 @@ import {
   hasItem,
   coins,
   getFlag,
-  memoryFor,
   startLanterns,
   buyOilWithCoins,
   buyOilWithPromise,
@@ -73,19 +72,23 @@ import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 // Pip's stairs answer is exported so the done node's "why not go up" line can
 // read the same two live facts (cheer seen, gate open) the idle block honours,
 // instead of a fixed line denying the climb the node itself celebrated.
-import { whyNotGoUpReply } from './pipidle.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
 import { wrenIdle, wrenMissingLedger } from './wrenidle.js';
 import { cobIdle } from './cobidle.js';
-import { pipIdle } from './pipidle.js';
+import {
+  whyNotGoUpReply, pipIdle, pipWatchedOpening, pipRibbonReply, pipNoteCarriedReply,
+  pipNoteReminderReply, pipNoteDoneReply, pipWhoLightsReply, pipStartedOpening,
+  pipWhyWallReply, pipHookReply, pipHookPleaseReply
+} from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
 import { maraIdle, maraOilOpening } from './maraidle.js';
 import {
   oswinIdle, haldenReply, oswinOilTradeOpening, oswinOilCarriedOpening,
   oswinNightLitOpening, oswinNightDarkOpening, oswinWalkedOpening,
-  oswinNightDoneOpening, oswinLanternDoneOpening
+  oswinNightDoneOpening, oswinLanternDoneOpening,
+  oswinSellOpening, oswinAlreadyOwnedReply, oswinBoughtReply, oswinCannotAffordReply
 } from './oswinidle.js';
 import { sableIdle, sableNotes, KEY_NOTE_STARTED as SABLE_KEY_NOTE_STARTED, KEY_NOTE_FOUND as SABLE_KEY_NOTE_FOUND, KEY_NOTE_DONE as SABLE_KEY_NOTE_DONE } from './sableidle.js';
 
@@ -262,6 +265,9 @@ const favourChoice = (state) => (hasPerk(state, 'oswin_favour') ? [{
 // farmed into coins or standing. The node is offered wherever the old "What do
 // you sell?" dead-end used to be.
 function oswinSellNode(state) {
+  // Round 276: the pitch and the three purchase answers are seeded banks, so
+  // the stall's wording is unit-testable; the draw is taken per node visit.
+  const r = idleRng(state, 'oswin');
   const choices = OSWIN_WARES.map((ware) => {
     const owned = hasItem(state, ware.id);
     const affordable = coins(state) >= ware.price;
@@ -274,13 +280,13 @@ function oswinSellNode(state) {
         ? { changed: false, message: 'You already carry that.' }
         : buyOswinWare(state, ware.id)),
       next: () => node('Oswin the Trader', owned
-        ? 'Oswin taps the coil. “You already bought that one. I am not a chandler with a back room.”'
+        ? oswinAlreadyOwnedReply(r)
         : affordable
-          ? `Oswin cuts a length and coils it. “${ware.price} coins, and it is yours. No refunds, no returns, no stories.”`
-          : 'Oswin shakes his head. “Coins first. Stories are free, rope is not.”')
+          ? oswinBoughtReply(ware.price, r)
+          : oswinCannotAffordReply(r))
     };
   });
-  return node('Oswin the Trader', 'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.', [
+  return node('Oswin the Trader', oswinSellOpening(r), [
     ...choices,
     ...markerChoice(state),
     ...favourChoice(state),
@@ -652,14 +658,14 @@ const pip = {
   name: 'Pip',
   talk(state, ctx) {
     const status = questStatus(state, 'cheer');
-    const mem = memoryFor(state, 'pip');
-
+    // Round 276: Pip's errand-reply wording is a seeded bank drawn per visit.
+    const pr = () => idleRng(state, 'pip');
     if (status === 'watched') {
-      return node('Pip', 'Well? Did you see it? Did you stand on the wall when they lit?', [
+      return node('Pip', pipWatchedOpening(pr()), [
         {
           label: 'I did. The whole plaza went gold.',
           do: () => ({ ...tellPipAboutLanterns(state), topic: 'lanterns_seen', opinion: 2 }),
-          next: () => node('Pip', 'I knew it. Nobody ever goes and looks. Here — take my ribbon. It is the only thing I have that is worth anything.')
+          next: () => node('Pip', pipRibbonReply(pr()))
         },
         { label: 'Not yet, but soon.', end: true }
       ]);
@@ -680,25 +686,25 @@ const pip = {
         noteChoices.push({
           label: 'Anything small for me to carry?',
           do: () => ({ ...startPipnote(state), topic: 'pip_note_carried', opinion: 1 }),
-          next: () => node('Pip', 'A note. For Mara, by the fountain. Folded square, round handwriting, very important. Take it south and hand it over — and come back and tell me exactly how she took it.')
+          next: () => node('Pip', pipNoteCarriedReply(pr()))
         });
       }
       if (noteStatus === 'note_carried') {
         noteChoices.push({
           label: 'About the note for Mara.',
-          next: () => node('Pip', 'Folded square, round handwriting, fountain. You cannot miss her, and do not open it — that part is not for you.')
+          next: () => node('Pip', pipNoteReminderReply(pr()))
         });
       }
       if (noteStatus === 'delivered') {
         noteChoices.push({
           label: 'Mara has your note.',
           do: () => ({ ...finishPipnote(state), topic: 'pip_note_done', opinion: 2 }),
-          next: () => node('Pip', 'I KNEW it. She laughed, did she? Read it twice? A day early, perfectly on time. Pip’s secrets are safe and Mara is insufferable, and both of those are exactly as planned.')
+          next: () => node('Pip', pipNoteDoneReply(pr()))
         });
       }
       return node('Pip', `${idle.node.text}${standingGreeting(state, 'pip')}`, [
         ...noteChoices,
-        { label: 'Who lights them?', next: () => node('Pip', 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.') },
+        { label: 'Who lights them?', next: () => node('Pip', pipWhoLightsReply(pr())) },
         // The stairs line used to flatly claim the north-wall stairs were not
         // for children, on a node whose whole premise is that the player
         // already climbed them. The reply now reads the same two live facts
@@ -713,8 +719,8 @@ const pip = {
     }
 
     if (status === 'started') {
-      return node('Pip', 'You have to be on the wall when the sky turns. Not before, not after.', [
-        { label: 'Why the wall?', next: () => node('Pip', 'Because from the wall you see all four lanterns light at once. From down here you only see one.') },
+      return node('Pip', pipStartedOpening(pr()), [
+        { label: 'Why the wall?', next: () => node('Pip', pipWhyWallReply(pr())) },
         end('Leave')
       ]);
     }
@@ -731,9 +737,9 @@ const pip = {
         {
           label: 'What is so special about the lanterns?',
           do: () => ({ ...startCheer(state), topic: 'cheer', opinion: 1 }),
-          next: () => node('Pip', 'They all light at once. If you stood on the north wall when the sky turns, you would see it properly. Will you?', [
+          next: () => node('Pip', pipHookReply(pr()), [
             { label: 'I will go and look.', end: true },
-            { label: 'That sounds like a lot of stairs.', next: () => node('Pip', 'It is only a few. Please?') }
+            { label: 'That sounds like a lot of stairs.', next: () => node('Pip', pipHookPleaseReply(pr())) }
           ])
         },
         ...idleChoices(pipIdle(state, idleRng(state, 'pip'), ctx.phase), 'Pip'),
