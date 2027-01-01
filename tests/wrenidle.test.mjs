@@ -732,6 +732,31 @@ const WREN_REPLY_BANKS = [
   [wrenArrearsDoneNoteReply, '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”', /^“Then I will write it up as forgiven, and let the Watch make of it what they \w+\./]
 ];
 
+// Round 278: the second variant of every bank is pinned to its exact text, so a
+// drifting alternate cannot pass on a shared prefix alone.
+const WREN_ALTERNATES = {
+  wrenRefusalOpening: "Wren does not look up from her book. “Market business is for people the Market trusts. Come back when you are one of them.”",
+  wrenEarnTrustReply: "Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated — it is just slow.",
+  wrenTrustRestReply: "Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is only a book that has not been cheated yet.”",
+  wrenLookReply: "“Then look. I want the ledger back and I want the name of whoever took it.”",
+  wrenProblemReply: "“It is everybody’s problem. The toll is how the gate stays lit, and the gate is how the lane stays open.”",
+  wrenBlankPageOpening: "“The ledger is somewhere in this lane. Nobody here admits to anything, and nobody here is a good liar either.”",
+  wrenRumourReply: "Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then go and look behind a barrel.”",
+  wrenDeductionHintReply: "Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look myself.",
+  wrenBookedOpening: "“Behind the barrels by the far wall. Go and look, and touch nothing else.”",
+  wrenWhereAgainReply: "Wren sighs and points. “Barrels. Far wall. Do not make me say it a second time.”",
+  wrenRecoveredOpening: "You set the toll ledger on the stall. Wren opens it and finds the page she was looking for. “Now. Whose name do I write?”",
+  wrenArrearsOfferOpening: "Wren closes the ledger and rubs her eyes. “One thing settled, one thing not. The lane is three weeks behind to Mara in the plaza, and she will not come north to ask for it.”",
+  wrenCarryReply: "She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and hand it to Mara herself.”",
+  wrenWhyNotSendReply: "“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that for me.”",
+  wrenArrearsStartedOpening: "“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You will find her there.”",
+  wrenDeliveredReceiptOpening: "Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds relieved rather than pleased.",
+  wrenDeliveredNoteOpening: "Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short, and the Watch will want to know why.”",
+  wrenDeliveredNothingOpening: "“You came back without anything from Mara. Go and see her first, before you come to me.”",
+  wrenArrearsDoneReceiptReply: "“Then the lane is square. Take this for the walk — and for not making me do it myself.”",
+  wrenArrearsDoneNoteReply: "“Then I will write it up as forgiven, and let the Watch make of it what they like. Take this.”",
+};
+
 test('Wren reply banks: original first variant, alternate reachable, deterministic, total', () => {
   const hostile = [undefined, null, 0, 'x', () => NaN, () => { throw new Error('boom'); }];
   for (const [fn, original, regex] of WREN_REPLY_BANKS) {
@@ -740,6 +765,7 @@ test('Wren reply banks: original first variant, alternate reachable, determinist
     assert.equal(typeof alt, 'string');
     assert.notEqual(alt, original, fn.name);
     assert.match(alt, regex, fn.name);
+    assert.equal(alt, WREN_ALTERNATES[fn.name], fn.name + ' alternate');
     assert.equal(fn(wlow), fn(wlow), fn.name);
     for (const bad of hostile) {
       const text = fn(bad);

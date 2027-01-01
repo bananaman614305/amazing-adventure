@@ -526,7 +526,7 @@ export function wrenIdle(state, rng, phase) {
 // on it keep holding); the second is a small alternate with the same facts.
 const WREN_REFUSAL_OPENING_LINES = [
   'Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”',
-  'Wren does not look up from her book. “Market business is for people the Market trusts. Come back when you are.”'
+  'Wren does not look up from her book. “Market business is for people the Market trusts. Come back when you are one of them.”'
 ];
 const WREN_EARN_TRUST_REPLY_LINES = [
   'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.',
@@ -582,11 +582,11 @@ const WREN_WHY_NOT_SEND_REPLY_LINES = [
 ];
 const WREN_ARREARS_STARTED_OPENING_LINES = [
   '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You cannot miss her.”',
-  '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You cannot miss her stall.”'
+  '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You will find her there.”'
 ];
 const WREN_DELIVERED_RECEIPT_OPENING_LINES = [
   'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds more relieved than pleased.',
-  'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds relieved, more than pleased.'
+  'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds relieved rather than pleased.'
 ];
 const WREN_DELIVERED_NOTE_OPENING_LINES = [
   'Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short and the Watch will want to know why.”',
