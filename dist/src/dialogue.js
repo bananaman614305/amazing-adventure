@@ -75,7 +75,14 @@ import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings } from './fourthmap.js';
 import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
-import { wrenIdle, wrenMissingLedger } from './wrenidle.js';
+import {
+  wrenIdle, wrenMissingLedger, wrenRefusalOpening, wrenEarnTrustReply, wrenTrustRestReply,
+  wrenLookReply, wrenProblemReply, wrenLettersOpening, wrenBlankPageOpening, wrenRumourReply,
+  wrenDeductionHintReply, wrenBookedOpening, wrenWhereAgainReply, wrenRecoveredOpening,
+  wrenArrearsOfferOpening, wrenCarryReply, wrenWhyNotSendReply, wrenArrearsStartedOpening,
+  wrenDeliveredReceiptOpening, wrenDeliveredNoteOpening, wrenDeliveredNothingOpening,
+  wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply
+} from './wrenidle.js';
 import { cobIdle } from './cobidle.js';
 import {
   whyNotGoUpReply, pipIdle, pipWatchedOpening, pipRibbonReply, pipNoteCarriedReply,
@@ -1171,7 +1178,7 @@ function wrenAfterVouch(state) {
         {
           label: 'I could look for it.',
           do: () => startLedger(state, npcTier(state, 'wren').id),
-          next: () => node('Wren the Toll Clerk', '“Then look. I want the ledger and I want the name of whoever took it.”')
+          next: () => node('Wren the Toll Clerk', wrenLookReply(idleRng(state, 'wren')))
         },
         end('Leave')
       ]
@@ -1284,19 +1291,21 @@ const wren = {
     const tier = npcTier(state, 'wren').id;
     const status = questStatus(state, 'ledger');
     const greeting = standingGreeting(state, 'wren');
+    // Round 278: Wren's reply wording is drawn from seeded banks per visit.
+    const wr = () => idleRng(state, 'wren');
     const unlocked = ledgerUnlocked(state, tier);
 
     if (status === 'none') {
       if (!unlocked) {
         return node(
           'Wren the Toll Clerk',
-          `Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”${greeting}`,
+          `${wrenRefusalOpening(wr())}${greeting}`,
           [
-            { label: 'What would earn that trust?', next: () => node('Wren the Toll Clerk', 'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.') },
+            { label: 'What would earn that trust?', next: () => node('Wren the Toll Clerk', wrenEarnTrustReply(wr())) },
             // The refusal used to be one dead-end question. A second, substantive
             // reply gives a new player something to go on: what the gate is for,
             // which is the lane's whole reason to exist and the thing her book funds.
-            { label: 'What does the Market trust rest on?', next: () => node('Wren the Toll Clerk', 'Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is just a book that has not been cheated yet.”') },
+            { label: 'What does the Market trust rest on?', next: () => node('Wren the Toll Clerk', wrenTrustRestReply(wr())) },
             ...vouchChoice(state),
             end('Leave')
           ]
@@ -1312,9 +1321,9 @@ const wren = {
           {
             label: 'I could look for it.',
             do: () => startLedger(state, tier),
-            next: () => node('Wren the Toll Clerk', '“Then look. I want the ledger and I want the name of whoever took it.”')
+            next: () => node('Wren the Toll Clerk', wrenLookReply(wr()))
           },
-          { label: 'That sounds like your problem.', next: () => node('Wren the Toll Clerk', '“It is everybody’s problem. The toll is how the gate stays lit and the gate is how the lane stays open.”') },
+          { label: 'That sounds like your problem.', next: () => node('Wren the Toll Clerk', wrenProblemReply(wr())) },
           ...vouchChoice(state),
           end('Leave')
         ]
@@ -1329,20 +1338,18 @@ const wren = {
       const letters = clueCount(state);
       return node(
         'Wren the Toll Clerk',
-        letters > 0
-          ? `“You have ${letters} letter${letters === 1 ? '' : 's'} already. The lane knew before I said a word — ask the people who did not want the quarter found.”`
-          : '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”',
+        wrenLettersOpening(letters, wr()),
         [
           {
             label: 'Any idea who took it?',
             do: () => hearLedgerRumour(state),
-            next: () => node('Wren the Toll Clerk', 'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then look behind a barrel.”')
+            next: () => node('Wren the Toll Clerk', wrenRumourReply(wr()))
           },
           // The deduction half of the ledger quest: Wren names the two traders
           // who hold letters and leaves the rumour as the shortcut. She says it
           // in one breath so the player knows the question exists before
           // wandering the lane; the letters themselves are gathered elsewhere.
-          { label: 'How would I find it without being told?', next: () => node('Wren the Toll Clerk', 'Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look.') },
+          { label: 'How would I find it without being told?', next: () => node('Wren the Toll Clerk', wrenDeductionHintReply(wr())) },
           ...vouchChoice(state),
           end('Leave')
         ]
@@ -1352,9 +1359,9 @@ const wren = {
     if (status === 'booked') {
       return node(
         'Wren the Toll Clerk',
-        '“Behind the barrels by the far wall. Go and look, and do not touch anything else.”',
+        wrenBookedOpening(wr()),
         [
-          { label: 'Where was it again?', next: () => node('Wren the Toll Clerk', 'Wren sighs and points. “Barrels. Far wall. Do not make me say it twice.”') },
+          { label: 'Where was it again?', next: () => node('Wren the Toll Clerk', wrenWhereAgainReply(wr())) },
           ...vouchChoice(state),
           end('Leave')
         ]
@@ -1364,7 +1371,7 @@ const wren = {
     if (status === 'recovered') {
       return node(
         'Wren the Toll Clerk',
-        'You set the toll ledger on the stall. Wren opens it and finds the page she has been looking for. “Now. Whose name do I write?”',
+        wrenRecoveredOpening(wr()),
         [
           {
             // returnLedger applies the Watch delta first, then the Market rival
@@ -1395,14 +1402,14 @@ const wren = {
     if (status === 'done' && arrears === 'none' && arrearsUnlocked(state)) {
       return node(
         'Wren the Toll Clerk',
-        'Wren closes the ledger and rubs her eyes. “One thing settled, one thing not. The lane is three weeks behind to Mara in the plaza, and she will not come north to ask.”',
+        wrenArrearsOfferOpening(wr()),
         [
           {
             label: 'I could carry it to her.',
             do: () => startArrears(state),
-            next: () => node('Wren the Toll Clerk', 'She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and give it to Mara herself.”')
+            next: () => node('Wren the Toll Clerk', wrenCarryReply(wr()))
           },
-          { label: 'Why not send it with someone?', next: () => node('Wren the Toll Clerk', '“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that.”') },
+          { label: 'Why not send it with someone?', next: () => node('Wren the Toll Clerk', wrenWhyNotSendReply(wr())) },
           ...vouchChoice(state),
           end('Leave')
         ]
@@ -1412,7 +1419,7 @@ const wren = {
     if (arrears === 'started') {
       return node(
         'Wren the Toll Clerk',
-        '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You cannot miss her.”',
+        wrenArrearsStartedOpening(wr()),
         [ ...vouchChoice(state), end('Leave') ]
       );
     }
@@ -1423,17 +1430,17 @@ const wren = {
       return node(
         'Wren the Toll Clerk',
         receipt
-          ? 'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds more relieved than pleased.'
+          ? wrenDeliveredReceiptOpening(wr())
           : note
-            ? 'Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short and the Watch will want to know why.”'
-            : '“You came back without anything from Mara. Go and see her before you come to me.”',
+            ? wrenDeliveredNoteOpening(wr())
+            : wrenDeliveredNothingOpening(wr()),
         [
           ...(receipt || note ? [{
             label: `Hand over Mara’s ${receipt ? 'receipt' : 'note'}. (${ARREARS_REWARD} coins)`,
             do: () => finishArrears(state),
             next: () => node('Wren the Toll Clerk', receipt
-              ? '“Then the lane is square. Take this for the walk — and for not making me do it.”'
-              : '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”')
+              ? wrenArrearsDoneReceiptReply(wr())
+              : wrenArrearsDoneNoteReply(wr()))
           }] : []),
           ...vouchChoice(state),
           end('Not yet')
