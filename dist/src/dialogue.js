@@ -28,7 +28,6 @@ import {
   recoverLedger,
   returnLedger,
   ledgerUnlocked,
-  duesSettleTheBook,
   LEDGER_REWARD,
   TOLL_COST,
   ARREARS_REWARD,
@@ -78,11 +77,11 @@ import { whyNotGoUpReply } from './pipidle.js';
 import { seenTerrace, terraceReactions } from './terrace.js';
 import { mapsUnlocked, startMaps, drawMaps, finishMaps, missingReadings, joinList } from './fourthmap.js';
 import { ledgerStatus, collectClue, hasClue, clueCount, allCluesLine } from './ledgerclues.js';
-import { wrenIdle } from './wrenidle.js';
+import { wrenIdle, wrenMissingLedger } from './wrenidle.js';
 import { cobIdle } from './cobidle.js';
 import { pipIdle } from './pipidle.js';
 import { haldenIdle } from './haldenidle.js';
-import { maraIdle } from './maraidle.js';
+import { maraIdle, maraOilOpening } from './maraidle.js';
 import { oswinIdle, haldenReply } from './oswinidle.js';
 import { sableIdle, sableNotes, KEY_NOTE_STARTED as SABLE_KEY_NOTE_STARTED, KEY_NOTE_FOUND as SABLE_KEY_NOTE_FOUND, KEY_NOTE_DONE as SABLE_KEY_NOTE_DONE } from './sableidle.js';
 
@@ -294,7 +293,6 @@ const mara = {
   name: 'Mara the Keeper',
   talk(state, ctx) {
     const status = questStatus(state, 'lanterns');
-    const mem = memoryFor(state, 'mara');
     const arrears = questStatus(state, 'arrears');
 
     // The arrears arrive from the lane, so Mara is the far end of a walk the
@@ -369,7 +367,10 @@ const mara = {
     if (status === 'oil_bought' && hasItem(state, 'lantern_oil')) {
       return node(
         'Mara the Keeper',
-        mem.talks > 0 ? 'You came back. Good. Hand it over, then.' : 'That flask is Oswin’s, no mistake. You have the oil. Hand it over?',
+        // Round 274: the wording lives in maraidle.js so the pure module owns
+        // every line Mara opens with; the back-again arm still follows talks.
+        // The standing greeting appends here like every other Mara opening.
+        `${maraOilOpening(state, idleRng(state, 'mara'))}${standingGreeting(state, 'mara')}`,
         [
         {
           label: 'Here — the lantern oil.',
@@ -1260,7 +1261,6 @@ const wren = {
   id: 'wren',
   name: 'Wren the Toll Clerk',
   talk(state, ctx) {
-    const mem = memoryFor(state, 'wren');
     const tier = npcTier(state, 'wren').id;
     const status = questStatus(state, 'ledger');
     const greeting = standingGreeting(state, 'wren');
@@ -1282,16 +1282,12 @@ const wren = {
           ]
         );
       }
-      // Arriving with the dues already settled reads differently from arriving on
-      // good standing, and she is the person whose book that fact lives in.
-      const opening = duesSettleTheBook(state)
-        ? `Wren taps her book, where Oswin’s dues are now entered. “Your doing, that. So I will ask you: my toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”${greeting}`
-        : `Wren runs a finger down a column of numbers. “My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”${greeting}`;
+      // Round 274: the three openings (back again, dues settled, plain column)
+      // live in wrenidle.js wrenMissingLedger, which reads the same facts the
+      // hand-built lines did; the standing greeting still rides on the text.
       return node(
         'Wren the Toll Clerk',
-        mem.talks > 0
-          ? `Wren marks her page. “Back again. Still nobody has owned up.”${greeting}`
-          : opening,
+        `${wrenMissingLedger(state, idleRng(state, 'wren'))}${greeting}`,
         [
           {
             label: 'I could look for it.',

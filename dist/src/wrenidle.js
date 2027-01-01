@@ -116,6 +116,27 @@ const DEFAULT_LINES = [
   'Another face through the gate. I will need a name for the book.'
 ];
 
+// Round 274: the opening for Wren's fresh ledger-missing node (ledger row
+// 'none', unlocked). dialogue.js used to hand-build three variants from
+// memory.wren.talks and flags.dues_paid; the wording moves here so the pure
+// module owns every line she opens with. Order matches the old node: a
+// returning visitor gets the back-again bank, then a player who settled
+// Oswin's dues gets the entry-tapping bank, then the plain column line.
+// Every variant names the missing ledger; none may mention lanterns, because
+// the fresh node is tested to stay off the dusk wording.
+const NOTES_BACK_LINES = [
+  'Wren marks her page. “Back again. Still nobody has owned up.”',
+  'Wren marks her page. “Back again. My toll ledger is still missing, and still nobody has owned up.”'
+];
+const DUES_MISSING_LEDGER_LINES = [
+  'Wren taps her book, where Oswin’s dues are now entered. “Your doing, that. So I will ask you: my toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+  'Wren taps the line where Oswin’s dues are entered. “Paid at last. Now my toll ledger is missing — a quarter of the lane’s takings, and every trader has lost their memory of it.”'
+];
+const MISSING_LEDGER_LINES = [
+  'Wren runs a finger down a column of numbers. “My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+  'Wren frowns at the gap in her columns. “My toll ledger is missing. A quarter of the lane’s takings, gone, and nobody here seems to remember a thing.”'
+];
+
 // What she says when you come back to the one idle question you asked last. This
 // is the memory read the NPC survey found missing: every other NPC consults a
 // remembered field, and Wren consulted none. The recall is keyed off
@@ -392,6 +413,40 @@ function pick(bank, rng) {
 /** One idle choice: the memory key and Wren's answer, as plain data. */
 function choice(label, topic, reply) {
   return { label, topic, reply };
+}
+
+/** Whether Wren has talked to this player before, read behind guards. */
+function hasTalked(state) {
+  try {
+    if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.wren)) return false;
+    const talks = state.memory.wren.talks;
+    return Number.isFinite(talks) && talks > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The opening line for Wren's fresh ledger-missing node (the ledger row is
+ * 'none' and she has unlocked the offer). Back-again first when she has talked
+ * to the player before, then the dues-settled bank when flags.dues_paid is
+ * true, then the plain column line. One rng draw picks a variant; junk state
+ * reads as a first visit and a bad rng picks the middle variant, like the rest
+ * of the module.
+ */
+export function wrenMissingLedger(state, rng) {
+  if (hasTalked(state)) return pick(NOTES_BACK_LINES, rng);
+  // flagOn trusts a well-formed flags object; a hand-edited save with a
+  // throwing getter there must read as "not settled" rather than throw inside
+  // the frame the player clicked.
+  let duesPaid = false;
+  try {
+    duesPaid = flagOn(state, 'dues_paid');
+  } catch {
+    duesPaid = false;
+  }
+  if (duesPaid) return pick(DUES_MISSING_LEDGER_LINES, rng);
+  return pick(MISSING_LEDGER_LINES, rng);
 }
 
 /**
