@@ -91,8 +91,8 @@ try {
   checks.check('click to play locks the pointer and shows the HUD',
     started.locked && started.enabled && started.overlayHidden && started.hudVisible, JSON.stringify(started));
 
-  // Seven since round 206 added Cob the Lane Porter beside Wren: six wear a
-  // modelled rig, Cob is the procedural fallback (nothing to download for him).
+  // Seven since round 206 added Cob the Lane Porter beside Wren; since round
+  // 285 all seven wear a modelled rig (Cob was the procedural fallback).
   const castCount = await page.evaluate(() => ({
     total: window.amazingAdventure.npcs.length,
     lane: window.amazingAdventure.npcs
@@ -3348,14 +3348,14 @@ try {
       alternating: samples[0] * samples[1] < 0
     };
   });
-  // Cob is the one deliberate exception (round 206): a lane-only porter whose
-  // idle block needed a body, not a download. Everything shipped in CAST_ASSETS
-  // must still upgrade -- a sixth model failing to load would show as one more
-  // 'boxes' here, so the count of modelled rigs is pinned rather than waved at.
+  // Cob was the one deliberate exception (round 206) until round 285 gave him a
+  // modelled rig, so all seven characters in CAST_ASSETS now upgrade. Anything
+  // shipped there that fails to load would show as 'boxes' here, so the count
+  // of modelled rigs is pinned rather than waved at.
   checks.check('every downloaded character wears its modelled rig, not the cylinder fallback',
-    cast.modes.filter((m) => m === 'model').length === 6 &&
-    cast.modes.filter((m) => m === 'boxes').length === 1 &&
-    cast.cast.loaded === 6,
+    cast.modes.filter((m) => m === 'model').length === 7 &&
+    cast.modes.filter((m) => m === 'boxes').length === 0 &&
+    cast.cast.loaded === 7,
     JSON.stringify({ modes: cast.modes, loaded: cast.cast.loaded }));
   checks.check('the cast rig carries the modelled detail meshes',
     ['Torso', 'Head', 'Nose', 'Hair'].every((n) => cast.meshNames.includes(n)) &&
@@ -3551,18 +3551,16 @@ try {
     }
     return out;
   });
-  // Cob (round 206) is the procedural fallback and carries no joint-space
-  // meshes or eye pairs, so the two rig guarantees are asserted over the
-  // modelled cast and his row is recorded rather than demanded: if a downloaded
-  // model ever lost its hands or eyes, its row would fail here because it is
-  // still in `modelled`.
+  // Every rig is modelled since round 285 (Cob included), so the two rig
+  // guarantees are asserted over all seven: if a downloaded model ever lost its
+  // hands or eyes, its row would fail here.
   const modelled = {};
   for (const npc of await page.evaluate(() => window.amazingAdventure.npcs
     .filter((n) => n.mode === 'model').map((n) => n.id))) {
     if (joints[npc]) modelled[npc] = joints[npc];
   }
   checks.check('joint-space meshes ride their limb pivots, not the body root',
-    Object.keys(modelled).length === 6 &&
+    Object.keys(modelled).length === 7 &&
     Object.values(modelled).every((j) => j.checked > 0 && j.bad === 0),
     JSON.stringify(joints));
   checks.check('every modelled character has a face (eyes and iris) on the head',
@@ -3698,18 +3696,18 @@ try {
   const faceSkin = faces.rows.filter((r) => r.family === 'skin');
   const faceHair = faces.rows.filter((r) => r.family === 'hair');
   checks.check('every cast face and hair mesh wears the three family maps',
-    faces.rows.length === 44 && faceSkin.length === 36 && faceHair.length === 8
+    faces.rows.length === 51 && faceSkin.length === 42 && faceHair.length === 9
       && faces.rows.every((r) => r.maps === 3 && r.hasUv && r.image === 512),
     JSON.stringify({ rows: faces.rows.length, skin: faceSkin.length, hair: faceHair.length,
                     maps: [...new Set(faces.rows.map((r) => r.maps))] }));
   checks.check('the gaze and mouth stay unmapped so a face still reads',
     faces.flat.length > 0 && faces.flat.every((f) => f.mapped === false),
     JSON.stringify(faces.flat.filter((f) => f.mapped).slice(0, 3)));
-  checks.check('six characters keep six distinct skin tones under one map set',
-    new Set(faces.headTints).size === 6,
+  checks.check('seven characters keep seven distinct skin tones under one map set',
+    new Set(faces.headTints).size === 7,
     JSON.stringify(faces.headTints));
   checks.check('the map set is shared per rig and family, not cloned per mesh',
-    faces.materials === 12,
+    faces.materials === 14,
     `${faces.materials} materials for ${faces.rows.length} meshes`);
   checks.check('skin and hair keep their authored roughness bases',
     faceSkin.every((r) => r.roughness === 0.7) && faceHair.every((r) => r.roughness === 0.8)
@@ -3764,18 +3762,20 @@ try {
     }
     return { rows, materials: materials.size };
   });
-  checks.check('all 9 cast accent meshes wear the three felt maps',
-    accents.rows.length === 9 && accents.rows.every((r) => r.maps === 3 && r.hasUv
+  checks.check('all 11 cast accent meshes wear the three felt maps',
+    accents.rows.length === 11 && accents.rows.every((r) => r.maps === 3 && r.hasUv
       && r.image === 512 && r.dressed),
     JSON.stringify({ rows: accents.rows.length,
                     maps: [...new Set(accents.rows.map((r) => r.maps))],
                     images: [...new Set(accents.rows.map((r) => r.image))] }));
   checks.check('the accent map is one per rig and tiles by projection, not repeat',
-    accents.materials === 6 && accents.rows.every((r) => r.wrapped
+    accents.materials === 7 && accents.rows.every((r) => r.wrapped
       && r.repeat[0] === 1 && r.repeat[1] === 1),
     `${accents.materials} materials for ${accents.rows.length} meshes; ` +
     JSON.stringify([...new Set(accents.rows.map((r) => JSON.stringify(r.repeat)))]) );
-  checks.check('six characters keep six distinct accent dyes under one felt set',
+  // Cob's shoulder yoke reuses Wren's gold, so the distinct dye count stays 6
+  // while the per-rig material count rose to 7 in round 285.
+  checks.check('six distinct accent dyes across the seven rigs under one felt set',
     new Set(accents.rows.map((r) => r.tint)).size === 6
       && accents.rows.every((r) => r.tint !== 'ffffff'),
     JSON.stringify([...new Set(accents.rows.map((r) => r.tint))]));
@@ -3786,8 +3786,8 @@ try {
 
   await capture(page, 'round81-cast-accent.png');
   // --- 28m2c. The cast's boots (round 82) ------------------------------------
-  // The eighteen Boot meshes (oswin, pip, halden, sable, wren — the robed
-  // Keeper's rig has no boots) are dressed with the round 82 leather maps at
+  // The twenty-two Boot meshes (oswin, pip, halden, sable, wren, cob — the
+  // robed Keeper's rig has no boots) are dressed with the round 82 leather maps at
   // a 0.2 m physical tile, keeping each NPC's authored boot tint. Checked on
   // the live scene, after the real boot chain.
   const boots = await page.evaluate(async () => {
@@ -3819,14 +3819,14 @@ try {
     }
     return { rows, materials: materials.size };
   });
-  checks.check('all 18 cast boot meshes wear the three leather maps',
-    boots.rows.length === 18 && boots.rows.every((r) => r.maps === 3 && r.hasUv
+  checks.check('all 22 cast boot meshes wear the three leather maps',
+    boots.rows.length === 22 && boots.rows.every((r) => r.maps === 3 && r.hasUv
       && r.image === 512 && r.dressed),
     JSON.stringify({ rows: boots.rows.length,
                     maps: [...new Set(boots.rows.map((r) => r.maps))],
                     images: [...new Set(boots.rows.map((r) => r.image))] }));
   checks.check('the leather map is one per rig and tiles by projection, not repeat',
-    boots.materials === 5 && boots.rows.every((r) => r.wrapped
+    boots.materials === 6 && boots.rows.every((r) => r.wrapped
       && r.repeat[0] === 1 && r.repeat[1] === 1),
     `${boots.materials} materials for ${boots.rows.length} meshes; ` +
     JSON.stringify([...new Set(boots.rows.map((r) => JSON.stringify(r.repeat)))]));
@@ -4110,10 +4110,10 @@ try {
     r111.soil.length === 2 && r111.soil.every((r) => r.found && r.map && r.normalMap
       && r.roughnessMap && r.hasUv && r.propFamily === 'soil' && r.tint === 'ffffff'),
     JSON.stringify(r111.soil));
-  checks.check('r111 the four cast WoodP props are dressed at wood 0.78 / 0',
-    r111.wood.length === 4 && r111.wood.every((r) => r.found && r.map && r.normalMap
+  checks.check('r111 the five cast WoodP props are dressed at wood 0.78 / 0',
+    r111.wood.length === 5 && r111.wood.every((r) => r.found && r.map && r.normalMap
       && r.roughnessMap && r.hasUv && r.woodDressed && r.tint === 'ffffff'
-      && r.roughness === 0.78 && r.metalness === 0) && r111.woodImageCount <= 4,
+      && r.roughness === 0.78 && r.metalness === 0) && r111.woodImageCount <= 5,
     JSON.stringify({ rows: r111.wood.length, images: r111.woodImageCount,
       keys: r111.wood.map((r) => r.key).sort() }));
 
