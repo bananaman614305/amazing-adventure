@@ -470,6 +470,53 @@ export function oswinLanternDoneOpening(state, rng) {
   return pick(hasPerk(state, 'oswin_debt') ? NIGHT_DONE_DEBT_LINES : NIGHT_DONE_PAID_LINES, rng);
 }
 
+// Round 276: the sell node's wording (the stall's opening pitch and the
+// three answers after a purchase attempt) moves here from dialogue.js for the
+// same reason as the round-275 openings: a literal string could only be read
+// through the browser. The first variant of every bank is the original line
+// verbatim, so the dialogue tests that match /No refunds/ and /Coins first/
+// keep holding; the second is an alternate phrasing. The bought line carries
+// the price as a number, and a non-finite price falls back to the rope's own
+// three coins rather than printing NaN into the stall's answer.
+const SELL_OPENING_LINES = [
+  'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.',
+  'Oil, rope, old keys, other people’s stories. Stories sell best. The rope is three coins — real rope, not a promise.'
+];
+const ALREADY_OWNED_LINES = [
+  'Oswin taps the coil. “You already bought that one. I am not a chandler with a back room.”',
+  'Oswin taps the coil and shakes his head. “You already bought that one. I am not a chandler with a back room.”'
+];
+const CANNOT_AFFORD_LINES = [
+  'Oswin shakes his head. “Coins first. Stories are free, rope is not.”',
+  'Oswin shakes his head. “Coins first, friend. Stories are free, rope is not.”'
+];
+const ROPE_PRICE = 3;
+
+/** Opening pitch for the stall node. */
+export function oswinSellOpening(rng) {
+  return pick(SELL_OPENING_LINES, rng);
+}
+
+/** Answer to a second attempt at a ware already in the pack. */
+export function oswinAlreadyOwnedReply(rng) {
+  return pick(ALREADY_OWNED_LINES, rng);
+}
+
+/** Answer after a satisfied purchase; the price is interpolated, guarded. */
+export function oswinBoughtReply(price, rng) {
+  const paid = Number.isFinite(price) ? price : ROPE_PRICE;
+  const lines = [
+    `Oswin cuts a length and coils it. “${paid} coins, and it is yours. No refunds, no returns, no stories.”`,
+    `Oswin cuts a length and coils it. “${paid} coins, and it is yours. No refunds, no returns, no stories — and no bargaining.”`
+  ];
+  return pick(lines, rng);
+}
+
+/** Answer to a purchase the purse cannot cover. */
+export function oswinCannotAffordReply(rng) {
+  return pick(CANNOT_AFFORD_LINES, rng);
+}
+
 /**
  * Builds Oswin's idle node for the current world. Returns `{ changed, node }`:
  * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
