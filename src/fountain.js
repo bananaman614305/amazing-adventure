@@ -30,6 +30,20 @@ import { wickGlow } from './lamps.js';
 import { weatherSentence } from './weatherannounce.js';
 
 /**
+ * Whether a coin lies in the basin, read the same way the rest of the module
+ * reads hostile state: a throwing getter answers "no". Round 288: the fountain
+ * look has to mention the coin the player tossed in round 287, so the line
+ * branches on the one flag the coin module writes and nothing else.
+ */
+function wishTossed(state) {
+  try {
+    return state?.flags?.fountainWish === true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
  * Where the fountain is and how far its answer reaches. The collider keeps the
  * player at 2.15 m from the centre, so the reach has to clear the plinth the
  * player stands against: 4.2 m covers arm's reach around the rim without
@@ -43,6 +57,13 @@ const HINT = 'look into the fountain';
 const DAY_LINE = 'You look into the fountain. Your face looks back from the water, and the daylight with it.';
 const DUSK_LINE = 'You look into the fountain. The four plaza lamps float upside down in the water, their flames turning slowly.';
 const DUSK_TRIMMED_LINE = 'You look into the fountain. The four plaza lamps float upside down in the water, their trimmed flames burning steady and bright.';
+// Round 288: once a coin lies in the basin (round 287's one-time toss), the
+// look says so. It reads only that flag -- the water knows nothing of the
+// wicks and the wicks nothing of the coin -- and the line is the same the
+// fountain's own keeper would give it, so the basin and Mara never tell two
+// stories about the same water.
+const WISHED_DAY_LINE = 'You look into the fountain. A brass coin lies in the water among your face and the daylight, one side turned up.';
+const WISHED_DUSK_LINE = 'You look into the fountain. A brass coin lies among the floating flames, catching the lantern light.';
 
 /** The clock phase, or 'day' when it cannot be read. */
 function safePhase(phase) {
@@ -84,11 +105,18 @@ export function fountainLook(state, phase, clockSeconds) {
   const p = safePhase(phase);
   let line;
   if (p === 'day') {
-    line = DAY_LINE;
+    line = wishTossed(state) ? WISHED_DAY_LINE : DAY_LINE;
   } else {
-    const glow = safeGlow(state, p);
-    const lit = glow && Number.isFinite(glow.lightScale) && glow.lightScale > 1;
-    line = lit ? DUSK_TRIMMED_LINE : DUSK_LINE;
+    // The wished dusk line does not read the wick glow: the coin catches the
+    // light either way, and a water that can show trimmed flames need not
+    // choose between two truths.
+    if (wishTossed(state)) {
+      line = WISHED_DUSK_LINE;
+    } else {
+      const glow = safeGlow(state, p);
+      const lit = glow && Number.isFinite(glow.lightScale) && glow.lightScale > 1;
+      line = lit ? DUSK_TRIMMED_LINE : DUSK_LINE;
+    }
   }
   const rain = safeWeather(clockSeconds);
   return { label: LABEL, line: rain ? `${line} ${rain}` : line };

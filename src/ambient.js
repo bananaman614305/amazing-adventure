@@ -242,6 +242,17 @@ const SCRIPTS = {
     ['b', 'A rope from Oswin’s stall, I would wager. He does not give rope away for nothing.'],
     ['a', 'Whoever it was, the pennants hang straight now instead of flapping at our heads. Small mercies.']
   ],
+  // Round 288: a coin tossed into the fountain (round 287's one-time wish) is
+  // the plaza's quietest event, and so day-time news: the pair can see it from
+  // any bench in the square, and it is stale by dusk when the lamps are the
+  // story. It is the least consequential rung on the ladder, so it sits below
+  // bunting_taut (a repair matters more than a coin) and above the road, whose
+  // rumour is older than both.
+  fountain_coin: [
+    ['a', 'There is a brass coin in the fountain. Somebody made a wish of it.'],
+    ['b', 'Half the square would make that wish. The water keeps what it is given.'],
+    ['a', 'Half the square made it with somebody else’s copper. Wishes are cheap; coins are not.']
+  ],
   // Round 234: what the pair fall back on once the lane has been walked and no
   // errand is news — the road beyond the gate. It is the shared ladder's own
   // day-time hum, so it is written for any pair: rumour, a dry answer, and a
@@ -285,6 +296,15 @@ function laneEverLit(state) {
 function laneBuntingHitched(state) {
   try {
     return state?.flags?.laneBuntingHitched === true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when a coin lies in the fountain from round 287's one-time wish, read defensively like laneEverLit. */
+function fountainCoinTossed(state) {
+  try {
+    return state?.flags?.fountainWish === true;
   } catch {
     return false;
   }
@@ -378,6 +398,10 @@ export function scriptKeyFor(state, phase) {
   // the road beyond the gate and below every errand rung. A hostile flags
   // getter is read behind its own try/catch so the conversation never wedges.
   if (phase === 'day' && laneBuntingHitched(state)) return 'bunting_taut';
+  // Round 288: the wished coin is day-time news, the quietest rung on the
+  // ladder: below bunting_taut (a repair matters more than a coin) and above
+  // the road, whose rumour is older than both. Only by day, like the hitch.
+  if (phase === 'day' && fountainCoinTossed(state)) return 'fountain_coin';
   // Round 234: the road beyond the gate is the day-time fallback once the lane
   // has been walked at least once (`laneEverLit`, set by the lamp round). It
   // sits above the returned key because a lit lane is fresher news than the

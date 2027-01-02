@@ -458,6 +458,18 @@ test('every script is reachable from some clock phase and state', () => {
   assert.equal(scriptKeyFor(hitchedLane, 'day'), 'bunting_taut', 'the hitch is day-time news over beyond_gate');
   for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(hitchedLane, phase));
 
+  // Round 288: the wished coin (round 287's one-time toss) is day-time news,
+  // reached the same way: flag set, clock at day. The wish is the ladder's
+  // quietest rung, so the walk that sets it on a fresh plaza proves the rung
+  // is real.
+  const wishedLane = createInitialState();
+  wishedLane.flags.fountainWish = true;
+  assert.equal(scriptKeyFor(wishedLane, 'day'), 'fountain_coin', 'the wished coin is day-time news');
+  for (const phase of ['dusk', 'night']) {
+    assert.notEqual(scriptKeyFor(wishedLane, phase), 'fountain_coin', `${phase} keeps the lamp lines`);
+  }
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wishedLane, phase));
+
   for (const key of Object.keys(SCRIPTS)) {
     assert.ok(reachable.has(key), `script '${key}' is unreachable from any phase or state`);
   }
@@ -882,6 +894,76 @@ test('the beyond-gate fallback is chosen only for a lane that has been walked', 
   assert.equal(pick.key, 'beyond_gate');
   const freshPick = chooseAmbientPair({ npcs: cast(), state: fresh, phase: 'day', playerPosition: near });
   assert.equal(freshPick.key, 'default');
+});
+
+test('round 288: the wished coin is the ladder’s quietest day-time rung', () => {
+  // A fresh plaza with only the round-287 flag reads the new script by day.
+  const wished = createInitialState();
+  wished.flags.fountainWish = true;
+  assert.equal(scriptKeyFor(wished, 'day'), 'fountain_coin');
+
+  // Only by day: dusk and night keep the lamp lines.
+  assert.notEqual(scriptKeyFor(wished, 'dusk'), 'fountain_coin');
+  assert.notEqual(scriptKeyFor(wished, 'night'), 'fountain_coin');
+
+  // Above the road beyond the gate (its rumour is older than a coin), below
+  // the hitched bunting (a repair matters more than a coin), and below every
+  // errand rung.
+  const walked = () => {
+    const s = createInitialState();
+    s.flags.fountainWish = true;
+    s.flags.laneEverLit = true;
+    return s;
+  };
+  assert.equal(scriptKeyFor(walked(), 'day'), 'fountain_coin');
+  const repaired = () => {
+    const s = createInitialState();
+    s.flags.fountainWish = true;
+    s.flags.laneEverLit = true;
+    s.flags.laneBuntingHitched = true;
+    return s;
+  };
+  assert.equal(scriptKeyFor(repaired(), 'day'), 'bunting_taut');
+  const busy = () => {
+    const s = createInitialState();
+    s.flags.fountainWish = true;
+    s.quests.toll = 'collected';
+    return s;
+  };
+  assert.equal(scriptKeyFor(busy(), 'day'), 'toll_collected');
+
+  // Strict read: only a true boolean counts, and a hostile getter never throws.
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.fountainWish = value;
+    assert.equal(scriptKeyFor(s, 'day'), 'default', `flag ${JSON.stringify(value)} is not a toss`);
+  }
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(hostile, 'day'));
+  assert.equal(scriptKeyFor(hostile, 'day'), 'default');
+
+  // The script is a real three-line exchange, distinct from the generic sky.
+  const lines = SCRIPTS.fountain_coin;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.beyond_gate[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.bunting_taut[0][1]);
+
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const exchanged = buildExchange({ state: wished, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } });
+  assert.equal(exchanged.length, 3);
+  assert.equal(exchanged[0].speakerId, 'mara');
+  assert.equal(exchanged[1].speakerId, 'halden');
+  assert.deepEqual(exchanged, buildExchange({ state: wished, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } }));
+
+  // The pair selector lands the fresh plaza on the same key.
+  const near = { x: 0, z: -8 };
+  const pick = chooseAmbientPair({ npcs: cast(), state: wished, phase: 'day', playerPosition: near });
+  assert.equal(pick.key, 'fountain_coin');
 });
 
 test('round 268: the hitched bunting is day-time talk above the road beyond the gate', () => {

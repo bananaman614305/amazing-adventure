@@ -347,6 +347,41 @@ test('the fountain reply ignores errands and only follows the wick trim', () => 
   assert.ok(hostileReply.length > 0);
 });
 
+test('the wished coin moves Mara’s fountain reply, and only the wished coin', () => {
+  const freshReply = () => choiceFor(maraIdle(fresh(), rng()), 'fountain').reply;
+  assert.equal(freshReply(), 'The fountain was here before the lanterns, and the lanterns before me. I keep the peace between them.');
+
+  // The toss alone earns the wished line: no errand, quest or phase moves it.
+  const wished = fresh();
+  wished.flags.fountainWish = true;
+  assert.match(choiceFor(maraIdle(wished, rng()), 'fountain').reply, /brass coin in its water/i);
+  for (const phase of ['day', 'dusk', 'night']) {
+    assert.match(choiceFor(maraIdle(wished, rng()), 'fountain').reply, /brass coin/i, `phase ${phase}`);
+  }
+
+  // The trimmed wicks outrank the coin: her line for the water keeps the trim
+  // it knows about, and the coin is never spoken beside it.
+  const trimmed = () => {
+    const s = fresh();
+    s.flags.fountainWish = true;
+    s.flags.wicksTrimmed = true;
+    return s;
+  };
+  const trimmedReply = choiceFor(maraIdle(trimmed(), rng()), 'fountain').reply;
+  assert.match(trimmedReply, /trimmed the wicks/i);
+  assert.doesNotMatch(trimmedReply, /brass coin/i);
+
+  // No coins means the old fixed line; a hostile flags table cannot claim one.
+  const cleared = () => {
+    const s = fresh();
+    s.flags.fountainWish = false;
+    return s;
+  };
+  assert.equal(choiceFor(maraIdle(cleared(), rng()), 'fountain').reply, freshReply());
+  const hostileWished = new Proxy({ flags: {} }, { get(t, k) { if (k === 'flags') throw new Error('boom'); return t[k]; } });
+  assert.doesNotMatch(choiceFor(maraIdle(hostileWished, rng()), 'fountain').reply, /brass coin/);
+});
+
 test('the promise line is only used while the promise is in the pack', () => {
   const state = createInitialState();
   state.inventory.push('keeper_promise');

@@ -96,3 +96,59 @@ test('a dry, missing or junk clock adds no rain and never throws', () => {
   }
   assert.ok(fountainLook(undefined, 'day', 75).line.endsWith('It is raining steadily.'));
 });
+
+test('a tossed coin moves the line to the wished bank, in daylight and at night', () => {
+  const wished = (phase, clock) => {
+    const s = fresh();
+    s.flags.fountainWish = true;
+    return fountainLook(s, phase, clock);
+  };
+  const dayWished = wished('day');
+  assert.match(dayWished.line, /brass coin/i);
+  assert.match(dayWished.line, /water/i);
+  // Day reads only the flag: the coin is in the water whatever the wicks did.
+  const wishedTrimmed = () => {
+    const s = fresh();
+    s.flags.fountainWish = true;
+    s.flags.wicksTrimmed = true;
+    return fountainLook(s, 'day');
+  };
+  assert.equal(wishedTrimmed().line, dayWished.line, 'the wished line does not read the wicks');
+  // Dusk and night share the wished bank and keep it on the trimmed-dark base.
+  const duskWished = wished('dusk');
+  assert.match(duskWished.line, /brass coin/i);
+  assert.equal(wished('night').line, duskWished.line);
+  assert.notEqual(duskWished.line, fountainLook(fresh(), 'dusk').line);
+  assert.doesNotMatch(duskWished.line, /trimmed/i, 'the coin catches the light either way');
+  // The wished line keeps the round-255 rain behaviour: a wet clock adds the
+  // sentence last.
+  assert.equal(wished('day', 75).line, `${dayWished.line} It is raining steadily.`);
+});
+
+test('the wish flag outranks nothing else: hostile state still yields a line without the coin', () => {
+  const hostile = new Proxy({}, { get() { throw new Error('boom'); } });
+  for (const phase of ['day', 'dusk', 'night']) {
+    const line = fountainLook(hostile, phase).line;
+    assert.equal(typeof line, 'string');
+    assert.doesNotMatch(line, /brass coin|NaN|undefined/);
+  }
+  // A flags table that cannot be read does not claim a coin.
+  const broken = () => fresh();
+  broken.flags = new Proxy({}, { get() { throw new Error('boom'); } });
+  assert.doesNotMatch(fountainLook(broken(), 'day').line, /brass coin/);
+});
+
+test('the wished line is total and deterministic', () => {
+  const w = () => {
+    const s = fresh();
+    s.flags.fountainWish = true;
+    return fountainLook(s, 'dusk');
+  };
+  assert.deepEqual(w(), w());
+  for (const junk of [undefined, null, 42, 'wish', [], () => 1]) {
+    const out = fountainLook(junk, 'dusk');
+    assert.equal(typeof out.line, 'string');
+    assert.doesNotMatch(out.line, /NaN|undefined/);
+    assert.ok(out.line.length > 0);
+  }
+});
