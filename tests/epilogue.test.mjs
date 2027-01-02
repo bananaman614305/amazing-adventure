@@ -377,6 +377,59 @@ function wishedProxy() {
   return { flags };
 }
 
+/** A flags object whose laneBuntingHitched getter throws, frozen to prove the guard holds either way. */
+function hitchedProxy() {
+  const flags = { coins: 2 };
+  Object.defineProperty(flags, 'laneBuntingHitched', { get() { throw new Error('laneBuntingHitched'); } });
+  Object.freeze(flags);
+  return { flags };
+}
+
+test('the bunting memento survives junk flags and hostile saves', () => {
+  // Same totality promise as the coin: a hand-edited save, a frozen flags table
+  // or a getter that throws reads as "not set", never as a thrown ending.
+  for (const value of ['true', 1, 'yes', {}, [], NaN, false, null, undefined]) {
+    const state = finished();
+    state.flags.laneBuntingHitched = value;
+    assert.deepEqual(mementoLines(state), [], `flag ${JSON.stringify(value)} must not count`);
+  }
+  assert.doesNotThrow(() => mementoLines(null));
+  assert.doesNotThrow(() => mementoLines(undefined));
+  assert.doesNotThrow(() => mementoLines('junk'));
+  assert.doesNotThrow(() => mementoLines({}));
+  assert.doesNotThrow(() => mementoLines({ flags: null }));
+  assert.doesNotThrow(() => mementoLines({ flags: [] }));
+  const hostile = { get flags() { throw new Error('flags'); } };
+  assert.doesNotThrow(() => mementoLines(hostile));
+  assert.deepEqual(mementoLines(hostile), []);
+  assert.deepEqual(mementoLines(hitchedProxy()), [], 'a throwing, frozen flag reads as absent');
+  const hostileState = finished();
+  Object.defineProperty(hostileState, 'flags', { get() { throw new Error('flags'); } });
+  assert.deepEqual(mementoLines(hostileState), []);
+});
+
+test('the bunting memento is remembered only when the hitch flag is strictly true', () => {
+  // The hitch is round 291's answer to the coin: a spent coil of rope, no quest
+  // row behind it, only the one-time flag. An ending without it claims nothing.
+  assert.deepEqual(mementoLines(finished()), [], 'no hitch, no memento');
+  assert.deepEqual(buildEpilogue(finished()).mementos, []);
+
+  const hitched = finished();
+  hitched.flags.laneBuntingHitched = true;
+  const lines = mementoLines(hitched);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].mementoId, 'buntingTaut');
+  assert.match(lines[0].text, /bunting/i);
+  assert.match(lines[0].text, /rope/i);
+  assert.match(lines[0].text, /square/i);
+  assert.ok(lines[0].text.length > 40, 'the hitch gets a real sentence');
+  const wished = finished();
+  wished.flags.fountainWish = true;
+  const coin = mementoLines(wished).find((line) => line.mementoId === 'fountainCoin').text;
+  assert.notEqual(lines[0].text, coin, 'the hitch is not the coin sentence re-worded');
+  assert.equal(/coin|fountain/i.test(lines[0].text), false, 'the hitch line does not speak for the coin');
+});
+
 test('the mementos keep a fixed order and never mix with the side work', () => {
   const state = finished();
   state.quests.wicks = 'done';
@@ -388,4 +441,27 @@ test('the mementos keep a fixed order and never mix with the side work', () => {
   const a = JSON.stringify(buildEpilogue(state));
   const b = JSON.stringify(buildEpilogue(state));
   assert.equal(a, b, 'two identical runs produce the same ending, mementos included');
+});
+
+test('both mementos keep the coin first and never become a chore', () => {
+  // The coin is the older round and the older flag, so it speaks first whatever
+  // order the save happens to hold its keys in; the hitch follows. Neither is
+  // a chore: the hitch spent a coil of rope, it did not walk an errand, so it
+  // must stay out of the side work list.
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  state.flags.laneBuntingHitched = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.mementos.map((l) => l.mementoId), ['fountainCoin', 'buntingTaut']);
+  assert.deepEqual(epilogue.sidework.map((l) => l.choreId), ['wicks']);
+  assert.equal(epilogue.sidework.some((l) => /bunting|rope/i.test(l.text)), false);
+  // Reversing the key insertion order must not reorder the mementos.
+  const reversed = finished();
+  reversed.flags.laneBuntingHitched = true;
+  reversed.flags.fountainWish = true;
+  assert.deepEqual(mementoLines(reversed).map((l) => l.mementoId), ['fountainCoin', 'buntingTaut']);
+  const a = JSON.stringify(buildEpilogue(state));
+  const b = JSON.stringify(buildEpilogue(state));
+  assert.equal(a, b, 'two identical runs produce the same ending, both mementos included');
 });

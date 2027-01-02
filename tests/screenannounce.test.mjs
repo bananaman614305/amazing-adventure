@@ -396,6 +396,38 @@ test('a wished fountain coin is spoken after the side work and before the closer
   assert.equal(epilogueAnnouncement(buildEpilogue(finished())).includes('plaza fountain'), false);
 });
 
+test('a hitched bunting memento is spoken after the coin and before the closers', () => {
+  // Round 291: the hitch joins the coin as a memento. Both are spoken after the
+  // side work, coin first because it is the older round, and both stay ahead of
+  // the faction closers that close the panel.
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  state.flags.laneBuntingHitched = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.mementos.map((line) => line.mementoId), ['fountainCoin', 'buntingTaut']);
+  const expected = [
+    'The plaza at closing.',
+    epilogue.opening,
+    ...epilogue.branches.map((branch) => branch.text),
+    ...epilogue.sidework.map((work) => work.text),
+    ...epilogue.mementos.map((work) => work.text),
+    ...epilogue.closers.map((closer) => `${closer.name}. ${closer.text}`),
+    epilogue.closing
+  ].join(' ');
+  assert.equal(epilogueAnnouncement(epilogue), expected);
+
+  const spoken = epilogueAnnouncement(epilogue);
+  const coin = spoken.indexOf(epilogue.mementos[0].text);
+  const bunting = spoken.indexOf(epilogue.mementos[1].text);
+  const sidework = spoken.indexOf(epilogue.sidework[0].text);
+  const closer = spoken.indexOf(epilogue.closers[0].name);
+  assert.ok(sidework < coin && coin < bunting && bunting < closer,
+    'side work, then the coin, then the bunting, then the closers');
+  assert.equal(epilogueAnnouncement(buildEpilogue(finished())).includes('bunting'), false,
+    'no hitch, no bunting sentence');
+});
+
 test('a hostile mementos getter does not throw the spoken ending', () => {
   const epilogue = {
     opening: 'Opening.',
