@@ -405,3 +405,23 @@ test('the terrace toll line follows the recorded branch once the toll is handed 
     REACTIONS.toll, TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
   ]).size, 4);
 });
+
+// Round 286: Cob's crate round is the last chore, so its terrace line joins
+// the menu after the lane wake and keeps the same short-label rule.
+test('porterRound gets a terrace reaction after laneWake in the menu', () => {
+  const state = createInitialState();
+  setQuestStep(state, 'pipnote', 'done');
+  setQuestStep(state, 'laneWake', 'done');
+  setQuestStep(state, 'porterRound', 'started');
+  visitTerrace(state);
+  assert.equal(terraceReaction(state, 'porterRound'), REACTIONS.porterRound);
+  const order = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(order, ['pipnote', 'laneWake', 'porterRound']);
+  assert.ok(REACTION_LABELS.porterRound.length <= 40);
+  assert.match(REACTION_LABELS.porterRound, /^The crates, from up here\?$/);
+  assert.match(REACTIONS.porterRound, /crates/i);
+  assert.match(REACTIONS.porterRound, /day|dawn/i);
+  const fresh = createInitialState();
+  visitTerrace(fresh);
+  assert.equal(terraceReaction(fresh, 'porterRound'), '');
+});

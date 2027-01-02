@@ -60,6 +60,7 @@ import {
 } from './state.js';
 import { pipnoteEligible, startPipnote, deliverPipnote, finishPipnote } from './pipnote.js';
 import { lanewakeEligible, startLanewake, finishLanewake, LANEWAKE_REWARD } from './lanewake.js';
+import { porterroundEligible, startPorterround, finishPorterround, PORTERROUND_REWARD } from './porterround.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint, refusalShortfallReply } from './refusal.js';
 import { JOBS, work } from './repair.js';
@@ -85,7 +86,11 @@ import {
   wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply,
   wrenWakeOfferOpening, wrenWakeReply, wrenWakeStartedOpening, wrenWakeWalkedOpening, wrenWakeDoneReply
 } from './wrenidle.js';
-import { cobIdle } from './cobidle.js';
+import {
+  cobIdle,
+  cobPorterOfferOpening, cobPorterReply, cobPorterStartedOpening,
+  cobPorterCheckedOpening, cobPorterDoneReply
+} from './cobidle.js';
 import {
   whyNotGoUpReply, pipIdle, pipWatchedOpening, pipRibbonReply, pipNoteCarriedReply,
   pipNoteReminderReply, pipNoteDoneReply, pipWhoLightsReply, pipStartedOpening,
@@ -1520,13 +1525,54 @@ const wren = {
 };
 
 // Cob the Lane Porter, the porter who works the same stretch of lane as Wren
-// (round 206). He has no quest of his own; his idle block is offered here so
-// talking to him does something. The node opens on the same live state as his
-// idle module would, with the cobIdle choices wrapped through idleChoices.
+// (round 206). His idle block is offered here so talking to him does something;
+// the node opens on the same live state as his idle module would, with the
+// cobIdle choices wrapped through idleChoices. Round 286 gave him a chore of
+// his own — the Porter's Round — offered once Wren's lane wake is walked, with
+// the same offer / reminder / report shape as Wren's wake: the act in between
+// (counting the crates in the first day after a dawn) is checked by the frame
+// loop, not here.
 const cob = {
   id: 'cob',
   name: 'Cob the Lane Porter',
   talk(state, ctx) {
+    const cr = () => idleRng(state, 'cob');
+    const porter = questStatus(state, 'porterRound');
+    if (porter === 'none' && porterroundEligible(state)) {
+      return node(
+        'Cob the Lane Porter',
+        `${cobPorterOfferOpening(cr())}${standingGreeting(state, 'cob')}`,
+        [
+          {
+            label: 'I’ll walk your crates.',
+            do: () => startPorterround(state),
+            next: () => node('Cob the Lane Porter', cobPorterReply(cr()))
+          },
+          end('Leave')
+        ]
+      );
+    }
+    if (porter === 'started') {
+      return node(
+        'Cob the Lane Porter',
+        `${cobPorterStartedOpening(cr())}${standingGreeting(state, 'cob')}`,
+        [ end('Leave') ]
+      );
+    }
+    if (porter === 'checked') {
+      return node(
+        'Cob the Lane Porter',
+        `${cobPorterCheckedOpening(cr())}${standingGreeting(state, 'cob')}`,
+        [
+          {
+            label: `Tell Cob the crates are standing. (${PORTERROUND_REWARD.coins} coins)`,
+            do: () => finishPorterround(state),
+            next: () => node('Cob the Lane Porter', cobPorterDoneReply(cr()))
+          },
+          end('Not yet')
+        ]
+      );
+    }
     const idle = cobIdle(state, idleRng(state, 'cob'), ctx.phase);
     // Same as Wren's tail: the pure block does not know the faction tier, so
     // the standing greeting is appended to the idle opening text.

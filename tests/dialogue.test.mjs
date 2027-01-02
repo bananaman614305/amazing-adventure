@@ -1812,3 +1812,73 @@ test('Wren’s fresh ledger-missing node opens on wrenMissingLedger (plain, dues
   assert.ok(warmBackNode.choices.some((c) => /look for it/i.test(c.label)));
   assert.ok(warmBackNode.text.endsWith('The Market are saying good things about you.'), warmBackNode.text);
 });
+
+// Round 286: Cob the Lane Porter's porter round goes through his own node:
+// offer once Wren's wake is walked, a reminder while it is started, a report
+// while it is checked, and the plain idle block everywhere else.
+test('Cob offers the porter round once the lane wake is done, and taking it starts it', () => {
+  const state = createInitialState();
+  state.quests.laneWake = 'done';
+  const open = startConversation(state, 'cob');
+  assert.match(open.text, /crates?/i);
+  assert.match(open.text, /first day after a dawn/i);
+  assert.doesNotMatch(open.text, /saying good things|careful around you|heard of you|nobody questions/,
+    'neutral standing appends no greeting: ' + open.text);
+  const accept = open.choices.find((c) => /walk your crates/i.test(c.label));
+  assert.ok(accept, 'the offer is offered: ' + open.choices.map((c) => c.label).join(' | '));
+  assert.ok(open.choices.some((c) => c.label === 'Leave'), 'Leave is offered');
+  const coinsBefore = coins(state);
+  const result = applyChoice(state, 'cob', accept);
+  assert.equal(result.changed, true, result.message);
+  assert.equal(state.quests.porterRound, 'started');
+  assert.equal(hasItem(state, 'porter_slip'), true, 'the slip is in the pack');
+  assert.equal(coins(state), coinsBefore, 'taking the round pays nothing');
+  assert.equal(state.memory.cob.lastTopic, 'porter_round_started');
+  const reply = accept.next();
+  assert.match(reply.text, /first day after a dawn/i, 'the reply repeats the hour: ' + reply.text);
+});
+
+test('Cob reminds while the porter round is started, and offers the report only when it is checked', () => {
+  const started = createInitialState();
+  started.quests.laneWake = 'done';
+  started.quests.porterRound = 'started';
+  started.inventory.push('porter_slip');
+  const reminder = startConversation(started, 'cob');
+  assert.match(reminder.text, /first day after a dawn/i);
+  assert.deepEqual(reminder.choices.map((c) => c.label), ['Leave'], 'the reminder offers only Leave');
+
+  // A started round cannot be handed in: the report is only offered at checked.
+  const notYet = startConversation(started, 'cob');
+  assert.equal(notYet.choices.some((c) => /crates are standing/i.test(c.label)), false);
+
+  const checked = createInitialState();
+  checked.quests.laneWake = 'done';
+  checked.quests.porterRound = 'checked';
+  checked.inventory.push('porter_slip');
+  const report = startConversation(checked, 'cob');
+  const hand = report.choices.find((c) => /crates are standing/i.test(c.label));
+  assert.ok(hand, 'the report is offered: ' + report.choices.map((c) => c.label).join(' | '));
+  assert.match(hand.label, /\(2 coins\)/);
+  assert.ok(report.choices.some((c) => /not yet/i.test(c.label)), 'Not yet is offered');
+  const coinsBefore = coins(checked);
+  const result = applyChoice(checked, 'cob', hand);
+  assert.equal(result.changed, true, result.message);
+  assert.equal(checked.quests.porterRound, 'done');
+  assert.equal(coins(checked), coinsBefore + 2, 'Cob pays two coins at the close');
+  assert.equal(hasItem(checked, 'porter_slip'), false, 'the slip goes back to Cob');
+  assert.equal(checked.flags.porterroundPaid, true);
+  assert.match(hand.next().text, /two coins/i);
+});
+
+test('Cob keeps his idle block when the porter round is not his to offer', () => {
+  const fresh = createInitialState();
+  const open = startConversation(fresh, 'cob');
+  assert.equal(open.choices.some((c) => /walk your crates|crates are standing/i.test(c.label)), false);
+  assert.ok(open.choices.length >= 4, 'the idle block is still the four-choice node: ' + open.choices.length);
+  const done = createInitialState();
+  done.quests.laneWake = 'done';
+  done.quests.porterRound = 'done';
+  const tail = startConversation(done, 'cob');
+  assert.equal(tail.choices.some((c) => /walk your crates|crates are standing/i.test(c.label)), false);
+  assert.ok(tail.choices.length >= 4, 'after the round the idle block is back');
+});

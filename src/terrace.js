@@ -59,7 +59,11 @@ export const REACTIONS = {
   // Round 284: Wren's dawn round. The terrace cannot see the shutters go up
   // through the market's own roofs, but it can see the lane's first light and
   // the line of stalls at the bottom of the ramp, which is what the walk is for.
-  laneWake: 'Wren wants the lane seen at first light. From up here the dawn reaches the market stalls before it reaches you — walk the lane then and you will see them opening one by one.'
+  laneWake: 'Wren wants the lane seen at first light. From up here the dawn reaches the market stalls before it reaches you — walk the lane then and you will see them opening one by one.',
+  // Round 286: Cob's crate round. The terrace cannot see the crates under the
+  // lane's awnings, but it can see the lane's length and the first day after a
+  // dawn breaking over it, which is the hour the count has to be made in.
+  porterRound: 'Cob wants his crates counted once the dawn has broken into day. From up here you can see the whole lane he stacked them along, and the sun coming up over its far end.'
 };
 
 // The two later key lines: the found line never says the key is still on the
@@ -97,7 +101,8 @@ export const REACTION_LABELS = {
   tally: 'How does the tally look?',
   maps: 'What am I looking at?',
   pipnote: 'What does the note say?',
-  laneWake: 'The dawn wake, from up here?'
+  laneWake: 'The dawn wake, from up here?',
+  porterRound: 'The crates, from up here?'
 };
 
 /** A property read that cannot be sprung by a throwing getter. */

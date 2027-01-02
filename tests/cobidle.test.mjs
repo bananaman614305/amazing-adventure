@@ -499,3 +499,46 @@ test('the crates answer is deterministic and the crates recall still says only w
     assert.doesNotMatch(text, /key|gate open/i, 'the crates recall makes no claim about the key');
   }
 });
+
+// Round 286: the five spoken banks for Cob's porter round. Each is pure text
+// selected by the seeded rng, so the contract is: a non-empty string, the same
+// text for the same seed, more than one variant in the bank, and the facts the
+// player has to act on kept in every variant.
+test('the porter round openers are seeded, varied, and keep their facts', async () => {
+  const { cobPorterOfferOpening, cobPorterReply, cobPorterStartedOpening, cobPorterCheckedOpening, cobPorterDoneReply } = await import('../src/cobidle.js');
+  const banks = [
+    ['offer', cobPorterOfferOpening, /crates?/i],
+    ['reply', cobPorterReply, /first day after a dawn/i],
+    ['started', cobPorterStartedOpening, /first day after a dawn/i],
+    ['checked', cobPorterCheckedOpening, /tally|slip|standing/i],
+    ['done', cobPorterDoneReply, /two coins/i]
+  ];
+  for (const [name, fn, fact] of banks) {
+    const first = fn(mulberry32(1));
+    assert.equal(typeof first, 'string');
+    assert.ok(first.length > 20, `${name} opener has real text`);
+    assert.equal(fn(mulberry32(1)), first, `${name} is deterministic for a seed`);
+    assert.doesNotMatch(first, /NaN|undefined/);
+    assert.match(first, fact, `${name} keeps the fact`);
+    const variants = new Set();
+    for (let seed = 1; seed <= 40; seed += 1) variants.add(fn(mulberry32(seed)));
+    assert.ok(variants.size >= 2, `${name} has more than one variant in its bank`);
+    for (const text of variants) assert.doesNotMatch(text, /NaN|undefined/);
+  }
+});
+
+test('the porter round openers are total on a hostile rng', async () => {
+  const { cobPorterOfferOpening, cobPorterReply, cobPorterStartedOpening, cobPorterCheckedOpening, cobPorterDoneReply } = await import('../src/cobidle.js');
+  const fns = [cobPorterOfferOpening, cobPorterReply, cobPorterStartedOpening, cobPorterCheckedOpening, cobPorterDoneReply];
+  const hostile = [undefined, null, 0, () => NaN, () => -1, () => Infinity, () => 1.5, () => { throw new Error('boom'); }];
+  for (const fn of fns) {
+    for (const r of hostile) {
+      assert.doesNotThrow(() => {
+        const text = fn(r);
+        assert.equal(typeof text, 'string');
+        assert.ok(text.length > 20);
+        assert.doesNotMatch(text, /NaN|undefined/);
+      });
+    }
+  }
+});

@@ -18,6 +18,7 @@ import {
 } from '../src/state.js';
 import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
 import { startLanewake, walkLanewake, finishLanewake } from '../src/lanewake.js';
+import { startPorterround, checkPorterround, finishPorterround } from '../src/porterround.js';
 import { lightLaneLanterns } from '../src/areas.js';
 import {
   startMaps, recordMapReading, drawMaps, finishMaps, drawnCount, allReadingsSeen
@@ -390,6 +391,16 @@ test('every script is reachable from some clock phase and state', () => {
   delete laneWakeDone.outcomes.ledger;
   assert.equal(scriptKeyFor(laneWakeDone, 'day'), 'lanewake_done');
   reachable.add(scriptKeyFor(laneWakeDone, 'day'));
+
+  // Round 286: Cob's porter round, through the real errand. It is offered only
+  // once the lane wake is done, so the walk carries the wake too.
+  const porterDone = laneWakeDone;
+  assert.equal(startPorterround(porterDone).changed, true, 'the porter round must start');
+  assert.equal(checkPorterround(porterDone, 'day', 'dawn').changed, true, 'the check must count');
+  assert.equal(finishPorterround(porterDone).changed, true, 'the round must close');
+  assert.equal(porterDone.quests.porterRound, 'done');
+  assert.equal(scriptKeyFor(porterDone, 'day'), 'porterround_done');
+  reachable.add(scriptKeyFor(porterDone, 'day'));
 
   // The round-206 lane pair has its own script, so it is reachable via the
   // wren/cob proximity rather than from any quest outcome.
@@ -1086,4 +1097,53 @@ test('the in-flight key steps are talked about before the errand settles', () =>
   assert.equal(scriptKeyFor(walked, 'day'), 'beyond_gate', 'the walked lane outranks the found key');
   assert.equal(scriptKeyFor(walked, 'dusk'), 'lane_dark', 'dusk lane news outranks the key step');
   assert.equal(scriptKeyFor(walked, 'night'), 'night', 'night lines outrank the key step');
+});
+
+// Round 286: the porter's crate round is the last small errand in the lane, so
+// the pair talk about the count once it has been handed in and never over the
+// lane at dusk or night.
+test('the porter round is day-time gossip, above the lane wake, and silent while in flight', () => {
+  const walked = () => {
+    const s = createInitialState();
+    startLedger(s, 'warm'); hearLedgerRumour(s); recoverLedger(s); returnLedger(s, 'name');
+    startArrears(s); deliverArrears(s, 'pay'); finishArrears(s);
+    startLanewake(s); walkLanewake(s, 'dawn', 'night'); finishLanewake(s);
+    delete s.outcomes.arrears;
+    delete s.outcomes.ledger;
+    assert.equal(s.quests.laneWake, 'done');
+    return s;
+  };
+  const inFlight = () => {
+    const s = walked();
+    assert.equal(startPorterround(s).changed, true);
+    return s;
+  };
+  // Taken but not walked: the pair still talk about Wren's wake, not a count
+  // that has not happened.
+  assert.equal(scriptKeyFor(inFlight(), 'day'), 'lanewake_done');
+  // Walked and checked but not yet handed in: still no gossip.
+  const checkedState = inFlight();
+  assert.equal(checkPorterround(checkedState, 'day', 'dawn').changed, true);
+  assert.equal(scriptKeyFor(checkedState, 'day'), 'lanewake_done');
+  // Handed in: the porter round outranks the lane wake above it.
+  const doneState = checkedState;
+  assert.equal(finishPorterround(doneState).changed, true);
+  assert.equal(scriptKeyFor(doneState, 'day'), 'porterround_done');
+  // The same news by the save that lost its outcome rows: the rung is reached
+  // through the quest ladder, not through an outcome.
+  delete doneState.outcomes.arrears;
+  delete doneState.outcomes.ledger;
+  assert.equal(scriptKeyFor(doneState, 'day'), 'porterround_done');
+  // Dusk and night still belong to the lane.
+  assert.equal(scriptKeyFor(doneState, 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(doneState, 'night'), 'night');
+  doneState.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(doneState, 'dusk'), 'lane_lit');
+  assert.equal(scriptKeyFor(doneState, 'night'), 'lane_lit');
+  // The script exists, is three lines, and says something of its own.
+  assert.equal(SCRIPTS.porterround_done.length, 3);
+  const text = (key) => SCRIPTS[key].map(([, line]) => line).join(' ');
+  assert.match(text('porterround_done'), /crates?|stack/i);
+  assert.notEqual(text('porterround_done'), text('lanewake_done'));
+  assert.notEqual(text('porterround_done'), text('default'));
 });

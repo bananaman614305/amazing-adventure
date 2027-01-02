@@ -69,7 +69,10 @@ test('the errand is a chore with the wick-round purse shape', () => {
   assert.equal(LANEWAKE_READING, 'dawn');
   assert.ok(CHORE_ORDER.includes('laneWake'), 'the wake is a chore');
   assert.equal(CHORE_ORDER.filter((id) => id === 'laneWake').length, 1, 'listed once');
-  assert.equal(CHORE_ORDER[CHORE_ORDER.length - 1], 'laneWake', 'and listed last');
+  // Round 286 appended the Porter's Round after the wake, so the wake is no
+  // longer last; it sits directly before Cob's round.
+  assert.equal(CHORE_ORDER[CHORE_ORDER.length - 1], 'porterRound', 'the porter’s round follows');
+  assert.equal(CHORE_ORDER[CHORE_ORDER.length - 2], 'laneWake', 'the wake sits right before it');
   assert.equal(QUESTS.laneWake.title, 'The Lane Wake');
   assert.deepEqual(QUESTS.laneWake.steps.map((s) => s.id), ['started', 'walked']);
   assert.equal(createInitialState().quests.laneWake, 'none');

@@ -69,12 +69,14 @@ test('the late faction chores can be walked by real play, and the ending says so
   assert.equal(questStatus(state, 'wicks'), 'done', 'Mara\'s wick round is walkable');
   assert.equal(questStatus(state, 'pipnote'), 'done', 'Pip\'s note is walkable');
   assert.equal(questStatus(state, 'laneWake'), 'done', 'Wren\'s dawn wake is walkable');
+  assert.equal(questStatus(state, 'porterRound'), 'done', 'Cob\'s porter round is walkable');
   assert.equal(storyComplete(state), true, 'the spine is still finished');
-  assert.deepEqual(ended.sidework.map((line) => line.choreId), ['wicks', 'tally', 'maps', 'pipnote', 'laneWake'],
+  assert.deepEqual(ended.sidework.map((line) => line.choreId), ['wicks', 'tally', 'maps', 'pipnote', 'laneWake', 'porterRound'],
     'the ending names every chore, in a stable order');
   assert.match(ended.sidework[2].text, /fourth map/i);
   assert.match(ended.sidework[3].text, /Pip’s note/i);
   assert.match(ended.sidework[4].text, /dawn wake/i);
+  assert.match(ended.sidework[5].text, /crates standing/i);
   assert.equal(ended.branches.length, 3, 'the side work does not disturb the branch record');
 });
 

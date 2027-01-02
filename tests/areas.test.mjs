@@ -361,3 +361,51 @@ test('the notice board reads the lane wake', () => {
     })(), 'warm'));
   }
 });
+
+test('the notice board reads the porter round', () => {
+  // Round 286: Cob's crate round is the lane's last small errand. Done reads
+  // as crates counted and standing; started and checked are the same in-flight
+  // news (the tally is being walked either way); the porter round sits above
+  // the lane wake notice, and a standing Watch notice still wins.
+  const at = (patch) => {
+    const state = createInitialState();
+    Object.assign(state.quests, patch.quests || {});
+    Object.assign(state.flags, patch.flags || {});
+    return noticeText(state, 'warm');
+  };
+  const fresh = at({});
+  const started = at({ quests: { porterRound: 'started' } });
+  const checked = at({ quests: { porterRound: 'checked' } });
+  const done = at({ quests: { porterRound: 'done' } });
+  for (const line of [started, done]) {
+    assert.notEqual(line, fresh);
+    assert.ok(line.length > 20);
+    assert.match(line, /[.!”]$/);
+  }
+  assert.equal(started, checked);
+  assert.notEqual(done, started);
+  assert.match(started, /tallied|counting|porter/i);
+  assert.match(done, /standing/i);
+  assert.match(done, /porter round/i);
+  assert.notEqual(done, at({ quests: { laneWake: 'done' } }));
+  // The porter round outranks the lane wake notice, and standing still wins.
+  const porterOverWake = at({ quests: { porterRound: 'done', laneWake: 'done', maps: 'done' } });
+  assert.equal(porterOverWake, done);
+  const hostile = (() => {
+    const st = createInitialState();
+    st.quests.porterRound = 'done';
+    return noticeText(st, 'hostile');
+  })();
+  assert.match(hostile, /escorted/);
+  // A junk row and a throwing quests table still give a notice.
+  for (const bad of [7, null, 'weird']) {
+    assert.doesNotThrow(() => noticeText((() => {
+      const st = createInitialState();
+      st.quests.porterRound = bad;
+      return st;
+    })(), 'warm'));
+  }
+  const throwing = createInitialState();
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => noticeText(throwing, 'warm'));
+});

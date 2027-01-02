@@ -21,6 +21,7 @@ import { startConversation, applyChoice } from '../src/dialogue.js';
 import { visitTerrace } from '../src/terrace.js';
 import { mapReadingAt, recordMapReading } from '../src/fourthmap.js';
 import { walkLanewake } from '../src/lanewake.js';
+import { checkPorterround } from '../src/porterround.js';
 import { buildEpilogue, storyComplete } from '../src/epilogue.js';
 import { reputation, tierFor } from '../src/factions.js';
 
@@ -215,6 +216,18 @@ export function runPlaythrough({ log = () => {}, chores = false } = {}) {
     log(`laneWake: ${woken.message}`);
     talk(state, 'wren', /stalls were open/i, log);
     require(state, 'laneWake', log);
+
+    // Round 286: Cob's porter round opens once Wren's wake is walked. The act
+    // is the day reading whose previous reading was dawn — the same pair of
+    // readings the wake just used, one window later, passed as the frame loop
+    // would pass them.
+    talk(state, 'cob', /walk your crates/i, log);
+    requireStep(state, 'porterRound', 'started', log);
+    const tallied = checkPorterround(state, 'day', 'dawn');
+    if (!tallied.changed) throw new Error(`checking the crates failed: ${tallied.message}`);
+    log(`porterRound: ${tallied.message}`);
+    talk(state, 'cob', /crates are standing/i, log);
+    require(state, 'porterRound', log);
   }
 
   return { state, counts: questCounts(state), ended: buildEpilogue(state) };
