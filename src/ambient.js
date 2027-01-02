@@ -253,6 +253,18 @@ const SCRIPTS = {
     ['b', 'Half the square would make that wish. The water keeps what it is given.'],
     ['a', 'Half the square made it with somebody else’s copper. Wishes are cheap; coins are not.']
   ],
+  // Round 294: Wren's vouch (round 171, `laneVouched`) is day-time news like the
+  // coin and the hitch: the toll clerk's word is a thing the lane hears about
+  // before the plaza sees any change. It is the quietest rung of the three — a
+  // word is less than a coin in a fountain and far less than a repaired strand —
+  // so it sits below fountain_coin and above the road beyond the gate. The lines
+  // claim only what the vouch does: the cord handed over, Wren's word, and the
+  // Market's regard; no coins change hands and no rival is slighted.
+  lane_vouched: [
+    ['a', 'Wren spoke for the newcomer up and down the lane, I hear.'],
+    ['b', 'She does not give her word cheaply. Somebody handed her the lane’s cord for it.'],
+    ['a', 'Then the lane owes them a good word now, and Wren has put their name in the book.']
+  ],
   // Round 234: what the pair fall back on once the lane has been walked and no
   // errand is news — the road beyond the gate. It is the shared ladder's own
   // day-time hum, so it is written for any pair: rumour, a dry answer, and a
@@ -305,6 +317,15 @@ function laneBuntingHitched(state) {
 function fountainCoinTossed(state) {
   try {
     return state?.flags?.fountainWish === true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when Wren has vouched for the player (round 171's one-time flag), read defensively like laneEverLit. */
+function laneVouched(state) {
+  try {
+    return state?.flags?.laneVouched === true;
   } catch {
     return false;
   }
@@ -402,6 +423,10 @@ export function scriptKeyFor(state, phase) {
   // ladder: below bunting_taut (a repair matters more than a coin) and above
   // the road, whose rumour is older than both. Only by day, like the hitch.
   if (phase === 'day' && fountainCoinTossed(state)) return 'fountain_coin';
+  // Round 294: Wren's vouch is day-time news too, the quietest rung of the
+  // three flag-keyed day lines: a spoken word outranks the road's old rumour
+  // but not a coin in the fountain or a repair in the lane.
+  if (phase === 'day' && laneVouched(state)) return 'lane_vouched';
   // Round 234: the road beyond the gate is the day-time fallback once the lane
   // has been walked at least once (`laneEverLit`, set by the lamp round). It
   // sits above the returned key because a lit lane is fresher news than the

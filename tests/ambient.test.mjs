@@ -25,6 +25,7 @@ import {
 } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
 import { buntingRepairPoint, hitchRope } from '../src/buntingrepair.js';
+import { wrenVouchesForYou } from '../src/lanevouch.js';
 
 /** A tidy NPC list with controllable positions. */
 function cast(overrides = {}) {
@@ -469,6 +470,19 @@ test('every script is reachable from some clock phase and state', () => {
     assert.notEqual(scriptKeyFor(wishedLane, phase), 'fountain_coin', `${phase} keeps the lamp lines`);
   }
   for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wishedLane, phase));
+
+  // Round 294: Wren's vouch is reached through the real round-171 walk: the
+  // cord in the pack, Wren takes it and speaks. The rung is day-only.
+  const vouchedLane = createInitialState();
+  vouchedLane.inventory = [...vouchedLane.inventory, 'lane_favour'];
+  const vouchResult = wrenVouchesForYou(vouchedLane);
+  assert.equal(vouchResult.changed, true, vouchResult.message);
+  assert.equal(vouchedLane.flags.laneVouched, true);
+  assert.equal(scriptKeyFor(vouchedLane, 'day'), 'lane_vouched', 'the vouch is day-time news');
+  for (const phase of ['dusk', 'night']) {
+    assert.notEqual(scriptKeyFor(vouchedLane, phase), 'lane_vouched', `${phase} keeps the lamp lines`);
+  }
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(vouchedLane, phase));
 
   for (const key of Object.keys(SCRIPTS)) {
     assert.ok(reachable.has(key), `script '${key}' is unreachable from any phase or state`);
@@ -1228,4 +1242,72 @@ test('the porter round is day-time gossip, above the lane wake, and silent while
   assert.match(text('porterround_done'), /crates?|stack/i);
   assert.notEqual(text('porterround_done'), text('lanewake_done'));
   assert.notEqual(text('porterround_done'), text('default'));
+});
+
+test('round 294: the vouch is the least of the three day-time flag rungs', () => {
+  // A fresh plaza with only the round-171 flag reads the new script by day.
+  const vouched = createInitialState();
+  vouched.flags.laneVouched = true;
+  assert.equal(scriptKeyFor(vouched, 'day'), 'lane_vouched');
+
+  // Only by day: dusk and night keep the lamp lines.
+  assert.notEqual(scriptKeyFor(vouched, 'dusk'), 'lane_vouched');
+  assert.notEqual(scriptKeyFor(vouched, 'night'), 'lane_vouched');
+
+  // Above the road beyond the gate (a spoken word is newer than old rumour),
+  // below the coin in the fountain and below the hitched bunting, and below
+  // every errand rung.
+  const walked = createInitialState();
+  walked.flags.laneVouched = true;
+  walked.flags.laneEverLit = true;
+  assert.equal(scriptKeyFor(walked, 'day'), 'lane_vouched');
+  const wished = createInitialState();
+  wished.flags.laneVouched = true;
+  wished.flags.fountainWish = true;
+  assert.equal(scriptKeyFor(wished, 'day'), 'fountain_coin');
+  const hitched = createInitialState();
+  hitched.flags.laneVouched = true;
+  hitched.flags.laneBuntingHitched = true;
+  assert.equal(scriptKeyFor(hitched, 'day'), 'bunting_taut');
+  const busy = createInitialState();
+  busy.flags.laneVouched = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+
+  // Strict read: only a true boolean counts, and a hostile getter never throws.
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.laneVouched = value;
+    assert.equal(scriptKeyFor(s, 'day'), 'default', `flag ${JSON.stringify(value)} is not a vouch`);
+  }
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(hostile, 'day'));
+  assert.equal(scriptKeyFor(hostile, 'day'), 'default');
+
+  // The script is a real three-line exchange, distinct from every other rung,
+  // and claims only what the vouch does: no coins change hands, no rival is
+  // slighted, no quest is finished.
+  const lines = SCRIPTS.lane_vouched;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  const joined = lines.map(([, text]) => text).join(' ');
+  assert.match(joined, /Wren/);
+  assert.match(joined, /cord|word/i);
+  assert.equal(/\bcoin/i.test(joined), false, 'no coins change hands on a vouch');
+  assert.equal(/keepers|watch/i.test(joined), false, 'no rival is slighted');
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.fountain_coin[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.bunting_taut[0][1]);
+  // Every pair uses the same shared script for the shared ladder.
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const names = { mara: 'Mara', halden: 'Halden' };
+  const exchanged = buildExchange({ state: vouched, phase: 'day', a, b, names });
+  assert.equal(exchanged.length, 3);
+  assert.deepEqual(exchanged.map((l) => l.text), lines.map(([, text]) => text));
+  assert.deepEqual(exchanged, buildExchange({ state: vouched, phase: 'day', a, b, names }));
+  const pick = chooseAmbientPair({ npcs: cast(), state: vouched, phase: 'day', playerPosition: { x: 0, z: -8 } });
+  assert.equal(pick.key, 'lane_vouched');
 });
