@@ -151,6 +151,11 @@ const WICKS_DONE_REPLY = 'Walked, logged, paid. The square burns steady and I am
 // reflection line after. It never mentions the lane.
 const FOUNTAIN_REPLY = 'The fountain was here before the lanterns, and the lanterns before me. I keep the peace between them.';
 const FOUNTAIN_TRIMMED_REPLY = 'The fountain was here before the lanterns, and the lanterns before me. Since you trimmed the wicks, the four lamps float in its water all night, burning steady.';
+// Round 288: the one thing that moves this answer besides the wicks. A coin
+// tossed into the basin in round 287 stays there, so the keeper speaks of it
+// the morning it lies there -- the trimmed wicks stay her line, and the coin
+// is only ever the coin.
+const FOUNTAIN_WISHED_REPLY = 'The fountain was here before the lanterns, and the lanterns before me. There is a brass coin in its water now. I saw it settle.';
 
 // Pip's note answer, reading the pipnote chore row. Nothing is claimed read or
 // laughed at until Mara has actually been handed it: the carried and delivered
@@ -179,9 +184,15 @@ function wicksTrimmed(state) {
   }
 }
 
-/** Mara's fountain reply: the fixed line, or the reflection once trimmed. */
+/** Mara's fountain reply: the fixed line, the trimmed reflection, or the wished coin. */
 function fountainReply(state) {
-  return wicksTrimmed(state) ? FOUNTAIN_TRIMMED_REPLY : FOUNTAIN_REPLY;
+  if (wicksTrimmed(state)) return FOUNTAIN_TRIMMED_REPLY;
+  try {
+    if (state?.flags?.fountainWish === true) return FOUNTAIN_WISHED_REPLY;
+  } catch (e) {
+    // A hostile flags table cannot claim a tossed coin.
+  }
+  return FOUNTAIN_REPLY;
 }
 
 /** True for a plain object, rejecting null and arrays (both `typeof object`). */
