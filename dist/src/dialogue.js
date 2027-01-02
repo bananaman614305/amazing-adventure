@@ -60,7 +60,7 @@ import {
 } from './state.js';
 import { pipnoteEligible, startPipnote, deliverPipnote, finishPipnote } from './pipnote.js';
 import { lanewakeEligible, startLanewake, finishLanewake, LANEWAKE_REWARD } from './lanewake.js';
-import { porterroundEligible, startPorterround, finishPorterround, PORTERROUND_REWARD } from './porterround.js';
+import { porterroundEligible, startPorterround, finishPorterround, reissuePorterSlip, PORTERROUND_REWARD } from './porterround.js';
 import { npcTier, FACTIONS, NPC_FACTION } from './factions.js';
 import { refusalFor, refusalHint, refusalShortfallReply } from './refusal.js';
 import { JOBS, work } from './repair.js';
@@ -1552,11 +1552,24 @@ const cob = {
         ]
       );
     }
+    // A live round whose slip somehow left the pack gets a second slip from Cob
+    // instead of being stranded: the reminder and the report both need it in
+    // hand, and Cob's own opening asks after it. Only offered while the slip is
+    // missing, so a round in good order keeps its plain reminder and report.
+    const slipMissing = (porter === 'started' || porter === 'checked') && !hasItem(state, 'porter_slip');
+    const reissueChoice = () => ({
+      label: 'I’ve lost your slip. Will you write another?',
+      do: () => reissuePorterSlip(state),
+      next: () => node('Cob the Lane Porter', 'Cob tuts, tears another scrap of stall paper from the roll, and copies the tally out again. “Mind this one. The stacks will not wait for a third.”')
+    });
     if (porter === 'started') {
       return node(
         'Cob the Lane Porter',
         `${cobPorterStartedOpening(cr())}${standingGreeting(state, 'cob')}`,
-        [ end('Leave') ]
+        [
+          ...(slipMissing ? [reissueChoice()] : []),
+          end('Leave')
+        ]
       );
     }
     if (porter === 'checked') {
@@ -1564,6 +1577,7 @@ const cob = {
         'Cob the Lane Porter',
         `${cobPorterCheckedOpening(cr())}${standingGreeting(state, 'cob')}`,
         [
+          ...(slipMissing ? [reissueChoice()] : []),
           {
             label: `Tell Cob the crates are standing. (${PORTERROUND_REWARD.coins} coins)`,
             do: () => finishPorterround(state),
