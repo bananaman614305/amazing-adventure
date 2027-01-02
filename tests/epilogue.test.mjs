@@ -8,6 +8,7 @@ import {
   buildEpilogue, storyComplete, storyProgress, branchLines,
   standingSummary, factionClosers, hasAllOutcomes, sideWorkLines, booksClause, mementoLines
 } from '../src/epilogue.js';
+import { wrenVouchesForYou, LANE_VOUCH_FLAG } from '../src/lanevouch.js';
 import { FACTIONS } from '../src/factions.js';
 
 /** A finished game with the given branches and standing. */
@@ -464,4 +465,73 @@ test('both mementos keep the coin first and never become a chore', () => {
   const a = JSON.stringify(buildEpilogue(state));
   const b = JSON.stringify(buildEpilogue(state));
   assert.equal(a, b, 'two identical runs produce the same ending, both mementos included');
+});
+
+/** A flags object whose laneVouched getter throws, frozen to prove the guard holds either way. */
+function vouchedProxy() {
+  const flags = { coins: 2 };
+  Object.defineProperty(flags, 'laneVouched', { get() { throw new Error('laneVouched'); } });
+  Object.freeze(flags);
+  return { flags };
+}
+
+test('the vouch memento survives junk flags and hostile saves', () => {
+  // Same totality promise as the coin and the hitch: a hand-edited save, a
+  // frozen flags table or a getter that throws reads as "not set".
+  for (const value of ['true', 1, 'yes', {}, [], NaN, false, null, undefined]) {
+    const state = finished();
+    state.flags.laneVouched = value;
+    assert.deepEqual(mementoLines(state), [], `flag ${JSON.stringify(value)} must not count`);
+  }
+  assert.deepEqual(mementoLines(vouchedProxy()), [], 'a throwing, frozen flag reads as absent');
+  const hostileState = finished();
+  Object.defineProperty(hostileState, 'flags', { get() { throw new Error('flags'); } });
+  assert.deepEqual(mementoLines(hostileState), []);
+});
+
+test('the vouch memento is remembered only when Wren actually spoke and the flag is strictly true', () => {
+  // Round 293: the vouch has no quest row and no outcome, only the one-time
+  // flag and the standing gain the ledger already reports. Without the vouch
+  // the ending claims nothing about Wren or the lane's favour.
+  assert.deepEqual(mementoLines(finished()), [], 'no vouch, no memento');
+  assert.deepEqual(buildEpilogue(finished()).mementos, []);
+
+  // Through the real round-169/170 path: a hand lends the cord, Wren takes it
+  // and speaks. The memento follows the flag, never the token still in the pack.
+  const state = finished();
+  state.inventory = [...state.inventory, 'lane_favour'];
+  assert.deepEqual(mementoLines(state), [], 'holding the cord is not yet a vouch');
+  const result = wrenVouchesForYou(state);
+  assert.equal(result.changed, true, result.message);
+  assert.equal(state.flags[LANE_VOUCH_FLAG], true);
+  const lines = mementoLines(state);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].mementoId, 'laneVouched');
+  assert.match(lines[0].text, /Wren/);
+  assert.match(lines[0].text, /lane/);
+  assert.ok(lines[0].text.length > 40, 'the vouch gets a real sentence');
+  assert.equal(/coin|fountain|bunting|rope/i.test(lines[0].text), false, 'the vouch line speaks only of itself');
+  assert.equal((state.quests?.lanevouched ?? null), null, 'the vouch is no quest row');
+});
+
+test('all three mementos keep their fixed order and never become chores', () => {
+  // The order is the order the rounds grew them: coin, hitch, vouch. It must
+  // not depend on key insertion order, and none of the three is a chore.
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.laneVouched = true;
+  state.flags.fountainWish = true;
+  state.flags.laneBuntingHitched = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.mementos.map((l) => l.mementoId), ['fountainCoin', 'buntingTaut', 'laneVouched']);
+  assert.deepEqual(epilogue.sidework.map((l) => l.choreId), ['wicks']);
+  assert.equal(epilogue.sidework.some((l) => /vouch|wren|favour/i.test(l.text)), false);
+  assert.equal(epilogue.branches.some((l) => /vouch|Wren/i.test(l.text)), false, 'the vouch is not a branch line');
+  const subset = finished();
+  subset.flags.laneBuntingHitched = true;
+  subset.flags.laneVouched = true;
+  assert.deepEqual(mementoLines(subset).map((l) => l.mementoId), ['buntingTaut', 'laneVouched']);
+  const a = JSON.stringify(buildEpilogue(state));
+  const b = JSON.stringify(buildEpilogue(state));
+  assert.equal(a, b, 'two identical runs produce the same ending, every memento included');
 });
