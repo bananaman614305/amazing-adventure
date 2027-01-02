@@ -539,6 +539,17 @@ export function noticeText(state, standing) {
   // only says the round is being walked, since the shutters have not been
   // counted yet. Beyond the board's default "stalls open at dawn" is the
   // standing claim the wake exists to check, so it keeps everything above it.
+  // Round 286: Cob's porter round follows the lane wake, so the board speaks of
+  // it above the wake notice: a checked count is newer lane business than an
+  // opened shutter. The finished line claims the crates standing; the in-flight
+  // line only says the tally is being walked.
+  const porterRoundStep = questStep('porterRound');
+  if (porterRoundStep === 'done') {
+    return 'A watch notice: “The lane crates are counted and standing. Cob’s porter round is walked.” Someone has underlined “standing”.';
+  }
+  if (porterRoundStep === 'started' || porterRoundStep === 'checked') {
+    return 'A watch notice: “The lane crates are being tallied for the porter. Mind the stacks.” Someone has pinned it below the toll notice.';
+  }
   const laneWakeStep = questStep('laneWake');
   if (laneWakeStep === 'done') {
     return 'A trader’s notice: “The lane opened on time at dawn. Wren’s wake is walked.” Someone has drawn a small sun in the corner.';

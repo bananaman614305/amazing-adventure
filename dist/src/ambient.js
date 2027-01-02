@@ -222,6 +222,15 @@ const SCRIPTS = {
     ['b', 'At first light, before the rest of us were up. The stalls were open on time, I hear.'],
     ['a', 'Two coins for it, and Wren has stopped frowning at the books.']
   ],
+  // Round 286: Cob's porter round, the last small errand in the lane. Done-only
+  // like the lane wake: the pair hear of the count after it is handed in, and
+  // the lines name the crates so the porter's own work is what is being talked
+  // about, not a repeat of Wren's dawn.
+  porterround_done: [
+    ['a', 'Cob’s crate round is walked. The newcomer counted every stack down the lane.'],
+    ['b', 'On the first day after a dawn, no less. He stacked them himself, and they were all still standing.'],
+    ['a', 'Two coins from the Watch for it, and Cob has stopped carrying the tally in his head alone.']
+  ],
   // Round 268: the lane's middle bunting hangs square now that Oswin's rope
   // strings it taut (the round-267 hitch, `laneBuntingHitched`). It is day-time
   // news, like the road beyond the gate: something the pair can see from the
@@ -357,6 +366,7 @@ export function scriptKeyFor(state, phase) {
   // its lines already name the ribbon.
   // Round 284: the lane wake is the last chore, so it outranks pipnote above
   // it and is the freshest thing the pair can talk about while it is closed.
+  if (questStatus(state, 'porterRound') === 'done') return 'porterround_done';
   if (questStatus(state, 'laneWake') === 'done') return 'lanewake_done';
   if (questStatus(state, 'pipnote') === 'done') return 'pipnote_done';
   if (questStatus(state, 'cheer') === 'done') return 'cheer_done';

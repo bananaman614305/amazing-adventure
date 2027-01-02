@@ -131,6 +131,7 @@ import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
 import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
 import { walkLanewake } from './lanewake.js';
+import { checkPorterround } from './porterround.js';
 import { CLUE_FLAG, recoverViaDeduction } from './ledgerclues.js';
 // The sentence that says what to do next: the tracker's fallback line and the
 // answer to a use key pressed with nothing in reach. Pure, so the live DOM and
@@ -1980,6 +1981,26 @@ function checkLaneWake() {
   }
 }
 
+// --- The Porter's Round (Cob's crate check, round 286) ---------------------
+// The act is a walk in the lane in the first day after a dawn — the day reading
+// whose previous reading was dawn, the same pair of map readings the lane wake
+// uses, shifted one window on. Like checkLaneWake it reads `lastMapReading` and
+// must run BEFORE checkMapReadings, which advances that marker at the end of
+// the frame. The player only has to be in the lane; the count is the walk.
+function checkPorterRound() {
+  if (questStatus(state, 'porterRound') !== 'started') return;
+  if (document.body.dataset.area !== 'lane') return;
+  const reading = mapReadingAt(clockSeconds);
+  if (reading !== 'day') return;
+  const result = checkPorterround(state, reading, lastMapReading);
+  if (result.changed) {
+    toast(result.message);
+    announce(result.message);
+    refreshHUD();
+    autoSave();
+  }
+}
+
 // --- Terrace view ---------------------------------------------------------
 // Sable the Cartographer's map is four drawings of the same plaza because the
 // view changes with the hour, so her late-game reactions key on whether the
@@ -3120,6 +3141,7 @@ function frame() {
   // the owed list itself, and marks the one-time hint spent, so the hint below
   // stays quiet and the player never sees the two owed lists back to back.
   checkLaneWake();
+  checkPorterRound();
   checkMapReadings();
   checkMapHint();
   maybeStartAmbient(dt);
