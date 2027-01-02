@@ -16,6 +16,10 @@ import { FOUNTAIN_WISH_FLAG } from './fountainwish.js';
 // to know the id it is written under instead of guessing at a hand-copied string
 // that could drift from the one the repair actually sets.
 import { BUNTING_REPAIR_FLAG } from './buntingrepair.js';
+// Round 293: Wren's vouch is the third memento flag. It is read from the module
+// that sets it (src/lanevouch.js imports only state, lanehelp and factions, so
+// this adds no cycle and the epilogue cannot drift from the flag's real name).
+import { LANE_VOUCH_FLAG } from './lanevouch.js';
 
 /** True when every branching quest has a recorded outcome. */
 export function hasAllOutcomes(state) {
@@ -98,19 +102,25 @@ export function sideWorkLines(state) {
 /**
  * Small things the player did that are neither an errand nor a chore: there is
  * no quest row behind them, only a save flag. Round 287's fountain wish is the
- * first, and round 291's bunting hitch is the second — both things the ending
- * used to be silent about, which made a finished story forget the coin in the
- * basin and the strand it left square. They sit after the side work in the
- * panel, and a memento is spoken only when its flag is strictly `true`, so a
+ * first, round 291's bunting hitch the second and round 293's vouch the third —
+ * all things the ending used to be silent about, which made a finished story
+ * forget the coin in the basin, the strand it left square and the word Wren
+ * spoke for the player in the lane. They sit after the side work in the panel,
+ * and a memento is spoken only when its flag is strictly `true`, so a
  * hand-edited or throwing save cannot make the ending claim a coin that was
- * never tossed or a rope that was never hitched.
+ * never tossed, a rope that was never hitched or a vouch that was never given.
+ * The vouch is here and not among the branch lines because it has no quest row
+ * and leaves no outcome — only the flag and a standing gain the ledger already
+ * reports — so nothing else in the ending would ever mention it.
  */
 export const FOUNTAIN_COIN_MEMENTO = 'fountainCoin';
 export const BUNTING_MEMENTO = 'buntingTaut';
+export const VOUCH_MEMENTO = 'laneVouched';
 
 const MEMENTO_LINES = {
   fountainCoin: 'You tossed a coin into the plaza fountain. It still lies under the water, and the fountain keeps whatever you asked of it.',
-  buntingTaut: 'You hitched Oswin’s rope across the lane’s bunting. The strand hangs square now, and the lane looks like it was meant to.'
+  buntingTaut: 'You hitched Oswin’s rope across the lane’s bunting. The strand hangs square now, and the lane looks like it was meant to.',
+  laneVouched: 'You handed Wren the lane’s favour, and she spoke your name up and down the lane. The cord is knotted through her ledger now, and the Market remembers.'
 };
 
 /** A guarded property read: a throwing getter reads as absent. */
@@ -132,12 +142,13 @@ function flagIsSet(state, flag) {
 
 /**
  * One line per memento whose flag is set, in a fixed order: the coin first, the
- * hitch second. The coin is the older round and the older flag, so a player
- * who did both reads the mementos in the order the game grew them, and the
- * order never depends on which flag happens to sit first in a hand-edited save.
- * The hitch is not a chore — it has no quest row and never appears in the side
- * work — it is a spent coil of rope and a knot, which is exactly why it needs
- * a memento to be remembered at all.
+ * hitch second, the vouch third. That is the order the rounds grew them, so a
+ * player who did all three reads the mementos in the order the game came to
+ * know them, and the order never depends on which flag happens to sit first in
+ * a hand-edited save. The hitch and the vouch are not chores — neither has a
+ * quest row and neither appears in the side work — they are a spent coil of
+ * rope and a spoken word, which is exactly why each needs a memento to be
+ * remembered at all.
  */
 export function mementoLines(state) {
   const lines = [];
@@ -146,6 +157,9 @@ export function mementoLines(state) {
   }
   if (flagIsSet(state, BUNTING_REPAIR_FLAG)) {
     lines.push({ mementoId: BUNTING_MEMENTO, text: MEMENTO_LINES[BUNTING_MEMENTO] });
+  }
+  if (flagIsSet(state, LANE_VOUCH_FLAG)) {
+    lines.push({ mementoId: VOUCH_MEMENTO, text: MEMENTO_LINES[VOUCH_MEMENTO] });
   }
   return lines;
 }
