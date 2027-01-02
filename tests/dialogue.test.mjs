@@ -1882,3 +1882,50 @@ test('Cob keeps his idle block when the porter round is not his to offer', () =>
   assert.equal(tail.choices.some((c) => /walk your crates|crates are standing/i.test(c.label)), false);
   assert.ok(tail.choices.length >= 4, 'after the round the idle block is back');
 });
+
+test('Cob writes a second slip only when a live round lost the first', () => {
+  // A started round holding its slip: the plain reminder, no re-issue choice.
+  const started = createInitialState();
+  started.quests.laneWake = 'done';
+  started.quests.porterRound = 'started';
+  started.inventory.push('porter_slip');
+  const reminder = startConversation(started, 'cob');
+  assert.deepEqual(reminder.choices.map((c) => c.label), ['Leave'], 'with the slip, only Leave');
+
+  // The slip went missing: the reminder node offers a second one, and taking it
+  // puts the slip back and leaves the started round where it was.
+  const lost = createInitialState();
+  lost.quests.laneWake = 'done';
+  lost.quests.porterRound = 'started';
+  const openLost = startConversation(lost, 'cob');
+  const again = openLost.choices.find((c) => /lost your slip/i.test(c.label));
+  assert.ok(again, 'the re-issue choice is offered: ' + openLost.choices.map((c) => c.label).join(' | '));
+  const reissued = applyChoice(lost, 'cob', again);
+  assert.equal(reissued.changed, true, reissued.message);
+  assert.equal(hasItem(lost, 'porter_slip'), true, 'the new slip is in the pack');
+  assert.equal(lost.quests.porterRound, 'started', 'the round is not advanced');
+  assert.equal(lost.memory.cob.lastTopic, 'porter_round_reissued');
+  assert.match(again.next().text, /another scrap/i);
+  assert.equal(startConversation(lost, 'cob').choices.some((c) => /lost your slip/i.test(c.label)), false,
+    'once the slip is back the plain reminder returns');
+
+  // A checked round that lost the slip can still be reported, but only after
+  // the slip is written again; the re-issue is offered alongside the report.
+  const checked = createInitialState();
+  checked.quests.laneWake = 'done';
+  checked.quests.porterRound = 'checked';
+  const openChecked = startConversation(checked, 'cob');
+  assert.ok(openChecked.choices.some((c) => /lost your slip/i.test(c.label)), 'checked round offers the re-issue');
+  const report = openChecked.choices.find((c) => /crates are standing/i.test(c.label));
+  assert.ok(report, 'the report is still on the node');
+  const refused = applyChoice(checked, 'cob', report);
+  assert.equal(refused.changed, false, 'without the slip the report pays nothing');
+  assert.equal(checked.quests.porterRound, 'checked');
+  assert.equal(coins(checked), coins(createInitialState()), 'no coins without the slip');
+  const back = applyChoice(checked, 'cob', openChecked.choices.find((c) => /lost your slip/i.test(c.label)));
+  assert.equal(back.changed, true, back.message);
+  assert.equal(hasItem(checked, 'porter_slip'), true);
+  const paid = applyChoice(checked, 'cob', startConversation(checked, 'cob').choices.find((c) => /crates are standing/i.test(c.label)));
+  assert.equal(paid.changed, true, paid.message);
+  assert.equal(checked.quests.porterRound, 'done');
+});

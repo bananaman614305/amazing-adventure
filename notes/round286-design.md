@@ -28,6 +28,12 @@ against and pays two coins from the Watch's pocket when the count comes back.
 - `src/state.js`: `QUESTS.porterRound` (steps `started`, `checked`),
   `CHORE_ORDER` gains `porterRound` last, the initial quests gain
   `porterRound: 'none'`, `ITEMS` gains `porter_slip`.
+- `src/dialogue.js` also offers Cob's re-issue when a live (`started` or
+  `checked`) round has lost its slip: the node gains the choice “I’ve lost your
+  slip. Will you write another?” that calls `reissuePorterSlip(state)` and
+  replies in Cob's voice, so the re-issue the pure module exists for is actually
+  reachable in play rather than only from tests. A round holding its slip keeps
+  the plain reminder and report unchanged.
 - `src/main.js`: `checkPorterRound()` runs each frame after `checkLaneWake()`
   and before `checkMapReadings()` (so `lastMapReading` is still the previous
   reading when the check runs), only while the round is `started` and the
