@@ -45,3 +45,4 @@
 1. Queue and poll release verifications tests/browser/mobile on the Round 287 head (ids to /worker/state/outbox/round287-verify-ids.txt), then prepare the round 287 release (body /worker/state/outbox/round287-release.md), advance, review-approve and advance again; report deployed only on check-pages matches:true.
 2. Poll releases ed219a9d (286), 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) with full UUIDs at PR #91; run `node scripts/check-pages.mjs` after any merge.
 3. Round 288: pick and build the next increment (gameplay/content or art polish); try subagents first (2-4 in one message), working inline if the free pool returns 429.
+3. Write release body /worker/state/outbox/round287-release.md and review the diff for Round 287 (review note /worker/state/outbox/round287-review-summary.txt).
