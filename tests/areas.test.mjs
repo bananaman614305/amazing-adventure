@@ -273,3 +273,139 @@ test('the gate hint follows the key errand while the gate is shut', () => {
   junk.quests = { key: 7 };
   assert.equal(gateHint(junk), 'the north gate is locked. Halden keeps the key.');
 });
+
+test('the notice board reads the fourth-map errand', () => {
+  // Round 271: the maps errand was the one chore the lane board never named.
+  // The three in-flight steps each get their own line, the paid-for flag (or
+  // the done row) is the finished line, and a step claims no outcome.
+  const at = (patch) => {
+    const state = createInitialState();
+    Object.assign(state.quests, patch.quests || {});
+    Object.assign(state.flags, patch.flags || {});
+    return noticeText(state, 'warm');
+  };
+  const fresh = at({});
+  const started = at({ quests: { maps: 'started' } });
+  const drawn = at({ quests: { maps: 'drawn' } });
+  const paid = at({ flags: { mapsPaid: true } });
+  const done = at({ quests: { maps: 'done' } });
+  for (const line of [started, drawn, paid]) {
+    assert.notEqual(line, fresh);
+    assert.ok(line.length > 20);
+    assert.match(line, /[.!”]$/);
+  }
+  assert.notEqual(started, drawn);
+  assert.match(started, /dawn, day, dusk and night/);
+  assert.match(drawn, /drawn/i);
+  assert.match(paid, /paid for/i);
+  assert.doesNotMatch(started, /paid|drawn/i);
+  assert.doesNotMatch(drawn, /paid/i);
+  // The paid flag and the done row are the same finished news.
+  assert.equal(paid, done);
+  // A recorded toll outcome still outranks... no: the maps errand is the newer
+  // news, so the maps line sits above the toll lines.
+  const paidWithToll = at({ flags: { mapsPaid: true }, quests: { toll: 'collected' } });
+  assert.equal(paidWithToll, paid);
+  // Hostile standing still outranks the maps news.
+  assert.match(noticeText((() => { const st = createInitialState(); st.flags.mapsPaid = true; return st; })(), 'hostile'), /escorted/);
+  // A junk maps row and a throwing quests table still give a notice.
+  for (const bad of [7, null, 'weird']) {
+    assert.doesNotThrow(() => noticeText((() => { const st = createInitialState(); st.quests.maps = bad; return st; })(), 'warm'));
+  }
+  const throwing = createInitialState();
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => noticeText(throwing, 'warm'));
+});
+
+test('the notice board reads the lane wake', () => {
+  // Round 284: Wren's dawn round is the last chore, and the lane's own board
+  // is the place that claims the stalls open at dawn, so the walk gets a line.
+  // Finished outranks in-flight, which claims no outcome; the laneWake line
+  // sits above the maps notice because a lane opening on time is the newer
+  // news than a map of the plaza, and a standing Watch notice still wins.
+  const at = (patch) => {
+    const state = createInitialState();
+    Object.assign(state.quests, patch.quests || {});
+    Object.assign(state.flags, patch.flags || {});
+    return noticeText(state, 'warm');
+  };
+  const fresh = at({});
+  const started = at({ quests: { laneWake: 'started' } });
+  const walked = at({ quests: { laneWake: 'walked' } });
+  const done = at({ quests: { laneWake: 'done' } });
+  for (const line of [started, done]) {
+    assert.notEqual(line, fresh);
+    assert.ok(line.length > 20);
+    assert.match(line, /[.!”]$/);
+  }
+  // Started and walked are the same news to the board: the shutters have not
+  // been counted yet either way.
+  assert.equal(started, walked);
+  assert.notEqual(done, started);
+  assert.match(started, /dawn wake/i);
+  assert.match(done, /opened on time/i);
+  // The lane wake outranks the maps notice, and standing still outranks it.
+  const wakeOverMaps = at({ quests: { laneWake: 'done', maps: 'done' } });
+  assert.equal(wakeOverMaps, done);
+  assert.match(noticeText((() => {
+    const st = createInitialState();
+    st.quests.laneWake = 'done';
+    return st;
+  })(), 'hostile'), /escorted/);
+  // A junk row and a throwing quests table still give a notice.
+  for (const bad of [7, null, 'weird']) {
+    assert.doesNotThrow(() => noticeText((() => {
+      const st = createInitialState();
+      st.quests.laneWake = bad;
+      return st;
+    })(), 'warm'));
+  }
+});
+
+test('the notice board reads the porter round', () => {
+  // Round 286: Cob's crate round is the lane's last small errand. Done reads
+  // as crates counted and standing; started and checked are the same in-flight
+  // news (the tally is being walked either way); the porter round sits above
+  // the lane wake notice, and a standing Watch notice still wins.
+  const at = (patch) => {
+    const state = createInitialState();
+    Object.assign(state.quests, patch.quests || {});
+    Object.assign(state.flags, patch.flags || {});
+    return noticeText(state, 'warm');
+  };
+  const fresh = at({});
+  const started = at({ quests: { porterRound: 'started' } });
+  const checked = at({ quests: { porterRound: 'checked' } });
+  const done = at({ quests: { porterRound: 'done' } });
+  for (const line of [started, done]) {
+    assert.notEqual(line, fresh);
+    assert.ok(line.length > 20);
+    assert.match(line, /[.!”]$/);
+  }
+  assert.equal(started, checked);
+  assert.notEqual(done, started);
+  assert.match(started, /tallied|counting|porter/i);
+  assert.match(done, /standing/i);
+  assert.match(done, /porter round/i);
+  assert.notEqual(done, at({ quests: { laneWake: 'done' } }));
+  // The porter round outranks the lane wake notice, and standing still wins.
+  const porterOverWake = at({ quests: { porterRound: 'done', laneWake: 'done', maps: 'done' } });
+  assert.equal(porterOverWake, done);
+  const hostile = (() => {
+    const st = createInitialState();
+    st.quests.porterRound = 'done';
+    return noticeText(st, 'hostile');
+  })();
+  assert.match(hostile, /escorted/);
+  // A junk row and a throwing quests table still give a notice.
+  for (const bad of [7, null, 'weird']) {
+    assert.doesNotThrow(() => noticeText((() => {
+      const st = createInitialState();
+      st.quests.porterRound = bad;
+      return st;
+    })(), 'warm'));
+  }
+  const throwing = createInitialState();
+  Object.defineProperty(throwing, 'quests', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => noticeText(throwing, 'warm'));
+});

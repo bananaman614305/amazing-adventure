@@ -555,3 +555,50 @@ test('the dusk-light opening is total on a hostile rng', () => {
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
   }
 });
+
+// Round 276: the errand-reply banks that moved out of dialogue.js. Each bank's
+// first variant is the original literal (rng 0.1 → index 0); the alternate is
+// reachable at 0.9; a hostile rng still returns a clean string.
+import {
+  pipWatchedOpening, pipRibbonReply, pipNoteCarriedReply, pipNoteReminderReply,
+  pipNoteDoneReply, pipWhoLightsReply, pipStartedOpening, pipWhyWallReply,
+  pipHookReply, pipHookPleaseReply
+} from '../src/pipidle.js';
+
+const PIP_REPLY_BANKS = [
+  [pipWatchedOpening, 'Well? Did you see it? Did you stand on the wall when they lit?', /Did you see it/],
+  [pipRibbonReply, 'I knew it. Nobody ever goes and looks. Here — take my ribbon. It is the only thing I have that is worth anything.', /ribbon/i],
+  [pipNoteCarriedReply, 'A note. For Mara, by the fountain. Folded square, round handwriting, very important. Take it south and hand it over — and come back and tell me exactly how she took it.', /Mara/],
+  [pipNoteReminderReply, 'Folded square, round handwriting, fountain. You cannot miss her, and do not open it — that part is not for you.', /do not open it/],
+  [pipNoteDoneReply, 'I KNEW it. She laughed, did she? Read it twice? A day early, perfectly on time. Pip’s secrets are safe and Mara is insufferable, and both of those are exactly as planned.', /I KNEW it/],
+  [pipWhoLightsReply, 'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.', /Mara/],
+  [pipStartedOpening, 'You have to be on the wall when the sky turns. Not before, not after.', /on the wall/],
+  [pipWhyWallReply, 'Because from the wall you see all four lanterns light at once. From down here you only see one.', /four lanterns/],
+  [pipHookReply, 'They all light at once. If you stood on the north wall when the sky turns, you would see it properly. Will you?', /all light at once/],
+  [pipHookPleaseReply, 'It is only a few. Please?', /Please\?/]
+];
+
+test('Pip reply banks: original first variant, alternate reachable, deterministic', () => {
+  const first = () => 0.1;
+  const high = () => 0.9;
+  for (const [fn, original, contract] of PIP_REPLY_BANKS) {
+    assert.equal(fn(first), original, fn.name + ' first variant is the original line');
+    const alt = fn(high);
+    assert.equal(typeof alt, 'string');
+    assert.notEqual(alt, original, fn.name + ' alternate differs from the original');
+    assert.match(fn(first), contract);
+    assert.match(alt, contract, fn.name + ' alternate keeps the contract');
+    assert.equal(fn(high), alt, fn.name + ' is deterministic');
+  }
+});
+
+test('Pip reply banks are total on a hostile rng', () => {
+  for (const [fn] of PIP_REPLY_BANKS) {
+    for (const bad of [undefined, null, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+      const out = fn(bad);
+      assert.equal(typeof out, 'string', fn.name + ' returns a string');
+      assert.ok(out.length > 0);
+      assert.ok(!/NaN|undefined|null/.test(out), fn.name + ' leaks no bad value');
+    }
+  }
+});

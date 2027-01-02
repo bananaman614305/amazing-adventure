@@ -72,6 +72,7 @@
 const SABLE = 'Sable the Cartographer';
 
 import { lanternsAlight, lanternOpening } from './duskidle.js';
+import { joinList } from './fourthmap.js';
 
 // The sheet order is fourthmap.js's MAP_PHASES, copied here only because this
 // module must stay free of dialogue.js imports. tests/sableidle.test.mjs imports both and pins
@@ -138,6 +139,52 @@ const TERRACE_LINES = [
   'Mind the ink. This is the fourth map of this plaza I have drawn, and the only one that is right.',
   'You have been busy, but you have not been up the terrace yet. That is where the plaza shows you all four lanterns at once.'
 ];
+
+// Round 270: before the terrace visit Sable's opening used to be two hand-built
+// sentences in dialogue.js — "You have been busy. <note>" once the player had a
+// lantern or key errand under way, and the "Mind the ink" / "You again" pair on
+// a fresh save. Those notes are live facts the player has actually learned, so
+// they belong in the one ladder that decides the opening; otherwise rewiring
+// the node to open on this module's text would drop the very hints the old
+// opening carried. The wording is the old wording verbatim.
+export const LANTERN_NOTE = 'Mara’s lantern is the north one. You can see the whole ring from up on the terrace.';
+
+// One key note per live state of the key errand (round 241). The started line
+// never claims the key is off the grass; the found line never claims the pack
+// holds it or that the gate is open; the done line never sends the player back
+// to the grass for a key Halden already holds.
+export const KEY_NOTE_STARTED = 'Halden’s key will be in the grass. Small brass things always are.';
+export const KEY_NOTE_FOUND = 'Halden’s key is off the grass now — carry it to his post and he will open the gate.';
+export const KEY_NOTE_DONE = 'Halden has his key back and the gate stands open. The lane comes and goes through it.';
+
+/**
+ * Sable's pre-terrace notes, in the order the old opening spoke them: the
+ * lantern note first when the lantern errand is known, then the key note when
+ * the key errand is known. Empty when the player knows neither, or has already
+ * stood on the terrace (the terrace branches say their own lines). Read behind
+ * guards so a malformed quests table reads as "knows nothing".
+ */
+export function sableNotes(state) {
+  const notes = [];
+  if (!isObject(state)) return notes;
+  if (safeQuestStatus(state, 'lanterns') !== 'none') notes.push(LANTERN_NOTE);
+  // The key row is read raw and a non-null, non-empty value of any type counts
+  // as "she knows", exactly as round 241's helper did: a hand-edited save
+  // holding a number or a word in the row falls back to the started note.
+  let key;
+  try {
+    const quests = read(state, 'quests');
+    key = isObject(quests) ? read(quests, 'key') : undefined;
+  } catch {
+    key = undefined;
+  }
+  if (key != null && key !== '' && key !== 'none') {
+    if (key === 'found') notes.push(KEY_NOTE_FOUND);
+    else if (key === 'done') notes.push(KEY_NOTE_DONE);
+    else notes.push(KEY_NOTE_STARTED);
+  }
+  return notes;
+}
 
 // The generic cartographer line, for a player Sable has nothing live to say
 // about: the map, its four hours, and the ink.
@@ -351,8 +398,15 @@ export function sableIdle(state, rng, phase) {
     // the terrace, not the errand, so an unknown row is never mislabelled.
     opening = pick(TERRACE_LINES, rng);
   } else {
+    const notes = sableNotes(state);
     const recalled = lastIdleTopic(state);
-    if (recalled && recalled !== 'errand' && recalled !== 'terrace') {
+    if (notes.length > 0) {
+      // Round 270: pre-terrace with a lantern or key errand under way. The old
+      // hand-built opening said the first note in this exact sentence; the
+      // second note (the key) stays reachable as its own question, which is
+      // dialogue.js's job, not this module's.
+      opening = `You have been busy. ${notes[0]}`;
+    } else if (recalled && recalled !== 'errand' && recalled !== 'terrace') {
       opening = `You asked about ${TOPIC_LABELS[recalled]} the other day.`;
     } else if (lanternsAlight(phase)) {
       // The dusk light is the plaza's one nightly event. When the phase says
@@ -377,4 +431,117 @@ export function sableIdle(state, rng, phase) {
       ]
     }
   };
+}
+// Round 277: Sable's hand-built reply wording moves here from dialogue.js for
+// the same reason as the round-275/276 Oswin and Pip banks — a literal string
+// in the talk block could only be read through a booted browser. The first
+// variant of every bank is the original line verbatim, so the dialogue tests
+// that match on these replies keep holding; the second is an alternate.
+const MAPS_OFFER_LINES = [
+  'Sable sets her pen down. “You have been up on the terrace. Then you can do something no one else here has: watch the plaza at dawn, at day, at dusk and at night, and come back and tell me what changed. Four readings, and I will draw the fourth map from them.”',
+  'Sable sets her pen down. “You have been up on the terrace. Then you can do something no one else here has: watch the plaza at dawn, at day, at dusk and at night, then come back and tell me what changed. Four readings, and I will draw the fourth map from them.”'
+];
+const MAPS_STARTED_LINES = [
+  '“Then go up at each hour. Dawn is the one you will have to wait for — the sky has to come up while you are watching it, or it does not count.”',
+  '“Then go up at each hour. Dawn is the one you must wait for — the sky has to come up while you are watching it, or it does not count.”'
+];
+const MAPS_DONE_LINES = [
+  '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is yours as much as mine.”',
+  '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is as much yours as mine.”'
+];
+const MAPS_NOT_YET_LINES = [
+  '“Not yet. Watch the plaza through every reading first.”',
+  '“Not yet. Watch the plaza through every reading first, then come back.”'
+];
+const MAPS_ALL_IN_LINES = [
+  '“You have all four readings. Come down and tell me what changed between them.”',
+  '“You have all four readings. Come down and tell me what changed from one to the next.”'
+];
+const MAPS_PROGRESS_LINES = [
+  '“Better than the last three. You watched the light change; most people only look at it.”',
+  '“Better than the last three. You watched the light change; most people only ever look at it.”'
+];
+const TERRACE_LINES_REPLY = [
+  'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.',
+  'The ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.'
+];
+const DRAWING_LINES_REPLY = [
+  'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.',
+  'The plaza, four times over — one for each hour the light changes. The dusk sheet is the one I keep redrawing.'
+];
+const WHY_FOUR_LINES = [
+  'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.',
+  'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening, every night.'
+];
+const WHERE_ALL_LINES = [
+  'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.',
+  'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns light together.'
+];
+const FAVOURITE_HOUR_LINES = [
+  'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.',
+  'Dusk. Always dusk. Everything goes gold for a minute and then it is over.'
+];
+const PEOPLE_LINES = [
+  'Mara keeps the light. Halden keeps the gate. Oswin keeps accounts of everyone. Pip keeps secrets badly.',
+  'Mara keeps the light. Halden keeps the gate. Oswin keeps everyone’s accounts. Pip keeps secrets badly.'
+];
+
+/** The fourth-map offer after the terrace visit. */
+export function sableMapsOfferOpening(rng) {
+  return pick(MAPS_OFFER_LINES, rng);
+}
+/** Sable accepts the fourth-map errand. */
+export function sableMapsStartedReply(rng) {
+  return pick(MAPS_STARTED_LINES, rng);
+}
+/** Sable pays out the fourth map. */
+export function sableMapsDoneReply(rng) {
+  return pick(MAPS_DONE_LINES, rng);
+}
+/** Sable refuses the hand-in while readings are owed. */
+export function sableMapsNotYetReply(rng) {
+  return pick(MAPS_NOT_YET_LINES, rng);
+}
+/** Sable names the readings still owed; a hostile owed list reads as none. */
+export function sableMapsOwedReply(owed, rng) {
+  const list = Array.isArray(owed) ? owed : [];
+  if (list.length === 0) return sableMapsAllInReply(rng);
+  const joined = joinList(list);
+  const lines = [
+    `“You still owe me the ${joined} reading${list.length === 1 ? '' : 's'}. Watch it from the terrace and bring it back.”`,
+    `“You still owe me the ${joined} reading${list.length === 1 ? '' : 's'}. Watch from the terrace and bring it back.”`
+  ];
+  return pick(lines, rng);
+}
+/** Sable has all four readings in hand. */
+export function sableMapsAllInReply(rng) {
+  return pick(MAPS_ALL_IN_LINES, rng);
+}
+/** Sable on the fourth map as it is coming along. */
+export function sableMapsProgressReply(rng) {
+  return pick(MAPS_PROGRESS_LINES, rng);
+}
+/** How to get up on the terrace. */
+export function sableTerraceReply(rng) {
+  return pick(TERRACE_LINES_REPLY, rng);
+}
+/** What Sable is drawing. */
+export function sableDrawingReply(rng) {
+  return pick(DRAWING_LINES_REPLY, rng);
+}
+/** Why four maps. */
+export function sableWhyFourMapsReply(rng) {
+  return pick(WHY_FOUR_LINES, rng);
+}
+/** Where all four readings can be seen at once. */
+export function sableWhereSeeAllReply(rng) {
+  return pick(WHERE_ALL_LINES, rng);
+}
+/** Sable's favourite hour. */
+export function sableFavouriteHourReply(rng) {
+  return pick(FAVOURITE_HOUR_LINES, rng);
+}
+/** The cast, in one line each. */
+export function sablePeopleReply(rng) {
+  return pick(PEOPLE_LINES, rng);
 }

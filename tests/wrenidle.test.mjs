@@ -3,7 +3,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { wrenIdle } from '../src/wrenidle.js';
+import {
+  wrenIdle, wrenMissingLedger, wrenRefusalOpening, wrenEarnTrustReply, wrenTrustRestReply,
+  wrenLookReply, wrenProblemReply, wrenLettersOpening, wrenBlankPageOpening, wrenRumourReply,
+  wrenDeductionHintReply, wrenBookedOpening, wrenWhereAgainReply, wrenRecoveredOpening,
+  wrenArrearsOfferOpening, wrenCarryReply, wrenWhyNotSendReply, wrenArrearsStartedOpening,
+  wrenVouchRefusedReply, wrenVouchKnotOpening, wrenVouchSpentReply,
+  wrenDeliveredReceiptOpening, wrenDeliveredNoteOpening, wrenDeliveredNothingOpening,
+  wrenArrearsDoneReceiptReply, wrenArrearsDoneNoteReply,
+  wrenWakeOfferOpening, wrenWakeReply, wrenWakeStartedOpening, wrenWakeWalkedOpening, wrenWakeDoneReply
+} from '../src/wrenidle.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -604,4 +613,201 @@ test('a live toll state leaves the five topics and labels in order', () => {
     assert.deepEqual(node.choices.map((c) => c.topic), ['lane_lanterns', 'gate_toll', 'trader_short', 'accounts', 'arrears']);
     assert.equal(node.choices[1].label, 'What does the gate toll actually pay for?');
   }
+});
+
+// --- Round 274: the fresh ledger-missing opening lives in the pure module ---
+const ledgerMissing = () => wrenMissingLedger(fresh(), rng());
+const first = () => 0;
+const low = () => 0.1;
+const high = () => 0.9;
+const middle = () => 0.5;
+
+test('wrenMissingLedger: a fresh save opens on the plain column line', () => {
+  const text = ledgerMissing();
+  assert.match(text, /column of numbers|gap in her columns/);
+  assert.match(text, /ledger is missing/);
+  assert.doesNotMatch(text, /dues|owned up|looked hard enough/i);
+});
+
+test('wrenMissingLedger: a returning visitor gets the back-again bank', () => {
+  const state = fresh();
+  state.memory.wren = { talks: 2, lastTopic: null, opinion: 0 };
+  const text = wrenMissingLedger(state, rng());
+  assert.match(text, /Back again\./);
+  assert.notEqual(text, ledgerMissing());
+});
+
+test('wrenMissingLedger: settled dues outrank the plain bank, the back-again bank outranks dues', () => {
+  const dues = fresh();
+  dues.flags.dues_paid = true;
+  const duesText = wrenMissingLedger(dues, rng());
+  assert.match(duesText, /dues are now entered|dues are entered/);
+  assert.match(duesText, /ledger is missing/);
+  assert.notEqual(duesText, ledgerMissing());
+  dues.memory.wren = { talks: 1, lastTopic: null, opinion: 0 };
+  assert.match(wrenMissingLedger(dues, rng()), /Back again\./);
+  // A falsy dues value does not count as settled.
+  for (const falsy of [undefined, false, 0, '']) {
+    const notSettled = fresh();
+    notSettled.flags.dues_paid = falsy;
+    assert.equal(wrenMissingLedger(notSettled, rng()), ledgerMissing());
+  }
+});
+
+test('wrenMissingLedger: every variant names the missing ledger and none mentions lanterns', () => {
+  const dues = fresh();
+  dues.flags.dues_paid = true;
+  const returned = fresh();
+  returned.memory.wren = { talks: 1, lastTopic: null, opinion: 0 };
+  for (const state of [fresh(), dues, returned]) {
+    for (const draw of [first, middle, high]) {
+      const text = wrenMissingLedger(state, draw);
+      // The back-again bank is the old dialogue.js wording verbatim and does
+      // not repeat the ledger sentence; the other two banks always name it.
+      if (state !== returned) assert.match(text, /ledger is missing/, text);
+      assert.doesNotMatch(text, /lantern/i, text);
+      assert.ok(!/NaN|undefined|null/.test(text), text);
+    }
+  }
+});
+
+test('wrenMissingLedger: both variants of each bank are reachable and differ', () => {
+  const dues = fresh();
+  dues.flags.dues_paid = true;
+  const returned = fresh();
+  returned.memory.wren = { talks: 1, lastTopic: null, opinion: 0 };
+  for (const state of [fresh(), dues, returned]) {
+    const lowText = wrenMissingLedger(state, low);
+    const highText = wrenMissingLedger(state, high);
+    assert.notEqual(lowText, highText);
+  }
+});
+
+test('wrenMissingLedger: determinism and bad rng pick the middle variant', () => {
+  assert.equal(wrenMissingLedger(fresh(), rng()), wrenMissingLedger(fresh(), rng()));
+  const mid = wrenMissingLedger(fresh(), middle);
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    assert.equal(wrenMissingLedger(fresh(), bad), mid);
+  }
+});
+
+test('wrenMissingLedger: junk and hostile state read as a first visit and never throw', () => {
+  const plain = ledgerMissing();
+  const hostile = {};
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  Object.defineProperty(hostile, 'memory', { get() { throw new Error('boom'); } });
+  for (const junk of [null, undefined, 0, 'x', [], {}, hostile]) {
+    assert.doesNotThrow(() => wrenMissingLedger(junk, rng()));
+    assert.equal(wrenMissingLedger(junk, rng()), plain);
+  }
+  const badMemory = fresh();
+  badMemory.memory = { wren: { talks: 'many' } };
+  assert.equal(wrenMissingLedger(badMemory, rng()), plain);
+});
+
+
+// Round 278: Wren's reply banks move out of dialogue.js. First variant is the
+// original line verbatim, the alternate is reachable at rng 0.9 and keeps the
+// facts, and every export is total on hostile rng.
+const wlow = () => 0.1;
+const whigh = () => 0.9;
+const WREN_REPLY_BANKS = [
+  [wrenRefusalOpening, 'Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”', /^Wren does not look up from her book\. “Market business is for people the Market trusts\./],
+  [wrenEarnTrustReply, 'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.', /^Dues paid\. Promises kept\. Oswin at his stall with his accounts in order\./],
+  [wrenTrustRestReply, 'Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is just a book that has not been cheated yet.”', /^Wren finally looks up\. “Toll paid on time\./],
+  [wrenLookReply, '“Then look. I want the ledger and I want the name of whoever took it.”', /^“Then look\. I want the ledger/],
+  [wrenProblemReply, '“It is everybody’s problem. The toll is how the gate stays lit and the gate is how the lane stays open.”', /^“It is everybody’s problem\. The toll is how the gate stays lit/],
+  [wrenBlankPageOpening, '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”', /^“The ledger is somewhere in this lane\./],
+  [wrenRumourReply, 'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then look behind a barrel.”', /^Wren lowers her voice\. “The quarter is in the ledgers by the barrels\./],
+  [wrenDeductionHintReply, 'Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look.', /^Ask around\. Cob knows the barrels, Oswin knows who would sign a quarter away\./],
+  [wrenBookedOpening, '“Behind the barrels by the far wall. Go and look, and do not touch anything else.”', /^“Behind the barrels by the far wall\./],
+  [wrenWhereAgainReply, 'Wren sighs and points. “Barrels. Far wall. Do not make me say it twice.”', /^Wren sighs and points\. “Barrels\. Far wall\./],
+  [wrenRecoveredOpening, 'You set the toll ledger on the stall. Wren opens it and finds the page she has been looking for. “Now. Whose name do I write?”', /^You set the toll ledger on the stall\./],
+  [wrenArrearsOfferOpening, 'Wren closes the ledger and rubs her eyes. “One thing settled, one thing not. The lane is three weeks behind to Mara in the plaza, and she will not come north to ask.”', /^Wren closes the ledger and rubs her eyes\./],
+  [wrenCarryReply, 'She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and give it to Mara herself.”', /^She weighs a canvas pouch in one hand and sets it on the counter\./],
+  [wrenWhyNotSendReply, '“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that.”', /^“Because whoever carries it has to look Mara in the eye/],
+  [wrenArrearsStartedOpening, '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You cannot miss her.”', /^“Still carrying it\? Mara is south, past the gate/],
+  [wrenDeliveredReceiptOpening, 'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds more relieved than pleased.', /^Wren reads Mara’s mark twice\./],
+  [wrenDeliveredNoteOpening, 'Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short and the Watch will want to know why.”', /^Wren reads Mara’s note and her jaw tightens\./],
+  [wrenDeliveredNothingOpening, '“You came back without anything from Mara. Go and see her before you come to me.”', /^“You came back without anything from Mara\./],
+  [wrenArrearsDoneReceiptReply, '“Then the lane is square. Take this for the walk — and for not making me do it.”', /^“Then the lane is square\. Take this for the walk/],
+  [wrenArrearsDoneNoteReply, '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”', /^“Then I will write it up as forgiven, and let the Watch make of it what they \w+\./],
+  [wrenWakeOfferOpening, 'Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see it for me, in the first light, and come back and tell me.”', /^Wren taps the ledger shut\. “One thing I have never been able to write down: whether the lane truly opens at dawn\./],
+  [wrenWakeReply, '“First light, then. Not noon, not dusk. When the sky turns, walk the lane and look at the shutters.”', /^“First light, then\. Not noon/],
+  [wrenWakeStartedOpening, '“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you saw.”', /^“The lane wakes at first light\. Walk it then/],
+  [wrenWakeWalkedOpening, 'Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing.”', /^Wren sets down her pen\. “You were in the lane at first light\./],
+  [wrenWakeDoneReply, '“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board is not lying. Good.”', /^“Open, every one of them\?” She marks the column and slides two coins across the counter\./]
+];
+
+// Round 278: the second variant of every bank is pinned to its exact text, so a
+// drifting alternate cannot pass on a shared prefix alone.
+const WREN_ALTERNATES = {
+  wrenRefusalOpening: "Wren does not look up from her book. “Market business is for people the Market trusts. Come back when you are one of them.”",
+  wrenEarnTrustReply: "Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated — it is just slow.",
+  wrenTrustRestReply: "Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is only a book that has not been cheated yet.”",
+  wrenLookReply: "“Then look. I want the ledger back and I want the name of whoever took it.”",
+  wrenProblemReply: "“It is everybody’s problem. The toll is how the gate stays lit, and the gate is how the lane stays open.”",
+  wrenBlankPageOpening: "“The ledger is somewhere in this lane. Nobody here admits to anything, and nobody here is a good liar either.”",
+  wrenRumourReply: "Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then go and look behind a barrel.”",
+  wrenDeductionHintReply: "Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look myself.",
+  wrenBookedOpening: "“Behind the barrels by the far wall. Go and look, and touch nothing else.”",
+  wrenWhereAgainReply: "Wren sighs and points. “Barrels. Far wall. Do not make me say it a second time.”",
+  wrenRecoveredOpening: "You set the toll ledger on the stall. Wren opens it and finds the page she was looking for. “Now. Whose name do I write?”",
+  wrenArrearsOfferOpening: "Wren closes the ledger and rubs her eyes. “One thing settled, one thing not. The lane is three weeks behind to Mara in the plaza, and she will not come north to ask for it.”",
+  wrenCarryReply: "She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and hand it to Mara herself.”",
+  wrenWhyNotSendReply: "“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that for me.”",
+  wrenArrearsStartedOpening: "“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You will find her there.”",
+  wrenDeliveredReceiptOpening: "Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds relieved rather than pleased.",
+  wrenDeliveredNoteOpening: "Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short, and the Watch will want to know why.”",
+  wrenDeliveredNothingOpening: "“You came back without anything from Mara. Go and see her first, before you come to me.”",
+  wrenArrearsDoneReceiptReply: "“Then the lane is square. Take this for the walk — and for not making me do it myself.”",
+  wrenArrearsDoneNoteReply: "“Then I will write it up as forgiven, and let the Watch make of it what they like. Take this.”",
+  wrenWakeOfferOpening: "Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see for me, in the first light, and come back and tell me what you find.”",
+  wrenWakeReply: "“First light, then. Not noon, and not dusk. When the sky turns, walk the lane and watch the shutters.”",
+  wrenWakeStartedOpening: "“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you see.”",
+  wrenWakeWalkedOpening: "Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing when you got there.”",
+  wrenWakeDoneReply: "“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board does not lie. Good.”",
+};
+
+test('Wren reply banks: original first variant, alternate reachable, deterministic, total', () => {
+  const hostile = [undefined, null, 0, 'x', () => NaN, () => { throw new Error('boom'); }];
+  for (const [fn, original, regex] of WREN_REPLY_BANKS) {
+    assert.equal(fn(wlow), original, fn.name);
+    const alt = fn(whigh);
+    assert.equal(typeof alt, 'string');
+    assert.notEqual(alt, original, fn.name);
+    assert.match(alt, regex, fn.name);
+    assert.equal(alt, WREN_ALTERNATES[fn.name], fn.name + ' alternate');
+    assert.equal(fn(wlow), fn(wlow), fn.name);
+    for (const bad of hostile) {
+      const text = fn(bad);
+      assert.equal(typeof text, 'string');
+      assert.ok(text.length > 0 && !/NaN|undefined|null/.test(text), fn.name);
+    }
+  }
+});
+
+test('wrenLettersOpening names the count and is total on hostile input', () => {
+  assert.equal(wrenLettersOpening(3, low), '“You have 3 letters already. The lane knew before I said a word — ask the people who did not want the quarter found.”');
+  assert.equal(wrenLettersOpening(1, low), '“You have 1 letter already. The lane knew before I said a word — ask the people who did not want the quarter found.”');
+  assert.match(wrenLettersOpening(3, high), /^“You have 3 letters already\./);
+  assert.notEqual(wrenLettersOpening(3, high), wrenLettersOpening(3, low));
+  for (const bad of [0, -2, NaN, Infinity, null, undefined, 'three', {}]) {
+    const text = wrenLettersOpening(bad, low);
+    assert.equal(text, wrenBlankPageOpening(wlow));
+    assert.ok(!/NaN|undefined|null|Infinity/.test(text));
+  }
+});
+
+// Round 279: the vouch-cord bank after handing over the lane favour.
+test('Wren vouch banks: original first variant, pinned alternate, total', () => {
+  assert.equal(wrenVouchRefusedReply(wlow), "Wren turns the cord over once and gives it back. “Not today.”");
+  assert.equal(wrenVouchRefusedReply(whigh), "Wren turns the cord over once and gives it back to you. “Not today.”");
+  assert.match(wrenVouchRefusedReply(() => NaN), /^Wren /);
+  assert.equal(wrenVouchKnotOpening(wlow), "Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”");
+  assert.equal(wrenVouchKnotOpening(whigh), "Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here has suddenly forgotten their own name.”");
+  assert.match(wrenVouchKnotOpening(() => NaN), /^Wren /);
+  assert.equal(wrenVouchSpentReply(wlow), "Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it well.”");
+  assert.equal(wrenVouchSpentReply(whigh), "Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it carefully.”");
+  assert.match(wrenVouchSpentReply(() => NaN), /^Wren /);
 });

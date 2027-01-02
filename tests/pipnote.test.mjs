@@ -38,7 +38,13 @@ function carrying() {
 test('the errand is a chore with the wick-round purse shape', () => {
   assert.deepEqual(PIPNOTE_REWARD, { coins: 2, factionId: 'keepers', delta: 4 });
   assert.ok(CHORE_ORDER.includes('pipnote'), 'the note is a chore');
-  assert.ok(!CHORE_ORDER.slice(0, -1).includes('pipnote'), 'listed once, last');
+  // Round 284 appended the Lane Wake after pipnote, and round 286 the Porter's
+  // Round after that; pipnote is still listed once, followed by the wake, then
+  // the porter's round.
+  assert.equal(CHORE_ORDER.filter((id) => id === 'pipnote').length, 1, 'listed once');
+  assert.equal(CHORE_ORDER.indexOf('pipnote'), CHORE_ORDER.length - 3, 'followed by the Lane Wake and the Porter’s Round');
+  assert.equal(CHORE_ORDER[CHORE_ORDER.length - 2], 'laneWake');
+  assert.equal(CHORE_ORDER[CHORE_ORDER.length - 1], 'porterRound');
   assert.equal(QUESTS.pipnote.title, 'Pip’s Note');
   assert.deepEqual(QUESTS.pipnote.steps.map((s) => s.id), ['started', 'note_carried', 'delivered']);
 });

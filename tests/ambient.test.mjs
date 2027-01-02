@@ -13,14 +13,19 @@ import {
   startArrears, deliverArrears, startWicks, trimWicks,
   startCheer, watchLanterns, tellPipAboutLanterns,
   startTally, walkTally, finishTally,
-  startNightLight, walkNightLight, finishNightLight
+  startNightLight, walkNightLight, finishNightLight,
+  finishArrears
 } from '../src/state.js';
 import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
+import { startLanewake, walkLanewake, finishLanewake } from '../src/lanewake.js';
+import { startPorterround, checkPorterround, finishPorterround } from '../src/porterround.js';
 import { lightLaneLanterns } from '../src/areas.js';
 import {
   startMaps, recordMapReading, drawMaps, finishMaps, drawnCount, allReadingsSeen
 } from '../src/fourthmap.js';
 import { visitTerrace } from '../src/terrace.js';
+import { buntingRepairPoint, hitchRope } from '../src/buntingrepair.js';
+import { wrenVouchesForYou } from '../src/lanevouch.js';
 
 /** A tidy NPC list with controllable positions. */
 function cast(overrides = {}) {
@@ -369,6 +374,34 @@ test('every script is reachable from some clock phase and state', () => {
     assert.equal(scriptKeyFor(s, 'day'), expected);
     reachable.add(scriptKeyFor(s, 'day'));
   }
+  // Round 284: the lane wake's done script, through the real errand, which
+  // only Wren offers once the arrears are closed.
+  const laneWakeDone = createInitialState();
+  ledgerDone(laneWakeDone, 'name');
+  startArrears(laneWakeDone);
+  deliverArrears(laneWakeDone, 'pay');
+  assert.equal(finishArrears(laneWakeDone).changed, true, 'the arrears walk must close the arrears');
+  assert.equal(startLanewake(laneWakeDone).changed, true);
+  assert.equal(walkLanewake(laneWakeDone, 'dawn', 'night').changed, true);
+  assert.equal(finishLanewake(laneWakeDone).changed, true);
+  assert.equal(laneWakeDone.quests.laneWake, 'done');
+  // The recorded spine outcomes are the louder gossip and sit above the chore
+  // ladder (as they do for nightlight_done), so the done script is reached by
+  // the shape whose outcome rows were lost.
+  delete laneWakeDone.outcomes.arrears;
+  delete laneWakeDone.outcomes.ledger;
+  assert.equal(scriptKeyFor(laneWakeDone, 'day'), 'lanewake_done');
+  reachable.add(scriptKeyFor(laneWakeDone, 'day'));
+
+  // Round 286: Cob's porter round, through the real errand. It is offered only
+  // once the lane wake is done, so the walk carries the wake too.
+  const porterDone = laneWakeDone;
+  assert.equal(startPorterround(porterDone).changed, true, 'the porter round must start');
+  assert.equal(checkPorterround(porterDone, 'day', 'dawn').changed, true, 'the check must count');
+  assert.equal(finishPorterround(porterDone).changed, true, 'the round must close');
+  assert.equal(porterDone.quests.porterRound, 'done');
+  assert.equal(scriptKeyFor(porterDone, 'day'), 'porterround_done');
+  reachable.add(scriptKeyFor(porterDone, 'day'));
 
   // The round-206 lane pair has its own script, so it is reachable via the
   // wren/cob proximity rather than from any quest outcome.
@@ -412,6 +445,44 @@ test('every script is reachable from some clock phase and state', () => {
   deliverArrears(arrearsPaid, 'pay');
   assert.equal(arrearsPaid.outcomes.arrears, 'pay');
   assert.ok(arrearsPaid.inventory.includes('keeper_receipt'));
+
+  // Round 268: the hitched bunting is reached through the real round-267 walk
+  // -- rope in the pack, stand under the middle strand, hitchRope sets the flag
+  // -- on a lane already walked once (so the day key proves it outranks the
+  // road beyond the gate).
+  const hitchedLane = createInitialState();
+  assert.equal(lightLaneLanterns(hitchedLane, 'dusk').changed, true, 'the lamp round must be walked');
+  hitchedLane.inventory.push('rope');
+  const hitch = hitchRope(hitchedLane, buntingRepairPoint());
+  assert.equal(hitch.changed, true, hitch.message);
+  assert.equal(hitchedLane.flags.laneBuntingHitched, true);
+  assert.equal(scriptKeyFor(hitchedLane, 'day'), 'bunting_taut', 'the hitch is day-time news over beyond_gate');
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(hitchedLane, phase));
+
+  // Round 288: the wished coin (round 287's one-time toss) is day-time news,
+  // reached the same way: flag set, clock at day. The wish is the ladder's
+  // quietest rung, so the walk that sets it on a fresh plaza proves the rung
+  // is real.
+  const wishedLane = createInitialState();
+  wishedLane.flags.fountainWish = true;
+  assert.equal(scriptKeyFor(wishedLane, 'day'), 'fountain_coin', 'the wished coin is day-time news');
+  for (const phase of ['dusk', 'night']) {
+    assert.notEqual(scriptKeyFor(wishedLane, phase), 'fountain_coin', `${phase} keeps the lamp lines`);
+  }
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(wishedLane, phase));
+
+  // Round 294: Wren's vouch is reached through the real round-171 walk: the
+  // cord in the pack, Wren takes it and speaks. The rung is day-only.
+  const vouchedLane = createInitialState();
+  vouchedLane.inventory = [...vouchedLane.inventory, 'lane_favour'];
+  const vouchResult = wrenVouchesForYou(vouchedLane);
+  assert.equal(vouchResult.changed, true, vouchResult.message);
+  assert.equal(vouchedLane.flags.laneVouched, true);
+  assert.equal(scriptKeyFor(vouchedLane, 'day'), 'lane_vouched', 'the vouch is day-time news');
+  for (const phase of ['dusk', 'night']) {
+    assert.notEqual(scriptKeyFor(vouchedLane, phase), 'lane_vouched', `${phase} keeps the lamp lines`);
+  }
+  for (const phase of ['day', 'dusk', 'night']) reachable.add(scriptKeyFor(vouchedLane, phase));
 
   for (const key of Object.keys(SCRIPTS)) {
     assert.ok(reachable.has(key), `script '${key}' is unreachable from any phase or state`);
@@ -690,9 +761,39 @@ test('the last four done errands are gossiped about by day and never over the ni
     return s;
   };
 
+  // Round 284: the lane wake is the last chore, so its done script outranks
+  // pipnote on the same day-time ladder rung. Walked through the real errand
+  // functions, which need the arrears closed first.
+  const lanewake = () => {
+    const s = createInitialState();
+    startLedger(s, 'warm'); hearLedgerRumour(s); recoverLedger(s); returnLedger(s, 'name');
+    startArrears(s); deliverArrears(s, 'pay'); finishArrears(s);
+    startLanewake(s); walkLanewake(s, 'dawn', 'night'); finishLanewake(s);
+    assert.equal(s.quests.laneWake, 'done');
+    // The spine outcomes outrank the chore ladder, so the laneWake rung is
+    // reached by the shape that lost its outcome rows.
+    delete s.outcomes.arrears;
+    delete s.outcomes.ledger;
+    return s;
+  };
+  assert.equal(scriptKeyFor(lanewake(), 'day'), 'lanewake_done');
+  // Started but not yet walked: no gossip about an unwalked round.
+  const lanewakeStarted = createInitialState();
+  lanewakeStarted.quests.arrears = 'done';
+  assert.equal(startLanewake(lanewakeStarted).changed, true);
+  assert.equal(scriptKeyFor(lanewakeStarted, 'day'), 'default');
+  // laneWake done outranks pipnote done on the same day.
+  const bothDone = note();
+  bothDone.quests.laneWake = 'done';
+  assert.equal(scriptKeyFor(bothDone, 'day'), 'lanewake_done');
+  // The new script exists, is three lines, and says something of its own.
+  assert.equal(SCRIPTS.lanewake_done.length, 3);
+
   const text = (key) => SCRIPTS[key].map(([, line]) => line).join(' ');
   assert.notEqual(text('cheer_done'), text('default'));
   assert.notEqual(text('cheer_done'), text('pipnote_done'));
+  assert.notEqual(text('lanewake_done'), text('pipnote_done'));
+  assert.notEqual(text('lanewake_done'), text('default'));
   assert.equal(scriptKeyFor(cheer(), 'day'), 'cheer_done');
   assert.equal(scriptKeyFor(note(), 'day'), 'pipnote_done');
   assert.equal(scriptKeyFor(tally(), 'day'), 'tally_done');
@@ -807,6 +908,135 @@ test('the beyond-gate fallback is chosen only for a lane that has been walked', 
   assert.equal(pick.key, 'beyond_gate');
   const freshPick = chooseAmbientPair({ npcs: cast(), state: fresh, phase: 'day', playerPosition: near });
   assert.equal(freshPick.key, 'default');
+});
+
+test('round 288: the wished coin is the ladder’s quietest day-time rung', () => {
+  // A fresh plaza with only the round-287 flag reads the new script by day.
+  const wished = createInitialState();
+  wished.flags.fountainWish = true;
+  assert.equal(scriptKeyFor(wished, 'day'), 'fountain_coin');
+
+  // Only by day: dusk and night keep the lamp lines.
+  assert.notEqual(scriptKeyFor(wished, 'dusk'), 'fountain_coin');
+  assert.notEqual(scriptKeyFor(wished, 'night'), 'fountain_coin');
+
+  // Above the road beyond the gate (its rumour is older than a coin), below
+  // the hitched bunting (a repair matters more than a coin), and below every
+  // errand rung.
+  const walked = () => {
+    const s = createInitialState();
+    s.flags.fountainWish = true;
+    s.flags.laneEverLit = true;
+    return s;
+  };
+  assert.equal(scriptKeyFor(walked(), 'day'), 'fountain_coin');
+  const repaired = () => {
+    const s = createInitialState();
+    s.flags.fountainWish = true;
+    s.flags.laneEverLit = true;
+    s.flags.laneBuntingHitched = true;
+    return s;
+  };
+  assert.equal(scriptKeyFor(repaired(), 'day'), 'bunting_taut');
+  const busy = () => {
+    const s = createInitialState();
+    s.flags.fountainWish = true;
+    s.quests.toll = 'collected';
+    return s;
+  };
+  assert.equal(scriptKeyFor(busy(), 'day'), 'toll_collected');
+
+  // Strict read: only a true boolean counts, and a hostile getter never throws.
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.fountainWish = value;
+    assert.equal(scriptKeyFor(s, 'day'), 'default', `flag ${JSON.stringify(value)} is not a toss`);
+  }
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(hostile, 'day'));
+  assert.equal(scriptKeyFor(hostile, 'day'), 'default');
+
+  // The script is a real three-line exchange, distinct from the generic sky.
+  const lines = SCRIPTS.fountain_coin;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.beyond_gate[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.bunting_taut[0][1]);
+
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const exchanged = buildExchange({ state: wished, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } });
+  assert.equal(exchanged.length, 3);
+  assert.equal(exchanged[0].speakerId, 'mara');
+  assert.equal(exchanged[1].speakerId, 'halden');
+  assert.deepEqual(exchanged, buildExchange({ state: wished, phase: 'day', a, b, names: { mara: 'Mara', halden: 'Halden' } }));
+
+  // The pair selector lands the fresh plaza on the same key.
+  const near = { x: 0, z: -8 };
+  const pick = chooseAmbientPair({ npcs: cast(), state: wished, phase: 'day', playerPosition: near });
+  assert.equal(pick.key, 'fountain_coin');
+});
+
+test('round 268: the hitched bunting is day-time talk above the road beyond the gate', () => {
+  const hitched = createInitialState();
+  hitched.flags.laneBuntingHitched = true;
+
+  // A fresh lane with the flag set is enough: the pair remark on the repair by day.
+  assert.equal(scriptKeyFor(hitched, 'day'), 'bunting_taut');
+  // Dusk and night keep the lane's lamp lines; the hitch is not night news.
+  assert.notEqual(scriptKeyFor(hitched, 'dusk'), 'bunting_taut');
+  assert.notEqual(scriptKeyFor(hitched, 'night'), 'bunting_taut');
+
+  // Outranks beyond_gate on a walked lane, but any errand still wins.
+  const walked = createInitialState();
+  walked.flags.laneEverLit = true;
+  walked.flags.laneBuntingHitched = true;
+  assert.equal(scriptKeyFor(walked, 'day'), 'bunting_taut');
+  const busy = createInitialState();
+  busy.flags.laneBuntingHitched = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+  const maps = createInitialState();
+  maps.flags.laneBuntingHitched = true;
+  visitTerrace(maps);
+  startMaps(maps);
+  recordMapReading(maps, 'day');
+  assert.equal(scriptKeyFor(maps, 'day'), 'maps_owed');
+
+  // Strict read: only a true boolean counts, and a hostile getter never throws.
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.laneBuntingHitched = value;
+    assert.equal(scriptKeyFor(s, 'day'), 'default', `flag ${JSON.stringify(value)} is not a hitch`);
+  }
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(hostile, 'day'));
+  assert.equal(scriptKeyFor(hostile, 'day'), 'default');
+
+  // The script is a real three-line exchange, distinct from the generic sky.
+  const lines = SCRIPTS.bunting_taut;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.beyond_gate[0][1]);
+
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const names = { mara: 'Mara', halden: 'Halden' };
+  const exchanged = buildExchange({ state: hitched, phase: 'day', a, b, names });
+  assert.equal(exchanged.length, 3);
+  assert.deepEqual(exchanged.map((l) => l.text), lines.map(([, text]) => text));
+  assert.equal(exchanged[0].speakerId, 'mara');
+  assert.equal(exchanged[1].speakerId, 'halden');
+  const pick = chooseAmbientPair({ npcs: cast(), state: hitched, phase: 'day', playerPosition: { x: 0, z: -8 } });
+  assert.equal(pick.key, 'bunting_taut');
+  const nightPick = chooseAmbientPair({ npcs: cast(), state: hitched, phase: 'night', playerPosition: { x: 0, z: -8 } });
+  assert.notEqual(nightPick.key, 'bunting_taut');
 });
 
 test('overhearing requires proximity', () => {
@@ -963,4 +1193,121 @@ test('the in-flight key steps are talked about before the errand settles', () =>
   assert.equal(scriptKeyFor(walked, 'day'), 'beyond_gate', 'the walked lane outranks the found key');
   assert.equal(scriptKeyFor(walked, 'dusk'), 'lane_dark', 'dusk lane news outranks the key step');
   assert.equal(scriptKeyFor(walked, 'night'), 'night', 'night lines outrank the key step');
+});
+
+// Round 286: the porter's crate round is the last small errand in the lane, so
+// the pair talk about the count once it has been handed in and never over the
+// lane at dusk or night.
+test('the porter round is day-time gossip, above the lane wake, and silent while in flight', () => {
+  const walked = () => {
+    const s = createInitialState();
+    startLedger(s, 'warm'); hearLedgerRumour(s); recoverLedger(s); returnLedger(s, 'name');
+    startArrears(s); deliverArrears(s, 'pay'); finishArrears(s);
+    startLanewake(s); walkLanewake(s, 'dawn', 'night'); finishLanewake(s);
+    delete s.outcomes.arrears;
+    delete s.outcomes.ledger;
+    assert.equal(s.quests.laneWake, 'done');
+    return s;
+  };
+  const inFlight = () => {
+    const s = walked();
+    assert.equal(startPorterround(s).changed, true);
+    return s;
+  };
+  // Taken but not walked: the pair still talk about Wren's wake, not a count
+  // that has not happened.
+  assert.equal(scriptKeyFor(inFlight(), 'day'), 'lanewake_done');
+  // Walked and checked but not yet handed in: still no gossip.
+  const checkedState = inFlight();
+  assert.equal(checkPorterround(checkedState, 'day', 'dawn').changed, true);
+  assert.equal(scriptKeyFor(checkedState, 'day'), 'lanewake_done');
+  // Handed in: the porter round outranks the lane wake above it.
+  const doneState = checkedState;
+  assert.equal(finishPorterround(doneState).changed, true);
+  assert.equal(scriptKeyFor(doneState, 'day'), 'porterround_done');
+  // The same news by the save that lost its outcome rows: the rung is reached
+  // through the quest ladder, not through an outcome.
+  delete doneState.outcomes.arrears;
+  delete doneState.outcomes.ledger;
+  assert.equal(scriptKeyFor(doneState, 'day'), 'porterround_done');
+  // Dusk and night still belong to the lane.
+  assert.equal(scriptKeyFor(doneState, 'dusk'), 'lane_dark');
+  assert.equal(scriptKeyFor(doneState, 'night'), 'night');
+  doneState.flags.laneLanternsLit = true;
+  assert.equal(scriptKeyFor(doneState, 'dusk'), 'lane_lit');
+  assert.equal(scriptKeyFor(doneState, 'night'), 'lane_lit');
+  // The script exists, is three lines, and says something of its own.
+  assert.equal(SCRIPTS.porterround_done.length, 3);
+  const text = (key) => SCRIPTS[key].map(([, line]) => line).join(' ');
+  assert.match(text('porterround_done'), /crates?|stack/i);
+  assert.notEqual(text('porterround_done'), text('lanewake_done'));
+  assert.notEqual(text('porterround_done'), text('default'));
+});
+
+test('round 294: the vouch is the least of the three day-time flag rungs', () => {
+  // A fresh plaza with only the round-171 flag reads the new script by day.
+  const vouched = createInitialState();
+  vouched.flags.laneVouched = true;
+  assert.equal(scriptKeyFor(vouched, 'day'), 'lane_vouched');
+
+  // Only by day: dusk and night keep the lamp lines.
+  assert.notEqual(scriptKeyFor(vouched, 'dusk'), 'lane_vouched');
+  assert.notEqual(scriptKeyFor(vouched, 'night'), 'lane_vouched');
+
+  // Above the road beyond the gate (a spoken word is newer than old rumour),
+  // below the coin in the fountain and below the hitched bunting, and below
+  // every errand rung.
+  const walked = createInitialState();
+  walked.flags.laneVouched = true;
+  walked.flags.laneEverLit = true;
+  assert.equal(scriptKeyFor(walked, 'day'), 'lane_vouched');
+  const wished = createInitialState();
+  wished.flags.laneVouched = true;
+  wished.flags.fountainWish = true;
+  assert.equal(scriptKeyFor(wished, 'day'), 'fountain_coin');
+  const hitched = createInitialState();
+  hitched.flags.laneVouched = true;
+  hitched.flags.laneBuntingHitched = true;
+  assert.equal(scriptKeyFor(hitched, 'day'), 'bunting_taut');
+  const busy = createInitialState();
+  busy.flags.laneVouched = true;
+  busy.quests.toll = 'collected';
+  assert.equal(scriptKeyFor(busy, 'day'), 'toll_collected');
+
+  // Strict read: only a true boolean counts, and a hostile getter never throws.
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.laneVouched = value;
+    assert.equal(scriptKeyFor(s, 'day'), 'default', `flag ${JSON.stringify(value)} is not a vouch`);
+  }
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => scriptKeyFor(hostile, 'day'));
+  assert.equal(scriptKeyFor(hostile, 'day'), 'default');
+
+  // The script is a real three-line exchange, distinct from every other rung,
+  // and claims only what the vouch does: no coins change hands, no rival is
+  // slighted, no quest is finished.
+  const lines = SCRIPTS.lane_vouched;
+  assert.equal(lines.length, 3);
+  assert.deepEqual(lines.map(([who]) => who), ['a', 'b', 'a']);
+  assert.ok(lines.every(([, text]) => typeof text === 'string' && text.length > 3));
+  const joined = lines.map(([, text]) => text).join(' ');
+  assert.match(joined, /Wren/);
+  assert.match(joined, /cord|word/i);
+  assert.equal(/\bcoin/i.test(joined), false, 'no coins change hands on a vouch');
+  assert.equal(/keepers|watch/i.test(joined), false, 'no rival is slighted');
+  assert.notEqual(lines[0][1], SCRIPTS.default[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.fountain_coin[0][1]);
+  assert.notEqual(lines[0][1], SCRIPTS.bunting_taut[0][1]);
+  // Every pair uses the same shared script for the shared ladder.
+  const a = { id: 'mara' };
+  const b = { id: 'halden' };
+  const names = { mara: 'Mara', halden: 'Halden' };
+  const exchanged = buildExchange({ state: vouched, phase: 'day', a, b, names });
+  assert.equal(exchanged.length, 3);
+  assert.deepEqual(exchanged.map((l) => l.text), lines.map(([, text]) => text));
+  assert.deepEqual(exchanged, buildExchange({ state: vouched, phase: 'day', a, b, names }));
+  const pick = chooseAmbientPair({ npcs: cast(), state: vouched, phase: 'day', playerPosition: { x: 0, z: -8 } });
+  assert.equal(pick.key, 'lane_vouched');
 });

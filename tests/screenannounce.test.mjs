@@ -375,3 +375,91 @@ test('the spoken journal carries the trimmed-lamp night only in the lit window',
   // Junk phase in the payload degrades, never throws.
   assert.doesNotThrow(() => screenAnnouncement('journal', { state, phase: null }));
 });
+
+test('a wished fountain coin is spoken after the side work and before the closers', () => {
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  const epilogue = buildEpilogue(state);
+  assert.equal(epilogue.mementos.length, 1);
+  const expected = [
+    'The plaza at closing.',
+    epilogue.opening,
+    ...epilogue.branches.map((branch) => branch.text),
+    ...epilogue.sidework.map((work) => work.text),
+    ...epilogue.mementos.map((work) => work.text),
+    ...epilogue.closers.map((closer) => `${closer.name}. ${closer.text}`),
+    epilogue.closing
+  ].join(' ');
+  assert.equal(epilogueAnnouncement(epilogue), expected);
+  // No coin, no memento sentence in the spoken ending either.
+  assert.equal(epilogueAnnouncement(buildEpilogue(finished())).includes('plaza fountain'), false);
+});
+
+test('a hitched bunting memento is spoken after the coin and before the closers', () => {
+  // Round 291: the hitch joins the coin as a memento. Both are spoken after the
+  // side work, coin first because it is the older round, and both stay ahead of
+  // the faction closers that close the panel.
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  state.flags.laneBuntingHitched = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.mementos.map((line) => line.mementoId), ['fountainCoin', 'buntingTaut']);
+  const expected = [
+    'The plaza at closing.',
+    epilogue.opening,
+    ...epilogue.branches.map((branch) => branch.text),
+    ...epilogue.sidework.map((work) => work.text),
+    ...epilogue.mementos.map((work) => work.text),
+    ...epilogue.closers.map((closer) => `${closer.name}. ${closer.text}`),
+    epilogue.closing
+  ].join(' ');
+  assert.equal(epilogueAnnouncement(epilogue), expected);
+
+  const spoken = epilogueAnnouncement(epilogue);
+  const coin = spoken.indexOf(epilogue.mementos[0].text);
+  const bunting = spoken.indexOf(epilogue.mementos[1].text);
+  const sidework = spoken.indexOf(epilogue.sidework[0].text);
+  const closer = spoken.indexOf(epilogue.closers[0].name);
+  assert.ok(sidework < coin && coin < bunting && bunting < closer,
+    'side work, then the coin, then the bunting, then the closers');
+  assert.equal(epilogueAnnouncement(buildEpilogue(finished())).includes('bunting'), false,
+    'no hitch, no bunting sentence');
+});
+
+test('a hostile mementos getter does not throw the spoken ending', () => {
+  const epilogue = {
+    opening: 'Opening.',
+    get mementos() { throw new Error('mementos'); },
+    closing: 'Closing.'
+  };
+  assert.doesNotThrow(() => epilogueAnnouncement(epilogue));
+  assert.equal(epilogueAnnouncement(epilogue), 'The plaza at closing. Opening. Closing.');
+});
+
+test('a vouch memento is spoken after the bunting and before the closers', () => {
+  // Round 293: the vouch is the third memento. It is spoken after the side
+  // work, in round order (coin, hitch, vouch), and stays ahead of the closers.
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  state.flags.laneBuntingHitched = true;
+  state.flags.laneVouched = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.mementos.map((line) => line.mementoId), ['fountainCoin', 'buntingTaut', 'laneVouched']);
+  const spoken = epilogueAnnouncement(epilogue);
+  const coin = spoken.indexOf(epilogue.mementos[0].text);
+  const bunting = spoken.indexOf(epilogue.mementos[1].text);
+  const vouch = spoken.indexOf(epilogue.mementos[2].text);
+  const closer = spoken.indexOf(epilogue.closers[0].name);
+  assert.ok(coin > 0 && coin < bunting && bunting < vouch && vouch < closer,
+    'coin, then the bunting, then the vouch, then the closers');
+  // Without the vouch the ending may still name Wren through the ledger branch
+  // line, so the check is that the vouch's own sentence is never spoken.
+  const plain = buildEpilogue(finished());
+  assert.deepEqual(plain.mementos, []);
+  const spokenPlain = epilogueAnnouncement(plain);
+  assert.equal(spokenPlain.includes(epilogue.mementos[2].text), false, 'no vouch, no vouch sentence');
+  assert.equal(/spoke your name|knotted through her ledger/i.test(spokenPlain), false, 'no vouch, no cord sentence');
+});

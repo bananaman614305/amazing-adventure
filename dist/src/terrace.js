@@ -17,6 +17,7 @@
 import { setFlag, QUEST_ORDER } from './state.js';
 import { CHORE_ORDER } from './state.js';
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
+import { BUNTING_REPAIR_FLAG } from './buntingrepair.js';
 
 export const REACTIONS = {
   // The two opening quests, so a player who has just spoken to Mara or Halden
@@ -55,8 +56,52 @@ export const REACTIONS = {
   arrears: 'Wren’s pouch is three weeks of the lane’s toll in one bag. From up here you can see the whole walk before you start it: out through the gate below the east end of this wall, then south across the plaza to Mara at the fountain.',
   wicks: `The wick round is best done from up here, where you can see all four lantern flames at once. Trim them ${WICK_WINDOW_PHRASE} and the whole ring will burn steady, and Mara will know it.`,
   tally: 'The tally is a walk out through the gate and back, past the barrels and into the lane. From up here you can see both ends of that walk before you start it, which is more than Halden gets from his post.',
-  maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at day, at dusk and at night, and you will see the lanterns redraw it each time.'
+  maps: 'You are standing in one of the four sheets I draw. Watch the plaza from here at dawn, at day, at dusk and at night, and you will see the lanterns redraw it each time.',
+  // Round 284: Wren's dawn round. The terrace cannot see the shutters go up
+  // through the market's own roofs, but it can see the lane's first light and
+  // the line of stalls at the bottom of the ramp, which is what the walk is for.
+  laneWake: 'Wren wants the lane seen at first light. From up here the dawn reaches the market stalls before it reaches you — walk the lane then and you will see them opening one by one.',
+  // Round 286: Cob's crate round. The terrace cannot see the crates under the
+  // lane's awnings, but it can see the lane's length and the first day after a
+  // dawn breaking over it, which is the hour the count has to be made in.
+  porterRound: 'Cob wants his crates counted once the dawn has broken into day. From up here you can see the whole lane he stacked them along, and the sun coming up over its far end.',
+  // Round 289: the wished fountain coin. This is the one reaction not keyed to
+  // a quest: the wish leaves no quest row, only the fountainWish flag the coin
+  // module writes, and the plaza pair already talk about it by day (round 288).
+  // The terrace is the spot that can see the basin from above at every hour,
+  // so Sable's line is about what he sees from up here — the coin in the
+  // water — and claims nothing about who threw it or what was asked.
+  fountainCoin: 'There is a brass coin in the fountain now, one side turned up. From up here the basin catches it at every hour, and the water keeps whatever was asked of it.',
+  // Round 292: the second flag-keyed reaction. The middle of the lane bunting
+  // hangs square now that Oswin's rope strings it taut (round 267's one-time
+  // hitch), and like the coin it leaves no quest row, only a save flag. The
+  // line claims what the terrace can see — the strand is tied up and straight —
+  // and not who tied it or what it paid (nothing).
+  buntingTaut: 'The middle of the lane bunting hangs square now. Someone tied it up with a good length of rope, and the pennants lie straight instead of flapping.'
 };
+
+// The flag-keyed reaction's key. It lives beside REACTIONS rather than in
+// QUEST_ORDER or CHORE_ORDER because there is no quest row to advance: the
+// reaction is active exactly while the fountain holds a coin.
+export const FOUNTAIN_COIN_REACTION = 'fountainCoin';
+
+// Round 292: the bunting hitch's key, beside the coin's and for the same
+// reason: no quest row, only the round-267 flag BUNTING_REPAIR_FLAG.
+export const BUNTING_REACTION = 'buntingTaut';
+
+/** Whether the fountain holds the round-287 wish coin, read defensively. */
+function fountainCoinTossed(state) {
+  const flags = flagsTable(state);
+  if (!flags) return false;
+  return read(flags, 'fountainWish') === true;
+}
+
+/** Whether the player hitched the lane bunting taut, read defensively like the coin. */
+function buntingHitched(state) {
+  const flags = flagsTable(state);
+  if (!flags) return false;
+  return read(flags, BUNTING_REPAIR_FLAG) === true;
+}
 
 // The two later key lines: the found line never says the key is still on the
 // grass and never claims the pack holds it (the player may have dropped it
@@ -92,7 +137,11 @@ export const REACTION_LABELS = {
   wicks: 'The wick round, from up here?',
   tally: 'How does the tally look?',
   maps: 'What am I looking at?',
-  pipnote: 'What does the note say?'
+  pipnote: 'What does the note say?',
+  laneWake: 'The dawn wake, from up here?',
+  porterRound: 'The crates, from up here?',
+  fountainCoin: 'What is that in the fountain?',
+  buntingTaut: 'Who fixed the bunting?'
 };
 
 /** A property read that cannot be sprung by a throwing getter. */
@@ -260,13 +309,23 @@ export function terraceReaction(state, questId) {
   if (!usableState(state)) return '';
   if (typeof questId !== 'string' || !REACTIONS[questId]) return '';
   if (!getSeen(state)) return '';
+  // The coin reaction is flag-keyed: the wish writes no quest row, so it is
+  // live exactly while the basin holds the coin.
+  if (questId === FOUNTAIN_COIN_REACTION) {
+    return fountainCoinTossed(state) ? reactionLine(state, questId) : '';
+  }
+  if (questId === BUNTING_REACTION) {
+    return buntingHitched(state) ? reactionLine(state, questId) : '';
+  }
   if (activeStatus(state, questId) === 'none') return '';
   return reactionLine(state, questId);
 }
 
 /**
  * Every quest Sable will talk about from the terrace, in the order the quests
- * live in state, so the choices read like a story and not like a list.
+ * live in state, so the choices read like a story and not like a list. The
+ * wished coin joins at the end: it has no quest row to order it, it can
+ * happen at any point in the story, and the menu is read, not scanned.
  * Array, possibly empty. Total: [] on junk.
  */
 export function terraceReactions(state) {
@@ -278,9 +337,24 @@ export function terraceReactions(state) {
     if (!REACTIONS[questId]) continue;
     if (activeStatus(state, questId) !== 'none') active.push(questId);
   }
-  return active.map((questId) => ({
+  const entries = active.map((questId) => ({
     quest: questId,
     label: REACTION_LABELS[questId] || 'What do you see?',
     line: reactionLine(state, questId)
   }));
+  if (fountainCoinTossed(state)) {
+    entries.push({
+      quest: FOUNTAIN_COIN_REACTION,
+      label: REACTION_LABELS[FOUNTAIN_COIN_REACTION] || 'What do you see?',
+      line: reactionLine(state, FOUNTAIN_COIN_REACTION)
+    });
+  }
+  if (buntingHitched(state)) {
+    entries.push({
+      quest: BUNTING_REACTION,
+      label: REACTION_LABELS[BUNTING_REACTION] || 'What do you see?',
+      line: reactionLine(state, BUNTING_REACTION)
+    });
+  }
+  return entries;
 }

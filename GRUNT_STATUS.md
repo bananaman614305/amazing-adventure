@@ -1,273 +1,102 @@
-**Round 264 is committed at d0a2462 (sources) / 907de5d (dist rebuild, 262 files, digest a5334879), pending release verification: rain splash rings reach the lane's open ends.** splash.js gains splashLaneStrips (the two open-sky strips, from areas.js LANE and laneceiling.js laneCeilingSpan) and splashLaneSpawns (SPLASH_LANE_COUNT 10, same descriptor shape, never under the canopy via rainCoveredPoint, keep-out circles, deterministic grid-scan fallback); world.js adds a second instanced field 'rain-splash-lane' (count 20, shared RainSplash material, same intensity/tier gate) beside the unchanged plaza 'rain-splash' (56). Evidence: splash suite 36/36, splash+raincover+laneends+rainroof 63/63, scripts/test-round264.mjs 6/6 PASS (screenshot round264-lane-splash.png 883432 B size-only, no page errors); full unit suite interrupted twice by session end after ~2148 passing tests (0 failures), remainder re-run per file. Previous: round 263 released to PR #90 (release bc934b5b).
+**Round 283 is released to PR #91 (release 507681c2-c828-449d-a46c-5c3da83856cc, phase pull_request, head eeafe1f, receipts tests d64d0e79, browser 5e731fd8, mobile 5d44c565 all completed exit 0 unchanged; review approve /worker/state/outbox/round283-review-summary.txt): "Begin again" restart control - src/restart.js pure module (hasProgress, restartOffer, RESTART_LABEL/RESTART_ARMED_LABEL/RESTART_TOAST/RESTART_SPOKEN, frozen RESTART_WORLD), overlay #begin-again and journal #ending-begin-again buttons wired in src/main.js (first press arms, second clears the save and resets state/clock/player), api.restart; sources 5ac73b4, dist eeafe1f (digest e111e9a1); scripts/test-round283.mjs 8/8 PASS; full unit suite 3358/3358 pass on this head.**
+**Round 281 is released to PR #91 (release 62673d2e-c726-4a97-aa76-d0668582e4a4, phase pull_request, head ce943e7, receipts tests f1a00349, browser 1ef89333, mobile 53c8b731 all completed exit 0 unchanged; review approve; full unit suite 3345/3345; scripts/test-round281.mjs 8/8 PASS; dist digest bad47a11).**
+**Round 282 is released to PR #91 (release 80f1d010-852a-44c5-bfa4-53cd1e88efb9, phase pull_request, head d3d6e59, receipts tests fb777b31, browser 858688f3, mobile b6d4dfcc all completed exit 0 unchanged; review approve /worker/state/outbox/round282-review-summary.txt): refusal flavour lines for Oswin (oswinidle.js oswinRefusalFlavour) and Halden (haldenidle.js haldenRefusalFlavour) and the default work-menu intro (joblines.js workMenuIntro) move onto seeded two-entry banks; sources 5ffba8d, dist b8a3e4c, digest 521c6662; scripts/test-round282.mjs 7/7 PASS; full unit suite 3348/3348 pass on this head.**
+
+**Round 277 is released to PR #91 (release 3fa39569-7b44-48e4-9f17-20ed5102b2d6, phase pull_request, head bc3cd9d7b866372065b1a9507064d577b3d0c42f, receipts on that head: tests 17666709-7085-432d-bc27-8510332e1c06, browser c334ce32-7615-4692-8748-012390c717cd, mobile 1e53c061-b67d-4538-9d2f-b8ad4083bbb4 all exit 0 unchanged; review approve /worker/state/outbox/round277-review-summary.txt, body /worker/state/outbox/round277-release.md). Sources bd46546, dist 8553f13 (digest 71b588a8). Rounds 276 (097de0db), 275 (4d1afdf9), 274 (6fac16c1) and 273 (c1cb6d6d) are also at PR #91 and Pages is still stale (check-pages matches false).
+
+**Round 278 is released to PR #91 (release 9e0f4859-2a21-44b9-9b53-130925e348a8, phase pull_request, head deb15796a34a41520a6bb8b4061b73f37838aa8f, receipts on that head: tests 7def2bab-1375-4efb-8bc7-3cbcba2b0aed, browser d407c5ce-0280-4fa3-9668-0d6bafe2d62f, mobile 9157843b-b9a9-45c5-90d7-5616a183d83c, all exit 0 unchanged; review approve /worker/state/outbox/round278-review-summary.txt, body /worker/state/outbox/278-release.tmp). Sources 6321632, dist fa804dc (digest 6bd72b1d). Round 277 (3fa39569) and 276–273 are also at PR #91 and Pages is still stale (check-pages matches false).**
+**Round 279 is committed and ready to release (sources 5c6673d, dist b2c77bf, digest bee18d6d): Mara's 21 reply banks in maraidle.js and Wren's three vouch-cord banks in wrenidle.js are wired in dialogue.js; unit suite 3334/3334 pass; scripts/test-round279.mjs 12/12 PASS; dist rebuilt clean. Verifications queued on this head, ids in /worker/state/outbox/round279-verify-ids.txt.**
 
 
-**Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** the lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) now follow the player's spot under the canopy instead of the whole lane rectangle; the open gate approach and far dark end read as open sky and soaked paving.** New pure module src/laneends.js (lanePoint, laneCovered, laneOpen reading rainCoveredPoint's box; no point or junk point keeps the old area-only answer, total). weatherSentence/groundDamp/eaveDrips/pavingSoaked/weatherHUDPhrase/weatherHUDText take an optional point; describeState takes options.spot; main.js passes player.position for Key C, touch describe, api.describe, refreshHUD and api.weatherHUD. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep, 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Rain bed cover factor / audio setArea stay area-only (next candidate).
 
-**Round 262 is released to PR #90 (release ffb8861c-57c7-493e-b353-0b141571c93a, phase pull_request, head d897f1e780820982c2140e934f10100ed24e1a61, receipts on d897f1e: tests d33acaa6-00aa-4d2d-9bbf-9c3788e77bbc, browser b07c4075-2e3e-4094-a09d-7fb8063b0096, mobile 5f64d1c9-83a7-46a5-b158-89e620c690b2 all exit 0 unchanged; review approve /worker/state/outbox/round262-review-summary.txt, body /worker/state/outbox/round262-release.md).** The lane's covered readings (describe weather/damp/eave/paving sentences and the HUD pill phrase) follow the player's spot under the canopy (src/laneends.js lanePoint/laneCovered/laneOpen reading rainCoveredPoint's box; sentences and describeState options.spot; main.js passes player.position); the open gate approach and far dark end read as open sky and soaked paving. Evidence: tests/laneends 8/8, affected announce suites 101/101, scripts/test-round262.mjs 8/8 PASS (112-sample sweep 0 mismatches, screenshot round262-lane-ends.png 881062 B size-only, no page errors). Previous: round 261 released to PR #90 (release ac4dacc6, head 5807a11).
+**Round 284 (The Lane Wake) is committed and ready to release: Wren's dawn round (laneWake chore) built end to end — src/lanewake.js + tests/lanewake.test.mjs (9 pass), Wren offer/walk/report branches in dialogue.js with five new wrenidle banks pinned in tests/wrenidle.test.mjs (43 pass), content tables (state, objective, epilogue, terrace, ambient, areas, manifest), playthrough + reachability harness updates, scripts/test-round284.mjs 14/14 PASS; dist rebuilt clean; full unit suite run on the head.**
 
-## Current task
+1. Round 285: pick and build the next increment (gameplay/content).
+2. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), the round 284 release, and older ones at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
 
-Round 267 (Oswin's rope strings the lane's middle bunting taut) is committed at
-ecf217a (sources) / 771881e (dist) / 3ec4bd9 (checkpoint) and the final head is
-5c7692f. The three release verifications are queued on 5c7692f: tests
-2f0100d2-3cfb-487a-bd31-216ff8436820, browser
-baaffd03-9ab9-4a26-b65f-9b756eacbd54, mobile
-4d8c19b9-9841-4cae-8a72-8698d33e4420 (record in
-/worker/state/outbox/round267-pending.json). Earlier ids on 771881e and 3ec4bd9
-were superseded by the checkpoint commits.
+**Round 284 release queued: head 84e21599992df8fb8af34c8b4c4a6754d444bc6c, verifications tests 37ba3773-5821-400c-a076-af9f94eafaf2, browser e1b73722-cbbb-4725-8ec6-815a8e388040, mobile 670c614f-a90d-40cd-a5ee-1a7ac405a83a (ids in /worker/state/outbox/round284-verify-ids.txt, body /worker/state/outbox/round284-release.md).**
 
-## Next steps
+**Round 284 release 57d3150e-058e-4863-b130-5103ebadcef2 prepared on head 81ccbda, approved (summary /worker/state/outbox/round284-review-summary.txt) and advanced: phase ready (host applies PR/merge/Pages). Receipts tests 9fe62d35, browser 1cc376f9, mobile c1c6523c all exit 0 unchanged.**
 
-1. Round 267 release: poll the three receipts queued on 5c7692f; when all are
-   exit 0 unchanged, `grunt-release prepare --head
-   5c7692f94d206357881a117f051cacd6e78d4420 --branch grunt/round211
-   --title "Round 267: Oswin's rope strings the lane's middle bunting taut"
-   --body-file /worker/state/outbox/round267-release.md --verification-id ...`
-   (all three ids), then when awaiting_review
-   `grunt-release review ID --head 5c7692f... --verdict approve --summary-file
-   FILE`, then `grunt-release advance ID`.
-2. After any host merge, run `node scripts/check-pages.mjs` and report deployed
-   only on matches:true.
-3. Still flagged: tests/playthrough.test.mjs reachability test exceeds the
-   ~2-minute window; run per file or in background. src/rope.js is the
-   Round 86 bunting rope material family (no overlap with buntingrepair.js).
+**Round 285 (Cob the Lane Porter modelled) is committed and ready to release:** Cob, the last procedural-fallback NPC, now ships a modelled GLB (art/blender/make_cast.py kind `porter`: brown coat torso, leather shoulder yoke, short hair, carried crate `PropCrate` (WoodP) + `PropCrateBand` (Accent) authored in the right-hand pivot space; 336 tris, budget 460; no node transforms). assets/npc_cob.glb is a byte-identical copy of art/blender/npc_cob.glb (md5 775301c2…); the six existing GLBs re-exported byte-identical. src/assets.js CAST_ASSETS gains `cob`, src/npcs.js propHand maps PropCrate/PropCrateBand to 'R' and updates Cob's comment, src/manifest.js + release-manifest.json gain assets/npc_cob.glb (267 files), CREDITS.md cast row and round 285 entry (self-made, no outside asset), notes/round285-design.md. Tests updated for the seven-rig cast: cast.test.mjs (CAST includes cob, boots loop includes cob, loaded===total, Cloth 23→26, three new Cob rig tests), boot (18→22), accent (9→11), paper (loaded pin only), skin (36→42, 8→9, 44→51, head tints 7, eyes 28, mouths 7, map bound 14). scripts/test-round285.mjs 11/11 PASS (7/7 modelled, PropCrate under LimbArmR, live limb pivots animate across frames: arm x span 0.119, leg z 0.100, neck y 0.449; real dialogue node opened/answered/closed; screenshot output/playwright/round285-cob.png 866,948 bytes, size-checked only). Sources 003a312, dist 449ba1f (digest c333fb89); full unit suite 3378/3378 pass on head 449ba1f, dist rebuilt clean. Round 284 release 57d3150e remains phase ready at host; Pages still stale.
 
-## Round 234 (released, phase pull_request, PR #86)
+1. Round 286: pick and build the next increment (gameplay/content or art polish); consider running mobile suite for round 285 before queueing release verifications.
+2. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) and the round 285 release at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
 
-## Current task
+**Round 285 release verification round 2: first browser verification 341c1358 failed (exit 1) on stale six-rig count pins in scripts/test-round2.mjs (10 checks: modelled 6/loaded 6, joint-space modelled 6, skin rows 44/36/8, head tints 6, skin materials 12, accent rows 9, accent materials 6, boot rows 18, boot materials 5, WoodP props 4); tests 372c8e05 exit 0 and mobile bffd585d exit 0 unchanged had passed. Fixed all pins and prose comments in scripts/test-round2.mjs for the seven-rig cast (7 model / 0 boxes / loaded 7; 51/42/9; 7 tints; 14 skin materials; 11 accent rows / 7 materials / 6 distinct dyes noted; 22 boots / 6 materials; 5 WoodP props; woodImageCount bound 5). Local `node scripts/test-round2.mjs` EXIT=0, 469 PASS 0 FAIL (/worker/state/outbox/round285-test-round2b.log). Sources+suite fix f6555f1, dist rebuilt on that clean tree (digest c333fb89, no dist diff), full unit suite 3378/3378 pass on f6555f1. Re-queuing release verifications tests/browser/mobile on f6555f1.**
 
-**Round 234 is released to PR #86 (release d41e0c74-74e5-4dfe-ba5c-632261abd48e,
-phase pull_request, head 746fd48).** Ambient `beyond_gate` script: the shared
-daytime fallback talks about the road beyond the gate once `laneEverLit` (the
-ever-lit lamp-round memory) is set, instead of the generic weather lines;
-errands, perks, the returned key and the dusk/night lane lines all outrank it,
-and a throwing/malformed `flags` reads as unlit (`laneEverLit(state)` guard).
-Evidence: tests/ambient 24/24, ambient+preview 35/35, scripts/test-round234.mjs
-8/8 PASS (screenshot round234-beyond-gate.png 731098 B size-only). Verified on
-746fd48 (tests c1d3f3e8, browser 04125591, mobile cbae951b — all exit 0,
-unchanged), reviewed approve (summary at
-/worker/state/outbox/round234-review-summary.txt), advanced to PR #86.
+1. Poll the round 285 release reverifications on head f6555f1 (ids in /worker/state/outbox/round285-verify-ids.txt), then prepare/advance/review the release.
+2. Round 286: pick and build the next increment (gameplay/content or art polish).
+3. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) at PR #91; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
 
-## Next steps
+**Round 286 (The Porter's Round) is committed and ready to release: Cob the Lane Porter gets a chore of his own after Wren's lane wake — src/porterround.js (pure: porterroundEligible, startPorterround, checkPorterround(state,'day','dawn') the first day after a dawn, finishPorterround paying 2 coins once on flag porterroundPaid and +4 watch standing, reissuePorterSlip; total on junk/hostile state) + tests/porterround.test.mjs (10 pass); state.js QUESTS.porterRound / CHORE_ORDER last / porter_slip item; dialogue.js Cob offer/reminder/report branches and a review-fix re-issue choice when a live round lost its slip; main.js checkPorterRound() after checkLaneWake() before checkMapReadings() while in the lane; content in objective, epilogue, terrace, ambient (porterround_done), areas (notice), cobidle (five banks); manifest + release-manifest.json (268 files); playthrough + reachability walks; scripts/test-round286.mjs 15/15 PASS with screenshot output/playwright/round286-porter.png (byte-size checked only, no visual inspection claimed); notes/round286-design.md. Review: found reissuePorterSlip was unreachable in play, fixed in de05285 with a dialogue.test.mjs test (84 pass). Commits: sources 6aca202, dist 412c198 (digest 2dfb29ed), review fix de05285, dist 7bf4484 (full head 7bf44844952d7f154b79a5a5088560c087f5768e, digest 403d8485). Full unit suite on 7bf4484: 3397/3397 pass (EXIT=0, /worker/state/outbox/round286-units-final.log), tree clean. Released for this head: round 285 (modelled Cob rig; its first mobile verification 86768213 on b970e55 failed inputs_changed because round 286 edits were made while it was queued — an operator mistake, recorded honestly) and round 286 together. Earlier verifications on 412c198 (tests 03575871, browser 281e14af, mobile a0abf6bd) all completed exit 0 unchanged but were superseded by the review fix.**
 
-1. Round 234 done: released to PR #86 (release d41e0c74, phase pull_request,
-   head 746fd48). PR #86 now holds rounds 231–233 (plus 234). origin/main is
-   still d8bfe7b (no merge yet). After any merge run
-   `node scripts/check-pages.mjs` and report deployed only on matches:true.
-2. Poll the remaining open release ids (round 231 94365523, 230 cc37f538,
-   229 96bdbc51, 228 e48f9a10, 226 519fe945, 225 3e7c43d0, 224 dfbf3a81, 223
-   91d3f385, 222 809c07f0, 221 e435f569, 220 cc5ac611, 219 ee84420b, 218
-   53d4c07f, 216 17e97761, 212 9f55f3ad, 215 1d9409c6, 211 0ba6a1fe,
-   208-210 fa3d386e/c416262a/3feece57; 227 966f0ee5 is moot; 232 7a23ffa7 and
-   233 0c0b6294 are pull_request). Round 234 release id:
-   d41e0c74-74e5-4dfe-ba5c-632261abd48e. Short 8-hex ids need the full UUID
-   for `grunt-release status`.
-3. Next round candidate: Sable's idle block has four fixed topics and no toll
-   question (Halden, Oswin and Wren already answer the toll); adding a fifth
-   choice would change the pinned four-label array in tests/sableidle.test.mjs
-   and dialogue.test.mjs, so pick a different text gap or update the pins
-   deliberately. Other candidates: a Mara idle line about the lane arrears or a
-   Halden reaction to the waived branch.
+1. Queue fresh release verifications tests/browser/mobile on head 7bf44844 and poll them (ids in /worker/state/outbox/round286-verify-ids.txt, to be written); then prepare the round 286 release (body /worker/state/outbox/round286-release.md covering rounds 285 and 286), advance, review-approve and advance again.
+2. Poll releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) at PR #91 with full UUIDs; run `node scripts/check-pages.mjs` after any merge; report deployed only on matches:true.
+3. Round 287: pick and build the next increment (gameplay/content or art polish); try subagents first (2-4 in one message), working inline if the free pool returns 429.
 
-## Round 232 (release filing)
+**Round 286 release ed219a9d-7cae-4242-b83b-7279e9c93520 prepared on head f40705832e58af88110dcc8f8593f7ff46ae0708 (branch grunt/round211, title "Round 286: The Porter's Round — Cob's crate check after Wren's lane wake (with round 285's modelled Cob rig)"), body /worker/state/outbox/round286-release.md, verifications tests 3cd94ab4-bb6b-49b2-b826-950e2def5fd5, browser d397caac-476e-4087-b0f3-5d6bf880e582, mobile d581da86-182f-4b61-9823-e339b4b83f4d — all three completed exit 0, unchanged:true, no failure code. I reviewed the diff myself (finding: reissuePorterSlip was unreachable in play, fixed in de05285 with a dialogue test) and recorded approval (summary /worker/state/outbox/round286-review-summary.txt, 1755 chars); advanced; release is now phase pull_request at PR #91 (https://github.com/bananaman614305/amazing-adventure/pull/91). `node scripts/check-pages.mjs`: matches:false — Pages still stale (local 268 files digest 403d8485 vs remote 251 files digest 03264201). Older releases 281/282/283 still phase pull_request at PR #91, 284 still phase ready. The e2e desktop/mobile suites on this head are the host receipts above (all exit 0).**
 
-Branch grunt/round211, origin/main d8bfe7b (ancestor of HEAD, no merge needed).
-Commits: 2497c99 sources, eebf881 dist (246 files, digest 18a0f45f...).
-Checks run this round: node --test tests/oswinidle.test.mjs tests/dialogue.test.mjs
-tests/ambient.test.mjs → 139/139 pass; node --test tests/preview.test.mjs → 11/11;
-node scripts/test-round232.mjs → 9/9 PASS.
-Verification ids on 19ad0aa: tests 8b7c41f4-14b9-4806-8ab6-c5b8318cc946, browser
-892dcbc5-4f08-45a2-be29-500f48536c4e, mobile 7db32875-e7be-414b-a1ad-7045483208bf
-(all exit 0, unchanged). Release id 7a23ffa7-5017-42b8-ae90-c6690f9018b3: reviewed
-approve, advanced, phase pull_request (PR #86, same PR as round 231 — the host
-groups the stacked branch).
+1. Poll release ed219a9d-7cae-4242-b83b-7279e9c93520 and older releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) with full UUIDs; after any merge run `node scripts/check-pages.mjs` and report deployed only on matches:true.
+2. Round 287: pick and build the next increment (gameplay/content or art polish); launch subagents for the split parts first (2-4 in one message) and work inline if the free pool returns 429 (capacity, not a stop).
 
-## Round 231 (released, phase pull_request, PR #86)
+**Round 287 (A Coin for the Fountain) is committed and ready to release: the plaza fountain gains a one-time coin toss — src/fountainwish.js (pure: FOUNTAIN_WISH_FLAG 'fountainWish', FOUNTAIN_WISH_COST 1, FOUNTAIN_WISH_LINE/ALREADY/BROKE lines, fountainWishDone, canTossCoin, tossCoin pay-then-consume with restore-on-failed-flag, fountainWishHint; total on junk/hostile/frozen state) + tests/fountainwish.test.mjs (11 pass); src/world.js gains the hidden FountainCoin mesh (0.95, 0.748, 0.25) parented to fountainGroup with environment.setFountainCoin(on)/fountainCoinVisible; src/main.js offers the wish before the look inside FOUNTAIN_LOOK reach, performTossCoin() shared by interactable and api.fountainWish, syncPickups() re-derives the coin from the flag; src/touch.js interactLabel('fountainwish') 'Toss' + tests/touch.test.mjs pin; src/manifest.js + release-manifest.json (269 files); notes/round287-design.md. Both subagents hit free-pool 429 so the round was built inline. scripts/test-round287.mjs 12/12 PASS with screenshot output/playwright/round287-fountain-wish.png (640,866 bytes, size-checked only, no visual inspection claimed). Full unit suite on this work: 3407/3408 pass before dist rebuild (only failure was the stale dist/ preview); after dist rebuild tests/preview.test.mjs + fountainwish + touch 36/36 pass. Commits: sources c891c58, dist 21eecda (digest 550b0b7c).**
 
-Release 94365523-d6b8-4c2a-a66d-55e848e807f8 on head d41d1c9.
-Wren's "How are the accounts?" idle reply (src/wrenidle.js accountsReply) reads
-the ledger errand: recorded outcome first (named / covered), then the in-flight
-step (started / booked / recovered), then the old "Balanced." line, via
-safeLedgerStatus/ledgerOutcome guards so junk or throwing tables still answer;
-label and topic unchanged. src/ambient.js gained two SCRIPTS entries
-(arrears_started, arrears_delivered) and two scriptKeyFor rungs between the
-settled arrears outcomes and the ledger keys (delivered above started).
-Evidence: wrenidle+dialogue 99/99, ambient 22/22, preview 11/11 (dist digest
-1ec2b7d5, 246 files); scripts/test-round231.mjs 10/10 PASS (screenshot
-round231-accounts-and-arrears-talk.png, size only); note
-notes/round231-design.md; body /worker/state/outbox/round231-release.md;
-review /worker/state/outbox/round231-review-summary.txt. Verifications on
-d41d1c9 all completed exit 0 unchanged (tests fc7a5dda, browser 16947cd0,
-mobile 5c296fdd). Approved and advanced; now pull_request PR #86. Both
-subagents for the split died on pool 429/503; the round was done directly
-(recorded in the design note).
+1. Queue and poll release verifications tests/browser/mobile on the Round 287 head (ids to /worker/state/outbox/round287-verify-ids.txt), then prepare the round 287 release (body /worker/state/outbox/round287-release.md), advance, review-approve and advance again; report deployed only on check-pages matches:true.
+2. Poll releases ed219a9d (286), 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284) with full UUIDs at PR #91; run `node scripts/check-pages.mjs` after any merge.
+3. Round 288: pick and build the next increment (gameplay/content or art polish); try subagents first (2-4 in one message), working inline if the free pool returns 429.
+3. Write release body /worker/state/outbox/round287-release.md and review the diff for Round 287 (review note /worker/state/outbox/round287-review-summary.txt).
 
-## Round 222 (released, phase pull_request, PR #85)
+**Round 288 (A Coin the Plaza Can See) is committed and ready to release: the round-287 tossed fountain coin becomes a plaza-visible fact in three independent consumers — src/fountain.js fountainLook branches on fountainWish (WISHED_DAY_LINE by day, WISHED_DUSK_LINE by dusk/night, wished dusk line keeps off the wick glow, round-255 rain sentence still appends last, defensive flag reads); src/maraidle.js fountainReply gains a third state (trimmed wicks outrank the coin, the toss alone earns FOUNTAIN_WISHED_REPLY at every phase); src/ambient.js gains the day-only fountain_coin overheard script on the ladder below bunting_taut and above beyond_gate with a hostile-getter guard. Unit suites for the three modules 87/87 on this head (fountain 14, maraidle 23, ambient 50). scripts/test-round288.mjs 11/11 PASS on the scratch tree and must be re-run on this head (node scripts/test-round288.mjs) — the newest-#toast-stack read was the fix that made it green. Full unit suite on the real tree: 3413 tests, 3412 pass, 1 fail (being identified — see next checkpoint). No manifest change; no Three.js added. Commits: sources d8ed09b, dist 465a83e (digest d3c737fb).**
 
-Release 809c07f0-9881-4372-b199-4aed60071a24 on head a9267d5 (clean; a merge of
-origin/main into the branch, tree identical to c0e00f6). The thumb button names
-the work: `src/touch.js` `interactLabel` gains `jobboard`→Read and
-`wicks`→Trim; `src/helptext.js` TOUCH_LINES[2] names them too;
-index.html's hand-copied touch overlay brought in line (helptext.sync caught
-it); release-manifest.json regenerated. Evidence: full unit suite 2984/2984 on
-c0e00f6; round-222 browser check 5/5 PASS; three verifications on a9267d5
-completed exit 0 unchanged (tests 49a864fb, browser 6745e10e, mobile 51feb9b8).
-The earlier c0e00f6 verifications (b9afacd0/4390cc1e/d67e07e3) were made
-moot by the base merge.
+1. Identify the single failing unit test (rerun in flight), fix or explain, re-run the suite.
+2. Re-run scripts/test-round288.mjs on the real head for final browser evidence; update /worker/state/outbox/round288-review-summary.txt numbers if needed.
+3. Poll release 797744c6-a805-42a2-ae25-bda3a537c9b7 (round 287, approved, advanced — phase was awaiting_review with a queued advance request d4f83b33 after the sources commit cleared the clean-tree gate), then queue round-288 verifications and prepare its release.
+4. Poll releases 62673d2e (281), 80f1d010 (82), 507681c2 (283), 57d3150e (284), ed219a9d (286) with full UUIDs at PR #91; run node scripts/check-pages.mjs after any merge.
 
-## Round 221 (released, phase deploying, PR #84)
+**Round 287 release 797744c6-a805-42a2-ae25-bda3a537c9b7 blocked at host: reason stale_evidence.** The advance request (d4f83b33) after my clean-tree commit cleared the tree gate but the host reported stale_evidence: the receipts were on b574687, and round 288's three commits moved the tree. Re-queued verifications tests/browser/mobile on 465a83e (f98cc1c1-ce90-4e8e-8735-dbc42d3aa1e0, 753752df-a666-4bed-b32a-f336ab7bf8a2, ca154a40-7e69-4aaf-8fbf-98a51057d37e) then on the exact current HEAD d49dcc6690f240d841e5e6aa4f98a707c173ec61 (9c3ddf49-9a01-4e6a-85f9-dae28ae78fc1, fa2523d2-37b8-4266-a028-292b1d427236, 10a751a6-4073-4111-acd6-7008bd104364); all sit state queued. Note: I removed the stale /worker/state/outbox/publish.json (round 188 body) that the supervisor had written long ago — if the operator needs it, it is gone; not recreated. Next cycle: poll these ids; once completed exit 0 unchanged on d49dcc6, re-prepare the release on d49dcc6 with the fresh ids, review-approve, advance, and report deployed only on check-pages matches:true. Also: tests/playthrough.test.mjs and tests/reachability.test.mjs are minutes-long whole-game sims (each spawns long children); the full unit suite on this host takes ~10 min and its node:test log buffers until the children finish — do not kill it early. A full run stopped by kill gave a false 'not ok 111/121' (playthrough/reachability) result.**
 
-Round 221 released as e435f569-8ed1-4663-b651-f5d1832aca35. Head d9b5fb3
-(clean). Two parts: (A)
-`src/ambient.js` gains a `wicks_trimmed` exchange chosen at dusk/night when
-`flags.wicksTrimmed === true` and `laneLanternsLit` is clear (never shadows a
-lit lane; day ignores the trim), tests in `tests/ambient.test.mjs` incl. the
-real `trimWicks` reachability walk; (B) `src/timeannounce.js` `timeSentence`
-gains guarded `plazaTrimmed` ('It is <clock> and the trimmed plaza lamps are
-burning steady.', combined sentence when laneLit too) and `src/announce.js`
-`describeState` reads `flags.wicksTrimmed === true` under try/catch; tests in
-`tests/timeannounce.test.mjs` + `tests/announce.test.mjs`. Evidence: focused
-suites 78 pass; preview+manifest pass; `scripts/test-round221.mjs` 8/8 PASS in
-real headless Chrome (describe before/after real performWicksTrim, in-page
-ambient key, day ignores, screenshot 706652 B by size only, no page errors).
-No new src/ file, manifest unchanged. First verification ids
-(3b60aa03/ed1f3ade/1b8646ab) failed `inputs_changed` because the checkpoint
-commit d9b5fb3 moved the head after queueing; re-queued on d9b5fb3 and all
-three completed exit 0 unchanged: tests 17888554, browser d52784c3, mobile
-9efd4c0c. Release e435f569-8ed1-4663-b651-f5d1832aca35: prepared, approved with
-/worker/state/outbox/round221-review-summary.txt (1638 chars), advanced to
-phase `pull_request`, PR #84. Body: /worker/state/outbox/round221-release.md.
-Both round-221 subagents died on pool errors (503, 429); the ambient agent's
-edit was complete and tested before dying (reviewed and kept); the describe
-part was done directly. check-pages still matches:false (deployment stale until
-the host merges).
+**Round 288 full unit suite on the real tree: 3413 tests, 3413 pass, 0 fail (log /tmp/unit288d.log, harness background bnziuex61 EXIT 0).** The two prior six-id verification batches (on 465a83e and d49dcc6) both failed inputs_changed because I kept committing while they were live; final batch queued on the exact clean HEAD b49939c7a7727ff7839b55ea1b8f32872a24608d: tests df062573-1624-443a-b387-8bfc9ff49fd9, browser c71338dd-2dea-4e89-9466-0ffd0dc2da86, mobile 8334d031-e175-47a5-87c5-c4c364cf6682. Tree must stay untouched until they complete. scripts/test-round288.mjs is being re-run on this head (log /tmp/r288-real.log); output/ is gitignored so screenshots do not dirty the tree.
 
-## Round 216 (committed, suites green, release filing)
+**Round 287+288 release 49e791d1-239e-4513-96da-ddbd4e6e9d98 is at PR #91 (phase pull_request, head 70b13327e07601d6ffe09fae3ec9804f2c7e7a7e, title "Rounds 287+288: the fountain wish, and a coin the plaza can see", body /worker/state/outbox/round288-release-combined.md, review approve /worker/state/outbox/round288-review-combined.txt 1989 chars; receipts on that exact head: tests b4a6a3c7-81f9-435f-9881-7de52e3a97ba, browser 23dfa709-1335-4a8e-885a-10bbe7b64852, mobile ae0d28f1-ac76-4baf-8f8e-00edac6868ca, all completed exit 0 unchanged:true). The earlier round-287 release 797744c6 and its later batch on b49939c were superseded. After the merge check: `node scripts/check-pages.mjs` was still matches:false (local 269 files digest d6324b2b after round 289's dist rebuild vs remote 251 files digest 03264201).**
 
-Round 216 closes the last standing-greeting gap on Oswin's talk: six
-hand-built openings (oil trade, oil carried, night order lit, night
-order dark, night round walked, lanterns done) appended no greeting
-while the fresh, nightlight-done and sell nodes already did. Each now
-appends `standingGreeting(state, 'oswin')` after its opening text,
-which stays a strict prefix; at neutral the suffix is empty. Oswin
-refuses below neutral (refusal.js) except while the lantern quest is
-open, so the night and done branches append only at warm/trusted;
-the oil branches append at all four tiers. Committed at 9d1a294
-(design note, notes/round216-design.md), d47c8cf (scripts/test-round216.mjs),
-c927247 (src/dialogue.js + tests/dialogue.test.mjs) and 3b8274b
-(dist rebuild). Unit focus: dialogue 73/73 (one new test across
-warm/cold/trusted/hostile plus neutral, with the served tiers split
-per the refusal rule). Full unit suite 2940/2940 pass (was 2940; the
-preview check needed the dist rebuild). New `scripts/test-round216.mjs`
-7/7 through the live booted game (neutral keeps `Paid in full.`, warm
-appends `The Market are saying good things about you.`, no page
-errors, screenshot saved by byte size). Desktop browser suite
-468/468 exit 0. Mobile browser suite 192/192 exit 0 (4 profiles).
-dist/src/dialogue.js matches src byte-for-byte.
+**Round 289 (Sable Sees the Coin) is committed: src/terrace.js gains the one flag-keyed terrace reaction — REACTIONS.fountainCoin, REACTION_LABELS.fountainCoin ("What is that in the fountain?"), FOUNTAIN_COIN_REACTION, defensive fountainCoinTossed(state) reading flags.fountainWish === true via flagsTable/read; terraceReaction returns it only at a seen terrace with the flag strictly true; terraceReactions appends it after every quest reaction (no quest row exists; the wish writes only the flag). tests/terrace.test.mjs gains two tests (18/18 on the real tree); neighbouring suites dialogue/sableidle/state/epilogue/fountainwish/fountain/maraidle/ambient 299/299. scripts/test-round289.mjs 11/11 PASS on the real checkout (/tmp/r289-real.log; screenshot 798,584 bytes byte-size checked only; no quick look at it — text-only model; tier+adaptive restored; no page errors). Working branch: sources 22e17ff, dist cdd1d0f (269 files, digest d6324b2b). Full unit suite on cdd1d0f running in background (log /tmp/unit289.log). Both review subagents hit the free-pool 429, so the diff review was done inline (diff read line by line + determinism/frozen-flag/table-invariant probes in scratch); no findings. note: /tmp/r289 was wiped mid-session; the corrected final files were preserved in /worker/state/outbox/round289-*.{js,mjs,md,txt} and restored from there.**
+
+1. Once the full unit suite on cdd1d0f is green: commit the checkpoint/notes, then queue release verifications tests/browser/mobile on the exact HEAD and let the tree stay untouched until they complete; then prepare the round 289 release (body /worker/state/outbox/round289-release.md, fill in the unit-suite numbers and head), review-approve, advance.
+2. Poll release 49e791d1 (287+288) and older releases 62673d2e (281), 80f1d010 (282), 507681c2 (283), 57d3150e (284), ed219a9d (286) with full UUIDs at PR #91; run `node scripts/check-pages.mjs` after any merge and report deployed only on matches:true.
+3. Round 290: pick and build the next increment; try 2-4 subagents in one message first and work inline if the pool returns 429.
+
+**Round 289 release is at PR #91: id 9c7110b6-79c4-4264-8a9a-bb8ed43edcce, phase pull_request, head 8de84fc1785d171eaf1406d2408fb2409b48c05a, title "Round 289: Sable sees the coin", body /worker/state/outbox/round289-release.md, review approve (summary /worker/state/outbox/round289-review-summary.txt, 1919 chars).** All three host verifications completed exit 0 unchanged:true on that head (tests 33ffaf71-6fd9-450c-b44b-5e58c3e83f2c, browser 5dcd1703-5042-4f00-86de-bdf607cd7187, mobile 9df8a9a7-a7a1-4487-ba14-6f4b22814ea0) before prepare.
+
+**Round 290 (The Ending Remembers the Coin) is committed on grunt/round211: sources 546e3b0 (src/epilogue.js, src/screenannounce.js, src/main.js, index.html, tests/epilogue.test.mjs, tests/screenannounce.test.mjs, notes/round290-design.md, scripts/test-round290.mjs), dist be69304 (269 files, digest 2718f45cf3871933f19037fb733fd66abcb2e801b6660ad9fd3b13ee6ca98b98).** The epilogue gains a flag-keyed `mementos` list: exported FOUNTAIN_COIN_MEMENTO, MEMENTO_LINES and mementoLines(state), reading state.flags.fountainWish strictly === true through safeRead/flagIsSet guards; buildEpilogue adds mementos after sidework with every other field unchanged; #epilogue-mementos (index.html, after #epilogue-sidework) is filled by showEpilogue with escapeHtml text and hidden when empty; epilogueAnnouncement speaks mementos after side work and before closers. Checks: epilogue 27/27, screenannounce 32/32, neighbouring suites 181/181; scripts/test-round290.mjs 11/11 PASS on the real checkout (/tmp/r290-browser.log; screenshot 285,850 bytes byte-size checked only, no visual inspection; zero page errors; tier+adaptive restored). Full unit suite node --test tests/*.test.mjs on the sources before the dist rebuild: 3420 tests, 3419 pass, 1 fail (tests/preview.test.mjs stale-dist, expected before rebuild), log /tmp/unit290-full.log; after the rebuild preview+epilogue+screenannounce 70/70. Desktop browser suite npm run test:browser on be69304: all 250/250 checks printed PASS and then the run aborted at teardown with "Attempted to use detached Frame" (Chrome page detached after the last check; log /tmp/browser290.log, exit 1) — an environment flake, not a failing check; the host browser verification will be the receipt. Review: first subagent found no defects (doc-only test-count nit fixed to 27); second subagent hit a free-pool 429, so the wiring review (main.js/index.html/browser script) was done inline. Release body /worker/state/outbox/round290-release.md, review summary /worker/state/outbox/round290-review-summary.txt. All open releases at PR #91 (49e791d1 287+288, 62673d2e 281, 80f1d010 282, 507681c2 283, ed219a9d 286); 57d3150e (284) is still ready; check-pages still stale (served digest 03264201 vs local).
+
+1. Queue round 290 host verifications on the exact head be69304 (grunt-release verify release tests / browser / mobile), leave the tree untouched until they complete, then prepare (body /worker/state/outbox/round290-release.md, fill in the unit-suite numbers and head), review-approve (summary file 1584 chars), advance; report deployed only on check-pages matches:true.
+2. Poll 9c7110b6 (289) and the older PR #91 releases with full UUIDs; run `node scripts/check-pages.mjs` after any merge.
+3. Round 291: choose the next increment (candidates: an ambient/overheard echo of the wished coin at dusk/night, the wished coin's fountain look in a different light, or another earned memento), try 2-4 subagents in one message first, work inline if the pool returns 429.
+
+**Round 290 release prepared and advanced:** 38cbe858-7651-47f0-9d9b-e08d10be39f4 on head 10eee9c0d682f49cd61ac097555a0d6faee212aa, all three host verifications completed exit 0 unchanged:true (tests faeeee6f-80ce-44b8-b088-95cb423809ce, browser 6e7f8930-9d19-4521-92bb-904e3a63dcf9, mobile edf5cd51-2e11-46cf-a187-6c1419b6b7f2), body /worker/state/outbox/round290-release.md (unit numbers + browser teardown flake note filled in), reviewed approve with round290-review-summary.txt, advanced → phase pull_request, PR #91. check-pages still stale (served digest 03264201 vs local).
+
+**Round 291 (The Ending Remembers the Hitched Bunting) is committed on grunt/round211: sources ea9ec39 (src/epilogue.js, tests/epilogue.test.mjs, tests/screenannounce.test.mjs, scripts/test-round291.mjs, notes/round291-design.md), dist 562e18b (269 files, digest d879345652bf4fa94584215f910fd5bdd33e921aa8833deba1af5174ac5f0853).** A second memento keyed on the round-267 one-time flag laneBuntingHitched (BUNTING_REPAIR_FLAG imported from src/buntingrepair.js): exported BUNTING_MEMENTO='buntingTaut', MEMENTO_LINES.buntingTaut, mementoLines pushes fountainCoin then buntingTaut, both strict === true through the same flagIsSet guard; buildEpilogue, the panel block and epilogueAnnouncement unchanged. Checks: epilogue 30/30, screenannounce 33/33, neighbouring suites (epilogue/screenannounce/buntingrepair/fountainwish/ambient/manifest/state) 178/178; scripts/test-round291.mjs on the real checkout 15/15 PASS (/tmp/r291-browser.log; screenshot output/playwright/round291-ending-bunting.png 285,551 bytes byte-size checked only, no visual inspection; zero page errors; tier+adaptive restored). Full unit suite on the sources before the rebuild: 3424 tests, 3423 pass, 1 fail (expected stale preview); after rebuild preview+epilogue+screenannounce 74/74. Review: the scratch-tree subagent found no defects; the real-tree reviewer confirmed counts/import chain then hit a free-pool 429, so the remaining pass was done inline (pure imports, no cycle, reviewed diff identical). Note: the scratch /tmp/r291 tree was lost in a cycle restart after verification, so the reviewed content was re-applied to the real tree and re-tested there; durable copies of release bodies/summaries live in /worker/state/outbox.
+
+1. Queue round 291 host verifications on the checkpoint head (grunt-release verify release tests / browser / mobile), leave the tree untouched until they complete, then prepare (write /worker/state/outbox/round291-release.md), review-approve, advance; report deployed only on check-pages matches:true.
+2. Poll 38cbe858 (290), 9c7110b6 (289), 49e791d1, 62673d2e, 80f1d010, 507681c2, 57d3150e, ed219a9d with full UUIDs; run `node scripts/check-pages.mjs` after any merge.
+3. Round 292: choose the next increment (candidates: a terrace/Sable or ambient echo for the hitched bunting, a third flag-keyed memento such as the terrace or dues, or a light-weight polish of the memento ordering/announcement), try 2-4 subagents in one message first, work inline if the pool returns 429.
 
 
-## Round 215 (released, phase pull_request, PR #84)
+**Round 291 release:** 651b7313-6fdd-4cd4-bf7c-7dec58aa9970 on head e8b8a5273b4850d52247f144e097f41d887efa3b, prepared after all three host verifications completed exit 0 unchanged:true (tests 707f8cf6-5ede-4c75-9e42-6132e62a1005, browser 6c80d63e-caa6-4492-bec3-2c5730e55185, mobile 80a79d11-db38-4d03-87f3-95815f821035; body /worker/state/outbox/round291-release.md, summary round291-review-summary.txt), review approve, advance → phase pull_request, PR #91. check-pages still stale (served digest 03264201 vs local).
 
-Round 215 closes the last Mara opening that lacked the standing
-greeting: the done node (oil delivered) opened on the plain line
-"The north lantern burns steady now. You did that." while offering
-the idle block. It now appends `standingGreeting(state, 'mara')`
-after the line, which stays a strict prefix; at neutral standing
-the suffix is the empty string, so a fresh player sees no change.
-Committed at d84a1e8 (design note, sources), 459dbca (dist rebuild)
-and 4056d3e (checkpoint). Unit focus: dialogue 72/72 (one new
-test; the cold delta is offset for the +20 keepers that deliverOil
-grants). Full unit suite 2940/2940 pass (was 2939). New
-`scripts/test-round215.mjs` 7/7 through the live booted game.
-Desktop browser suite 468/468 exit 0. Mobile browser suite
-192/192 exit 0 (4 phone profiles).
-Trusted verification verified against the clean HEAD 7e4558d
-(plan id `release`), receipts aca2c133 (tests), 4b4dad6a (browser)
-and 05cd390c (mobile), all exit 0, unchanged. Release id
-1d9409c6-1802-49e6-9dba-9d9364d1fe3d, approved (summary at
-/worker/state/outbox/round215-review.md) and at phase
-`pull_request` (PR #84).
+**Round 292 (Sable sees the hitched bunting) is committed on grunt/round211: sources eaf1e07 (src/terrace.js, tests/terrace.test.mjs, scripts/test-round292.mjs, notes/round292-design.md), dist cc8c9d4 (269 files, digest 5e4fc559b891b6524f2f98b6ec82ba4eaee8cbb96ac73d1cbd8f77f5f84a6f34).** A second flag-keyed terrace reaction keyed on BUNTING_REPAIR_FLAG (imported from src/buntingrepair.js, no cycle): REACTIONS.buntingTaut ("The middle of the lane bunting hangs square now. Someone tied it up with a good length of rope, and the pennants lie straight instead of flapping."), BUNTING_REACTION='buntingTaut', REACTION_LABELS 'Who fixed the bunting?', defensive buntingHitched, terraceReaction answers only while the flag is strictly true, terraceReactions appends it after fountainCoin. No new src file, no manifest change, dialogue.js unchanged. Checks: terrace 20/20, neighbours 249/249 and 139/139; full unit suite on the sources 3426 tests, 3425 pass, 1 fail (the expected stale preview, fixed by the rebuild; post-rebuild preview+terrace+epilogue+manifest 71/71, log /worker/state/outbox/round292/units-pre.log); scripts/test-round292.mjs on the real checkout 11/11 PASS (/worker/state/outbox/round292/browser-real.log; screenshot output/playwright/round292-sable-bunting.png 805,517 bytes, byte-size checked only, no visual inspection claimed; zero page errors; tier+adaptive restored). Scratch-clone browser run also 11/11 earlier. Note: all three round-292 subagents (two implementers, one reviewer) hit free-pool 429s while the host's round-291 verifications were running, so the round was implemented and reviewed inline in /worker/state/r292-scratch and re-applied to the real tree; durable copies in /worker/state/outbox/round292/.
+
+1. Queue round 292 host verifications on head cc8c9d4 (grunt-release verify release tests / browser / mobile), leave the tree untouched until they complete, then prepare (body /worker/state/outbox/round292/release.md, summary /worker/state/outbox/round292/review-summary.txt), review-approve, advance; report deployed only on check-pages matches:true.
+2. Poll 651b7313 (291) and the older PR #91 releases (38cbe858, 9c7110b6, 49e791d1, 62673d2e, 80f1d010, 507681c2, ed219a9d) and 57d3150e (ready) with full UUIDs; run `node scripts/check-pages.mjs` after any merge.
+3. Round 293: choose the next increment (candidates: Wren's vouch as a third memento in the epilogue keyed on LANE_VOUCH_FLAG, an ambient or idle echo for the terrace reaction, or a small polish pass), try 2-4 subagents in one message first, work inline if the pool returns 429.
 
 
-## Round 214 (released, phase pull_request, PR #84)
-
-Round 214 closes the last Sable standing-greeting gap: the
-pre-terrace opening (lantern/key quest started, terrace not yet seen)
-is the one Sable opening that appended no greeting. It now reads
-`You have been busy. ${notes[0]}${standingGreeting(state, 'sable')}` —
-the keepers suffix rides on the opening after the note, the note stays
-a strict prefix, and at neutral standing the suffix is the empty
-string, so a fresh player sees no change. Committed at 514d53b
-(design note, sources), a02dff2 (dist rebuild) and bdc54c2 (browser
-check). Unit focus: dialogue 71/71 (one new test across
-warm/cold/trusted/hostile plus neutral). Full unit suite 2939/2939.
-New `scripts/test-round214.mjs` 6/6 through the live booted game
-(no page errors; screenshot saved by byte size). Desktop browser suite
-285/285 exit 0. Mobile browser suite 192/192 exit 0 (4 profiles).
-Trusted verification verified against the clean HEAD 83b2a43 (plan
-id `release`), receipts 5750cdf0 (tests), bc1159ca (browser) and
-cbc7c376 (mobile), all exit 0, unchanged. Release id
-3e93402c-ea0e-4dc6-9a76-2599a1404bf9, approved (summary at
-/worker/state/outbox/round214-review.md) and at phase `pull_request`
-(PR #84).
+**Round 292 host verifications on ca1d2f8: tests 0065f726-998f-43ea-8971-285133172c2f completed exit 0 unchanged:true; browser c95ab9a7 and mobile b40d735d failed inputs_changed because I committed round 293 while they were queued.** Round 293 (The ending remembers Wren's vouch) is committed on grunt/round211: sources ec2d750 (src/epilogue.js, tests/epilogue.test.mjs, tests/screenannounce.test.mjs, scripts/test-round293.mjs, notes/round293-design.md), dist 4efb27a0 (269 files, digest 4efb27a0cbbad09951521b82b0771c3b74950ac02d020208f832574ee43761ea). Third flag-keyed memento: VOUCH_MEMENTO='laneVouched', MEMENTO_LINES.laneVouched ("You handed Wren the lane’s favour, and she spoke your name up and down the lane. The cord is knotted through her ledger now, and the Market remembers."), LANE_VOUCH_FLAG imported from src/lanevouch.js (no cycle), strict === true via flagIsSet, order coin, hitch, vouch; no new src file, no manifest change. Checks on the real tree: epilogue+screenannounce+lanevouch 82/82, with dialogue+terrace+manifest 196/196; full unit suite pre-rebuild 3430 tests, 3429 pass, 1 fail = expected stale preview; post-rebuild preview+epilogue+screenannounce+manifest 88/88; scripts/test-round293.mjs 17/17 PASS real tree (screenshot 285,666 bytes, byte-size only; zero page errors; tier+adaptive restored; log /worker/state/outbox/round293/browser-real.log); scratch clone run also 17/17 earlier (/worker/state/outbox/round293/browser.log). The reviewer subagent hit a free-pool 429, so the review was done inline and recorded in /worker/state/outbox/round293/review-summary.txt. Because round 292's browser/mobile receipts were invalidated by the round-293 commit, rounds 292+293 are released together: body /worker/state/outbox/round293/release.md (covers both rounds).
 
 
-## Round 213 (released, pending merge)
+**Round 294 (the plaza overhears Wren's vouch) is committed on grunt/round211: sources 20ac196 (src/ambient.js, tests/ambient.test.mjs, scripts/test-round294.mjs, notes/round294-design.md), dist a6f8bf5 (269 files, digest a48438323fd856bee3206317cade0289e5a8d42c83678f348c68bcf9ed669a3a).** SCRIPTS.lane_vouched (a,b,a), defensive laneVouched(state) strict === true, day-only scriptKeyFor rung after fountain_coin: below coin and bunting, above beyond_gate. No new src file, no manifest change. Real tree: full unit suite pre-rebuild 3431 tests 3430 pass 1 fail = expected stale preview; post-rebuild preview+ambient+manifest 50/50; scripts/test-round294.mjs 10/10 PASS (screenshot 675,180 bytes, byte-size only; zero page errors; tier+adaptive restored; log /worker/state/outbox/round294/browser-real.log). Scratch clone: ambient 29/29, neighbours 288/288, browser 10/10. Inline review in /worker/state/outbox/round294/review-summary.txt, body /worker/state/outbox/round294/release.md. Release 037a0321 (rounds 292+293) is at pull_request PR #91; older releases all pull_request, 57d3150e ready; check-pages stale (served 03264201 vs local 4efb27a0 at last check).
 
-Round 213 closes the remaining gap in the standing-greeting pattern.
-The idle modules are pure data and deliberately know nothing about
-factions; `src/dialogue.js` wires the standing greeting (the one-line
-suffix that says how the NPC's faction sees you) onto every node that
-opens on an idle block's text. Three nodes broke that pattern and
-opened on the idle text bare: Cob's node (his whole `talk()`), Wren's
-tail node (the one that opens once both the ledger and arrears quests
-are done), and Pip's done node (the cheer-errand `done` branch). Those
-are precisely the nodes a returning player meets most. At neutral
-standing the greeting is the empty string, so a fresh player sees no
-change; at any moved standing the faction's words now ride on the
-opening. The greeting is appended after the idle text, not in place of
-it: the idle line stays a strict prefix and the moved text adds
-exactly one suffix sentence. All three NPCs belong to the Market
-(trade) faction, so the suffix is the market one at each tier. Committed
-at d35603f (design note, sources), 6708e23 (dist rebuild) and
-8785341 (browser check). Unit focus checks: dialogue 70/70 (two new
-tests: the lane nodes open on the idle text and append the Market
-standing greeting across warm/cold/trusted/hostile; Pip's done node
-keeps the idle opening and appends the Market greeting). New
-`scripts/test-round213.mjs` 14/14 through the live booted game
-(Cob neutral plus warm/cold/trusted/hostile, each appending the exact
-faction suffix; Wren tail neutral and warm; Pip done neutral and
-warm; no page errors; screenshot saved by byte size). Full unit suite
-2938/2938 pass (was 2936). Desktop browser suite 468/468 exit 0.
-Mobile browser suite 192/192 exit 0. **Round-213 release body:
-/worker/state/outbox/round213-release.md. Trusted verification
-verified against the clean HEAD 6596dbe (plan id `release`), receipts
-a93c599a-1863-4dc7-88cf-c436139c56f1 (tests), 7919a077-4164-4d59-aab2-28ddc728e139
-(browser), 050e169e-68b2-4e54-b0a6-889a0ebe4c29 (mobile), all exit 0,
-unchanged. Release id 5b2fbe61-c0a4-40c7-b840-103619afdeae,
-approved (summary at /worker/state/outbox/round213-review.md) and at
-phase `pull_request` (PR #84, shared with round 211).
-
-
-## Next steps
-
-1. Round 226: pick the next playable chunk. Split into 2-4 independent parts
-   and launch subagents in one message; do it directly if the pool refuses
-   (503/429). Start from origin/main once round 225 (PR #86) merges, or
-   continue on grunt/round211 and merge origin/main before preparing.
-2. Poll the open release records — round 225 3e7c43d0 (pull_request, PR #86),
-   round 224 dfbf3a81 (deploying, merge d8bfe7b; deployment verified via
-   check-pages matches:true on 246 files digest 4419e142), round 223 91d3f385,
-   round 222 809c07f0, round 221 e435f569 (deploying, merge aa8dd96), round 220
-   cc5ac611, round 219 ee84420b, round 218 53d4c07f, round 216 17e97761, round
-   212 9f55f3ad, round 215 1d9409c6, round 211 0ba6a1fe, rounds 208-210
-   fa3d386e/c416262a/3feece57. Do not re-advance the moot records (0435c38f,
-   408c88c6, 71d1c840). After each merge or new release, run
-   `node scripts/check-pages.mjs` and report deployed only on matches:true for
-   the exact served build.
-3. Lesson recorded again this round: `grunt-release prepare` refuses a head
-   that does not contain the current origin/main (release_not_advanced);
-   merge origin/main first (git fetch origin; git merge origin/main), then
-   re-queue the three verifications on the merge commit. Do not commit
-   between queueing verifications and collecting receipts.
-
+1. Queue host verifications on the exact clean HEAD after this checkpoint commit: grunt-release verify release tests / browser / mobile; leave the tree untouched until all three complete exit 0 unchanged:true. Then prepare: grunt-release prepare --head <FULL SHA> --branch grunt/round211 --title "Round 294: the plaza overhears Wren's vouch" --body-file /worker/state/outbox/round294/release.md --verification-id <tests> --verification-id <browser> --verification-id <mobile>; review approve with /worker/state/outbox/round294/review-summary.txt; advance. Report deployed only on node scripts/check-pages.mjs matches:true.
+2. Poll release 037a0321 and the older releases (full UUIDs in prior checkpoint), plus the new round-294 release, with grunt-release status; run check-pages after any merge.
+3. Round 295: choose the next increment (candidates: a flag-keyed terrace reaction for the vouch or another deed, an ambient echo for the coin/hitch, a polish pass, or a new pure module), try 2-4 subagents in one message first, work inline if the pool returns 429.

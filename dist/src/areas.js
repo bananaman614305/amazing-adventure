@@ -532,6 +532,54 @@ export function noticeText(state, standing) {
   if (arrearsStep === 'started') {
     return 'A trader’s notice: “The lane’s arrears pouch is on its way south to the fountain. Wren wants it signed for.” Someone has pinned it crooked.';
   }
+  // Round 284: Wren's dawn round is the last chore in the lane, so the board
+  // speaks of it in a trader's hand above the fourth-map notice: a lane that
+  // opened on time is newer news than a map of the plaza. The finished line
+  // outranks the in-flight step, which claims no outcome; the started line
+  // only says the round is being walked, since the shutters have not been
+  // counted yet. Beyond the board's default "stalls open at dawn" is the
+  // standing claim the wake exists to check, so it keeps everything above it.
+  // Round 286: Cob's porter round follows the lane wake, so the board speaks of
+  // it above the wake notice: a checked count is newer lane business than an
+  // opened shutter. The finished line claims the crates standing; the in-flight
+  // line only says the tally is being walked.
+  const porterRoundStep = questStep('porterRound');
+  if (porterRoundStep === 'done') {
+    return 'A watch notice: “The lane crates are counted and standing. Cob’s porter round is walked.” Someone has underlined “standing”.';
+  }
+  if (porterRoundStep === 'started' || porterRoundStep === 'checked') {
+    return 'A watch notice: “The lane crates are being tallied for the porter. Mind the stacks.” Someone has pinned it below the toll notice.';
+  }
+  const laneWakeStep = questStep('laneWake');
+  if (laneWakeStep === 'done') {
+    return 'A trader’s notice: “The lane opened on time at dawn. Wren’s wake is walked.” Someone has drawn a small sun in the corner.';
+  }
+  if (laneWakeStep === 'started' || laneWakeStep === 'walked') {
+    return 'A trader’s notice: “The dawn wake is being walked. Stalls that open late, take note.” Someone has pinned it to the top of the board.';
+  }
+  // Round 271: the fourth-map errand was the one chore the lane's board never
+  // mentioned. Sable works out of the plaza, not the lane, so the board speaks
+  // in a customer's hand rather than a Watch or trader notice. The finished
+  // line (mapsPaid, the same flag finishMaps sets, with the quest row as a
+  // fallback) outranks the in-flight steps, which claim no outcome: the drawn
+  // line says the map is drawn and not yet paid for; the started line names
+  // the readings owed without claiming any were seen.
+  const mapsStep = questStep('maps');
+  let mapsPaid = false;
+  try {
+    mapsPaid = getFlag(state, 'mapsPaid') === true;
+  } catch {
+    mapsPaid = false;
+  }
+  if (mapsPaid || mapsStep === 'done') {
+    return 'A notice in a neat cartographer’s hand: “The fourth map is finished and paid for — the plaza seen at dawn, day, dusk and night.”';
+  }
+  if (mapsStep === 'drawn') {
+    return 'A notice in a neat cartographer’s hand: “The fourth map is drawn from four readings. Sable’s pen is down.”';
+  }
+  if (mapsStep === 'started') {
+    return 'A notice in a neat cartographer’s hand: “Four readings are wanted of the plaza — dawn, day, dusk and night. Ask on the terrace.”';
+  }
   const ledger = state?.outcomes?.ledger;
   if (ledger === 'name') return 'A watch notice: “The missing toll ledger is back in the lane, and the trader is named in it.”';
   if (ledger === 'cover') return 'A trader’s notice: “The toll ledger is back in the lane. No names were sold.” It is unsigned.';

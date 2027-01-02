@@ -116,6 +116,27 @@ const DEFAULT_LINES = [
   'Another face through the gate. I will need a name for the book.'
 ];
 
+// Round 274: the opening for Wren's fresh ledger-missing node (ledger row
+// 'none', unlocked). dialogue.js used to hand-build three variants from
+// memory.wren.talks and flags.dues_paid; the wording moves here so the pure
+// module owns every line she opens with. Order matches the old node: a
+// returning visitor gets the back-again bank, then a player who settled
+// Oswin's dues gets the entry-tapping bank, then the plain column line.
+// Every variant names the missing ledger; none may mention lanterns, because
+// the fresh node is tested to stay off the dusk wording.
+const NOTES_BACK_LINES = [
+  'Wren marks her page. “Back again. Still nobody has owned up.”',
+  'Wren marks her page. “Back again. My toll ledger is still missing, and still nobody has owned up.”'
+];
+const DUES_MISSING_LEDGER_LINES = [
+  'Wren taps her book, where Oswin’s dues are now entered. “Your doing, that. So I will ask you: my toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+  'Wren taps the line where Oswin’s dues are entered. “Paid at last. Now my toll ledger is missing — a quarter of the lane’s takings, and every trader has lost their memory of it.”'
+];
+const MISSING_LEDGER_LINES = [
+  'Wren runs a finger down a column of numbers. “My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+  'Wren frowns at the gap in her columns. “My toll ledger is missing. A quarter of the lane’s takings, gone, and nobody here seems to remember a thing.”'
+];
+
 // What she says when you come back to the one idle question you asked last. This
 // is the memory read the NPC survey found missing: every other NPC consults a
 // remembered field, and Wren consulted none. The recall is keyed off
@@ -394,6 +415,40 @@ function choice(label, topic, reply) {
   return { label, topic, reply };
 }
 
+/** Whether Wren has talked to this player before, read behind guards. */
+function hasTalked(state) {
+  try {
+    if (!isObject(state) || !isObject(state.memory) || !isObject(state.memory.wren)) return false;
+    const talks = state.memory.wren.talks;
+    return Number.isFinite(talks) && talks > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The opening line for Wren's fresh ledger-missing node (the ledger row is
+ * 'none' and she has unlocked the offer). Back-again first when she has talked
+ * to the player before, then the dues-settled bank when flags.dues_paid is
+ * true, then the plain column line. One rng draw picks a variant; junk state
+ * reads as a first visit and a bad rng picks the middle variant, like the rest
+ * of the module.
+ */
+export function wrenMissingLedger(state, rng) {
+  if (hasTalked(state)) return pick(NOTES_BACK_LINES, rng);
+  // flagOn trusts a well-formed flags object; a hand-edited save with a
+  // throwing getter there must read as "not settled" rather than throw inside
+  // the frame the player clicked.
+  let duesPaid = false;
+  try {
+    duesPaid = flagOn(state, 'dues_paid');
+  } catch {
+    duesPaid = false;
+  }
+  if (duesPaid) return pick(DUES_MISSING_LEDGER_LINES, rng);
+  return pick(MISSING_LEDGER_LINES, rng);
+}
+
 /**
  * Builds Wren's idle node for the current world. Returns `{ node, changed }`:
  * `node` is a dialogue-shaped `{ speaker, text, choices }` whose choices each
@@ -462,4 +517,257 @@ export function wrenIdle(state, rng, phase) {
       ]
     }
   };
+}
+
+// --- Round 278: Wren's reply banks -----------------------------------------
+// These were literals in dialogue.js, visible only in a booted browser; they
+// now live here so the unit suite can hold them to a contract. Each bank's
+// first entry is the original line verbatim (so the dialogue tests that match
+// on it keep holding); the second is a small alternate with the same facts.
+const WREN_REFUSAL_OPENING_LINES = [
+  'Wren does not look up from her book. “Market business is for people the Market trusts. Come back when it does.”',
+  'Wren does not look up from her book. “Market business is for people the Market trusts. Come back when you are one of them.”'
+];
+const WREN_EARN_TRUST_REPLY_LINES = [
+  'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated, it is just slow.',
+  'Dues paid. Promises kept. Oswin at his stall with his accounts in order. It is not complicated — it is just slow.'
+];
+const WREN_TRUST_REST_REPLY_LINES = [
+  'Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is just a book that has not been cheated yet.”',
+  'Wren finally looks up. “Toll paid on time. Every purse in the lane enters a column. Trust is only a book that has not been cheated yet.”'
+];
+const WREN_LOOK_REPLY_LINES = [
+  '“Then look. I want the ledger and I want the name of whoever took it.”',
+  '“Then look. I want the ledger back and I want the name of whoever took it.”'
+];
+const WREN_PROBLEM_REPLY_LINES = [
+  '“It is everybody’s problem. The toll is how the gate stays lit and the gate is how the lane stays open.”',
+  '“It is everybody’s problem. The toll is how the gate stays lit, and the gate is how the lane stays open.”'
+];
+const WREN_BLANK_PAGE_OPENING_LINES = [
+  '“The ledger is somewhere in this lane. Nobody here admits to anything, but nobody here is a good liar either.”',
+  '“The ledger is somewhere in this lane. Nobody here admits to anything, and nobody here is a good liar either.”'
+];
+const WREN_RUMOUR_REPLY_LINES = [
+  'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then look behind a barrel.”',
+  'Wren lowers her voice. “The quarter is in the ledgers by the barrels. Ask yourself who would want the page with the arrears on it. Then go and look behind a barrel.”'
+];
+const WREN_DEDUCTION_HINT_REPLY_LINES = [
+  'Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look.',
+  'Ask around. Cob knows the barrels, Oswin knows who would sign a quarter away. Three letters, one name — or do not bother, and I will tell you where to look myself.'
+];
+const WREN_BOOKED_OPENING_LINES = [
+  '“Behind the barrels by the far wall. Go and look, and do not touch anything else.”',
+  '“Behind the barrels by the far wall. Go and look, and touch nothing else.”'
+];
+const WREN_WHERE_AGAIN_REPLY_LINES = [
+  'Wren sighs and points. “Barrels. Far wall. Do not make me say it twice.”',
+  'Wren sighs and points. “Barrels. Far wall. Do not make me say it a second time.”'
+];
+const WREN_RECOVERED_OPENING_LINES = [
+  'You set the toll ledger on the stall. Wren opens it and finds the page she has been looking for. “Now. Whose name do I write?”',
+  'You set the toll ledger on the stall. Wren opens it and finds the page she was looking for. “Now. Whose name do I write?”'
+];
+const WREN_ARREARS_OFFER_OPENING_LINES = [
+  'Wren closes the ledger and rubs her eyes. “One thing settled, one thing not. The lane is three weeks behind to Mara in the plaza, and she will not come north to ask.”',
+  'Wren closes the ledger and rubs her eyes. “One thing settled, one thing not. The lane is three weeks behind to Mara in the plaza, and she will not come north to ask for it.”'
+];
+const WREN_CARRY_REPLY_LINES = [
+  'She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and give it to Mara herself.”',
+  'She weighs a canvas pouch in one hand and sets it on the counter. “Count it if you like. Do not lose it. Go out the gate, south past the fountain, and hand it to Mara herself.”'
+];
+const WREN_WHY_NOT_SEND_REPLY_LINES = [
+  '“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that.”',
+  '“Because whoever carries it has to look Mara in the eye and explain why it is late. Nobody here will do that for me.”'
+];
+const WREN_ARREARS_STARTED_OPENING_LINES = [
+  '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You cannot miss her.”',
+  '“Still carrying it? Mara is south, past the gate and across the plaza. The fountain. You will find her there.”'
+];
+const WREN_DELIVERED_RECEIPT_OPENING_LINES = [
+  'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds more relieved than pleased.',
+  'Wren reads Mara’s mark twice. “Paid in full. She signed it herself.” She sounds relieved rather than pleased.'
+];
+const WREN_DELIVERED_NOTE_OPENING_LINES = [
+  'Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short and the Watch will want to know why.”',
+  'Wren reads Mara’s note and her jaw tightens. “Forgiven. So the books stay short, and the Watch will want to know why.”'
+];
+const WREN_DELIVERED_NOTHING_OPENING_LINES = [
+  '“You came back without anything from Mara. Go and see her before you come to me.”',
+  '“You came back without anything from Mara. Go and see her first, before you come to me.”'
+];
+const WREN_ARREARS_DONE_RECEIPT_REPLY_LINES = [
+  '“Then the lane is square. Take this for the walk — and for not making me do it.”',
+  '“Then the lane is square. Take this for the walk — and for not making me do it myself.”'
+];
+const WREN_ARREARS_DONE_NOTE_REPLY_LINES = [
+  '“Then I will write it up as forgiven, and let the Watch make of it what they will. Take this.”',
+  '“Then I will write it up as forgiven, and let the Watch make of it what they like. Take this.”'
+];
+
+/** Refusal opening while the Market does not trust the player. */
+export function wrenRefusalOpening(rng) {
+  return pick(WREN_REFUSAL_OPENING_LINES, rng);
+}
+/** Answer to “What would earn that trust?” */
+export function wrenEarnTrustReply(rng) {
+  return pick(WREN_EARN_TRUST_REPLY_LINES, rng);
+}
+/** Answer to “What does the Market trust rest on?” */
+export function wrenTrustRestReply(rng) {
+  return pick(WREN_TRUST_REST_REPLY_LINES, rng);
+}
+/** Wren accepts the offer to look for the ledger. */
+export function wrenLookReply(rng) {
+  return pick(WREN_LOOK_REPLY_LINES, rng);
+}
+/** Answer to “That sounds like your problem.” */
+export function wrenProblemReply(rng) {
+  return pick(WREN_PROBLEM_REPLY_LINES, rng);
+}
+/** Opening while the ledger hunt is started and no letter is in hand. */
+export function wrenBlankPageOpening(rng) {
+  return pick(WREN_BLANK_PAGE_OPENING_LINES, rng);
+}
+/** Opening while letters are held; a hostile count reads as zero letters. */
+export function wrenLettersOpening(letters, rng) {
+  const n = (typeof letters === 'number' && Number.isFinite(letters) && letters > 0) ? Math.floor(letters) : 0;
+  if (n === 0) return wrenBlankPageOpening(rng);
+  const lines = [
+    `“You have ${n} letter${n === 1 ? '' : 's'} already. The lane knew before I said a word — ask the people who did not want the quarter found.”`,
+    `“You have ${n} letter${n === 1 ? '' : 's'} already. The lane knew before I said a word — ask the people who did not want the quarter found out.”`
+  ];
+  return pick(lines, rng);
+}
+/** Wren's rumour: the barrels by the far wall. */
+export function wrenRumourReply(rng) {
+  return pick(WREN_RUMOUR_REPLY_LINES, rng);
+}
+/** The deduction hint: the two letters and the shortcut. */
+export function wrenDeductionHintReply(rng) {
+  return pick(WREN_DEDUCTION_HINT_REPLY_LINES, rng);
+}
+/** Opening once the spot behind the barrels is booked. */
+export function wrenBookedOpening(rng) {
+  return pick(WREN_BOOKED_OPENING_LINES, rng);
+}
+/** Answer to “Where was it again?” */
+export function wrenWhereAgainReply(rng) {
+  return pick(WREN_WHERE_AGAIN_REPLY_LINES, rng);
+}
+/** Opening when the ledger is set back on the stall. */
+export function wrenRecoveredOpening(rng) {
+  return pick(WREN_RECOVERED_OPENING_LINES, rng);
+}
+/** The arrears offer once the ledger is closed. */
+export function wrenArrearsOfferOpening(rng) {
+  return pick(WREN_ARREARS_OFFER_OPENING_LINES, rng);
+}
+/** Wren hands over the pouch. */
+export function wrenCarryReply(rng) {
+  return pick(WREN_CARRY_REPLY_LINES, rng);
+}
+/** Answer to “Why not send it with someone?” */
+export function wrenWhyNotSendReply(rng) {
+  return pick(WREN_WHY_NOT_SEND_REPLY_LINES, rng);
+}
+/** Reminder while the pouch is still being carried. */
+export function wrenArrearsStartedOpening(rng) {
+  return pick(WREN_ARREARS_STARTED_OPENING_LINES, rng);
+}
+/** Opening with Mara's receipt in hand. */
+export function wrenDeliveredReceiptOpening(rng) {
+  return pick(WREN_DELIVERED_RECEIPT_OPENING_LINES, rng);
+}
+/** Opening with Mara's note of forgiveness in hand. */
+export function wrenDeliveredNoteOpening(rng) {
+  return pick(WREN_DELIVERED_NOTE_OPENING_LINES, rng);
+}
+/** Opening when the player comes back from Mara with nothing. */
+export function wrenDeliveredNothingOpening(rng) {
+  return pick(WREN_DELIVERED_NOTHING_OPENING_LINES, rng);
+}
+/** Wren's thanks after a receipt is handed over. */
+export function wrenArrearsDoneReceiptReply(rng) {
+  return pick(WREN_ARREARS_DONE_RECEIPT_REPLY_LINES, rng);
+}
+/** Wren's thanks after a note of forgiveness is handed over. */
+export function wrenArrearsDoneNoteReply(rng) {
+  return pick(WREN_ARREARS_DONE_NOTE_REPLY_LINES, rng);
+}
+
+// --- Round 279: the vouch-cord lines after handing over the lane favour ----
+const WREN_VOUCH_REFUSED_REPLY_LINES = [
+  'Wren turns the cord over once and gives it back. “Not today.”',
+  'Wren turns the cord over once and gives it back to you. “Not today.”'
+];
+const WREN_VOUCH_KNOT_OPENING_LINES = [
+  'Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here suddenly cannot remember their own name.”',
+  'Wren knots the cord through her ledger and speaks your name to the stallholders, one by one. “There. The Market knows you now — which is more than I can say for my own book. My toll ledger is missing. A quarter of the lane’s takings, gone, and every trader here has suddenly forgotten their own name.”'
+];
+const WREN_VOUCH_SPENT_REPLY_LINES = [
+  'Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it well.”',
+  'Wren tucks the cord into her book. “The Market will hear your name from me. That is worth more than a coin and less than a promise — spend it carefully.”'
+];
+
+/** The vouch cord is refused: the Market does not deal with the player yet. */
+export function wrenVouchRefusedReply(rng) {
+  return pick(WREN_VOUCH_REFUSED_REPLY_LINES, rng);
+}
+/** Wren vouches for the player and offers the ledger errand in the same breath. */
+export function wrenVouchKnotOpening(rng) {
+  return pick(WREN_VOUCH_KNOT_OPENING_LINES, rng);
+}
+/** Wren vouches for the player when the ledger errand is already past the offer. */
+export function wrenVouchSpentReply(rng) {
+  return pick(WREN_VOUCH_SPENT_REPLY_LINES, rng);
+}
+
+// --- Round 284: The Lane Wake offer -----------------------------------------
+// Wren's dawn-errand banks live here beside the arrears banks, because the
+// offer, the reminder and the thanks are the same kind of spoken reply: pure
+// text the unit suite can hold to a contract, one canonical line and one close
+// variant that keeps every fact the player has to act on.
+const WREN_WAKE_OFFER_OPENING_LINES = [
+  'Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see it for me, in the first light, and come back and tell me.”',
+  'Wren taps the ledger shut. “One thing I have never been able to write down: whether the lane truly opens at dawn. The board says it does. Go and see for me, in the first light, and come back and tell me what you find.”'
+];
+const WREN_WAKE_REPLY_LINES = [
+  '“First light, then. Not noon, not dusk. When the sky turns, walk the lane and look at the shutters.”',
+  '“First light, then. Not noon, and not dusk. When the sky turns, walk the lane and watch the shutters.”'
+];
+const WREN_WAKE_STARTED_OPENING_LINES = [
+  '“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you saw.”',
+  '“The lane wakes at first light. Walk it then — the stalls should be opening, shutter by shutter. Come back and tell me what you see.”'
+];
+const WREN_WAKE_DONE_REPLY_LINES = [
+  '“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board is not lying. Good.”',
+  '“Open, every one of them?” She marks the column and slides two coins across the counter. “Then the board does not lie. Good.”'
+];
+
+/** The Lane Wake offer once the arrears are settled. */
+export function wrenWakeOfferOpening(rng) {
+  return pick(WREN_WAKE_OFFER_OPENING_LINES, rng);
+}
+/** Wren's reply when the player accepts the dawn walk. */
+export function wrenWakeReply(rng) {
+  return pick(WREN_WAKE_REPLY_LINES, rng);
+}
+/** Reminder while the wake round is started but the lane is not yet walked. */
+export function wrenWakeStartedOpening(rng) {
+  return pick(WREN_WAKE_STARTED_OPENING_LINES, rng);
+}
+// The opening once the lane has been walked and the report is due: the player
+// arrives with the news, so this is Wren waiting for it, not asking for it.
+const WREN_WAKE_WALKED_OPENING_LINES = [
+  'Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing.”',
+  'Wren sets down her pen. “You were in the lane at first light. Tell me what the shutters were doing when you got there.”'
+];
+/** Opening once the dawn lane has been walked and the report is owed. */
+export function wrenWakeWalkedOpening(rng) {
+  return pick(WREN_WAKE_WALKED_OPENING_LINES, rng);
+}
+/** Wren's thanks after the walked round is handed in. */
+export function wrenWakeDoneReply(rng) {
+  return pick(WREN_WAKE_DONE_REPLY_LINES, rng);
 }

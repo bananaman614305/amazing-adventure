@@ -534,3 +534,135 @@ test('the gate reply follows the key errand step by step', () => {
   junk.quests = { key: 7 };
   assert.equal(choiceFor(haldenIdle(junk, rng()), 'gate').reply, none);
 });
+
+// Round 269: the toll can only be raised after the key is back, so once the
+// gate is done the settled toll branch is the freshest thing Halden has to say
+// about the player. It outranks the open-gate line and a stale recall, and the
+// waived wording stays distinct from the collected one.
+test('round 269: a settled toll branch is Halden’s opening once the gate is open', () => {
+  const gateOpen = () => {
+    const state = createInitialState();
+    state.quests.key = 'done';
+    return state;
+  };
+
+  const waived = gateOpen();
+  waived.outcomes = { toll: 'waived' };
+  for (const seed of [low, high, first]) {
+    const text = haldenIdle(waived, seed).node.text;
+    assert.match(text, /toll|Oswin/i);
+    assert.match(text, /waiv|let it go|conscience/i);
+    assert.doesNotMatch(text, /gate is open|will stay open/i);
+  }
+
+  const collected = gateOpen();
+  collected.outcomes = { toll: 'collected' };
+  const collectedText = haldenIdle(collected, low).node.text;
+  assert.match(collectedText, /toll/i);
+  assert.doesNotMatch(collectedText, /waiv/i);
+  assert.notEqual(collectedText, haldenIdle(waived, low).node.text);
+
+  // In flight: the urgent row wins before it is collapsed to done.
+  const inFlight = gateOpen();
+  inFlight.quests.toll = 'waived';
+  assert.match(haldenIdle(inFlight, low).node.text, /waiv|let it go|conscience/i);
+
+  // No settled branch: the open gate line stands.
+  assert.match(haldenIdle(gateOpen(), low).node.text, /gate/i);
+
+  // A junk outcomes table reads as unsettled, never throws.
+  const junk = gateOpen();
+  junk.outcomes = { toll: 7 };
+  assert.doesNotThrow(() => haldenIdle(junk, low));
+  assert.match(haldenIdle(junk, low).node.text, /gate/i);
+
+  const hostile = gateOpen();
+  Object.defineProperty(hostile, 'outcomes', { get() { throw new Error('boom'); } });
+  assert.doesNotThrow(() => haldenIdle(hostile, low));
+  assert.match(haldenIdle(hostile, low).node.text, /gate/i);
+});
+
+test('round 269: the key in the pack and an unread key row still outrank a settled toll', () => {
+  const held = createInitialState();
+  held.inventory.push('brass_key');
+  held.outcomes = { toll: 'waived' };
+  assert.match(haldenIdle(held, low).node.text, /key/i);
+
+  const unread = createInitialState();
+  unread.outcomes = { toll: 'waived' };
+  const text = haldenIdle(unread, low).node.text;
+  assert.match(text, /gate|key/i);
+  assert.doesNotMatch(text, /conscience|let it go/i);
+});
+
+// Round 277: Halden's reply and toll wording banks that moved out of
+// dialogue.js. Each bank's first variant is the original literal (rng 0.1 →
+// index 0); the alternate is reachable at 0.9; a hostile rng still returns a
+// clean string.
+import {
+  haldenKeyFoundOpening, haldenKeyReturnedReply, haldenKeyWorthReply, haldenKeyStartedOpening,
+  haldenWhyNotSearchReply, haldenKeyLostReply, haldenKeyCratesReply, haldenPlazaReply,
+  haldenNoOtherKeyReply, haldenTallyOfferReply, haldenTallyStartedReply, haldenTallyWalkedDoneReply,
+  haldenTallyWalkedNotYetReply, haldenTollPitch, haldenTollCollectedReply, haldenTollWaivedFavourReply,
+  haldenTollWaivedNoFavourReply, haldenTollSettledReply, haldenTollWaiveReply
+} from '../src/haldenidle.js';
+
+const HALDEN_BANKS = [
+  [haldenKeyFoundOpening, 'That is my key. Where — never mind. Hand it here.', /That is my key/],
+  [haldenKeyReturnedReply, 'You are a better finder than I am a keeper. If Oswin gives you trouble, tell him I said you are square with the watch.', /better finder/],
+  [haldenKeyWorthReply, 'A guard’s goodwill. Which is worth more than it sounds.', /goodwill/],
+  [haldenKeyStartedOpening, 'Any luck? I dropped it this morning, on my rounds. South-east, by the crates.', /Any luck\?/],
+  [haldenWhyNotSearchReply, 'Because I am standing here guarding. That is the whole job.', /guarding/],
+  [haldenKeyLostReply, 'The brass gate key. Dropped it somewhere on my rounds this morning. Find it and I will owe you.', /brass gate key/],
+  [haldenKeyCratesReply, 'South-east crates. That is the last place I remember having it.', /South-east/],
+  [haldenPlazaReply, 'Walls are for keeping the weather out. Mostly. The rest they keep out too.', /Walls are for/],
+  [haldenNoOtherKeyReply, 'No one, now. You found my key and brought it back — that is the only key to the gate, and it stays at my belt. But the Watch remembers what you carried it through. If Oswin has been weighing your debt or owing you a favour, that is yours to call in, not mine.', /No one, now/],
+  [haldenTallyOfferReply, '“The open gate wants a count. Walk out through it and back, and I will pay for the tally. Two coins, and the Watch remembers.”', /open gate wants a count/],
+  [haldenTallyStartedReply, 'Walk out through the gate and back. I will be here with the coin.', /Walk out through/],
+  [haldenTallyWalkedDoneReply, '“Counted and logged. The Watch stands easier.”', /Counted and logged/],
+  [haldenTallyWalkedNotYetReply, '“Not yet. Walk it first.”', /Not yet/],
+  [haldenTollPitch, 'Oswin has not paid the gate toll in three weeks. Fetch the money, or talk me into letting it go. Your choice.', /three weeks/],
+  [haldenTollCollectedReply, 'Counted and logged. The Watch remembers who squares up.', /squares up/],
+  [haldenTollWaivedFavourReply, 'Waived and witnessed. You are collecting favours like a trader. Be careful whose.', /Waived and witnessed/],
+  [haldenTollWaivedNoFavourReply, 'Waived and witnessed. You collected a favour like a trader — be careful whose.', /Waived and witnessed/],
+  [haldenTollSettledReply, 'The toll is settled. Do not expect me to forget which way you settled it.', /toll is settled/],
+  [haldenTollWaiveReply, '...Fine. Put it on my conscience, not my ledger. Do not make me regret it.', /conscience/]
+];
+
+test('round 277: Halden banks keep the original first variant and reach an alternate', () => {
+  const first = () => 0.1;
+  const high = () => 0.9;
+  for (const [fn, original, contract] of HALDEN_BANKS) {
+    assert.equal(fn(first), original, fn.name + ' first variant is the original line');
+    const alt = fn(high);
+    assert.equal(typeof alt, 'string');
+    assert.notEqual(alt, original, fn.name + ' alternate differs from the original');
+    assert.match(fn(first), contract);
+    assert.match(alt, contract, fn.name + ' alternate keeps the contract');
+    assert.equal(fn(high), alt, fn.name + ' is deterministic');
+  }
+});
+
+test('round 277: Halden banks are total on a hostile rng', () => {
+  for (const [fn] of HALDEN_BANKS) {
+    for (const bad of [undefined, null, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+      const out = fn(bad);
+      assert.equal(typeof out, 'string', fn.name + ' returns a string');
+      assert.ok(out.length > 0);
+      assert.ok(!/NaN|undefined|null/.test(out), fn.name + ' leaks no bad value');
+    }
+  }
+});
+
+import { haldenRefusalFlavour } from '../src/haldenidle.js';
+import { mulberry32 as mulberry32h } from '../src/canopysway.js';
+test('round 282 Halden refusal flavour: original first, alternate at high draw, total on hostile rng', () => {
+  assert.equal(haldenRefusalFlavour(() => 0.1), 'Halden plants his spear and does not move aside. “Not you.”');
+  assert.equal(haldenRefusalFlavour(() => 0.9), 'Halden sets his spear across the way and stays where he stands. “Not you.”');
+  for (const rng of [() => { throw new Error('bad'); }, () => NaN, null, undefined, 0, 'x']) {
+    const text = haldenRefusalFlavour(rng);
+    assert.equal(typeof text, 'string');
+    assert.ok(text.length > 10 && !/NaN|undefined/.test(text));
+  }
+  assert.equal(haldenRefusalFlavour(mulberry32h(5)), haldenRefusalFlavour(mulberry32h(5)));
+});

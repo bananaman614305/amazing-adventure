@@ -43,6 +43,10 @@ export const REQUIRED_FILES = [
   // Pip's note errand: the lantern favour's follow-up, paying at the act and
   // closing at the report, pure so the dialogue only wires the choices.
   'src/pipnote.js',
+  'src/lanewake.js',
+  'src/porterround.js',
+  // Round 287: the one-time coin toss into the plaza fountain.
+  'src/fountainwish.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the
@@ -92,9 +96,13 @@ export const REQUIRED_FILES = [
   // so all seven idle blocks remark on the plaza's one nightly event (round 211).
   'src/duskidle.js',
   'src/state.js',
+  'src/restart.js',
   'src/refusal.js',
   'src/repair.js',
   'src/workboard.js',
+  // Round 281: the work-board outcome lines and Halden's toll prompt as seeded
+  // two-entry banks, pure so each pair is held to the original literal.
+  'src/joblines.js',
   // The sentences priced-choice actions quote, derived from the same clamps the
   // actions apply so a label can never promise what the action cannot pay.
   'src/choicelabel.js',
@@ -252,6 +260,7 @@ export const REQUIRED_FILES = [
   'assets/npc_halden.glb',
   'assets/npc_sable.glb',
   'assets/npc_wren.glb',
+  'assets/npc_cob.glb',
   'assets/lamp.glb',
   'assets/banner.glb',
   'assets/terrace-detail.glb',

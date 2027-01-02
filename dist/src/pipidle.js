@@ -399,3 +399,100 @@ export function pipIdle(state, rng, phase) {
     }
   };
 }
+
+// Round 276: Pip's errand-reply wording moves here from dialogue.js for the
+// same reason as the round-275 Oswin openings — a literal string could only
+// be read through a booted browser. The first variant of each bank is the
+// original line verbatim, so the existing dialogue tests (which match /Did
+// you see it/, /ribbon/i and the note replies) keep holding; the second is an
+// alternate phrasing. Each bank is drawn with the caller's seeded rng.
+const WATCHED_OPENING_LINES = [
+  'Well? Did you see it? Did you stand on the wall when they lit?',
+  'Well? Did you see it? Were you up on the wall when they lit?'
+];
+const RIBBON_GIVEN_LINES = [
+  'I knew it. Nobody ever goes and looks. Here — take my ribbon. It is the only thing I have that is worth anything.',
+  'I knew it. Nobody ever goes and looks. Here — take my ribbon. It is the only thing I have worth anything.'
+];
+const NOTE_CARRIED_LINES = [
+  'A note. For Mara, by the fountain. Folded square, round handwriting, very important. Take it south and hand it over — and come back and tell me exactly how she took it.',
+  'A note, for Mara by the fountain. Folded square, round handwriting, very important. Take it south and hand it over — and come back and tell me exactly how she took it.'
+];
+const NOTE_REMINDER_LINES = [
+  'Folded square, round handwriting, fountain. You cannot miss her, and do not open it — that part is not for you.',
+  'Folded square, round handwriting, by the fountain. You cannot miss her, and do not open it — that part is not for you.'
+];
+const NOTE_DONE_LINES = [
+  'I KNEW it. She laughed, did she? Read it twice? A day early, perfectly on time. Pip’s secrets are safe and Mara is insufferable, and both of those are exactly as planned.',
+  'I KNEW it. She laughed, did she? Read it twice, a day early and perfectly on time? Pip’s secrets are safe and Mara is insufferable, and both of those are exactly as planned.'
+];
+const WHO_LIGHTS_LINES = [
+  'Mara. Every evening, exact as a bell. She will not let anyone else touch the wicks.',
+  'Mara. Every evening, exact as a bell. She will not let anyone else near the wicks.'
+];
+const STARTED_OPENING_LINES = [
+  'You have to be on the wall when the sky turns. Not before, not after.',
+  'You have to be on the wall when the sky turns. Not before it, not after.'
+];
+const WHY_WALL_LINES = [
+  'Because from the wall you see all four lanterns light at once. From down here you only see one.',
+  'Because from the wall you see all four lanterns light at once. From down here it is only ever one.'
+];
+const HOOK_LINES = [
+  'They all light at once. If you stood on the north wall when the sky turns, you would see it properly. Will you?',
+  'They all light at once. If you stood on the north wall when the sky turns, you would see it properly. Would you?'
+];
+const HOOK_PLEASE_LINES = [
+  'It is only a few. Please?',
+  'It is only a few stairs. Please?'
+];
+
+/** Opening when Pip has watched and is waiting for the player’s word. */
+export function pipWatchedOpening(rng) {
+  return pick(WATCHED_OPENING_LINES, rng);
+}
+
+/** Pip’s handover of the ribbon after the lanterns are seen. */
+export function pipRibbonReply(rng) {
+  return pick(RIBBON_GIVEN_LINES, rng);
+}
+
+/** Pip sets the note errand: the note for Mara. */
+export function pipNoteCarriedReply(rng) {
+  return pick(NOTE_CARRIED_LINES, rng);
+}
+
+/** The reminder while the note is still in the player’s pocket. */
+export function pipNoteReminderReply(rng) {
+  return pick(NOTE_REMINDER_LINES, rng);
+}
+
+/** Pip’s delight once Mara has the note. */
+export function pipNoteDoneReply(rng) {
+  return pick(NOTE_DONE_LINES, rng);
+}
+
+/** Answer to “Who lights them?” */
+export function pipWhoLightsReply(rng) {
+  return pick(WHO_LIGHTS_LINES, rng);
+}
+
+/** Opening while the errand is started but not yet seen. */
+export function pipStartedOpening(rng) {
+  return pick(STARTED_OPENING_LINES, rng);
+}
+
+/** Answer to “Why the wall?” */
+export function pipWhyWallReply(rng) {
+  return pick(WHY_WALL_LINES, rng);
+}
+
+/** The hook that starts the lantern errand. */
+export function pipHookReply(rng) {
+  return pick(HOOK_LINES, rng);
+}
+
+/** The small plea under the hook. */
+export function pipHookPleaseReply(rng) {
+  return pick(HOOK_PLEASE_LINES, rng);
+}

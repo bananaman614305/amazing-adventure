@@ -94,6 +94,7 @@ import {
 } from './statusannounce.js';
 import { pickupToastPair } from './pickupannounce.js';
 import { screenAnnouncement } from './screenannounce.js';
+import { RESTART_TOAST, RESTART_SPOKEN, RESTART_WORLD, hasProgress, restartOffer } from './restart.js';
 import { ambientAnnouncementBatch } from './ambientannounce.js';
 import { canAmbientCue, AMBIENT_CUE, AMBIENT_CUE_GAIN, AMBIENT_CUE_RANGE } from './ambientcue.js';
 import { laneCarries, CARRIES_LINE, CARRIES_RANGE, LANE_CARRIES_SPOTS } from './lanecarries.js';
@@ -118,6 +119,11 @@ import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { FOUNTAIN_LOOK, fountainHint, fountainLook } from './fountain.js';
+import {
+  FOUNTAIN_WISH_FLAG, FOUNTAIN_WISH_COST, FOUNTAIN_WISH_LINE,
+  FOUNTAIN_WISH_ALREADY_LINE, FOUNTAIN_WISH_BROKE_LINE,
+  fountainWishDone, canTossCoin, tossCoin, fountainWishHint
+} from './fountainwish.js';
 import { TERRACE_LOOK, terraceHint, terraceLook } from './terracerail.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
@@ -129,6 +135,8 @@ import {
 import { onTerrace } from './terrain.js';
 import { visitTerrace, seenTerrace } from './terrace.js';
 import { mapReadingAt, recordMapReading, drawnCount, missingReadings, nextReadingHint, mapHintShown, offerMapHint } from './fourthmap.js';
+import { walkLanewake } from './lanewake.js';
+import { checkPorterround } from './porterround.js';
 import { CLUE_FLAG, recoverViaDeduction } from './ledgerclues.js';
 // The sentence that says what to do next: the tracker's fallback line and the
 // answer to a use key pressed with nothing in reach. Pure, so the live DOM and
@@ -149,11 +157,14 @@ const soundToggle = $('sound-toggle');
 const endingSection = $('ending-section');
 const endingText = $('ending-text');
 const endingOpen = $('ending-open');
+const beginAgainButton = $('begin-again');
+const endingBeginAgain = $('ending-begin-again');
 const epilogueEl = $('epilogue');
 const epilogueTitle = $('epilogue-title');
 const epilogueOpening = $('epilogue-opening');
 const epilogueBranches = $('epilogue-branches');
 const epilogueSidework = $('epilogue-sidework');
+const epilogueMementos = $('epilogue-mementos');
 const epilogueClosers = $('epilogue-closers');
 const epilogueClosing = $('epilogue-closing');
 const epilogueClose = $('epilogue-close');
@@ -1051,6 +1062,7 @@ function refreshHUD() {
   if (progress.complete) {
     endingText.textContent = `All ${progress.total} errands are done. There is nothing left that the plaza needs from you.`;
   }
+  syncRestartButtons();
   if (epilogue && !endingSeen) {
     endingSeen = true;
     showEpilogue(epilogue);
@@ -1091,6 +1103,12 @@ function showEpilogue(epilogue) {
     .map((line) => `<p class="epilogue-line">${escapeHtml(line.text)}</p>`)
     .join('');
   epilogueSidework.hidden = epilogueSidework.innerHTML === '';
+  // The small things that were never errands (the wished fountain coin) get
+  // their own block just after the side work; hidden when there are none.
+  epilogueMementos.innerHTML = (epilogue.mementos || [])
+    .map((line) => `<p class="epilogue-line">${escapeHtml(line.text)}</p>`)
+    .join('');
+  epilogueMementos.hidden = epilogueMementos.innerHTML === '';
   epilogueClosers.innerHTML = epilogue.closers
     .map((closer) => `<p class="epilogue-standing"><strong>${escapeHtml(closer.name)}.</strong> ${escapeHtml(closer.text)}</p>`)
     .join('');
@@ -1346,6 +1364,80 @@ function closeDialogue() {
   cue('close');
 }
 
+// --- Begin again ----------------------------------------------------------
+// The way back to the first morning. Offering it is only fair once the player
+// has something to lose, so the offer comes from the pure restart module's
+// hasProgress; and because one click must never wipe a save, the first press
+// only arms the control and the second one does the restart.
+let restartArmed = false;
+
+/** Re-paint both "Begin again" controls from the pure offer for the live state. */
+function syncRestartButtons() {
+  const offer = restartOffer(state, restartArmed);
+  for (const button of [beginAgainButton, endingBeginAgain]) {
+    if (!button) continue;
+    button.hidden = !offer.show;
+    button.textContent = offer.label;
+  }
+}
+
+/** The second press: clear the save and put the plaza back as it was found. */
+function restartGame() {
+  restartArmed = false;
+  if (!dialogueEl.hidden) closeDialogue();
+  if (guided) stopGuidedTravel({ announceIt: false });
+  clearTimeout(autoSaveTimer);
+  saves.clear();
+  state = createInitialState();
+  clockSeconds = RESTART_WORLD.clock;
+  player.setMoveInput(0, 0);
+  player.placeAt(RESTART_WORLD.x, RESTART_WORLD.z, RESTART_WORLD.yaw);
+  // The ending sequence is once per session; a new story may show its epilogue again.
+  endingSeen = false;
+  // Round 284: the new story starts at the boot clock, so the hour before it
+  // is unknown. Keeping the old marker would let a restart at dawn count as a
+  // dawn the player never watched end a night.
+  lastMapReading = null;
+  lastAnnouncedArea = null;
+  lastAnnouncedInteractable = null;
+  syncPickups();
+  syncPhase(true);
+  refreshHUD();
+  if (typeof refreshTouchInteract === 'function') refreshTouchInteract();
+  toast(RESTART_TOAST);
+  announce(RESTART_SPOKEN, { urgent: true });
+}
+
+/** One press of either "Begin again" control. Arming is the first press, the restart the second. */
+function pressBeginAgain() {
+  const offer = restartOffer(state, restartArmed);
+  if (!offer.show) {
+    restartArmed = false;
+    syncRestartButtons();
+    return { began: false, armed: false };
+  }
+  if (!restartArmed) {
+    restartArmed = true;
+    syncRestartButtons();
+    return { began: false, armed: true };
+  }
+  restartGame();
+  return { began: true, armed: false };
+}
+
+if (beginAgainButton) {
+  beginAgainButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    pressBeginAgain();
+  });
+}
+if (endingBeginAgain) {
+  endingBeginAgain.addEventListener('click', (event) => {
+    event.stopPropagation();
+    pressBeginAgain();
+  });
+}
+
 // --- Interactables -------------------------------------------------------
 // One list drives the hint, the crosshair and the E key: NPCs, the key pickup
 // and the bench all answer to the same interaction.
@@ -1465,6 +1557,20 @@ function interactables() {
   // loop is involved, so no quality-tier gating.
   const fountainDistance = Math.hypot(FOUNTAIN_LOOK.x - player.position.x, FOUNTAIN_LOOK.z - player.position.z);
   if (fountainDistance < FOUNTAIN_LOOK.range) {
+    // Round 287: with a coin in the purse and the wish not yet made, the
+    // fountain also offers the one-time toss. It is pushed first because the
+    // two entries share the same distance and the ordering rule only breaks
+    // ties by caller order: a wish that can be missed must never be hidden
+    // behind a look that can always be repeated.
+    const wishHint = fountainWishHint(state);
+    if (wishHint) {
+      list.push({
+        kind: 'fountainwish',
+        distance: fountainDistance,
+        label: wishHint,
+        run: () => performTossCoin()
+      });
+    }
     list.push({
       kind: 'fountain',
       distance: fountainDistance,
@@ -1712,6 +1818,27 @@ function performHitchRope() {
 }
 
 /**
+ * Round 287: toss a coin into the plaza fountain, from the interaction to the
+ * screen. Same shape as every other world action: the interactable and the
+ * exposed test hook share this one function. The toss costs no time, so the
+ * clock is left alone; the coin appears on the water the moment the wish is
+ * made, and a refusal speaks why nothing changed.
+ */
+function performTossCoin() {
+  const result = tossCoin(state);
+  toast(result.message);
+  announce(result.message);
+  if (result.changed) {
+    if (environment.setFountainCoin) environment.setFountainCoin(true);
+    if (typeof refreshTouchInteract === 'function') refreshTouchInteract();
+    cue('quest');
+    refreshHUD();
+    autoSave();
+  }
+  return result;
+}
+
+/**
  * The lantern round and Oswin's night order, exposed for the browser checks so
  * they can prove the gate on the same code the player uses rather than a copy.
  */
@@ -1807,6 +1934,9 @@ function syncPickups() {
   // Round 267: the hitched bunting follows the saved flag, so a reload keeps
   // the strand taut. Idempotent, so running it every frame costs nothing.
   if (environment.setBuntingHitch) environment.setBuntingHitch(buntingRepairDone(state));
+  // Round 287: the tossed coin follows the saved flag the same way, so a reload
+  // keeps it in the basin. Idempotent, so running it every frame costs nothing.
+  if (environment.setFountainCoin) environment.setFountainCoin(fountainWishDone(state));
 }
 
 /** The deduction flag: the barrels open without the rumour once a letter lands. */
@@ -1877,6 +2007,48 @@ function checkMapReadings() {
   }
   // Advancing on every frame is what makes dawn honest; see the comment above.
   if (reading) lastMapReading = reading;
+}
+
+// --- The Lane Wake (Wren's dawn round, round 284) --------------------------
+// The act is a walk in the lane in the dawn reading, the same window Sable's
+// fourth map calls dawn (the first twenty seconds of daylight after a night).
+// It is checked from the same `lastMapReading` the map errand keeps, and it
+// must run BEFORE checkMapReadings, which advances that marker at the end of
+// the frame: the previous reading is what makes this dawn a real one and not
+// the boot clock's leftover light. Walking the lane is the whole act — the
+// player does not have to be anywhere in particular inside it, only in it.
+function checkLaneWake() {
+  if (questStatus(state, 'laneWake') !== 'started') return;
+  if (document.body.dataset.area !== 'lane') return;
+  const reading = mapReadingAt(clockSeconds);
+  if (reading !== 'dawn') return;
+  const result = walkLanewake(state, reading, lastMapReading);
+  if (result.changed) {
+    toast(result.message);
+    announce(result.message);
+    refreshHUD();
+    autoSave();
+  }
+}
+
+// --- The Porter's Round (Cob's crate check, round 286) ---------------------
+// The act is a walk in the lane in the first day after a dawn — the day reading
+// whose previous reading was dawn, the same pair of map readings the lane wake
+// uses, shifted one window on. Like checkLaneWake it reads `lastMapReading` and
+// must run BEFORE checkMapReadings, which advances that marker at the end of
+// the frame. The player only has to be in the lane; the count is the walk.
+function checkPorterRound() {
+  if (questStatus(state, 'porterRound') !== 'started') return;
+  if (document.body.dataset.area !== 'lane') return;
+  const reading = mapReadingAt(clockSeconds);
+  if (reading !== 'day') return;
+  const result = checkPorterround(state, reading, lastMapReading);
+  if (result.changed) {
+    toast(result.message);
+    announce(result.message);
+    refreshHUD();
+    autoSave();
+  }
 }
 
 // --- Terrace view ---------------------------------------------------------
@@ -3018,6 +3190,8 @@ function frame() {
   // After the readings check on purpose: a frame that records a reading toasts
   // the owed list itself, and marks the one-time hint spent, so the hint below
   // stays quiet and the player never sees the two owed lists back to back.
+  checkLaneWake();
+  checkPorterRound();
   checkMapReadings();
   checkMapHint();
   maybeStartAmbient(dt);
@@ -3270,6 +3444,22 @@ window.amazingAdventure = {
     perform: () => performHitchRope(),
     hint: () => buntingRepairHint(state, player.position)
   },
+  // Round 287: the one-time coin toss into the plaza fountain, exposed so a
+  // browser check drives the same functions the player does rather than copies.
+  fountainWish: {
+    FOUNTAIN_WISH_FLAG,
+    FOUNTAIN_WISH_COST,
+    FOUNTAIN_WISH_LINE,
+    FOUNTAIN_WISH_ALREADY_LINE,
+    FOUNTAIN_WISH_BROKE_LINE,
+    fountainWishDone,
+    canTossCoin,
+    tossCoin,
+    fountainWishHint,
+    perform: () => performTossCoin(),
+    hint: () => fountainWishHint(state),
+    coinVisible: () => Boolean(environment.fountainCoinVisible)
+  },
   // Round 171: the lane-favour consumer, exposed for a browser check that drives
   // the same functions the dialogue choice runs rather than a copy.
   laneVouch: {
@@ -3322,6 +3512,14 @@ window.amazingAdventure = {
   buildEnvironmentMapNow: () => {
     pendingEnvPhase = currentPhase;
     return buildPendingEnvironmentMap();
+  },
+  // Round 283: the "Begin again" control, exposed so a browser check drives the
+  // same arming and restart the buttons do rather than a copy.
+  restart: {
+    hasProgress: () => hasProgress(state),
+    offer: () => restartOffer(state, restartArmed),
+    press: () => pressBeginAgain(),
+    begin: () => pressBeginAgain()
   },
   saves,
   getState: () => state,

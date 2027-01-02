@@ -96,6 +96,7 @@ export function interactLabel(kind) {
     case 'wicks': return 'Trim';
     case 'bunting': return 'Tie';
     case 'fountain': return 'Look';
+    case 'fountainwish': return 'Toss';
     case 'terrace': return 'Look';
     default: return 'Use';
   }

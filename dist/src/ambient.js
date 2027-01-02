@@ -214,6 +214,57 @@ const SCRIPTS = {
     ['b', 'He paid for the light, then. That is rarer than a dry night.'],
     ['a', 'Rare enough he will remember who walked it.']
   ],
+  // Round 284: Wren's dawn round, the last chore and the last errand in the
+  // lane. Done-only like the other errands with no visible world change: the
+  // pair hear of the walk after it happens, not while the lane is still quiet.
+  lanewake_done: [
+    ['a', 'Wren’s dawn round is walked. The newcomer watched the lane open, shutter by shutter.'],
+    ['b', 'At first light, before the rest of us were up. The stalls were open on time, I hear.'],
+    ['a', 'Two coins for it, and Wren has stopped frowning at the books.']
+  ],
+  // Round 286: Cob's porter round, the last small errand in the lane. Done-only
+  // like the lane wake: the pair hear of the count after it is handed in, and
+  // the lines name the crates so the porter's own work is what is being talked
+  // about, not a repeat of Wren's dawn.
+  porterround_done: [
+    ['a', 'Cob’s crate round is walked. The newcomer counted every stack down the lane.'],
+    ['b', 'On the first day after a dawn, no less. He stacked them himself, and they were all still standing.'],
+    ['a', 'Two coins from the Watch for it, and Cob has stopped carrying the tally in his head alone.']
+  ],
+  // Round 268: the lane's middle bunting hangs square now that Oswin's rope
+  // strings it taut (the round-267 hitch, `laneBuntingHitched`). It is day-time
+  // news, like the road beyond the gate: something the pair can see from the
+  // plaza the morning after, and stale by dusk when the lamps are the story.
+  // It sits above beyond_gate (a fresh repair is newer than rumour about the
+  // road) and below every errand, so a chore in flight still owns the floor.
+  bunting_taut: [
+    ['a', 'The middle of the lane bunting hangs square at last. Somebody tied it up proper.'],
+    ['b', 'A rope from Oswin’s stall, I would wager. He does not give rope away for nothing.'],
+    ['a', 'Whoever it was, the pennants hang straight now instead of flapping at our heads. Small mercies.']
+  ],
+  // Round 288: a coin tossed into the fountain (round 287's one-time wish) is
+  // the plaza's quietest event, and so day-time news: the pair can see it from
+  // any bench in the square, and it is stale by dusk when the lamps are the
+  // story. It is the least consequential rung on the ladder, so it sits below
+  // bunting_taut (a repair matters more than a coin) and above the road, whose
+  // rumour is older than both.
+  fountain_coin: [
+    ['a', 'There is a brass coin in the fountain. Somebody made a wish of it.'],
+    ['b', 'Half the square would make that wish. The water keeps what it is given.'],
+    ['a', 'Half the square made it with somebody else’s copper. Wishes are cheap; coins are not.']
+  ],
+  // Round 294: Wren's vouch (round 171, `laneVouched`) is day-time news like the
+  // coin and the hitch: the toll clerk's word is a thing the lane hears about
+  // before the plaza sees any change. It is the quietest rung of the three — a
+  // word is less than a coin in a fountain and far less than a repaired strand —
+  // so it sits below fountain_coin and above the road beyond the gate. The lines
+  // claim only what the vouch does: the cord handed over, Wren's word, and the
+  // Market's regard; no coins change hands and no rival is slighted.
+  lane_vouched: [
+    ['a', 'Wren spoke for the newcomer up and down the lane, I hear.'],
+    ['b', 'She does not give her word cheaply. Somebody handed her the lane’s cord for it.'],
+    ['a', 'Then the lane owes them a good word now, and Wren has put their name in the book.']
+  ],
   // Round 234: what the pair fall back on once the lane has been walked and no
   // errand is news — the road beyond the gate. It is the shared ladder's own
   // day-time hum, so it is written for any pair: rumour, a dry answer, and a
@@ -248,6 +299,33 @@ const SCRIPTS = {
 function laneEverLit(state) {
   try {
     return state?.flags?.laneEverLit === true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when the player has hitched the lane bunting taut, read defensively like laneEverLit. */
+function laneBuntingHitched(state) {
+  try {
+    return state?.flags?.laneBuntingHitched === true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when a coin lies in the fountain from round 287's one-time wish, read defensively like laneEverLit. */
+function fountainCoinTossed(state) {
+  try {
+    return state?.flags?.fountainWish === true;
+  } catch {
+    return false;
+  }
+}
+
+/** True when Wren has vouched for the player (round 171's one-time flag), read defensively like laneEverLit. */
+function laneVouched(state) {
+  try {
+    return state?.flags?.laneVouched === true;
   } catch {
     return false;
   }
@@ -327,12 +405,28 @@ export function scriptKeyFor(state, phase) {
   // who has moved on to the late chores hears about them by day. Pip's note
   // outranks the cheer favour it follows, because it is the later errand and
   // its lines already name the ribbon.
+  // Round 284: the lane wake is the last chore, so it outranks pipnote above
+  // it and is the freshest thing the pair can talk about while it is closed.
+  if (questStatus(state, 'porterRound') === 'done') return 'porterround_done';
+  if (questStatus(state, 'laneWake') === 'done') return 'lanewake_done';
   if (questStatus(state, 'pipnote') === 'done') return 'pipnote_done';
   if (questStatus(state, 'cheer') === 'done') return 'cheer_done';
   if (questStatus(state, 'tally') === 'done') return 'tally_done';
   if (questStatus(state, 'nightlight') === 'done') return 'nightlight_done';
   if (questStatus(state, 'lanterns') === 'done') return 'lanterns_done';
   if (questStatus(state, 'lanterns') === 'started' || questStatus(state, 'lanterns') === 'oil_bought') return 'lanterns_pending';
+  // Round 268: the hitched bunting is day-time news, so it sits directly above
+  // the road beyond the gate and below every errand rung. A hostile flags
+  // getter is read behind its own try/catch so the conversation never wedges.
+  if (phase === 'day' && laneBuntingHitched(state)) return 'bunting_taut';
+  // Round 288: the wished coin is day-time news, the quietest rung on the
+  // ladder: below bunting_taut (a repair matters more than a coin) and above
+  // the road, whose rumour is older than both. Only by day, like the hitch.
+  if (phase === 'day' && fountainCoinTossed(state)) return 'fountain_coin';
+  // Round 294: Wren's vouch is day-time news too, the quietest rung of the
+  // three flag-keyed day lines: a spoken word outranks the road's old rumour
+  // but not a coin in the fountain or a repair in the lane.
+  if (phase === 'day' && laneVouched(state)) return 'lane_vouched';
   // Round 234: the road beyond the gate is the day-time fallback once the lane
   // has been walked at least once (`laneEverLit`, set by the lamp round). It
   // sits above the returned key because a lit lane is fresher news than the

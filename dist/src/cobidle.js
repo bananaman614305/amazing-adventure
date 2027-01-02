@@ -388,3 +388,52 @@ export function cobIdle(state, rng, phase) {
     }
   };
 }
+
+// --- Round 286: Cob's porter round -----------------------------------------
+// The crate round's spoken lines live here beside the idle banks, because the
+// offer, the reminder and the thanks are the same kind of pure text the unit
+// suite can hold to a contract. Each bank has a canonical line and a close
+// variant that keeps every fact the player has to act on: the offer and the
+// reminder both name the hour (the first full day after a dawn) and the place
+// (the lane), because the check only counts there.
+const COB_PORTER_OFFER_OPENING_LINES = [
+  'Cob sets the crate down and wipes his hands. “The crates along the lane need counting at first full light — the first day after a dawn, once the market is back to trade. I have the ladder to carry. Take this slip and tally them for me?”',
+  'Cob sets the crate down and wipes his hands. “I stack the crates along the lane every dusk, and I never see them at first full light, not with the ladder on my back. Take this slip, walk the lane in the first day after a dawn, and tally every stack for me?”'
+];
+const COB_PORTER_REPLY_LINES = [
+  '“Good. Check them in the first day after a dawn, once the night is properly gone. Mind the stack at the east wall; it leans.”',
+  '“Good. The first day after a dawn is the hour. Walk the lane then, slip in hand, and mind the east wall stack.”'
+];
+const COB_PORTER_STARTED_OPENING_LINES = [
+  'Cob glances at the lane. “The crates want counting in the first day after a dawn. Not before, and not by a lamp. Have you the slip still?”',
+  'Cob glances down the lane. “First day after a dawn, that is when I need the tally. The lane is not back to trade until then.”'
+];
+const COB_PORTER_CHECKED_OPENING_LINES = [
+  'Cob straightens, looking down the lane. “You have been down the crates? Then they are counted or they are not. What does the slip say?”',
+  'Cob straightens, looking down the lane. “You walked it? Then let us have the tally. Were they all still standing?”'
+];
+const COB_PORTER_DONE_REPLY_LINES = [
+  'Cob takes the slip back and reads it twice. “Standing, every stack of them, and in a line still. Two coins for the round — the Watch pays, and I have stopped carrying the tally in my head alone.”',
+  'Cob takes the slip and taps it flat against the crate. “All standing. That is a weight off my shoulders. Two coins for the round; the Watch pays for a tidy lane.”'
+];
+
+/** Cob's offer of the porter's round, once Wren's wake is walked. */
+export function cobPorterOfferOpening(rng) {
+  return pick(COB_PORTER_OFFER_OPENING_LINES, rng);
+}
+/** Cob's reply when the player accepts the crate round. */
+export function cobPorterReply(rng) {
+  return pick(COB_PORTER_REPLY_LINES, rng);
+}
+/** Reminder while the crate round is started but not yet walked. */
+export function cobPorterStartedOpening(rng) {
+  return pick(COB_PORTER_STARTED_OPENING_LINES, rng);
+}
+/** Opening once the lane has been walked and the tally is due. */
+export function cobPorterCheckedOpening(rng) {
+  return pick(COB_PORTER_CHECKED_OPENING_LINES, rng);
+}
+/** Cob's thanks after the round is handed in. */
+export function cobPorterDoneReply(rng) {
+  return pick(COB_PORTER_DONE_REPLY_LINES, rng);
+}

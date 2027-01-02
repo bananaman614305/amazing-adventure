@@ -29,7 +29,10 @@
 // only while nightLightUnlocked would open the stall to it, which is the
 // same gate the night-order offer uses, so the idle line and the offer never
 // disagree about whether Oswin has work. The "what do you sell" reply reads
-// the rope in the pack, so a bought coil is remarked on only while carried.
+// the rope in the pack, so a bought coil is remarked on only while carried;
+// round 268 adds a third answer for once the coil has gone to the lane bunting
+// (`laneBuntingHitched`), which outranks the pack check because the hitch is
+// what consumed the rope.
 // A reply always matches the state the world is actually in, never the state
 // Oswin might wish for.
 //
@@ -137,6 +140,11 @@ const LANE_LIT_REPLY = 'Lit tonight and counting every flame. A dark lane is a s
 const LANE_DARK_REPLY = 'Dark, so far. Light it and I will have work for you -- a lit lane is a trading lane.';
 const GOODS_ROPE_REPLY = 'Rope, oil, and the odd thing worth more than it looks. The rope coil is the honest one: it holds, and it does not argue.';
 const GOODS_EMPTY_REPLY = 'Rope, oil, and the odd thing worth more than it looks. Nothing you need tonight, I think.';
+// Round 268: the rope went to the lane's middle bunting (the round-267 hitch,
+// `laneBuntingHitched`). Once the flag is set the coil is no longer in the
+// pack, so the goods answer says where it went instead of pretending a rope
+// is still for sale that the player is already wearing in the lane.
+const GOODS_HITCHED_REPLY = 'Rope, oil, and the odd thing worth more than it looks. My last coil is strung across the lane bunting now, holding it square -- money well tied.';
 
 // Round 227: the night round answer reads the night-light quest row. While the
 // order has not been given, the lane's own flag decides the words: a dark lane
@@ -360,9 +368,225 @@ function tollReply(state) {
   return TOLL_OWED_REPLY;
 }
 
-/** The goods answer, reading whether the rope coil is in the pack. */
+/** True when the lane bunting has been hitched taut, read behind a try/catch like hasRope. */
+function buntingHitched(state) {
+  try {
+    return isObject(state) && isObject(state.flags) && state.flags.laneBuntingHitched === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The goods answer, reading whether the rope coil is in the pack or already on the bunting. */
 function goodsReply(state) {
+  if (buntingHitched(state)) return GOODS_HITCHED_REPLY;
   return hasRope(state) ? GOODS_ROPE_REPLY : GOODS_EMPTY_REPLY;
+}
+
+// Round 275: Oswin's six hand-built opening lines in dialogue.js move here.
+// dialogue.js used to write each of these as a literal string, so the wording
+// was only testable through the browser; the banks below put every line Oswin
+// opens with in the pure module, next to the idle block. dialogue.js keeps the
+// branch order and appends standingGreeting itself (the greeting depends on
+// standing, which this module does not read). Each bank keeps the original
+// line verbatim as its first variant; the second is an alternate phrasing, so
+// two talks in the same state do not always read alike. Every variant keeps
+// the words the dialogue tests and the round-216/275 checks match on: the
+// no-debt oil line has "Four coins" and never "another promise", and the paid
+// night-done line always starts "Paid in full.".
+const OIL_TRADE_LINES = [
+  'Lantern oil? The good stuff. Four coins — or a promise I can call in later.',
+  'Lantern oil, then? The good stuff. Four coins, or your word on it.'
+];
+const OIL_TRADE_DEBT_LINES = [
+  'Lantern oil? The good stuff. Four coins, or another promise.',
+  'Lantern oil? The good stuff. Four coins, or another promise I can add to the column.'
+];
+const OIL_CARRIED_LINES = [
+  'The oil is yours to carry. You are paying for it one way or another.',
+  'The oil is yours to carry, and you will pay for it one way or another.'
+];
+const NIGHT_LIT_LINES = [
+  'Oswin nods at the lit lane. “Go on then — the post is at the far end. Light them and the round is yours to finish.”',
+  'Oswin glances down the lit lane. “The post is at the far end. Light them and the round is yours to finish.”'
+];
+const NIGHT_DARK_LINES = [
+  '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”',
+  '“Dawn put your lanterns out, but the night order stands. Walk the round again after sundown.”'
+];
+const WALKED_LINES = [
+  '“You walked the round and the lane is lit. A deal is a deal.”',
+  '“You walked the round and the lane is lit. A deal is a deal — I always honour one.”'
+];
+const NIGHT_TRADE_LINES = [
+  'The night trade is good this week. You made it good.',
+  'The night trade is good this week — and you are why. You made it good.'
+];
+const NIGHT_DONE_PAID_LINES = [
+  'Paid in full. Mara’s lanterns and my purse both thank you.',
+  'Paid in full. The lane is lit and my purse thanks you.'
+];
+const NIGHT_DONE_DEBT_LINES = [
+  'There you are. My ledger still has your name in it. One favour, whenever I ask.',
+  'There you are. My ledger still has your name in it. You will owe me one favour, whenever I ask.'
+];
+
+/**
+ * Opening for the oil trade (lanterns 'started'): the debt arm appends the
+ * "another promise" clause; the no-debt arm closes with the period. One rng
+ * draw picks a variant; junk state reads as no debt.
+ */
+export function oswinOilTradeOpening(state, rng) {
+  return pick(hasPerk(state, 'oswin_debt') ? OIL_TRADE_DEBT_LINES : OIL_TRADE_LINES, rng);
+}
+
+/** Opening for the carried-oil node (lanterns 'oil_bought'). */
+export function oswinOilCarriedOpening(state, rng) {
+  return pick(OIL_CARRIED_LINES, rng);
+}
+
+/** Opening for the night order taken and the lane lit: points at the post. */
+export function oswinNightLitOpening(state, rng) {
+  return pick(NIGHT_LIT_LINES, rng);
+}
+
+/** Opening for the night order taken but the lane dark again after dawn. */
+export function oswinNightDarkOpening(state, rng) {
+  return pick(NIGHT_DARK_LINES, rng);
+}
+
+/** Opening for the walked night round awaiting its payout. */
+export function oswinWalkedOpening(state, rng) {
+  return pick(WALKED_LINES, rng);
+}
+
+/** Opening for the nightlight-done node: the night trade remark, one draw picks a variant. */
+export function oswinNightDoneOpening(state, rng) {
+  return pick(NIGHT_TRADE_LINES, rng);
+}
+
+/** Opening for the lanterns-done node: the promise debt still open, or paid in full. */
+export function oswinLanternDoneOpening(state, rng) {
+  return pick(hasPerk(state, 'oswin_debt') ? NIGHT_DONE_DEBT_LINES : NIGHT_DONE_PAID_LINES, rng);
+}
+
+// Round 276: the sell node's wording (the stall's opening pitch and the
+// three answers after a purchase attempt) moves here from dialogue.js for the
+// same reason as the round-275 openings: a literal string could only be read
+// through the browser. The first variant of every bank is the original line
+// verbatim, so the dialogue tests that match /No refunds/ and /Coins first/
+// keep holding; the second is an alternate phrasing. The bought line carries
+// the price as a number, and a non-finite price falls back to the rope's own
+// three coins rather than printing NaN into the stall's answer.
+const SELL_OPENING_LINES = [
+  'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.',
+  'Oil, rope, old keys, other people’s stories. Stories sell best. The rope is three coins — real rope, not a promise.'
+];
+const ALREADY_OWNED_LINES = [
+  'Oswin taps the coil. “You already bought that one. I am not a chandler with a back room.”',
+  'Oswin taps the coil and shakes his head. “You already bought that one. I am not a chandler with a back room.”'
+];
+const CANNOT_AFFORD_LINES = [
+  'Oswin shakes his head. “Coins first. Stories are free, rope is not.”',
+  'Oswin shakes his head. “Coins first, friend. Stories are free, rope is not.”'
+];
+const ROPE_PRICE = 3;
+
+/** Opening pitch for the stall node. */
+export function oswinSellOpening(rng) {
+  return pick(SELL_OPENING_LINES, rng);
+}
+
+/** Answer to a second attempt at a ware already in the pack. */
+export function oswinAlreadyOwnedReply(rng) {
+  return pick(ALREADY_OWNED_LINES, rng);
+}
+
+/** Answer after a satisfied purchase; the price is interpolated, guarded. */
+export function oswinBoughtReply(price, rng) {
+  const paid = Number.isFinite(price) ? price : ROPE_PRICE;
+  const lines = [
+    `Oswin cuts a length and coils it. “${paid} coins, and it is yours. No refunds, no returns, no stories.”`,
+    `Oswin cuts a length and coils it. “${paid} coins, and it is yours. No refunds, no returns, no stories — and no bargaining.”`
+  ];
+  return pick(lines, rng);
+}
+
+/** Answer to a purchase the purse cannot cover. */
+export function oswinCannotAffordReply(rng) {
+  return pick(CANNOT_AFFORD_LINES, rng);
+}
+
+// Round 280: the last hand-built Oswin literals in dialogue.js move here — the
+// oil pitch, the post location, and the night-round offer/settle lines. Same
+// reason as rounds 275/276: a literal could only be read through the browser.
+// The first variant of each bank is the original line verbatim, so the
+// existing checks keep holding; the second restates the same facts. The
+// marker spend and favour spend replies stay in dialogue.js because a browser
+// check (scripts/test-round185.mjs) pins their text exactly, and a bank was not
+// asked for there.
+const WHERE_POST_LINES = [
+  'Far end of the lane, past the barrels. You cannot miss it.',
+  'Down at the far end of the lane, beyond the barrels. You cannot miss it.'
+];
+const OIL_PITCH_LINES = [
+  'Always. Bring Mara’s name and I will even be polite about the price.',
+  'Always. Bring Mara’s name and I will even be civil about the price.'
+];
+const NIGHT_OFFER_OPENING_LINES = [
+  'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane. I have work for someone who can keep it lit.”',
+  'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane, and I have work for someone who can keep it burning.”'
+];
+const NIGHT_OFFER_REPLY_LINES = [
+  '“Walk my lamp round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”',
+  '“Walk my lamps round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”'
+];
+const NIGHT_AGAIN_LINES = [
+  '“Now that the lane is lit, yes. Come back when you want the night round.”',
+  '“Now that the lane is lit, yes. Come back whenever you want the night round.”'
+];
+const NIGHT_SETTLED_LINES = [
+  'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit.”',
+  'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit. That is the bargain.”'
+];
+const NIGHT_NOT_YET_LINES = [
+  'Oswin taps his chit. “Not yet. Walk the round first, then we settle.”',
+  'Oswin taps his chit. “Not yet. Walk the round first — then we settle.”'
+];
+
+/** Answer to “Where was the post again?” on the night-order nodes. */
+export function oswinWherePostReply(rng) {
+  return pick(WHERE_POST_LINES, rng);
+}
+
+/** The stall’s answer to “Do you have lantern oil?” */
+export function oswinOilPitchReply(rng) {
+  return pick(OIL_PITCH_LINES, rng);
+}
+
+/** Opening for the night-order offer once the lane is lit. */
+export function oswinNightOfferOpening(rng) {
+  return pick(NIGHT_OFFER_OPENING_LINES, rng);
+}
+
+/** The terms of the night round once the player accepts. */
+export function oswinNightOfferReply(rng) {
+  return pick(NIGHT_OFFER_REPLY_LINES, rng);
+}
+
+/** Answer to “Anything else need doing?” while the night round is available. */
+export function oswinNightAgainReply(rng) {
+  return pick(NIGHT_AGAIN_LINES, rng);
+}
+
+/** Opening when the night round has been walked and the payout is due. */
+export function oswinNightSettledReply(rng) {
+  return pick(NIGHT_SETTLED_LINES, rng);
+}
+
+/** Reply when the player asks for the payout before walking the round. */
+export function oswinNightNotYetReply(rng) {
+  return pick(NIGHT_NOT_YET_LINES, rng);
 }
 
 /**
@@ -423,4 +647,16 @@ export function oswinIdle(state, rng, phase) {
       ]
     }
   };
+}
+
+// The flavour sentence the refusal node prefixes to the standing hint when
+// Oswin will not deal with the player. First entry is the original literal.
+const REFUSAL_FLAVOUR_LINES = [
+  'Oswin looks up, recognises you, and goes back to folding cloth. “I have nothing for you.”',
+  'Oswin glances up, knows your face, and turns back to his folded cloth. “I have nothing for you.”'
+];
+
+/** Oswin's refusal flavour line, chosen by one seeded draw. */
+export function oswinRefusalFlavour(rng) {
+  return pick(REFUSAL_FLAVOUR_LINES, rng);
 }

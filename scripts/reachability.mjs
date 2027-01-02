@@ -33,6 +33,8 @@ import {
   startMaps, recordMapReading, drawMaps, finishMaps, MAP_PHASES
 } from '../src/fourthmap.js';
 import { startPipnote, deliverPipnote, finishPipnote } from '../src/pipnote.js';
+import { startLanewake, walkLanewake, finishLanewake } from '../src/lanewake.js';
+import { startPorterround, checkPorterround, finishPorterround, reissuePorterSlip } from '../src/porterround.js';
 
 const NPCS = ['mara', 'oswin', 'pip', 'halden', 'wren', 'sable'];
 // Every choice a node offers is an edge out of the state, so capping this list
@@ -467,7 +469,18 @@ function choreActions() {
     // close like every other chore and belongs in the checklist.
     { key: 'startPipnote', apply: (t) => startPipnote(t) },
     { key: 'deliverPipnote', apply: (t) => deliverPipnote(t) },
-    { key: 'finishPipnote', apply: (t) => finishPipnote(t) }
+    { key: 'finishPipnote', apply: (t) => finishPipnote(t) },
+    // Round 284: the Lane Wake. Its act is the dawn walk after a night; the
+    // frame loop passes the previous reading, so the explorer does too.
+    { key: 'startLanewake', apply: (t) => startLanewake(t) },
+    { key: 'walkLanewake:dawn', apply: (t) => walkLanewake(t, 'dawn', 'night') },
+    { key: 'finishLanewake', apply: (t) => finishLanewake(t) },
+    // Round 286: the Porter's Round. Its act is the day reading after a dawn;
+    // the explorer passes both readings exactly as the frame loop does.
+    { key: 'startPorterround', apply: (t) => startPorterround(t) },
+    { key: 'checkPorterround:day', apply: (t) => checkPorterround(t, 'day', 'dawn') },
+    { key: 'finishPorterround', apply: (t) => finishPorterround(t) },
+    { key: 'reissuePorterSlip', apply: (t) => reissuePorterSlip(t) }
   ];
   // Each reading is an action on its own. The frame loop's `lastMapReading`
   // marker advances on every frame, so the explorer advances it here too: a

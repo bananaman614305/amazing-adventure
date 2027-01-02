@@ -105,8 +105,9 @@ async function modelledCast() {
     return { ok: true, status: 200, arrayBuffer: async () => copy };
   };
   const summary = await upgradeNPCs(npcs, { THREE, loadGlb, fetchImpl });
-  // Round 206: cob is procedural-only (no GLB), so model-based rig tests scope
-  // to the modelled NPCs.
+  // Round 285: all seven cast members ship a GLB, cob included; the filter
+  // stays as a guard so an unmodelled fallback can never enter these passes.
+  // Cob carries no Paper mesh, so the three rigs below are unchanged.
   const modelled = npcs.filter((n) => summary.mode === 'model' || n.mode === 'model');
   return { THREE, npcs: modelled, summary };
 }
@@ -136,7 +137,7 @@ function uvSpan(mesh) {
 
 test('the shipped rigs carry the expected Paper meshes, with no UVs', async () => {
   const { npcs, summary } = await modelledCast();
-  assert.equal(summary.loaded, summary.total - 1, 'all modelled rigs load; cob is procedural-only');
+  assert.equal(summary.loaded, summary.total, 'all seven modelled rigs load, cob included');
   const paper = paperMeshes(npcs);
   // One Paper mesh on each of three rigs -- oswin's Apron, sable's PropMap
   // and wren's PropLedgerPages -- three meshes in all, one authored Paper

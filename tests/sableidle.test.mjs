@@ -10,7 +10,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { sableIdle, SHEET_ORDER } from '../src/sableidle.js';
+import {
+  sableIdle, sableNotes, SHEET_ORDER, LANTERN_NOTE,
+  KEY_NOTE_STARTED, KEY_NOTE_FOUND, KEY_NOTE_DONE
+} from '../src/sableidle.js';
 import { createInitialState } from '../src/state.js';
 import { visitTerrace } from '../src/terrace.js';
 import {
@@ -441,5 +444,134 @@ test('the dusk-light opening is total on a hostile rng', () => {
     const node = sableIdle(state, bad, 'dusk');
     assert.equal(typeof node.node.text, 'string');
     assert.ok(!/NaN|undefined|null/.test(node.node.text));
+  }
+});
+
+// --- Round 270: the pre-terrace notes moved into the ladder -------------------
+test('sableNotes names the lantern note once the lantern errand is known', () => {
+  const state = fresh();
+  assert.deepEqual(sableNotes(state), []);
+  state.quests.lanterns = 'started';
+  assert.deepEqual(sableNotes(state), [LANTERN_NOTE]);
+});
+
+test('sableNotes speaks one key note per live key stage, and any junk row reads as started', () => {
+  for (const [value, expected] of [
+    ['started', KEY_NOTE_STARTED], ['found', KEY_NOTE_FOUND], ['done', KEY_NOTE_DONE],
+    [9, KEY_NOTE_STARTED], ['weird', KEY_NOTE_STARTED]
+  ]) {
+    const state = fresh();
+    state.quests.key = value;
+    assert.deepEqual(sableNotes(state), [expected], `key row ${JSON.stringify(value)}`);
+  }
+});
+
+test('sableNotes is empty for the unknown key row and total on hostile input', () => {
+  const state = fresh();
+  for (const none of [null, undefined, '', 'none']) {
+    state.quests.key = none;
+    assert.deepEqual(sableNotes(state), [], `key row ${String(none)} is not a note`);
+  }
+  for (const bad of [null, undefined, 7, 'x', () => {}]) {
+    assert.deepEqual(sableNotes(bad), []);
+  }
+  const throwing = { get quests() { throw new Error('boom'); } };
+  assert.deepEqual(sableNotes(throwing), []);
+});
+
+test('sableNotes lists the lantern note before the key note', () => {
+  const state = fresh();
+  state.quests.lanterns = 'started';
+  state.quests.key = 'found';
+  assert.deepEqual(sableNotes(state), [LANTERN_NOTE, KEY_NOTE_FOUND]);
+});
+
+test('pre-terrace Sable opens on the first note, outranking a recall and the dusk light', () => {
+  const state = fresh();
+  state.quests.lanterns = 'started';
+  state.memory.sable = { lastTopic: 'hours' };
+  for (const phase of ['day', 'dusk']) {
+    const text = sableIdle(state, rng(), phase).node.text;
+    assert.equal(text, `You have been busy. ${LANTERN_NOTE}`, `phase ${phase}`);
+  }
+  state.quests.key = 'found';
+  assert.equal(sableIdle(state, rng(), 'day').node.text, `You have been busy. ${LANTERN_NOTE}`,
+    'the first note stays the opening; dialogue.js offers the second as a question');
+});
+
+test('a key note alone opens the pre-terrace conversation, and the terrace still outranks notes', () => {
+  const state = fresh();
+  state.quests.key = 'done';
+  assert.equal(sableIdle(state, rng(), 'day').node.text, `You have been busy. ${KEY_NOTE_DONE}`);
+  // Once the terrace is seen the terrace branches own the opening, even with notes live.
+  state.flags.seen_terrace = true;
+  const text = sableIdle(state, rng(), 'day').node.text;
+  assert.match(text, /one more thing I could use|You came down from the terrace/);
+  assert.doesNotMatch(text, /You have been busy\./);
+});
+
+test('the pre-terrace notes opening is total on a hostile rng', () => {
+  const state = fresh();
+  state.quests.lanterns = 'started';
+  for (const bad of [null, undefined, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+    const node = sableIdle(state, bad, 'day');
+    assert.equal(node.node.text, `You have been busy. ${LANTERN_NOTE}`);
+  }
+});
+
+// Round 277: Sable's reply wording that moved out of dialogue.js. In this
+// module a hostile rng falls back to 0 (the first variant), so the tests check
+// the original at 0.1, the alternate at 0.9 and the totality of every export.
+import {
+  sableMapsOfferOpening, sableMapsStartedReply, sableMapsDoneReply, sableMapsNotYetReply,
+  sableMapsOwedReply, sableMapsAllInReply, sableMapsProgressReply, sableTerraceReply,
+  sableDrawingReply, sableWhyFourMapsReply, sableWhereSeeAllReply, sableFavouriteHourReply,
+  sablePeopleReply
+} from '../src/sableidle.js';
+
+const SABLE_REPLY_BANKS = [
+  [sableMapsOfferOpening, 'Sable sets her pen down. “You have been up on the terrace. Then you can do something no one else here has: watch the plaza at dawn, at day, at dusk and at night, and come back and tell me what changed. Four readings, and I will draw the fourth map from them.”', /fourth map/],
+  [sableMapsStartedReply, '“Then go up at each hour. Dawn is the one you will have to wait for — the sky has to come up while you are watching it, or it does not count.”', /Dawn/],
+  [sableMapsDoneReply, '“Dawn, day, dusk, night — and you saw the difference. Here. Two coins and the Keepers’ thanks. The fourth map is yours as much as mine.”', /Two coins/],
+  [sableMapsNotYetReply, '“Not yet. Watch the plaza through every reading first.”', /Not yet/],
+  [sableMapsAllInReply, '“You have all four readings. Come down and tell me what changed between them.”', /all four readings/],
+  [sableMapsProgressReply, '“Better than the last three. You watched the light change; most people only look at it.”', /Better than the last three/],
+  [sableTerraceReply, 'Ramp in the middle of the terrace wall, on the plaza side. Steep, but the view is worth the climb.', /terrace wall/],
+  [sableDrawingReply, 'The plaza, four times over. One for each hour the light changes. The dusk sheet is the one I keep redrawing.', /dusk sheet/],
+  [sableWhyFourMapsReply, 'Because the plaza is not the same place at dawn, at noon, at dusk and at night. The lanterns redraw it every evening.', /lanterns/],
+  [sableWhereSeeAllReply, 'The north terrace. Climb the ramp in the middle of the terrace wall, from the plaza side, and you will see all four lanterns together when they light.', /north terrace/],
+  [sableFavouriteHourReply, 'Dusk. Always dusk. Everything goes gold for about a minute and then it is over.', /Dusk/],
+  [sablePeopleReply, 'Mara keeps the light. Halden keeps the gate. Oswin keeps accounts of everyone. Pip keeps secrets badly.', /Mara keeps the light/]
+];
+
+test('Sable reply banks: original first variant, alternate reachable, deterministic', () => {
+  const first = () => 0.1;
+  const high = () => 0.9;
+  for (const [fn, original, contract] of SABLE_REPLY_BANKS) {
+    assert.equal(fn(first), original, fn.name + ' first variant is the original line');
+    const alt = fn(high);
+    assert.equal(typeof alt, 'string');
+    assert.notEqual(alt, original, fn.name + ' alternate differs');
+    assert.match(alt, contract, fn.name + ' alternate keeps the contract');
+    assert.equal(fn(high), alt, fn.name + ' is deterministic');
+  }
+});
+
+test('Sable owed-readings reply names the owed list and is total on hostile input', () => {
+  assert.equal(sableMapsOwedReply(['day', 'dusk'], () => 0.1),
+    '“You still owe me the day and dusk readings. Watch it from the terrace and bring it back.”');
+  assert.equal(sableMapsOwedReply(['dawn'], () => 0.9),
+    '“You still owe me the dawn reading. Watch from the terrace and bring it back.”');
+  for (const bad of [undefined, null, 7, 'day', {}]) {
+    const out = sableMapsOwedReply(bad, () => 0.1);
+    assert.equal(typeof out, 'string');
+    assert.ok(!/NaN|undefined/.test(out));
+  }
+  for (const [fn] of SABLE_REPLY_BANKS) {
+    for (const bad of [undefined, null, 0, 'rng', () => NaN, () => { throw new Error('boom'); }]) {
+      const out = fn(bad);
+      assert.equal(typeof out, 'string', fn.name + ' returns a string');
+      assert.ok(!/NaN|undefined|null/.test(out), fn.name + ' leaks no bad value');
+    }
   }
 });

@@ -529,6 +529,7 @@
       width: 100%; padding: 12px; border-radius: 9px; cursor: pointer;
       background: transparent; color: #ffd479; font: inherit; font-size: 0.875rem;
       border: 1px solid rgba(255, 212, 121, 0.5);
+      margin-top: 8px;
     }
 
     #epilogue {
@@ -657,6 +658,7 @@
       <h3>The end</h3>
       <p id="ending-text"></p>
       <button type="button" id="ending-open">Read the epilogue</button>
+      <button type="button" id="ending-begin-again" hidden>Begin again</button>
     </div>
   </div>
 
@@ -666,6 +668,7 @@
       <p id="epilogue-opening"></p>
       <div id="epilogue-branches"></div>
       <div id="epilogue-sidework"></div>
+      <div id="epilogue-mementos"></div>
       <div id="epilogue-closers"></div>
       <p id="epilogue-closing"></p>
       <button type="button" class="primary" id="epilogue-close">Back to the plaza</button>
@@ -756,6 +759,7 @@
       <div class="buttons">
         <button type="button" id="play">Play</button>
         <button type="button" id="continue" class="ghost" hidden>Continue saved game</button>
+        <button type="button" id="begin-again" class="ghost" hidden>Begin again</button>
       </div>
       <p class="save-note" id="save-note">Progress saves automatically.</p>
     </div>

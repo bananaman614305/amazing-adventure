@@ -3,7 +3,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { oswinIdle, haldenReply } from '../src/oswinidle.js';
+import {
+  oswinIdle, haldenReply, oswinOilTradeOpening, oswinOilCarriedOpening,
+  oswinNightLitOpening, oswinNightDarkOpening, oswinWalkedOpening,
+  oswinNightDoneOpening, oswinLanternDoneOpening,
+  oswinSellOpening, oswinAlreadyOwnedReply, oswinBoughtReply, oswinCannotAffordReply
+} from '../src/oswinidle.js';
 import { createInitialState } from '../src/state.js';
 
 /**
@@ -283,6 +288,43 @@ test('the goods reply reads the rope in the pack', () => {
   assert.match(choiceFor(oswinIdle(bought, rng()), 'goods').reply, /coil|holds/i);
 });
 
+test('round 268: the goods reply mentions the rope holding the lane bunting once hitched', () => {
+  const hitched = createInitialState();
+  hitched.flags.laneBuntingHitched = true;
+  const reply = choiceFor(oswinIdle(hitched, rng()), 'goods').reply;
+  assert.match(reply, /bunting/i);
+  assert.match(reply, /lane/i);
+  assert.doesNotMatch(reply, /Nothing you need tonight/i);
+
+  // The flag outranks a rope still in the pack (a hand-edited save carrying both).
+  const both = createInitialState();
+  both.inventory.push('rope');
+  both.flags.laneBuntingHitched = true;
+  assert.equal(choiceFor(oswinIdle(both, rng()), 'goods').reply, reply);
+
+  // Strict read: only a true boolean counts; other shapes keep the old replies.
+  const bought = createInitialState();
+  bought.inventory.push('rope');
+  for (const value of [false, undefined, null, 1, 'yes', 'true']) {
+    const s = createInitialState();
+    s.flags.laneBuntingHitched = value;
+    assert.equal(choiceFor(oswinIdle(s, rng()), 'goods').reply,
+      choiceFor(oswinIdle(fresh(), rng()), 'goods').reply, `flag ${JSON.stringify(value)} is not a hitch`);
+    const withRope = createInitialState();
+    withRope.inventory.push('rope');
+    withRope.flags.laneBuntingHitched = value;
+    assert.equal(choiceFor(oswinIdle(withRope, rng()), 'goods').reply,
+      choiceFor(oswinIdle(bought, rng()), 'goods').reply, `flag ${JSON.stringify(value)} with rope keeps the coil reply`);
+  }
+
+  // A hostile flags getter falls back to the rope/empty replies without throwing.
+  const hostile = createInitialState();
+  Object.defineProperty(hostile, 'flags', { get() { throw new Error('boom'); } });
+  let node;
+  assert.doesNotThrow(() => { node = oswinIdle(hostile, rng()); });
+  assert.equal(choiceFor(node, 'goods').reply, choiceFor(oswinIdle(fresh(), rng()), 'goods').reply);
+});
+
 // --- The guard answer (round 210): Oswin's Halden line reads the key quest --
 //
 // The standing "Ask about Halden." line used to guess the key quest and always
@@ -504,4 +546,215 @@ test('a remembered toll topic recalls the toll by name', () => {
   state.memory.oswin = { lastTopic: 'toll' };
   const { node } = oswinIdle(state, rng());
   assert.match(node.text, /You asked about the toll the other day/);
+});
+
+// Round 275: the six hand-built Oswin openings moved out of dialogue.js into
+// pure banks. Each export is checked for its original first variant, its
+// alternate variant being reachable, determinism, the bad-rng fallback and
+// totality on junk state.
+const OSWIN_OPENINGS = [
+  ['oswinOilTradeOpening', oswinOilTradeOpening, 'Lantern oil? The good stuff. Four coins — or a promise I can call in later.', /Four coins/],
+  ['oswinOilCarriedOpening', oswinOilCarriedOpening, 'The oil is yours to carry. You are paying for it one way or another.', /carry/],
+  ['oswinNightLitOpening', oswinNightLitOpening, 'Oswin nods at the lit lane. “Go on then — the post is at the far end. Light them and the round is yours to finish.”', /post/],
+  ['oswinNightDarkOpening', oswinNightDarkOpening, '“Dawn put your lanterns out. The night order stands — walk the round again after sundown.”', /Dawn/],
+  ['oswinWalkedOpening', oswinWalkedOpening, '“You walked the round and the lane is lit. A deal is a deal.”', /walked the round/],
+  ['oswinNightDoneOpening', oswinNightDoneOpening, 'The night trade is good this week. You made it good.', /night trade/]
+];
+
+test('the six Oswin openings: original first variant, alternate reachable, two draws differ', () => {
+  const state = fresh();
+  for (const [name, fn, first, pattern] of OSWIN_OPENINGS) {
+    assert.equal(fn(state, low), first, `${name} first variant is the original line`);
+    assert.match(fn(state, low), pattern, `${name} first variant matches its contract`);
+    const highText = fn(state, high);
+    assert.notEqual(highText, first, `${name} has a second variant reachable by rng`);
+    assert.match(highText, pattern, `${name} second variant matches its contract`);
+  }
+});
+
+test('the six Oswin openings are deterministic and fall back to the middle on a bad rng', () => {
+  for (const [name, fn, first] of OSWIN_OPENINGS) {
+    const a = fn(fresh(), rng());
+    const b = fn(fresh(), rng());
+    assert.equal(a, b, `${name} is deterministic for one seed`);
+    assert.equal(fn(fresh(), middle), fn(fresh(), high), `${name} bad rng reads the middle variant`);
+    assert.notEqual(fn(fresh(), middle), first, `${name} bad rng is not the first variant`);
+  }
+});
+
+test('the six Oswin openings are total on null, junk and hostile state', () => {
+  const hostile = { get perks() { throw new Error('perks'); }, get flags() { throw new Error('flags'); } };
+  for (const [name, fn] of OSWIN_OPENINGS) {
+    for (const bad of [null, undefined, 7, {}, [], hostile]) {
+      const text = fn(bad, null);
+      assert.equal(typeof text, 'string', `${name} returns a string on junk state`);
+      assert.ok(text.length > 5 && !/NaN|undefined/.test(text), `${name} junk text is clean: ${text}`);
+    }
+  }
+});
+
+test('the oil trade opening: the debt arm says "another promise", the no-debt arm never does', () => {
+  const plain = fresh();
+  for (const r of [low, middle, high]) {
+    assert.match(oswinOilTradeOpening(plain, r), /Four coins/);
+    assert.doesNotMatch(oswinOilTradeOpening(plain, r), /another promise/);
+  }
+  const debt = fresh();
+  debt.perks.oswin_debt = true;
+  assert.equal(oswinOilTradeOpening(debt, low), 'Lantern oil? The good stuff. Four coins, or another promise.');
+  for (const r of [low, middle, high]) assert.match(oswinOilTradeOpening(debt, r), /another promise/);
+});
+
+test('the lantern-done pair: paid in full without the debt, the ledger line with it', () => {
+  const paid = fresh();
+  for (const r of [low, middle, high]) {
+    const t = oswinLanternDoneOpening(paid, r);
+    assert.ok(t.startsWith('Paid in full.'), 'paid arm starts Paid in full: ' + t);
+    assert.doesNotMatch(t, /ledger still has your name/);
+  }
+  const debt = fresh();
+  debt.perks.oswin_debt = true;
+  for (const r of [low, middle, high]) {
+    const t = oswinLanternDoneOpening(debt, r);
+    assert.ok(t.startsWith('There you are. My ledger still has your name in it.'), 'debt arm: ' + t);
+    assert.doesNotMatch(t, /Paid in full/);
+  }
+  assert.notEqual(oswinLanternDoneOpening(paid, low), oswinLanternDoneOpening(paid, high));
+});
+
+
+test('the sell node banks: original first variant, alternate reachable, two draws differ', () => {
+  const low = () => 0.1;
+  const high = () => 0.9;
+  // Exact originals from dialogue.js before round 276.
+  assert.equal(oswinSellOpening(low), 'Oil, rope, old keys, other people’s stories. The stories sell best. The rope is three coins — real rope, not a promise.');
+  assert.equal(oswinAlreadyOwnedReply(low), 'Oswin taps the coil. “You already bought that one. I am not a chandler with a back room.”');
+  assert.equal(oswinBoughtReply(3, low), 'Oswin cuts a length and coils it. “3 coins, and it is yours. No refunds, no returns, no stories.”');
+  assert.equal(oswinCannotAffordReply(low), 'Oswin shakes his head. “Coins first. Stories are free, rope is not.”');
+
+  for (const fn of [oswinSellOpening, oswinAlreadyOwnedReply, oswinCannotAffordReply]) {
+    const a = fn(low);
+    const b = fn(high);
+    assert.notEqual(a, b, 'the alternate is reachable');
+    assert.equal(typeof fn(), 'string');
+    assert.equal(fn(), a, 'a missing rng reads variant zero');
+  }
+  assert.notEqual(oswinBoughtReply(3, low), oswinBoughtReply(3, high));
+
+  // Contracts every variant keeps: phrases the dialogue tests match on.
+  for (const r of [low, high, () => 0.5]) {
+    assert.match(oswinSellOpening(r), /^Oil, rope, old keys, other people’s stories\./);
+    assert.match(oswinSellOpening(r), /The rope is three coins — real rope, not a promise\.$/);
+    assert.match(oswinAlreadyOwnedReply(r), /“You already bought that one\./);
+    assert.match(oswinBoughtReply(3, r), /^Oswin cuts a length and coils it\. “3 coins, and it is yours/);
+    assert.match(oswinBoughtReply(3, r), /No refunds, no returns, no stories/);
+    assert.match(oswinCannotAffordReply(r), /^Oswin shakes his head\. “Coins first/);
+    assert.match(oswinCannotAffordReply(r), /rope is not\./);
+  }
+  assert.match(oswinBoughtReply(5, low), /“5 coins, and it is yours\. No refunds/);
+  assert.match(oswinBoughtReply(5, high), /“5 coins, and it is yours/);
+  assert.doesNotMatch(oswinBoughtReply(5, high), /3 coins/);
+});
+
+test('sell reply rng: deterministic, middle on a bad draw, total on hostile rng', () => {
+  const low = () => 0.1;
+  const high = () => 0.9;
+  const middle = () => 0.5;
+  for (const fn of [
+    (r) => oswinSellOpening(r), (r) => oswinAlreadyOwnedReply(r),
+    (r) => oswinBoughtReply(3, r), (r) => oswinCannotAffordReply(r)
+  ]) {
+    assert.equal(fn(low), fn(low), 'deterministic');
+    assert.equal(fn(middle), fn(high), 'a 0.5 draw lands on the second variant of a two-entry bank');
+    assert.notEqual(fn(middle), fn(low));
+    const throwing = () => { throw new Error('bad rng'); };
+    for (const rng of [throwing, () => NaN, () => -1, () => Infinity]) {
+      assert.equal(fn(rng), fn(low), 'hostile rng falls back to variant zero');
+    }
+  }
+});
+
+test('the sell-node exports are total on junk arguments; a bad price never reads NaN', () => {
+  for (const rng of [undefined, null, 0, 'x', {}, () => 0.9]) {
+    assert.equal(typeof oswinSellOpening(rng), 'string');
+    assert.equal(typeof oswinAlreadyOwnedReply(rng), 'string');
+    assert.equal(typeof oswinCannotAffordReply(rng), 'string');
+    assert.equal(typeof oswinBoughtReply(3, rng), 'string');
+  }
+  for (const price of [undefined, null, NaN, Infinity, -Infinity, 'three', {}, () => 1]) {
+    for (const rng of [() => 0.1, () => 0.9]) {
+      const t = oswinBoughtReply(price, rng);
+      assert.equal(typeof t, 'string');
+      assert.doesNotMatch(t, /NaN|undefined|Infinity/, 'bad price ' + String(price) + ': ' + t);
+      assert.match(t, /“\d+ coins, and it is yours/);
+    }
+  }
+  assert.match(oswinBoughtReply(undefined, () => 0.1), /“3 coins, and it is yours\. No refunds/);
+  assert.equal(oswinBoughtReply(undefined, () => 0.1), oswinBoughtReply(3, () => 0.1));
+});
+
+// Round 280: the last Oswin literals moved onto banks. First variant is the
+// original line verbatim (so existing browser checks keep holding); second is
+// an alternate with the same facts.
+import {
+  oswinWherePostReply, oswinOilPitchReply, oswinNightOfferOpening,
+  oswinNightOfferReply, oswinNightAgainReply, oswinNightSettledReply,
+  oswinNightNotYetReply
+} from '../src/oswinidle.js';
+
+const ROUND280_BANKS = [
+  ['oswinWherePostReply', oswinWherePostReply,
+    'Far end of the lane, past the barrels. You cannot miss it.',
+    'Down at the far end of the lane, beyond the barrels. You cannot miss it.'],
+  ['oswinOilPitchReply', oswinOilPitchReply,
+    'Always. Bring Mara’s name and I will even be polite about the price.',
+    'Always. Bring Mara’s name and I will even be civil about the price.'],
+  ['oswinNightOfferOpening', oswinNightOfferOpening,
+    'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane. I have work for someone who can keep it lit.”',
+    'Oswin looks past you at the glowing lane and smiles. “There it is. A lit lane is a trading lane, and I have work for someone who can keep it burning.”'],
+  ['oswinNightOfferReply', oswinNightOfferReply,
+    '“Walk my lamp round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”',
+    '“Walk my lamps round after sundown. Light the lane lanterns, then come back and tell me it is done. Six coins, and the Market remembers.”'],
+  ['oswinNightAgainReply', oswinNightAgainReply,
+    '“Now that the lane is lit, yes. Come back when you want the night round.”',
+    '“Now that the lane is lit, yes. Come back whenever you want the night round.”'],
+  ['oswinNightSettledReply', oswinNightSettledReply,
+    'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit.”',
+    'Oswin counts six coins onto the counter. “Same time tomorrow, and the lane stays lit. That is the bargain.”'],
+  ['oswinNightNotYetReply', oswinNightNotYetReply,
+    'Oswin taps his chit. “Not yet. Walk the round first, then we settle.”',
+    'Oswin taps his chit. “Not yet. Walk the round first — then we settle.”']
+];
+
+test('round 280 Oswin banks: original first variant, exact alternate at high draw', () => {
+  for (const [name, fn, first, second] of ROUND280_BANKS) {
+    assert.equal(fn(low), first, `${name} first variant is the original line`);
+    assert.equal(fn(high), second, `${name} second variant is the pinned alternate`);
+    assert.notEqual(fn(low), fn(high), `${name} variants differ`);
+  }
+});
+
+test('round 280 Oswin banks: hostile rng yields a non-empty string, determinism holds', () => {
+  const throwing = () => { throw new Error('bad rng'); };
+  for (const [name, fn] of ROUND280_BANKS) {
+    for (const bad of [throwing, () => NaN, null, undefined, 0, 'x']) {
+      const text = fn(bad);
+      assert.equal(typeof text, 'string', `${name} hostile rng ${String(bad)}`);
+      assert.ok(text.length > 5 && !/NaN|undefined/.test(text), `${name} clean text: ${text}`);
+    }
+    assert.equal(fn(rng()), fn(rng()), `${name} deterministic for one seed`);
+    assert.equal(fn(middle), fn(high), `${name} a 0.5 draw lands on the second variant`);
+  }
+});
+
+import { oswinRefusalFlavour } from '../src/oswinidle.js';
+test('round 282 Oswin refusal flavour: original first, alternate at high draw, total on hostile rng', () => {
+  assert.equal(oswinRefusalFlavour(() => 0.1), 'Oswin looks up, recognises you, and goes back to folding cloth. “I have nothing for you.”');
+  assert.equal(oswinRefusalFlavour(() => 0.9), 'Oswin glances up, knows your face, and turns back to his folded cloth. “I have nothing for you.”');
+  for (const rng of [() => { throw new Error('bad'); }, () => NaN, null, undefined, 0, 'x']) {
+    const text = oswinRefusalFlavour(rng);
+    assert.equal(typeof text, 'string');
+    assert.ok(text.length > 10 && !/NaN|undefined/.test(text));
+  }
+  assert.equal(oswinRefusalFlavour(rng()), oswinRefusalFlavour(rng()));
 });

@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { createInitialState, QUEST_ORDER, QUESTS, hasPerk, addPerk } from '../src/state.js';
 import {
   buildEpilogue, storyComplete, storyProgress, branchLines,
-  standingSummary, factionClosers, hasAllOutcomes, sideWorkLines, booksClause
+  standingSummary, factionClosers, hasAllOutcomes, sideWorkLines, booksClause, mementoLines
 } from '../src/epilogue.js';
+import { wrenVouchesForYou, LANE_VOUCH_FLAG } from '../src/lanevouch.js';
 import { FACTIONS } from '../src/factions.js';
 
 /** A finished game with the given branches and standing. */
@@ -171,15 +172,21 @@ test('the ending names the late chores only when they were actually walked', () 
   all.quests.tally = 'done';
   all.quests.maps = 'done';
   all.quests.pipnote = 'done';
+  all.quests.laneWake = 'done';
+  all.quests.porterRound = 'done';
   const lines = sideWorkLines(all);
-  assert.deepEqual(lines.map((l) => l.choreId), ['wicks', 'tally', 'maps', 'pipnote'], 'chores keep a stable order');
+  assert.deepEqual(lines.map((l) => l.choreId), ['wicks', 'tally', 'maps', 'pipnote', 'laneWake', 'porterRound'], 'chores keep a stable order');
   assert.match(lines[0].text, /wick round/i);
   assert.match(lines[1].text, /gate count/i);
   assert.match(lines[2].text, /fourth map/i);
   assert.match(lines[3].text, /Pip’s note/i);
+  assert.match(lines[4].text, /^You walked Wren’s dawn wake/);
+  assert.match(lines[4].text, /lane stalls opening on time/i);
+  assert.match(lines[5].text, /^You walked Cob’s porter round/);
+  assert.match(lines[5].text, /crates standing/i);
   for (const line of lines) assert.ok(line.text.length > 30, 'each chore gets a real sentence');
 
-  assert.deepEqual(buildEpilogue(all).sidework.map((l) => l.choreId), ['wicks', 'tally', 'maps', 'pipnote']);
+  assert.deepEqual(buildEpilogue(all).sidework.map((l) => l.choreId), ['wicks', 'tally', 'maps', 'pipnote', 'laneWake', 'porterRound']);
   assert.deepEqual(buildEpilogue(finished()).sidework, []);
 
   // The map errand alone gets its line, and the ending stays in chore order.
@@ -197,6 +204,8 @@ test('side work is not counted as part of the main quests', () => {
   state.quests.tally = 'done';
   state.quests.maps = 'done';
   state.quests.pipnote = 'done';
+  state.quests.laneWake = 'done';
+  state.quests.porterRound = 'done';
   const progress = storyProgress(state);
   assert.equal(progress.total, QUEST_ORDER.length);
   assert.equal(progress.done, QUEST_ORDER.length);
@@ -319,4 +328,210 @@ test('the ending accepts a phase object and a clock reading as well as an id', (
   assert.equal(fromId.opening, fromObject.opening);
   assert.equal(fromId.opening, fromClock.opening);
   assert.equal(fromId.closing, fromClock.closing);
+});
+
+test('memento lines stay silent unless the wished fountain coin is strictly set', () => {
+  // The coin is not an errand: no quest row, only the round-287 flag. An ending
+  // without the coin claims nothing, and a finished story with it remembers it.
+  assert.deepEqual(mementoLines(finished()), []);
+  assert.deepEqual(buildEpilogue(finished()).mementos, [], 'no coin, no memento');
+
+  const wished = finished();
+  wished.flags.fountainWish = true;
+  const lines = mementoLines(wished);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].mementoId, 'fountainCoin');
+  assert.match(lines[0].text, /coin/i);
+  assert.match(lines[0].text, /fountain/i);
+  assert.ok(lines[0].text.length > 40, 'a memento gets a real sentence');
+  assert.equal(/still lies|still in the water|keep/i.test(lines[0].text), true);
+});
+
+test('a memento is never claimed from a truthy non-true flag or a hostile save', () => {
+  for (const value of ['true', 1, 'yes', {}, [], 'fountainCoin', NaN]) {
+    const state = finished();
+    state.flags.fountainWish = value;
+    assert.deepEqual(mementoLines(state), [], `flag ${JSON.stringify(value)} must not count`);
+  }
+  const falsy = finished();
+  falsy.flags.fountainWish = false;
+  assert.deepEqual(mementoLines(falsy), []);
+  assert.doesNotThrow(() => mementoLines(null));
+  assert.doesNotThrow(() => mementoLines(undefined));
+  assert.doesNotThrow(() => mementoLines('junk'));
+  assert.doesNotThrow(() => mementoLines({}));
+  assert.doesNotThrow(() => mementoLines({ flags: null }));
+  const hostile = { get flags() { throw new Error('flags'); } };
+  assert.doesNotThrow(() => mementoLines(hostile));
+  assert.deepEqual(mementoLines(hostile), []);
+  const hostileFlag = finished();
+  Object.defineProperty(hostileFlag, 'flags', { get() { throw new Error('flags'); } });
+  assert.deepEqual(mementoLines(hostileFlag), []);
+  const { flags } = wishedProxy();
+  assert.deepEqual(mementoLines({ get flags() { return flags; } }), []);
+});
+
+/** A flags object whose fountainWish getter throws, to prove the guard holds. */
+function wishedProxy() {
+  const flags = { coins: 2 };
+  Object.defineProperty(flags, 'fountainWish', { get() { throw new Error('fountainWish'); } });
+  return { flags };
+}
+
+/** A flags object whose laneBuntingHitched getter throws, frozen to prove the guard holds either way. */
+function hitchedProxy() {
+  const flags = { coins: 2 };
+  Object.defineProperty(flags, 'laneBuntingHitched', { get() { throw new Error('laneBuntingHitched'); } });
+  Object.freeze(flags);
+  return { flags };
+}
+
+test('the bunting memento survives junk flags and hostile saves', () => {
+  // Same totality promise as the coin: a hand-edited save, a frozen flags table
+  // or a getter that throws reads as "not set", never as a thrown ending.
+  for (const value of ['true', 1, 'yes', {}, [], NaN, false, null, undefined]) {
+    const state = finished();
+    state.flags.laneBuntingHitched = value;
+    assert.deepEqual(mementoLines(state), [], `flag ${JSON.stringify(value)} must not count`);
+  }
+  assert.doesNotThrow(() => mementoLines(null));
+  assert.doesNotThrow(() => mementoLines(undefined));
+  assert.doesNotThrow(() => mementoLines('junk'));
+  assert.doesNotThrow(() => mementoLines({}));
+  assert.doesNotThrow(() => mementoLines({ flags: null }));
+  assert.doesNotThrow(() => mementoLines({ flags: [] }));
+  const hostile = { get flags() { throw new Error('flags'); } };
+  assert.doesNotThrow(() => mementoLines(hostile));
+  assert.deepEqual(mementoLines(hostile), []);
+  assert.deepEqual(mementoLines(hitchedProxy()), [], 'a throwing, frozen flag reads as absent');
+  const hostileState = finished();
+  Object.defineProperty(hostileState, 'flags', { get() { throw new Error('flags'); } });
+  assert.deepEqual(mementoLines(hostileState), []);
+});
+
+test('the bunting memento is remembered only when the hitch flag is strictly true', () => {
+  // The hitch is round 291's answer to the coin: a spent coil of rope, no quest
+  // row behind it, only the one-time flag. An ending without it claims nothing.
+  assert.deepEqual(mementoLines(finished()), [], 'no hitch, no memento');
+  assert.deepEqual(buildEpilogue(finished()).mementos, []);
+
+  const hitched = finished();
+  hitched.flags.laneBuntingHitched = true;
+  const lines = mementoLines(hitched);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].mementoId, 'buntingTaut');
+  assert.match(lines[0].text, /bunting/i);
+  assert.match(lines[0].text, /rope/i);
+  assert.match(lines[0].text, /square/i);
+  assert.ok(lines[0].text.length > 40, 'the hitch gets a real sentence');
+  const wished = finished();
+  wished.flags.fountainWish = true;
+  const coin = mementoLines(wished).find((line) => line.mementoId === 'fountainCoin').text;
+  assert.notEqual(lines[0].text, coin, 'the hitch is not the coin sentence re-worded');
+  assert.equal(/coin|fountain/i.test(lines[0].text), false, 'the hitch line does not speak for the coin');
+});
+
+test('the mementos keep a fixed order and never mix with the side work', () => {
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.sidework.map((l) => l.choreId), ['wicks']);
+  assert.deepEqual(epilogue.mementos.map((l) => l.mementoId), ['fountainCoin']);
+  assert.equal(epilogue.sidework.some((l) => /coin/i.test(l.text)), false);
+  const a = JSON.stringify(buildEpilogue(state));
+  const b = JSON.stringify(buildEpilogue(state));
+  assert.equal(a, b, 'two identical runs produce the same ending, mementos included');
+});
+
+test('both mementos keep the coin first and never become a chore', () => {
+  // The coin is the older round and the older flag, so it speaks first whatever
+  // order the save happens to hold its keys in; the hitch follows. Neither is
+  // a chore: the hitch spent a coil of rope, it did not walk an errand, so it
+  // must stay out of the side work list.
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  state.flags.laneBuntingHitched = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.mementos.map((l) => l.mementoId), ['fountainCoin', 'buntingTaut']);
+  assert.deepEqual(epilogue.sidework.map((l) => l.choreId), ['wicks']);
+  assert.equal(epilogue.sidework.some((l) => /bunting|rope/i.test(l.text)), false);
+  // Reversing the key insertion order must not reorder the mementos.
+  const reversed = finished();
+  reversed.flags.laneBuntingHitched = true;
+  reversed.flags.fountainWish = true;
+  assert.deepEqual(mementoLines(reversed).map((l) => l.mementoId), ['fountainCoin', 'buntingTaut']);
+  const a = JSON.stringify(buildEpilogue(state));
+  const b = JSON.stringify(buildEpilogue(state));
+  assert.equal(a, b, 'two identical runs produce the same ending, both mementos included');
+});
+
+/** A flags object whose laneVouched getter throws, frozen to prove the guard holds either way. */
+function vouchedProxy() {
+  const flags = { coins: 2 };
+  Object.defineProperty(flags, 'laneVouched', { get() { throw new Error('laneVouched'); } });
+  Object.freeze(flags);
+  return { flags };
+}
+
+test('the vouch memento survives junk flags and hostile saves', () => {
+  // Same totality promise as the coin and the hitch: a hand-edited save, a
+  // frozen flags table or a getter that throws reads as "not set".
+  for (const value of ['true', 1, 'yes', {}, [], NaN, false, null, undefined]) {
+    const state = finished();
+    state.flags.laneVouched = value;
+    assert.deepEqual(mementoLines(state), [], `flag ${JSON.stringify(value)} must not count`);
+  }
+  assert.deepEqual(mementoLines(vouchedProxy()), [], 'a throwing, frozen flag reads as absent');
+  const hostileState = finished();
+  Object.defineProperty(hostileState, 'flags', { get() { throw new Error('flags'); } });
+  assert.deepEqual(mementoLines(hostileState), []);
+});
+
+test('the vouch memento is remembered only when Wren actually spoke and the flag is strictly true', () => {
+  // Round 293: the vouch has no quest row and no outcome, only the one-time
+  // flag and the standing gain the ledger already reports. Without the vouch
+  // the ending claims nothing about Wren or the lane's favour.
+  assert.deepEqual(mementoLines(finished()), [], 'no vouch, no memento');
+  assert.deepEqual(buildEpilogue(finished()).mementos, []);
+
+  // Through the real round-169/170 path: a hand lends the cord, Wren takes it
+  // and speaks. The memento follows the flag, never the token still in the pack.
+  const state = finished();
+  state.inventory = [...state.inventory, 'lane_favour'];
+  assert.deepEqual(mementoLines(state), [], 'holding the cord is not yet a vouch');
+  const result = wrenVouchesForYou(state);
+  assert.equal(result.changed, true, result.message);
+  assert.equal(state.flags[LANE_VOUCH_FLAG], true);
+  const lines = mementoLines(state);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].mementoId, 'laneVouched');
+  assert.match(lines[0].text, /Wren/);
+  assert.match(lines[0].text, /lane/);
+  assert.ok(lines[0].text.length > 40, 'the vouch gets a real sentence');
+  assert.equal(/coin|fountain|bunting|rope/i.test(lines[0].text), false, 'the vouch line speaks only of itself');
+  assert.equal((state.quests?.lanevouched ?? null), null, 'the vouch is no quest row');
+});
+
+test('all three mementos keep their fixed order and never become chores', () => {
+  // The order is the order the rounds grew them: coin, hitch, vouch. It must
+  // not depend on key insertion order, and none of the three is a chore.
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.laneVouched = true;
+  state.flags.fountainWish = true;
+  state.flags.laneBuntingHitched = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.mementos.map((l) => l.mementoId), ['fountainCoin', 'buntingTaut', 'laneVouched']);
+  assert.deepEqual(epilogue.sidework.map((l) => l.choreId), ['wicks']);
+  assert.equal(epilogue.sidework.some((l) => /vouch|wren|favour/i.test(l.text)), false);
+  assert.equal(epilogue.branches.some((l) => /vouch|Wren/i.test(l.text)), false, 'the vouch is not a branch line');
+  const subset = finished();
+  subset.flags.laneBuntingHitched = true;
+  subset.flags.laneVouched = true;
+  assert.deepEqual(mementoLines(subset).map((l) => l.mementoId), ['buntingTaut', 'laneVouched']);
+  const a = JSON.stringify(buildEpilogue(state));
+  const b = JSON.stringify(buildEpilogue(state));
+  assert.equal(a, b, 'two identical runs produce the same ending, every memento included');
 });

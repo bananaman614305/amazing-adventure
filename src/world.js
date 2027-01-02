@@ -1744,6 +1744,26 @@ export function buildWorld(renderer) {
   standIn.add(standInPillar);
   fountainGroup.add(standIn);
 
+  // Round 287: the coin a player tosses into the basin. It hangs off
+  // fountainGroup rather than the stand-in, because upgradeFountain removes
+  // the stand-in when the modelled fountain loads. It sits on the lower water
+  // disc (assets/fountain.glb: FountainWaterLower at y = 0.74, radius 1.29,
+  // around a column of radius 0.28), so x = 0.95, z = 0.25 is open water clear
+  // of both. One draw call, no light and no per-frame loop, so it needs no
+  // quality-tier gating; its material name deliberately does not match the
+  // water (/water/i) or cloth regexes the dressing passes look for.
+  const fountainCoinMat = new THREE.MeshStandardMaterial({
+    color: 0xd9b45a, metalness: 0.8, roughness: 0.35, name: 'FountainCoin'
+  });
+  const fountainCoin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.014, 16), fountainCoinMat);
+  fountainCoin.name = 'FountainCoin';
+  fountainCoin.position.set(0.95, 0.748, 0.25);
+  fountainCoin.rotation.y = 0.4;
+  fountainCoin.castShadow = false;
+  fountainCoin.receiveShadow = false;
+  fountainCoin.visible = false;
+  fountainGroup.add(fountainCoin);
+
   colliders.push(boxCollider(
     FOUNTAIN_SPOT.x - FOUNTAIN_COLLIDER, FOUNTAIN_SPOT.z - FOUNTAIN_COLLIDER,
     FOUNTAIN_SPOT.x + FOUNTAIN_COLLIDER, FOUNTAIN_SPOT.z + FOUNTAIN_COLLIDER
@@ -9104,6 +9124,18 @@ export function buildWorld(renderer) {
     },
     get buntingHitched() {
       return buntingHitched;
+    },
+    /**
+     * Round 287: the tossed coin lies in the basin once the player has wished,
+     * and not before. Called on boot from the saved flag and after the toss, so
+     * a reload keeps the coin. Idempotent; returns whether it is showing now.
+     */
+    setFountainCoin(on) {
+      fountainCoin.visible = Boolean(on);
+      return fountainCoin.visible;
+    },
+    get fountainCoinVisible() {
+      return fountainCoin.visible;
     },
     fountainGroup,
     glassPanes,

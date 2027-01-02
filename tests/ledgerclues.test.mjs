@@ -295,3 +295,70 @@ test('recoverViaDeduction refuses once the hunt has moved past started', () => {
   const r = recoverViaDeduction(s);
   assert.equal(r.changed, false, 'recoverViaDeduction must refuse once the hunt is booked');
 });
+
+// Round 280: the three letter replies moved onto seeded banks. The first
+// variant is the original line, verbatim, so the dialogue tests matching on it
+// keep holding; the second says the same facts in the same voice.
+import { clueReply } from '../src/ledgerclues.js';
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function next() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('clueReply: first variant is the original line, alternate is exact at high draw', () => {
+  assert.equal(
+    clueReply('ledger_clue_barrel', () => 0.1),
+    'Cob glances at the far wall. "Barrels. Far wall. Someone moved them Tuesday night — heavy, awkward, like they did not want to be seen."'
+  );
+  assert.equal(
+    clueReply('ledger_clue_pledge', () => 0.1),
+    'Oswin goes very still. "The pledge is Oswin\'s own ink. A quarter, entered in advance, to keep the gate lit. Whoever holds the ledger holds my name."'
+  );
+  assert.equal(
+    clueReply('ledger_clue_pattern', () => 0.1),
+    'Cob spits. "Every trader here suddenly cannot remember their own name. All of them. At once. That is not coincidence, that is a signal."'
+  );
+  assert.equal(
+    clueReply('ledger_clue_barrel', () => 0.9),
+    'Cob jerks his chin at the far wall. "Barrels, by the far wall. Someone shifted them Tuesday night — heavy work, awkward, as if they hoped nobody would notice."'
+  );
+  assert.equal(
+    clueReply('ledger_clue_pledge', () => 0.9),
+    'Oswin goes very still. "That pledge is Oswin\'s own hand. A quarter, paid in advance, to keep the gate lit. Whoever holds the ledger holds my name."'
+  );
+  assert.equal(
+    clueReply('ledger_clue_pattern', () => 0.9),
+    'Cob spits. "Every trader in this lane has suddenly forgotten their own name. Every one of them. All at once. That is no coincidence — that is a signal."'
+  );
+});
+
+test('clueReply: deterministic for a fresh seed and total on hostile rng', () => {
+  for (const id of LEDGER_CLUE_IDS) {
+    assert.equal(clueReply(id, mulberry32(0x1234)), clueReply(id, mulberry32(0x1234)), `${id} deterministic`);
+    assert.notEqual(clueReply(id, () => 0.1), clueReply(id, () => 0.9), `${id} variants differ`);
+  }
+  const speaker = { ledger_clue_barrel: 'Cob ', ledger_clue_pledge: 'Oswin ', ledger_clue_pattern: 'Cob ' };
+  const throwing = () => { throw new Error('bad rng'); };
+  for (const id of LEDGER_CLUE_IDS) {
+    for (const r of [throwing, null, undefined, () => NaN, 0, 'x']) {
+      const text = clueReply(id, r);
+      assert.equal(typeof text, 'string', `${id} hostile rng yields a string`);
+      assert.ok(text.length > 5 && !/NaN|undefined/.test(text), `${id} clean text: ${text}`);
+      assert.ok(text.startsWith(speaker[id]), `${id} starts with speaker: ${text}`);
+    }
+  }
+});
+
+test('clueReply: an unknown or non-string clue id returns the empty string', () => {
+  for (const bad of [null, undefined, 0, '', 'nope', 'ledger_clue_barrel ', {}, [], () => {}]) {
+    assert.equal(clueReply(bad, () => 0.1), '', String(bad));
+    assert.equal(clueReply(bad, () => 0.9), '', String(bad));
+  }
+});

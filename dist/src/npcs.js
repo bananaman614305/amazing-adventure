@@ -342,8 +342,9 @@ export const NPC_DATA = [
   {
     // Wren's neighbour at the ledger: close enough at every phase that the
     // ambient system can stage their exchange (round 206 — before him Wren was
-    // in no pair and could never be overheard). Procedural fallback only; he
-    // has no CAST_ASSETS entry, so upgradeNPCs leaves the fallback rig.
+    // in no pair and could never be overheard). Round 285: he is modelled like
+    // the rest (art/blender/make_cast.py, kind "porter", with a carried crate);
+    // the procedural fallback remains only as the load-failure path.
     id: 'cob',
     name: 'Cob the Lane Porter',
     role: 'Lane porter',
@@ -502,7 +503,8 @@ function buildModelled(data, result) {
   // the arm swings.
   const propHand = {
     PropPole: 'R', PropSpear: 'R', PropMap: 'L', PropLedger: 'L', PropHoop: 'L',
-    PropLantern: 'R', PropSpearTip: 'R', PropLedgerPages: 'L'
+    PropLantern: 'R', PropSpearTip: 'R', PropLedgerPages: 'L',
+    PropCrate: 'R', PropCrateBand: 'R'
   };
   for (const { name, geometry, material } of result.meshes) {
     if (!name.startsWith('Prop')) continue;
@@ -587,7 +589,7 @@ export function createNPCs(scene) {
 
 /**
  * Upgrades every NPC from the procedural fallback to its modelled rig.
- * Resolves once all six models have been attempted; keeps the fallback when a
+ * Resolves once all seven models have been attempted; keeps the fallback when a
  * model fails, so a missing GLB can never empty the plaza.
  */
 export async function upgradeNPCs(npcs, { THREE, loadGlb, fetchImpl = fetch } = {}) {
@@ -700,7 +702,7 @@ export function animateCast(npc, dt, time = performance.now() / 1000, playerPosi
   // little overshoot-free easing. Beyond it, ease the head back to centre.
   if (limbs.neck) {
     // With nobody nearby the cast still looks around occasionally, so the
-    // plaza is not six statues staring at their routine spot.
+    // plaza is not seven statues staring at their routine spot.
     let desired = glanceAngle(time, npc.group.position.z);
     if (playerPosition) {
       const dx = playerPosition.x - npc.group.position.x;
@@ -837,7 +839,7 @@ export async function upgradeCastAccent(npcs, { THREE, fetchImpl = fetch, textur
 // Round 82: the cast's boots.
 //
 // The boot material is the per-NPC leather (1.49 m2 across 18 meshes on five
-// of the six rigs; mara is robed to the ground and has none). It reuses the
+// of the seven rigs; mara is robed to the ground and has none). It reuses the
 // generated leather maps rather than a new set. The rules live in src/boot.js.
 // ---------------------------------------------------------------------------
 

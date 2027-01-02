@@ -80,6 +80,20 @@ export const STEP_OBJECTIVES = {
     started: 'Ask Pip if there is anything small for you to carry.',
     note_carried: 'Take Pip’s note to Mara by the fountain.',
     delivered: 'Tell Pip how Mara took the note.'
+  },
+  // The last chore, Wren's dawn round. The started line names the place and the
+  // hour because the walk only counts in the lane at first light, after a night;
+  // the walked line sends the player back to the stall that handed the round out.
+  laneWake: {
+    started: 'Walk the market lane at dawn, after a night, to see the stalls open.',
+    walked: 'Report the dawn walk to Wren at her toll stall.'
+  },
+  // Round 286: Cob the porter's crate round. The started line names the hour
+  // and the place because the check only counts in the lane in the first day
+  // after a dawn; the checked line sends the player back to Cob's post.
+  porterRound: {
+    started: 'Walk the market lane in the first full day after a dawn and check Cob’s crates against his slip.',
+    checked: 'Take Cob’s slip back to him at his post in the lane.'
   }
 };
 

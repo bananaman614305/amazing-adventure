@@ -945,6 +945,63 @@ test('taking Halden\'s gate idle choice remembers the topic and speaks the pure 
   assert.match(reply.text, /[Ll]ocked/, 'a fresh game hears the locked gate: ' + reply.text);
 });
 
+// Round 269: Halden's done node used to open on one fixed line ("The gate
+// stands open...") and only append the idle block's choices, so the live-fact
+// opening haldenIdle computes -- the settled toll branch above all -- never
+// reached the player. The done node now opens on the idle text like every
+// other NPC's idle-opening node, and the default node does too.
+test('round 269: Halden\'s done node opens on the settled toll branch', () => {
+  const waived = createInitialState();
+  startKey(waived); pickUpKey(waived); returnKey(waived);
+  startToll(waived); waiveToll(waived, 'warm');
+  const waivedNode = startConversation(waived, 'halden');
+  assert.match(waivedNode.text, /waived|let it go|conscience/i,
+    'the waived toll is the opening: ' + waivedNode.text);
+  assert.doesNotMatch(waivedNode.text, /gate is open/i, 'the open-gate line does not outrank the toll');
+  assert.ok(waivedNode.choices.some((c) => /toll/i.test(c.label)),
+    'the toll choice survives the rewiring: ' + waivedNode.choices.map((c) => c.label).join(' | '));
+
+  const collected = createInitialState();
+  startKey(collected); pickUpKey(collected); returnKey(collected);
+  startToll(collected); addCoins(collected, 10); collectToll(collected);
+  const collectedNode = startConversation(collected, 'halden');
+  assert.match(collectedNode.text, /toll is in|toll is squared/i,
+    'the collected toll is the opening: ' + collectedNode.text);
+  assert.notEqual(collectedNode.text, waivedNode.text, 'the two branches read differently');
+
+  // The settled branch stays the opening after finishToll collapses the quest
+  // row to 'done' and records the branch in state.outcomes.
+  finishToll(waived);
+  const finished = startConversation(waived, 'halden');
+  assert.match(finished.text, /waived|let it go|conscience/i,
+    'a finished waived toll still opens on the branch: ' + finished.text);
+
+  // With the toll untouched, the done node still opens on the open gate.
+  const plain = createInitialState();
+  startKey(plain); pickUpKey(plain); returnKey(plain);
+  const plainNode = startConversation(plain, 'halden');
+  assert.match(plainNode.text, /gate/i, 'the open-gate opening when nothing newer: ' + plainNode.text);
+  assert.doesNotMatch(plainNode.text, /toll/i, 'no toll line before the toll exists: ' + plainNode.text);
+});
+
+test('round 269: Halden\'s default node opens on the idle text too', () => {
+  const state = createInitialState();
+  const open = startConversation(state, 'halden');
+  // The pure opening for a fresh game is one of the generic guard lines; the
+  // old hard-coded line is gone.
+  assert.match(open.text, /I keep the gate|Do not lean on the gate/,
+    'the fresh node opens on the idle opening: ' + open.text);
+  assert.ok(open.choices.some((c) => /lost something/.test(c.label)),
+    'the key hook survives: ' + open.choices.map((c) => c.label).join(' | '));
+
+  // A promised topic outranks the generic line on a later visit.
+  state.memory = state.memory || {};
+  state.memory.halden = { ...(state.memory.halden || {}), lastTopic: 'tally', talks: 0 };
+  const recalled = startConversation(state, 'halden');
+  assert.match(recalled.text, /You asked about the tally the other day\./,
+    'a remembered topic opens the fresh node: ' + recalled.text);
+});
+
 test('Halden\'s post-waive reply is honest about whether the favour is still owed', () => {
   // Round 189: the waived-toll reply is the epilogue of the whole faction
   // dilemma, so it must read the live ledger. Waiving adds the oswin_favour
@@ -1281,15 +1338,64 @@ test('taking Oswin\'s lane idle choice remembers the topic and speaks the pure r
 });
 
 test('a live debt reaches Oswin\'s fresh node as the idle block\'s opening', () => {
-  // The fresh node keeps its hand-built greeting, so the live-fact opening is
-  // not observable there; it is observable once the debt is on, on the node the
-  // greeting and the block share. The nightlight-done node reads oswin_debt
-  // too, so it carries the debt line as well.
+  // Round 272: the fresh node opens on oswinIdle's own text, so the live-fact
+  // opening (the debt bank) is what the player reads there, not the old
+  // hand-built greeting. The nightlight-done node still opens on the debt line
+  // too.
   const state = createInitialState();
   addPerk(state, 'oswin_debt');
   const open = startConversation(state, 'oswin');
-  assert.ok(open.text.includes('Still browsing') || open.text.includes('Stall is open'),
-    'the fresh node keeps its hand-built greeting: ' + open.text);
+  assert.ok(open.text.startsWith('My ledger still has your name in it')
+    || open.text.startsWith('You owe me a promise and I have not forgotten it'),
+    'the fresh node opens on the debt bank: ' + open.text);
+  assert.ok(!open.text.includes('Still browsing') && !open.text.includes('Stall is open'),
+    'the old hand-built greeting is gone: ' + open.text);
+  assert.ok(open.choices.some((c) => /The debt/.test(typeof c === 'string' ? c : c.label)),
+    'the debt topic is still offered');
+});
+
+test('Oswin\'s fresh node opens on the idle ladder, tier by tier (round 272)', () => {
+  // Round 272 removed the last hand-built opening in the cast: the fresh node
+  // now opens on oswinIdle's ladder, so every fact the pure module ranks —
+  // favour, lit lane, remembered topic, the dusk light, the generic bank —
+  // is the sentence the player reads first. The old "Still browsing?" /
+  // "Stall is open" pair is gone at every tier, including the recall case its
+  // mem.talks > 0 arm used to own. A hostile Market still refuses before the
+  // ladder ever runs, so only warm/trusted are pinned here.
+  const ladder = [
+    ['generic', (st) => {}, /Everything worth having is worth haggling for|Bring me a problem/],
+    ['favour', (st) => { addPerk(st, 'oswin_favour'); }, /I owe you a favour|The ledger says I owe you/],
+    ['lit lane', (st) => { setFlag(st, 'laneEverLit', true); setFlag(st, 'laneLanternsLit', true); }, /A lit lane is a trading lane|the lane pays me/],
+    ['recall', (st) => { st.memory.oswin = { talks: 3, lastTopic: 'halden' }; }, /You asked about the guard the other day/],
+    ['dusk', (st) => {}, /lanterns|dusk|gold/i]
+  ];
+  for (const [name, setup, pattern] of ladder) {
+    const state = createInitialState();
+    setup(state);
+    const ctx = name === 'dusk' ? { phase: 'dusk' } : { phase: 'day' };
+    const open = startConversation(state, 'oswin', ctx);
+    assert.ok(open.text.length > 10, `the ${name} tier has an opening: ` + open.text);
+    assert.equal(/Still browsing|Stall is open/.test(open.text), false,
+      `the ${name} tier no longer shows the hand-built greeting: ` + open.text);
+    assert.ok(pattern.test(open.text), `the ${name} tier opens on the module's ladder: ` + open.text);
+  }
+  // The dusk tier differs from the day tier on the same fresh state, which is
+  // the one thing the old pair could never do.
+  const dayText = startConversation(createInitialState(), 'oswin', { phase: 'day' }).text;
+  const duskText = startConversation(createInitialState(), 'oswin', { phase: 'dusk' }).text;
+  assert.notEqual(dayText, duskText,
+    'the dusk light reaches the opening: day=' + dayText + ' dusk=' + duskText);
+  // The standing greeting still rides on the module's text as a suffix.
+  for (const [delta, suffix] of [[30, 'The Market are saying good things about you.'], [70, 'You have done enough for the market that nobody questions you now.']]) {
+    const warm = createInitialState();
+    changeReputation(warm, 'trade', delta);
+    const neutral = createInitialState();
+    const warmText = startConversation(warm, 'oswin').text;
+    const neutralText = startConversation(neutral, 'oswin').text;
+    assert.equal(warmText.startsWith(neutralText), true,
+      `the idle line stays in front of the ${delta > 40 ? 'trusted' : 'warm'} greeting: ${warmText}`);
+    assert.ok(warmText.endsWith(suffix), `the ${delta > 40 ? 'trusted' : 'warm'} greeting appends: ${warmText}`);
+  }
 });
 
 // --- Sable's idle block (round 203) ---------------------------------------
@@ -1349,17 +1455,23 @@ test('taking a Sable idle choice remembers the topic and speaks the pure reply',
     'the wired reply matches sableIdle\'s hours answer: ' + reply.text);
 });
 
-test('the live errand stage speaks when the errand question is taken', () => {
-  // Sable's node text is hand-built, so the live stage is not observable in
-  // the opening — it is observable once the errand question is asked, the
-  // same limitation the Oswin test documented (the fresh node keeps its
-  // hand-built greeting; the idle block adds choices, not text).
+test('the live errand stage speaks in the opening and again when the errand question is taken', () => {
+  // Round 270: Sable's three nodes now open on sableIdle's text the way
+  // Halden's do (round 269), so the live errand stage is the opening itself —
+  // the owed readings sentence — and the errand question replays the same
+  // fact. Before this the node text was hand-built and only the reply spoke
+  // the stage.
   const state = createInitialState();
   visitTerrace(state);
   startMaps(state);
   const open = startConversation(state, 'sable');
-  assert.ok(open.text.includes('So you made it up here') || open.text.includes('have been up on the terrace'),
-    'the fresh node keeps its hand-built greeting: ' + open.text);
+  // sableIdle has two owed-readings variants ("You still owe me…" and "…are
+  // still missing"); either is the live stage, so the test pins the sheet list
+  // rather than one variant's wording.
+  assert.match(open.text, /day, dusk, night and dawn readings/,
+    'the opening itself names the readings owed, in sheet order: ' + open.text);
+  assert.equal(/So you made it up here|have been up on the terrace/.test(open.text), false,
+    'the old hand-built terrace greeting is no longer the opening: ' + open.text);
   const errand = open.choices.find((c) => c.label === 'How stands the fourth map?');
   assert.ok(errand, 'the errand question is offered');
   const reply = errand.next();
@@ -1406,16 +1518,18 @@ test('the lane nodes open on the idle text and append the Market standing greeti
       `cob at ${tier} appends the Market greeting: ${warmText}`);
   }
 
-  // Wren's tail node: reached when the ledger is done and the arrears are
-  // done, so the player has been everywhere; the greeting rides on the
-  // idle opening the same way.
+  // Wren's tail node: reached when the ledger, the arrears and (since round
+  // 284) the Lane Wake are done, so the player has been everywhere; the
+  // greeting rides on the idle opening the same way.
   for (const [tier, delta, suffix] of tiers) {
     const neutral = createInitialState();
     neutral.quests.ledger = 'done';
     neutral.quests.arrears = 'done';
+    neutral.quests.laneWake = 'done';
     const warm = createInitialState();
     warm.quests.ledger = 'done';
     warm.quests.arrears = 'done';
+    warm.quests.laneWake = 'done';
     changeReputation(warm, 'trade', delta);
     const neutralText = startConversation(neutral, 'wren').text;
     const warmText = startConversation(warm, 'wren').text;
@@ -1627,4 +1741,191 @@ test('Sable\'s key note is total on junk and throwing quest tables', () => {
   const throwingTable = noteFor((st) => { Object.defineProperty(st, 'quests', { get() { throw new Error('boom'); } }); return st; });
   assert.equal(throwingTable.threw, undefined, 'throwing quests getter does not throw');
   assert.equal(throwingTable.has, false, 'throwing quests getter offers no note');
+});
+
+// --- Round 274: the last two hand-built openings open on the pure modules ---
+test('Mara’s oil-carried node opens on maraOilOpening (first visit and back again)', () => {
+  const first = createInitialState();
+  startLanterns(first);
+  buyOilWithCoins(first);
+  const firstText = startConversation(first, 'mara').text;
+  // At neutral standing the greeting is empty, so the opening is the bank line alone.
+  assert.ok([
+    'That flask is Oswin’s, no mistake. You have the oil. Hand it over?',
+    'Oswin’s flask, and the north wick still guttering. Hand it over?'
+  ].includes(firstText), firstText);
+  assert.doesNotMatch(firstText, /came back|Back again/);
+
+  const back = createInitialState();
+  startLanterns(back);
+  buyOilWithCoins(back);
+  back.memory.mara = { talks: 2, lastTopic: null, opinion: 0 };
+  const backText = startConversation(back, 'mara').text;
+  assert.match(backText, /Hand it over/);
+  assert.notEqual(backText, firstText);
+  // Back-again is deterministic for the same save.
+  assert.equal(startConversation(back, 'mara').text, backText);
+  // The node keeps its delivery choice and the Keepers greeting still appends.
+  const node = startConversation(back, 'mara');
+  assert.ok(node.choices.some((c) => /lantern oil/i.test(c.label)));
+  const warm = createInitialState();
+  startLanterns(warm);
+  buyOilWithCoins(warm);
+  changeReputation(warm, 'keepers', 30);
+  assert.ok(startConversation(warm, 'mara').text.endsWith('The Keepers are saying good things about you.'));
+});
+
+test('Wren’s fresh ledger-missing node opens on wrenMissingLedger (plain, dues, back again)', () => {
+  const plain = createInitialState();
+  changeReputation(plain, 'trade', 30);
+  const plainText = startConversation(plain, 'wren').text;
+  assert.match(plainText, /ledger is missing/);
+  assert.doesNotMatch(plainText, /dues are|Back again/);
+
+  const dues = createInitialState();
+  changeReputation(dues, 'trade', 30);
+  setFlag(dues, 'dues_paid', true);
+  const duesText = startConversation(dues, 'wren').text;
+  assert.match(duesText, /dues are (?:now )?entered/);
+  assert.doesNotMatch(duesText, /Back again/);
+  assert.notEqual(duesText, plainText);
+
+  // At neutral standing Wren refuses the ledger offer, so the back-again
+  // state needs the Market's trust to reach the node at all.
+  const back = createInitialState();
+  changeReputation(back, 'trade', 30);
+  back.memory.wren = { talks: 2, lastTopic: null, opinion: 0 };
+  const backText = startConversation(back, 'wren').text;
+  assert.match(backText, /Back again\./);
+  assert.notEqual(backText, plainText);
+  assert.equal(startConversation(back, 'wren').text, backText);
+  // The offer survives on the node and the standing greeting still appends.
+  for (const state of [plain, dues]) {
+    const node = startConversation(state, 'wren');
+    assert.ok(node.choices.some((c) => /look for it/i.test(c.label)));
+    assert.ok(node.text.endsWith('The Market are saying good things about you.'), node.text);
+  }
+  const warmBack = createInitialState();
+  changeReputation(warmBack, 'trade', 30);
+  warmBack.memory.wren = { talks: 2, lastTopic: null, opinion: 0 };
+  const warmBackNode = startConversation(warmBack, 'wren');
+  assert.ok(warmBackNode.choices.some((c) => /look for it/i.test(c.label)));
+  assert.ok(warmBackNode.text.endsWith('The Market are saying good things about you.'), warmBackNode.text);
+});
+
+// Round 286: Cob the Lane Porter's porter round goes through his own node:
+// offer once Wren's wake is walked, a reminder while it is started, a report
+// while it is checked, and the plain idle block everywhere else.
+test('Cob offers the porter round once the lane wake is done, and taking it starts it', () => {
+  const state = createInitialState();
+  state.quests.laneWake = 'done';
+  const open = startConversation(state, 'cob');
+  assert.match(open.text, /crates?/i);
+  assert.match(open.text, /first day after a dawn/i);
+  assert.doesNotMatch(open.text, /saying good things|careful around you|heard of you|nobody questions/,
+    'neutral standing appends no greeting: ' + open.text);
+  const accept = open.choices.find((c) => /walk your crates/i.test(c.label));
+  assert.ok(accept, 'the offer is offered: ' + open.choices.map((c) => c.label).join(' | '));
+  assert.ok(open.choices.some((c) => c.label === 'Leave'), 'Leave is offered');
+  const coinsBefore = coins(state);
+  const result = applyChoice(state, 'cob', accept);
+  assert.equal(result.changed, true, result.message);
+  assert.equal(state.quests.porterRound, 'started');
+  assert.equal(hasItem(state, 'porter_slip'), true, 'the slip is in the pack');
+  assert.equal(coins(state), coinsBefore, 'taking the round pays nothing');
+  assert.equal(state.memory.cob.lastTopic, 'porter_round_started');
+  const reply = accept.next();
+  assert.match(reply.text, /first day after a dawn/i, 'the reply repeats the hour: ' + reply.text);
+});
+
+test('Cob reminds while the porter round is started, and offers the report only when it is checked', () => {
+  const started = createInitialState();
+  started.quests.laneWake = 'done';
+  started.quests.porterRound = 'started';
+  started.inventory.push('porter_slip');
+  const reminder = startConversation(started, 'cob');
+  assert.match(reminder.text, /first day after a dawn/i);
+  assert.deepEqual(reminder.choices.map((c) => c.label), ['Leave'], 'the reminder offers only Leave');
+
+  // A started round cannot be handed in: the report is only offered at checked.
+  const notYet = startConversation(started, 'cob');
+  assert.equal(notYet.choices.some((c) => /crates are standing/i.test(c.label)), false);
+
+  const checked = createInitialState();
+  checked.quests.laneWake = 'done';
+  checked.quests.porterRound = 'checked';
+  checked.inventory.push('porter_slip');
+  const report = startConversation(checked, 'cob');
+  const hand = report.choices.find((c) => /crates are standing/i.test(c.label));
+  assert.ok(hand, 'the report is offered: ' + report.choices.map((c) => c.label).join(' | '));
+  assert.match(hand.label, /\(2 coins\)/);
+  assert.ok(report.choices.some((c) => /not yet/i.test(c.label)), 'Not yet is offered');
+  const coinsBefore = coins(checked);
+  const result = applyChoice(checked, 'cob', hand);
+  assert.equal(result.changed, true, result.message);
+  assert.equal(checked.quests.porterRound, 'done');
+  assert.equal(coins(checked), coinsBefore + 2, 'Cob pays two coins at the close');
+  assert.equal(hasItem(checked, 'porter_slip'), false, 'the slip goes back to Cob');
+  assert.equal(checked.flags.porterroundPaid, true);
+  assert.match(hand.next().text, /two coins/i);
+});
+
+test('Cob keeps his idle block when the porter round is not his to offer', () => {
+  const fresh = createInitialState();
+  const open = startConversation(fresh, 'cob');
+  assert.equal(open.choices.some((c) => /walk your crates|crates are standing/i.test(c.label)), false);
+  assert.ok(open.choices.length >= 4, 'the idle block is still the four-choice node: ' + open.choices.length);
+  const done = createInitialState();
+  done.quests.laneWake = 'done';
+  done.quests.porterRound = 'done';
+  const tail = startConversation(done, 'cob');
+  assert.equal(tail.choices.some((c) => /walk your crates|crates are standing/i.test(c.label)), false);
+  assert.ok(tail.choices.length >= 4, 'after the round the idle block is back');
+});
+
+test('Cob writes a second slip only when a live round lost the first', () => {
+  // A started round holding its slip: the plain reminder, no re-issue choice.
+  const started = createInitialState();
+  started.quests.laneWake = 'done';
+  started.quests.porterRound = 'started';
+  started.inventory.push('porter_slip');
+  const reminder = startConversation(started, 'cob');
+  assert.deepEqual(reminder.choices.map((c) => c.label), ['Leave'], 'with the slip, only Leave');
+
+  // The slip went missing: the reminder node offers a second one, and taking it
+  // puts the slip back and leaves the started round where it was.
+  const lost = createInitialState();
+  lost.quests.laneWake = 'done';
+  lost.quests.porterRound = 'started';
+  const openLost = startConversation(lost, 'cob');
+  const again = openLost.choices.find((c) => /lost your slip/i.test(c.label));
+  assert.ok(again, 'the re-issue choice is offered: ' + openLost.choices.map((c) => c.label).join(' | '));
+  const reissued = applyChoice(lost, 'cob', again);
+  assert.equal(reissued.changed, true, reissued.message);
+  assert.equal(hasItem(lost, 'porter_slip'), true, 'the new slip is in the pack');
+  assert.equal(lost.quests.porterRound, 'started', 'the round is not advanced');
+  assert.equal(lost.memory.cob.lastTopic, 'porter_round_reissued');
+  assert.match(again.next().text, /another scrap/i);
+  assert.equal(startConversation(lost, 'cob').choices.some((c) => /lost your slip/i.test(c.label)), false,
+    'once the slip is back the plain reminder returns');
+
+  // A checked round that lost the slip can still be reported, but only after
+  // the slip is written again; the re-issue is offered alongside the report.
+  const checked = createInitialState();
+  checked.quests.laneWake = 'done';
+  checked.quests.porterRound = 'checked';
+  const openChecked = startConversation(checked, 'cob');
+  assert.ok(openChecked.choices.some((c) => /lost your slip/i.test(c.label)), 'checked round offers the re-issue');
+  const report = openChecked.choices.find((c) => /crates are standing/i.test(c.label));
+  assert.ok(report, 'the report is still on the node');
+  const refused = applyChoice(checked, 'cob', report);
+  assert.equal(refused.changed, false, 'without the slip the report pays nothing');
+  assert.equal(checked.quests.porterRound, 'checked');
+  assert.equal(coins(checked), coins(createInitialState()), 'no coins without the slip');
+  const back = applyChoice(checked, 'cob', openChecked.choices.find((c) => /lost your slip/i.test(c.label)));
+  assert.equal(back.changed, true, back.message);
+  assert.equal(hasItem(checked, 'porter_slip'), true);
+  const paid = applyChoice(checked, 'cob', startConversation(checked, 'cob').choices.find((c) => /crates are standing/i.test(c.label)));
+  assert.equal(paid.changed, true, paid.message);
+  assert.equal(checked.quests.porterRound, 'done');
 });

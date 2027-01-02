@@ -13,8 +13,9 @@ import {
   visitTerrace, seenTerrace, terraceReaction, terraceReactions,
   REACTIONS, REACTION_LABELS, KEY_FOUND_LINE, KEY_DONE_LINE,
   ARREARS_DELIVERED_LINE, ARREARS_DONE_PAY_LINE, ARREARS_DONE_FORGIVE_LINE, ARREARS_SETTLED_LINE,
-  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
+  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE, FOUNTAIN_COIN_REACTION, BUNTING_REACTION
 } from '../src/terrace.js';
+import { BUNTING_REPAIR_FLAG } from '../src/buntingrepair.js';
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
 
@@ -116,6 +117,24 @@ test('cheer and pipnote get a terrace reaction once the terrace is seen and they
   visitTerrace(fresh);
   assert.equal(terraceReaction(fresh, 'cheer'), '');
   assert.equal(terraceReaction(fresh, 'pipnote'), '');
+});
+
+// Round 284: the lane wake is the last chore, so its terrace line joins the
+// menu after pipnote and keeps the same short-label rule.
+test('laneWake gets a terrace reaction after pipnote in the menu', () => {
+  const state = createInitialState();
+  setQuestStep(state, 'pipnote', 'done');
+  setQuestStep(state, 'laneWake', 'started');
+  visitTerrace(state);
+  assert.equal(terraceReaction(state, 'laneWake'), REACTIONS.laneWake);
+  const order = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(order, ['pipnote', 'laneWake']);
+  assert.ok(REACTION_LABELS.laneWake.length <= 40);
+  assert.match(REACTION_LABELS.laneWake, /^The dawn wake, from up here\?$/);
+  assert.match(REACTIONS.laneWake, /dawn|first light/i);
+  const fresh = createInitialState();
+  visitTerrace(fresh);
+  assert.equal(terraceReaction(fresh, 'laneWake'), '');
 });
 
 // Round 240: Sable's terrace line for the key is the one reaction about a live
@@ -386,4 +405,162 @@ test('the terrace toll line follows the recorded branch once the toll is handed 
   assert.equal(new Set([
     REACTIONS.toll, TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
   ]).size, 4);
+});
+
+// Round 286: Cob's crate round is the last chore, so its terrace line joins
+// the menu after the lane wake and keeps the same short-label rule.
+test('porterRound gets a terrace reaction after laneWake in the menu', () => {
+  const state = createInitialState();
+  setQuestStep(state, 'pipnote', 'done');
+  setQuestStep(state, 'laneWake', 'done');
+  setQuestStep(state, 'porterRound', 'started');
+  visitTerrace(state);
+  assert.equal(terraceReaction(state, 'porterRound'), REACTIONS.porterRound);
+  const order = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(order, ['pipnote', 'laneWake', 'porterRound']);
+  assert.ok(REACTION_LABELS.porterRound.length <= 40);
+  assert.match(REACTION_LABELS.porterRound, /^The crates, from up here\?$/);
+  assert.match(REACTIONS.porterRound, /crates/i);
+  assert.match(REACTIONS.porterRound, /day|dawn/i);
+  const fresh = createInitialState();
+  visitTerrace(fresh);
+  assert.equal(terraceReaction(fresh, 'porterRound'), '');
+});
+
+// Round 289: the wished fountain coin. Unlike every other reaction this one
+// is keyed by the fountainWish flag, not by a quest row: there is no quest to
+// start or finish, the coin is in the water from the moment it is tossed.
+// Sable's line sits at the end of the menu, has a short label, and names only
+// the coin — never who threw it or what was wished.
+test('the fountain coin gets a flag-keyed terrace reaction when the wish is made', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  assert.equal(terraceReaction(state, FOUNTAIN_COIN_REACTION), '', 'no coin, no reaction');
+  assert.ok(!terraceReactions(state).some((r) => r.quest === FOUNTAIN_COIN_REACTION));
+  state.flags.fountainWish = true;
+  assert.equal(terraceReaction(state, FOUNTAIN_COIN_REACTION), REACTIONS[FOUNTAIN_COIN_REACTION]);
+  const list = terraceReactions(state);
+  const entry = list[list.length - 1];
+  assert.equal(entry.quest, FOUNTAIN_COIN_REACTION);
+  assert.equal(entry.label, REACTION_LABELS[FOUNTAIN_COIN_REACTION]);
+  assert.ok(entry.label.length <= 40);
+  assert.ok(entry.label.length < entry.line.length);
+  assert.match(entry.line, /coin/i);
+  assert.match(entry.line, /fountain/i);
+  assert.doesNotMatch(entry.line, /you threw|your wish|wished for/i);
+  // The reaction is not a quest: no quest row appears by magically writing it.
+  assert.ok(!('fountainCoin' in state.quests));
+  // At the end of the menu even when quest reactions are also live.
+  setQuestStep(state, 'toll', 'started');
+  const both = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(both, ['toll', FOUNTAIN_COIN_REACTION]);
+  assert.equal(terraceReactions(state)[0].line, REACTIONS.toll);
+});
+
+test('the flag-keyed fountain coin reaction is total on junk and hostile flags', () => {
+  const seen = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    return s;
+  };
+  const line = (state) => terraceReaction(state, FOUNTAIN_COIN_REACTION);
+  assert.equal(line({}), '');
+  assert.equal(line(null), '');
+  assert.equal(line(seen()), '');
+  // Before the terrace is seen the reaction stays silent even with a coin.
+  const notSeen = createInitialState();
+  notSeen.flags.fountainWish = true;
+  assert.equal(line(notSeen), '');
+  assert.ok(!terraceReactions(notSeen).some((r) => r.quest === FOUNTAIN_COIN_REACTION));
+  // Any value other than the strict `true` the coin module writes reads as no coin.
+  for (const value of [1, 'true', {}, 'yes', null, undefined]) {
+    const s = seen();
+    s.flags.fountainWish = value;
+    assert.equal(line(s), '');
+  }
+  // A throwing flags getter must not escape a dialogue click.
+  const throwing = seen();
+  Object.defineProperty(throwing, 'flags', { get() { throw new Error('boom'); } });
+  let got;
+  try { got = line(throwing); } catch (e) { assert.fail(`threw: ${e && e.message}`); }
+  assert.equal(got, '');
+  assert.deepEqual(terraceReactions(throwing), []);
+  // A throwing flags table getter for the one key.
+  const spike = seen();
+  Object.defineProperty(spike.flags, 'fountainWish', { get() { throw new Error('boom'); } });
+  assert.equal(line(spike), '');
+  assert.ok(!terraceReactions(spike).some((r) => r.quest === FOUNTAIN_COIN_REACTION));
+  // Determinism: the same state gives the same list twice.
+  const a = seen(); a.flags.fountainWish = true;
+  const b = seen(); b.flags.fountainWish = true;
+  assert.deepEqual(terraceReactions(a), terraceReactions(b));
+});
+
+// Round 292: the hitched lane bunting. The second reaction keyed by a save
+// flag rather than a quest row: the round-267 hitch writes laneBuntingHitched
+// and Sable can see the straightened strand from the terrace. It follows the
+// coin at the end of the menu and claims only the knot.
+test('the hitched bunting gets a flag-keyed terrace reaction when the rope is tied', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  assert.equal(BUNTING_REACTION, 'buntingTaut');
+  assert.equal(terraceReaction(state, BUNTING_REACTION), '', 'no hitch, no reaction');
+  assert.ok(!terraceReactions(state).some((r) => r.quest === BUNTING_REACTION));
+  state.flags[BUNTING_REPAIR_FLAG] = true;
+  assert.equal(terraceReaction(state, BUNTING_REACTION), REACTIONS[BUNTING_REACTION]);
+  const list = terraceReactions(state);
+  const entry = list[list.length - 1];
+  assert.equal(entry.quest, BUNTING_REACTION);
+  assert.equal(entry.label, REACTION_LABELS[BUNTING_REACTION]);
+  assert.ok(entry.label.length <= 40);
+  assert.ok(entry.label.length < entry.line.length);
+  assert.match(entry.line, /bunting/i);
+  assert.match(entry.line, /lane/i);
+  assert.doesNotMatch(entry.line, /you tied|you hitched|your rope|you fixed/i);
+  // Not a quest: nothing writes a quest row for the reaction.
+  assert.ok(!('buntingTaut' in state.quests));
+  // With the coin too, the coin (the older round) comes first and the hitch follows.
+  state.flags.fountainWish = true;
+  const both = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(both, [FOUNTAIN_COIN_REACTION, BUNTING_REACTION]);
+  // With a quest reaction live the quest leads and the flag-keyed ones close the menu.
+  delete state.flags.fountainWish;
+  setQuestStep(state, 'toll', 'started');
+  const mixed = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(mixed, ['toll', BUNTING_REACTION]);
+  assert.equal(terraceReactions(state)[0].line, REACTIONS.toll);
+});
+
+test('the flag-keyed bunting reaction is total on junk and hostile flags', () => {
+  const seen = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    return s;
+  };
+  const line = (state) => terraceReaction(state, BUNTING_REACTION);
+  assert.equal(line({}), '');
+  assert.equal(line(null), '');
+  assert.equal(line(seen()), '');
+  const notSeen = createInitialState();
+  notSeen.flags[BUNTING_REPAIR_FLAG] = true;
+  assert.equal(line(notSeen), '');
+  assert.ok(!terraceReactions(notSeen).some((r) => r.quest === BUNTING_REACTION));
+  for (const value of [1, 'true', {}, 'yes', null, undefined]) {
+    const s = seen();
+    s.flags[BUNTING_REPAIR_FLAG] = value;
+    assert.equal(line(s), '');
+  }
+  const throwing = seen();
+  Object.defineProperty(throwing, 'flags', { get() { throw new Error('boom'); } });
+  let got;
+  try { got = line(throwing); } catch (e) { assert.fail(`threw: ${e && e.message}`); }
+  assert.equal(got, '');
+  assert.deepEqual(terraceReactions(throwing), []);
+  const spike = seen();
+  Object.defineProperty(spike.flags, BUNTING_REPAIR_FLAG, { get() { throw new Error('boom'); } });
+  assert.equal(line(spike), '');
+  assert.ok(!terraceReactions(spike).some((r) => r.quest === BUNTING_REACTION));
+  const a = seen(); a.flags[BUNTING_REPAIR_FLAG] = true;
+  const b = seen(); b.flags[BUNTING_REPAIR_FLAG] = true;
+  assert.deepEqual(terraceReactions(a), terraceReactions(b));
 });
