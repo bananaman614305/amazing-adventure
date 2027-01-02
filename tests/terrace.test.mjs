@@ -13,8 +13,9 @@ import {
   visitTerrace, seenTerrace, terraceReaction, terraceReactions,
   REACTIONS, REACTION_LABELS, KEY_FOUND_LINE, KEY_DONE_LINE,
   ARREARS_DELIVERED_LINE, ARREARS_DONE_PAY_LINE, ARREARS_DONE_FORGIVE_LINE, ARREARS_SETTLED_LINE,
-  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE, FOUNTAIN_COIN_REACTION
+  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE, FOUNTAIN_COIN_REACTION, BUNTING_REACTION
 } from '../src/terrace.js';
+import { BUNTING_REPAIR_FLAG } from '../src/buntingrepair.js';
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
 
@@ -492,5 +493,74 @@ test('the flag-keyed fountain coin reaction is total on junk and hostile flags',
   // Determinism: the same state gives the same list twice.
   const a = seen(); a.flags.fountainWish = true;
   const b = seen(); b.flags.fountainWish = true;
+  assert.deepEqual(terraceReactions(a), terraceReactions(b));
+});
+
+// Round 292: the hitched lane bunting. The second reaction keyed by a save
+// flag rather than a quest row: the round-267 hitch writes laneBuntingHitched
+// and Sable can see the straightened strand from the terrace. It follows the
+// coin at the end of the menu and claims only the knot.
+test('the hitched bunting gets a flag-keyed terrace reaction when the rope is tied', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  assert.equal(BUNTING_REACTION, 'buntingTaut');
+  assert.equal(terraceReaction(state, BUNTING_REACTION), '', 'no hitch, no reaction');
+  assert.ok(!terraceReactions(state).some((r) => r.quest === BUNTING_REACTION));
+  state.flags[BUNTING_REPAIR_FLAG] = true;
+  assert.equal(terraceReaction(state, BUNTING_REACTION), REACTIONS[BUNTING_REACTION]);
+  const list = terraceReactions(state);
+  const entry = list[list.length - 1];
+  assert.equal(entry.quest, BUNTING_REACTION);
+  assert.equal(entry.label, REACTION_LABELS[BUNTING_REACTION]);
+  assert.ok(entry.label.length <= 40);
+  assert.ok(entry.label.length < entry.line.length);
+  assert.match(entry.line, /bunting/i);
+  assert.match(entry.line, /lane/i);
+  assert.doesNotMatch(entry.line, /you tied|you hitched|your rope|you fixed/i);
+  // Not a quest: nothing writes a quest row for the reaction.
+  assert.ok(!('buntingTaut' in state.quests));
+  // With the coin too, the coin (the older round) comes first and the hitch follows.
+  state.flags.fountainWish = true;
+  const both = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(both, [FOUNTAIN_COIN_REACTION, BUNTING_REACTION]);
+  // With a quest reaction live the quest leads and the flag-keyed ones close the menu.
+  delete state.flags.fountainWish;
+  setQuestStep(state, 'toll', 'started');
+  const mixed = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(mixed, ['toll', BUNTING_REACTION]);
+  assert.equal(terraceReactions(state)[0].line, REACTIONS.toll);
+});
+
+test('the flag-keyed bunting reaction is total on junk and hostile flags', () => {
+  const seen = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    return s;
+  };
+  const line = (state) => terraceReaction(state, BUNTING_REACTION);
+  assert.equal(line({}), '');
+  assert.equal(line(null), '');
+  assert.equal(line(seen()), '');
+  const notSeen = createInitialState();
+  notSeen.flags[BUNTING_REPAIR_FLAG] = true;
+  assert.equal(line(notSeen), '');
+  assert.ok(!terraceReactions(notSeen).some((r) => r.quest === BUNTING_REACTION));
+  for (const value of [1, 'true', {}, 'yes', null, undefined]) {
+    const s = seen();
+    s.flags[BUNTING_REPAIR_FLAG] = value;
+    assert.equal(line(s), '');
+  }
+  const throwing = seen();
+  Object.defineProperty(throwing, 'flags', { get() { throw new Error('boom'); } });
+  let got;
+  try { got = line(throwing); } catch (e) { assert.fail(`threw: ${e && e.message}`); }
+  assert.equal(got, '');
+  assert.deepEqual(terraceReactions(throwing), []);
+  const spike = seen();
+  Object.defineProperty(spike.flags, BUNTING_REPAIR_FLAG, { get() { throw new Error('boom'); } });
+  assert.equal(line(spike), '');
+  assert.ok(!terraceReactions(spike).some((r) => r.quest === BUNTING_REACTION));
+  const a = seen(); a.flags[BUNTING_REPAIR_FLAG] = true;
+  const b = seen(); b.flags[BUNTING_REPAIR_FLAG] = true;
   assert.deepEqual(terraceReactions(a), terraceReactions(b));
 });

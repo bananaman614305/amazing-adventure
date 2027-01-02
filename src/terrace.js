@@ -17,6 +17,7 @@
 import { setFlag, QUEST_ORDER } from './state.js';
 import { CHORE_ORDER } from './state.js';
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
+import { BUNTING_REPAIR_FLAG } from './buntingrepair.js';
 
 export const REACTIONS = {
   // The two opening quests, so a player who has just spoken to Mara or Halden
@@ -70,7 +71,13 @@ export const REACTIONS = {
   // The terrace is the spot that can see the basin from above at every hour,
   // so Sable's line is about what he sees from up here — the coin in the
   // water — and claims nothing about who threw it or what was asked.
-  fountainCoin: 'There is a brass coin in the fountain now, one side turned up. From up here the basin catches it at every hour, and the water keeps whatever was asked of it.'
+  fountainCoin: 'There is a brass coin in the fountain now, one side turned up. From up here the basin catches it at every hour, and the water keeps whatever was asked of it.',
+  // Round 292: the second flag-keyed reaction. The middle of the lane bunting
+  // hangs square now that Oswin's rope strings it taut (round 267's one-time
+  // hitch), and like the coin it leaves no quest row, only a save flag. The
+  // line claims what the terrace can see — the strand is tied up and straight —
+  // and not who tied it or what it paid (nothing).
+  buntingTaut: 'The middle of the lane bunting hangs square now. Someone tied it up with a good length of rope, and the pennants lie straight instead of flapping.'
 };
 
 // The flag-keyed reaction's key. It lives beside REACTIONS rather than in
@@ -78,11 +85,22 @@ export const REACTIONS = {
 // reaction is active exactly while the fountain holds a coin.
 export const FOUNTAIN_COIN_REACTION = 'fountainCoin';
 
+// Round 292: the bunting hitch's key, beside the coin's and for the same
+// reason: no quest row, only the round-267 flag BUNTING_REPAIR_FLAG.
+export const BUNTING_REACTION = 'buntingTaut';
+
 /** Whether the fountain holds the round-287 wish coin, read defensively. */
 function fountainCoinTossed(state) {
   const flags = flagsTable(state);
   if (!flags) return false;
   return read(flags, 'fountainWish') === true;
+}
+
+/** Whether the player hitched the lane bunting taut, read defensively like the coin. */
+function buntingHitched(state) {
+  const flags = flagsTable(state);
+  if (!flags) return false;
+  return read(flags, BUNTING_REPAIR_FLAG) === true;
 }
 
 // The two later key lines: the found line never says the key is still on the
@@ -122,7 +140,8 @@ export const REACTION_LABELS = {
   pipnote: 'What does the note say?',
   laneWake: 'The dawn wake, from up here?',
   porterRound: 'The crates, from up here?',
-  fountainCoin: 'What is that in the fountain?'
+  fountainCoin: 'What is that in the fountain?',
+  buntingTaut: 'Who fixed the bunting?'
 };
 
 /** A property read that cannot be sprung by a throwing getter. */
@@ -295,6 +314,9 @@ export function terraceReaction(state, questId) {
   if (questId === FOUNTAIN_COIN_REACTION) {
     return fountainCoinTossed(state) ? reactionLine(state, questId) : '';
   }
+  if (questId === BUNTING_REACTION) {
+    return buntingHitched(state) ? reactionLine(state, questId) : '';
+  }
   if (activeStatus(state, questId) === 'none') return '';
   return reactionLine(state, questId);
 }
@@ -325,6 +347,13 @@ export function terraceReactions(state) {
       quest: FOUNTAIN_COIN_REACTION,
       label: REACTION_LABELS[FOUNTAIN_COIN_REACTION] || 'What do you see?',
       line: reactionLine(state, FOUNTAIN_COIN_REACTION)
+    });
+  }
+  if (buntingHitched(state)) {
+    entries.push({
+      quest: BUNTING_REACTION,
+      label: REACTION_LABELS[BUNTING_REACTION] || 'What do you see?',
+      line: reactionLine(state, BUNTING_REACTION)
     });
   }
   return entries;
