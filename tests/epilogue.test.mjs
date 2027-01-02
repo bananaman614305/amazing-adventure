@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createInitialState, QUEST_ORDER, QUESTS, hasPerk, addPerk } from '../src/state.js';
 import {
   buildEpilogue, storyComplete, storyProgress, branchLines,
-  standingSummary, factionClosers, hasAllOutcomes, sideWorkLines, booksClause
+  standingSummary, factionClosers, hasAllOutcomes, sideWorkLines, booksClause, mementoLines
 } from '../src/epilogue.js';
 import { FACTIONS } from '../src/factions.js';
 
@@ -327,4 +327,65 @@ test('the ending accepts a phase object and a clock reading as well as an id', (
   assert.equal(fromId.opening, fromObject.opening);
   assert.equal(fromId.opening, fromClock.opening);
   assert.equal(fromId.closing, fromClock.closing);
+});
+
+test('memento lines stay silent unless the wished fountain coin is strictly set', () => {
+  // The coin is not an errand: no quest row, only the round-287 flag. An ending
+  // without the coin claims nothing, and a finished story with it remembers it.
+  assert.deepEqual(mementoLines(finished()), []);
+  assert.deepEqual(buildEpilogue(finished()).mementos, [], 'no coin, no memento');
+
+  const wished = finished();
+  wished.flags.fountainWish = true;
+  const lines = mementoLines(wished);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].mementoId, 'fountainCoin');
+  assert.match(lines[0].text, /coin/i);
+  assert.match(lines[0].text, /fountain/i);
+  assert.ok(lines[0].text.length > 40, 'a memento gets a real sentence');
+  assert.equal(/still lies|still in the water|keep/i.test(lines[0].text), true);
+});
+
+test('a memento is never claimed from a truthy non-true flag or a hostile save', () => {
+  for (const value of ['true', 1, 'yes', {}, [], 'fountainCoin', NaN]) {
+    const state = finished();
+    state.flags.fountainWish = value;
+    assert.deepEqual(mementoLines(state), [], `flag ${JSON.stringify(value)} must not count`);
+  }
+  const falsy = finished();
+  falsy.flags.fountainWish = false;
+  assert.deepEqual(mementoLines(falsy), []);
+  assert.doesNotThrow(() => mementoLines(null));
+  assert.doesNotThrow(() => mementoLines(undefined));
+  assert.doesNotThrow(() => mementoLines('junk'));
+  assert.doesNotThrow(() => mementoLines({}));
+  assert.doesNotThrow(() => mementoLines({ flags: null }));
+  const hostile = { get flags() { throw new Error('flags'); } };
+  assert.doesNotThrow(() => mementoLines(hostile));
+  assert.deepEqual(mementoLines(hostile), []);
+  const hostileFlag = finished();
+  Object.defineProperty(hostileFlag, 'flags', { get() { throw new Error('flags'); } });
+  assert.deepEqual(mementoLines(hostileFlag), []);
+  const { flags } = wishedProxy();
+  assert.deepEqual(mementoLines({ get flags() { return flags; } }), []);
+});
+
+/** A flags object whose fountainWish getter throws, to prove the guard holds. */
+function wishedProxy() {
+  const flags = { coins: 2 };
+  Object.defineProperty(flags, 'fountainWish', { get() { throw new Error('fountainWish'); } });
+  return { flags };
+}
+
+test('the mementos keep a fixed order and never mix with the side work', () => {
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  const epilogue = buildEpilogue(state);
+  assert.deepEqual(epilogue.sidework.map((l) => l.choreId), ['wicks']);
+  assert.deepEqual(epilogue.mementos.map((l) => l.mementoId), ['fountainCoin']);
+  assert.equal(epilogue.sidework.some((l) => /coin/i.test(l.text)), false);
+  const a = JSON.stringify(buildEpilogue(state));
+  const b = JSON.stringify(buildEpilogue(state));
+  assert.equal(a, b, 'two identical runs produce the same ending, mementos included');
 });

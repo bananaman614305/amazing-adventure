@@ -164,6 +164,7 @@ const epilogueTitle = $('epilogue-title');
 const epilogueOpening = $('epilogue-opening');
 const epilogueBranches = $('epilogue-branches');
 const epilogueSidework = $('epilogue-sidework');
+const epilogueMementos = $('epilogue-mementos');
 const epilogueClosers = $('epilogue-closers');
 const epilogueClosing = $('epilogue-closing');
 const epilogueClose = $('epilogue-close');
@@ -1102,6 +1103,12 @@ function showEpilogue(epilogue) {
     .map((line) => `<p class="epilogue-line">${escapeHtml(line.text)}</p>`)
     .join('');
   epilogueSidework.hidden = epilogueSidework.innerHTML === '';
+  // The small things that were never errands (the wished fountain coin) get
+  // their own block just after the side work; hidden when there are none.
+  epilogueMementos.innerHTML = (epilogue.mementos || [])
+    .map((line) => `<p class="epilogue-line">${escapeHtml(line.text)}</p>`)
+    .join('');
+  epilogueMementos.hidden = epilogueMementos.innerHTML === '';
   epilogueClosers.innerHTML = epilogue.closers
     .map((closer) => `<p class="epilogue-standing"><strong>${escapeHtml(closer.name)}.</strong> ${escapeHtml(closer.text)}</p>`)
     .join('');

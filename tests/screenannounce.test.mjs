@@ -375,3 +375,33 @@ test('the spoken journal carries the trimmed-lamp night only in the lit window',
   // Junk phase in the payload degrades, never throws.
   assert.doesNotThrow(() => screenAnnouncement('journal', { state, phase: null }));
 });
+
+test('a wished fountain coin is spoken after the side work and before the closers', () => {
+  const state = finished();
+  state.quests.wicks = 'done';
+  state.flags.fountainWish = true;
+  const epilogue = buildEpilogue(state);
+  assert.equal(epilogue.mementos.length, 1);
+  const expected = [
+    'The plaza at closing.',
+    epilogue.opening,
+    ...epilogue.branches.map((branch) => branch.text),
+    ...epilogue.sidework.map((work) => work.text),
+    ...epilogue.mementos.map((work) => work.text),
+    ...epilogue.closers.map((closer) => `${closer.name}. ${closer.text}`),
+    epilogue.closing
+  ].join(' ');
+  assert.equal(epilogueAnnouncement(epilogue), expected);
+  // No coin, no memento sentence in the spoken ending either.
+  assert.equal(epilogueAnnouncement(buildEpilogue(finished())).includes('plaza fountain'), false);
+});
+
+test('a hostile mementos getter does not throw the spoken ending', () => {
+  const epilogue = {
+    opening: 'Opening.',
+    get mementos() { throw new Error('mementos'); },
+    closing: 'Closing.'
+  };
+  assert.doesNotThrow(() => epilogueAnnouncement(epilogue));
+  assert.equal(epilogueAnnouncement(epilogue), 'The plaza at closing. Opening. Closing.');
+});
