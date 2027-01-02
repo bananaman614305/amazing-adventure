@@ -30,6 +30,7 @@
     "src/pipnote.js",
     "src/lanewake.js",
     "src/porterround.js",
+    "src/fountainwish.js",
     "src/ground.js",
     "src/npc-footsteps.js",
     "src/step-variety.js",

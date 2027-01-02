@@ -45,6 +45,8 @@ export const REQUIRED_FILES = [
   'src/pipnote.js',
   'src/lanewake.js',
   'src/porterround.js',
+  // Round 287: the one-time coin toss into the plaza fountain.
+  'src/fountainwish.js',
   'src/ground.js',
   'src/npc-footsteps.js',
   // The pace/stride maths every footstep reads, pure and importless so both the

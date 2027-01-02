@@ -119,6 +119,11 @@ import { dialogueAnnouncement } from './dialogueannounce.js';
 import { helpForMode, dialogueKeyLine, restLabel } from './helptext.js';
 import { nearbyTargets, routeHint, describeTarget, compassBearing } from './compass.js';
 import { FOUNTAIN_LOOK, fountainHint, fountainLook } from './fountain.js';
+import {
+  FOUNTAIN_WISH_FLAG, FOUNTAIN_WISH_COST, FOUNTAIN_WISH_LINE,
+  FOUNTAIN_WISH_ALREADY_LINE, FOUNTAIN_WISH_BROKE_LINE,
+  fountainWishDone, canTossCoin, tossCoin, fountainWishHint
+} from './fountainwish.js';
 import { TERRACE_LOOK, terraceHint, terraceLook } from './terracerail.js';
 import { buildGrid, findPath, pathLength, BOUNDS } from './pathfind.js';
 import { canSteer } from './guidedsteer.js';
@@ -1545,6 +1550,20 @@ function interactables() {
   // loop is involved, so no quality-tier gating.
   const fountainDistance = Math.hypot(FOUNTAIN_LOOK.x - player.position.x, FOUNTAIN_LOOK.z - player.position.z);
   if (fountainDistance < FOUNTAIN_LOOK.range) {
+    // Round 287: with a coin in the purse and the wish not yet made, the
+    // fountain also offers the one-time toss. It is pushed first because the
+    // two entries share the same distance and the ordering rule only breaks
+    // ties by caller order: a wish that can be missed must never be hidden
+    // behind a look that can always be repeated.
+    const wishHint = fountainWishHint(state);
+    if (wishHint) {
+      list.push({
+        kind: 'fountainwish',
+        distance: fountainDistance,
+        label: wishHint,
+        run: () => performTossCoin()
+      });
+    }
     list.push({
       kind: 'fountain',
       distance: fountainDistance,
@@ -1792,6 +1811,27 @@ function performHitchRope() {
 }
 
 /**
+ * Round 287: toss a coin into the plaza fountain, from the interaction to the
+ * screen. Same shape as every other world action: the interactable and the
+ * exposed test hook share this one function. The toss costs no time, so the
+ * clock is left alone; the coin appears on the water the moment the wish is
+ * made, and a refusal speaks why nothing changed.
+ */
+function performTossCoin() {
+  const result = tossCoin(state);
+  toast(result.message);
+  announce(result.message);
+  if (result.changed) {
+    if (environment.setFountainCoin) environment.setFountainCoin(true);
+    if (typeof refreshTouchInteract === 'function') refreshTouchInteract();
+    cue('quest');
+    refreshHUD();
+    autoSave();
+  }
+  return result;
+}
+
+/**
  * The lantern round and Oswin's night order, exposed for the browser checks so
  * they can prove the gate on the same code the player uses rather than a copy.
  */
@@ -1887,6 +1927,9 @@ function syncPickups() {
   // Round 267: the hitched bunting follows the saved flag, so a reload keeps
   // the strand taut. Idempotent, so running it every frame costs nothing.
   if (environment.setBuntingHitch) environment.setBuntingHitch(buntingRepairDone(state));
+  // Round 287: the tossed coin follows the saved flag the same way, so a reload
+  // keeps it in the basin. Idempotent, so running it every frame costs nothing.
+  if (environment.setFountainCoin) environment.setFountainCoin(fountainWishDone(state));
 }
 
 /** The deduction flag: the barrels open without the rumour once a letter lands. */
@@ -3393,6 +3436,22 @@ window.amazingAdventure = {
     buntingRepairHint,
     perform: () => performHitchRope(),
     hint: () => buntingRepairHint(state, player.position)
+  },
+  // Round 287: the one-time coin toss into the plaza fountain, exposed so a
+  // browser check drives the same functions the player does rather than copies.
+  fountainWish: {
+    FOUNTAIN_WISH_FLAG,
+    FOUNTAIN_WISH_COST,
+    FOUNTAIN_WISH_LINE,
+    FOUNTAIN_WISH_ALREADY_LINE,
+    FOUNTAIN_WISH_BROKE_LINE,
+    fountainWishDone,
+    canTossCoin,
+    tossCoin,
+    fountainWishHint,
+    perform: () => performTossCoin(),
+    hint: () => fountainWishHint(state),
+    coinVisible: () => Boolean(environment.fountainCoinVisible)
   },
   // Round 171: the lane-favour consumer, exposed for a browser check that drives
   // the same functions the dialogue choice runs rather than a copy.
