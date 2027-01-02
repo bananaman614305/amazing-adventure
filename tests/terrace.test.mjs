@@ -13,7 +13,7 @@ import {
   visitTerrace, seenTerrace, terraceReaction, terraceReactions,
   REACTIONS, REACTION_LABELS, KEY_FOUND_LINE, KEY_DONE_LINE,
   ARREARS_DELIVERED_LINE, ARREARS_DONE_PAY_LINE, ARREARS_DONE_FORGIVE_LINE, ARREARS_SETTLED_LINE,
-  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE
+  TOLL_DONE_COLLECTED_LINE, TOLL_DONE_WAIVED_LINE, TOLL_SETTLED_LINE, FOUNTAIN_COIN_REACTION
 } from '../src/terrace.js';
 
 const JUNK = [undefined, null, 0, 'x', {}, [], () => {}, Symbol('s')];
@@ -424,4 +424,73 @@ test('porterRound gets a terrace reaction after laneWake in the menu', () => {
   const fresh = createInitialState();
   visitTerrace(fresh);
   assert.equal(terraceReaction(fresh, 'porterRound'), '');
+});
+
+// Round 289: the wished fountain coin. Unlike every other reaction this one
+// is keyed by the fountainWish flag, not by a quest row: there is no quest to
+// start or finish, the coin is in the water from the moment it is tossed.
+// Sable's line sits at the end of the menu, has a short label, and names only
+// the coin — never who threw it or what was wished.
+test('the fountain coin gets a flag-keyed terrace reaction when the wish is made', () => {
+  const state = createInitialState();
+  visitTerrace(state);
+  assert.equal(terraceReaction(state, FOUNTAIN_COIN_REACTION), '', 'no coin, no reaction');
+  assert.ok(!terraceReactions(state).some((r) => r.quest === FOUNTAIN_COIN_REACTION));
+  state.flags.fountainWish = true;
+  assert.equal(terraceReaction(state, FOUNTAIN_COIN_REACTION), REACTIONS[FOUNTAIN_COIN_REACTION]);
+  const list = terraceReactions(state);
+  const entry = list[list.length - 1];
+  assert.equal(entry.quest, FOUNTAIN_COIN_REACTION);
+  assert.equal(entry.label, REACTION_LABELS[FOUNTAIN_COIN_REACTION]);
+  assert.ok(entry.label.length <= 40);
+  assert.ok(entry.label.length < entry.line.length);
+  assert.match(entry.line, /coin/i);
+  assert.match(entry.line, /fountain/i);
+  assert.doesNotMatch(entry.line, /you threw|your wish|wished for/i);
+  // The reaction is not a quest: no quest row appears by magically writing it.
+  assert.ok(!('fountainCoin' in state.quests));
+  // At the end of the menu even when quest reactions are also live.
+  setQuestStep(state, 'toll', 'started');
+  const both = terraceReactions(state).map((r) => r.quest);
+  assert.deepEqual(both, ['toll', FOUNTAIN_COIN_REACTION]);
+  assert.equal(terraceReactions(state)[0].line, REACTIONS.toll);
+});
+
+test('the flag-keyed fountain coin reaction is total on junk and hostile flags', () => {
+  const seen = () => {
+    const s = createInitialState();
+    visitTerrace(s);
+    return s;
+  };
+  const line = (state) => terraceReaction(state, FOUNTAIN_COIN_REACTION);
+  assert.equal(line({}), '');
+  assert.equal(line(null), '');
+  assert.equal(line(seen()), '');
+  // Before the terrace is seen the reaction stays silent even with a coin.
+  const notSeen = createInitialState();
+  notSeen.flags.fountainWish = true;
+  assert.equal(line(notSeen), '');
+  assert.ok(!terraceReactions(notSeen).some((r) => r.quest === FOUNTAIN_COIN_REACTION));
+  // Any value other than the strict `true` the coin module writes reads as no coin.
+  for (const value of [1, 'true', {}, 'yes', null, undefined]) {
+    const s = seen();
+    s.flags.fountainWish = value;
+    assert.equal(line(s), '');
+  }
+  // A throwing flags getter must not escape a dialogue click.
+  const throwing = seen();
+  Object.defineProperty(throwing, 'flags', { get() { throw new Error('boom'); } });
+  let got;
+  try { got = line(throwing); } catch (e) { assert.fail(`threw: ${e && e.message}`); }
+  assert.equal(got, '');
+  assert.deepEqual(terraceReactions(throwing), []);
+  // A throwing flags table getter for the one key.
+  const spike = seen();
+  Object.defineProperty(spike.flags, 'fountainWish', { get() { throw new Error('boom'); } });
+  assert.equal(line(spike), '');
+  assert.ok(!terraceReactions(spike).some((r) => r.quest === FOUNTAIN_COIN_REACTION));
+  // Determinism: the same state gives the same list twice.
+  const a = seen(); a.flags.fountainWish = true;
+  const b = seen(); b.flags.fountainWish = true;
+  assert.deepEqual(terraceReactions(a), terraceReactions(b));
 });

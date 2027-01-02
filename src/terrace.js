@@ -63,8 +63,27 @@ export const REACTIONS = {
   // Round 286: Cob's crate round. The terrace cannot see the crates under the
   // lane's awnings, but it can see the lane's length and the first day after a
   // dawn breaking over it, which is the hour the count has to be made in.
-  porterRound: 'Cob wants his crates counted once the dawn has broken into day. From up here you can see the whole lane he stacked them along, and the sun coming up over its far end.'
+  porterRound: 'Cob wants his crates counted once the dawn has broken into day. From up here you can see the whole lane he stacked them along, and the sun coming up over its far end.',
+  // Round 289: the wished fountain coin. This is the one reaction not keyed to
+  // a quest: the wish leaves no quest row, only the fountainWish flag the coin
+  // module writes, and the plaza pair already talk about it by day (round 288).
+  // The terrace is the spot that can see the basin from above at every hour,
+  // so Sable's line is about what he sees from up here — the coin in the
+  // water — and claims nothing about who threw it or what was asked.
+  fountainCoin: 'There is a brass coin in the fountain now, one side turned up. From up here the basin catches it at every hour, and the water keeps whatever was asked of it.'
 };
+
+// The flag-keyed reaction's key. It lives beside REACTIONS rather than in
+// QUEST_ORDER or CHORE_ORDER because there is no quest row to advance: the
+// reaction is active exactly while the fountain holds a coin.
+export const FOUNTAIN_COIN_REACTION = 'fountainCoin';
+
+/** Whether the fountain holds the round-287 wish coin, read defensively. */
+function fountainCoinTossed(state) {
+  const flags = flagsTable(state);
+  if (!flags) return false;
+  return read(flags, 'fountainWish') === true;
+}
 
 // The two later key lines: the found line never says the key is still on the
 // grass and never claims the pack holds it (the player may have dropped it
@@ -102,7 +121,8 @@ export const REACTION_LABELS = {
   maps: 'What am I looking at?',
   pipnote: 'What does the note say?',
   laneWake: 'The dawn wake, from up here?',
-  porterRound: 'The crates, from up here?'
+  porterRound: 'The crates, from up here?',
+  fountainCoin: 'What is that in the fountain?'
 };
 
 /** A property read that cannot be sprung by a throwing getter. */
@@ -270,13 +290,20 @@ export function terraceReaction(state, questId) {
   if (!usableState(state)) return '';
   if (typeof questId !== 'string' || !REACTIONS[questId]) return '';
   if (!getSeen(state)) return '';
+  // The coin reaction is flag-keyed: the wish writes no quest row, so it is
+  // live exactly while the basin holds the coin.
+  if (questId === FOUNTAIN_COIN_REACTION) {
+    return fountainCoinTossed(state) ? reactionLine(state, questId) : '';
+  }
   if (activeStatus(state, questId) === 'none') return '';
   return reactionLine(state, questId);
 }
 
 /**
  * Every quest Sable will talk about from the terrace, in the order the quests
- * live in state, so the choices read like a story and not like a list.
+ * live in state, so the choices read like a story and not like a list. The
+ * wished coin joins at the end: it has no quest row to order it, it can
+ * happen at any point in the story, and the menu is read, not scanned.
  * Array, possibly empty. Total: [] on junk.
  */
 export function terraceReactions(state) {
@@ -288,9 +315,17 @@ export function terraceReactions(state) {
     if (!REACTIONS[questId]) continue;
     if (activeStatus(state, questId) !== 'none') active.push(questId);
   }
-  return active.map((questId) => ({
+  const entries = active.map((questId) => ({
     quest: questId,
     label: REACTION_LABELS[questId] || 'What do you see?',
     line: reactionLine(state, questId)
   }));
+  if (fountainCoinTossed(state)) {
+    entries.push({
+      quest: FOUNTAIN_COIN_REACTION,
+      label: REACTION_LABELS[FOUNTAIN_COIN_REACTION] || 'What do you see?',
+      line: reactionLine(state, FOUNTAIN_COIN_REACTION)
+    });
+  }
+  return entries;
 }
