@@ -139,7 +139,7 @@ export function journalClosedAnnouncement() {
 
 /**
  * The ending read aloud in the order the panel draws it: opening, branch
- * choices, side work, faction closers, closing paragraph, and finally the
+ * choices, side work, mementos, faction closers, closing paragraph, and finally the
  * admission of unrecorded choices when an old save has none. A closer is
  * introduced by its own name, because the visible panel prints that name in
  * bold; a hand-built epilogue without a name falls back to 'Keepers' so the
@@ -153,6 +153,7 @@ export function epilogueAnnouncement(epilogue) {
   if (opening) parts.push(opening);
   parts.push(...listLines(read(epilogue, 'branches')));
   parts.push(...listLines(read(epilogue, 'sidework')));
+  parts.push(...listLines(read(epilogue, 'mementos')));
   const closers = read(epilogue, 'closers');
   if (Array.isArray(closers)) {
     for (const closer of closers) {

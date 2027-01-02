@@ -11,6 +11,7 @@ import { QUEST_ORDER, CHORE_ORDER, QUESTS, questStatus, hasPerk } from './state.
 import { reputation, tierFor, FACTIONS } from './factions.js';
 import { lanternClause, exitLightClause } from './endingtime.js';
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
+import { FOUNTAIN_WISH_FLAG } from './fountainwish.js';
 
 /** True when every branching quest has a recorded outcome. */
 export function hasAllOutcomes(state) {
@@ -88,6 +89,46 @@ export function sideWorkLines(state) {
   return CHORE_ORDER
     .filter((choreId) => SIDE_WORK_LINES[choreId] && questStatus(state, choreId) === 'done')
     .map((choreId) => ({ choreId, text: SIDE_WORK_LINES[choreId] }));
+}
+
+/**
+ * Small things the player did that are neither an errand nor a chore: there is
+ * no quest row behind them, only a save flag. Round 287's fountain wish is the
+ * first, and the ending used to be silent about it — a finished story that
+ * forgot the coin in the basin. They sit after the side work in the panel, and
+ * a memento is spoken only when its flag is strictly `true`, so a hand-edited
+ * or throwing save cannot make the ending claim a coin that was never tossed.
+ */
+export const FOUNTAIN_COIN_MEMENTO = 'fountainCoin';
+
+const MEMENTO_LINES = {
+  fountainCoin: 'You tossed a coin into the plaza fountain. It still lies under the water, and the fountain keeps whatever you asked of it.'
+};
+
+/** A guarded property read: a throwing getter reads as absent. */
+function safeRead(source, key) {
+  if (!source || (typeof source !== 'object' && typeof source !== 'function')) return undefined;
+  try {
+    return source[key];
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/** True only when the save's flag is strictly `true`; junk reads as not set. */
+function flagIsSet(state, flag) {
+  const flags = safeRead(state, 'flags');
+  if (!flags || typeof flags !== 'object' || Array.isArray(flags)) return false;
+  return safeRead(flags, flag) === true;
+}
+
+/** One line per memento whose flag is set, in a stable order. */
+export function mementoLines(state) {
+  const lines = [];
+  if (flagIsSet(state, FOUNTAIN_WISH_FLAG)) {
+    lines.push({ mementoId: FOUNTAIN_COIN_MEMENTO, text: MEMENTO_LINES[FOUNTAIN_COIN_MEMENTO] });
+  }
+  return lines;
 }
 
 /** The faction the player stands best and worst with, at the end. */
@@ -189,6 +230,7 @@ export function buildEpilogue(state, phase = null) {
     // so the ending admits the record is incomplete instead of implying it is not.
     branchesUnrecorded: !hasAllOutcomes(state),
     sidework: sideWorkLines(state),
+    mementos: mementoLines(state),
     closers,
     standing,
     closing: `The plaza does not need you any more. It is a strange thing to be given. You could stay, and the market would keep, and someone would find you a crate to sit on. Or you could walk out through the north gate ${exitLightClause(state, phase)}.`
