@@ -12,6 +12,10 @@ import { reputation, tierFor, FACTIONS } from './factions.js';
 import { lanternClause, exitLightClause } from './endingtime.js';
 import { WICK_WINDOW_PHRASE } from './wickwindow.js';
 import { FOUNTAIN_WISH_FLAG } from './fountainwish.js';
+// Round 291: the bunting hitch is the second memento flag, so the epilogue has
+// to know the id it is written under instead of guessing at a hand-copied string
+// that could drift from the one the repair actually sets.
+import { BUNTING_REPAIR_FLAG } from './buntingrepair.js';
 
 /** True when every branching quest has a recorded outcome. */
 export function hasAllOutcomes(state) {
@@ -94,15 +98,19 @@ export function sideWorkLines(state) {
 /**
  * Small things the player did that are neither an errand nor a chore: there is
  * no quest row behind them, only a save flag. Round 287's fountain wish is the
- * first, and the ending used to be silent about it — a finished story that
- * forgot the coin in the basin. They sit after the side work in the panel, and
- * a memento is spoken only when its flag is strictly `true`, so a hand-edited
- * or throwing save cannot make the ending claim a coin that was never tossed.
+ * first, and round 291's bunting hitch is the second — both things the ending
+ * used to be silent about, which made a finished story forget the coin in the
+ * basin and the strand it left square. They sit after the side work in the
+ * panel, and a memento is spoken only when its flag is strictly `true`, so a
+ * hand-edited or throwing save cannot make the ending claim a coin that was
+ * never tossed or a rope that was never hitched.
  */
 export const FOUNTAIN_COIN_MEMENTO = 'fountainCoin';
+export const BUNTING_MEMENTO = 'buntingTaut';
 
 const MEMENTO_LINES = {
-  fountainCoin: 'You tossed a coin into the plaza fountain. It still lies under the water, and the fountain keeps whatever you asked of it.'
+  fountainCoin: 'You tossed a coin into the plaza fountain. It still lies under the water, and the fountain keeps whatever you asked of it.',
+  buntingTaut: 'You hitched Oswin’s rope across the lane’s bunting. The strand hangs square now, and the lane looks like it was meant to.'
 };
 
 /** A guarded property read: a throwing getter reads as absent. */
@@ -122,11 +130,22 @@ function flagIsSet(state, flag) {
   return safeRead(flags, flag) === true;
 }
 
-/** One line per memento whose flag is set, in a stable order. */
+/**
+ * One line per memento whose flag is set, in a fixed order: the coin first, the
+ * hitch second. The coin is the older round and the older flag, so a player
+ * who did both reads the mementos in the order the game grew them, and the
+ * order never depends on which flag happens to sit first in a hand-edited save.
+ * The hitch is not a chore — it has no quest row and never appears in the side
+ * work — it is a spent coil of rope and a knot, which is exactly why it needs
+ * a memento to be remembered at all.
+ */
 export function mementoLines(state) {
   const lines = [];
   if (flagIsSet(state, FOUNTAIN_WISH_FLAG)) {
     lines.push({ mementoId: FOUNTAIN_COIN_MEMENTO, text: MEMENTO_LINES[FOUNTAIN_COIN_MEMENTO] });
+  }
+  if (flagIsSet(state, BUNTING_REPAIR_FLAG)) {
+    lines.push({ mementoId: BUNTING_MEMENTO, text: MEMENTO_LINES[BUNTING_MEMENTO] });
   }
   return lines;
 }
